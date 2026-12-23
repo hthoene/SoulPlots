@@ -1,0 +1,1259 @@
+# SoulPlots: behaviour specification
+
+This document says **what** SoulPlots does, not how; an architecture plan follows later. SoulPlots replaces PlotSquared ("the original") on Soulshale servers. Command names, flags, defaults and effects follow what its users know; every description, algorithm and text here is our own. SoulPlots deviates only for a compelling reason: licence, Soulshale, clearly better speed, or loss of data. Section 25 lists every such difference with its reason.
+
+State of the original: version 7.6.1 of 2026-11-21. Only public documentation, release notes, API documentation and issue descriptions were read, never its source. Nothing was tried on a server yet; section 26 lists what has to be observed before the first line of code.
+
+## Contents
+
+1. How to read the entries
+2. Common rules
+3. Areas, plots and roads
+4. Who may do what
+5. What counts as which action
+6. Edge cases at plot borders
+7. Flags
+8. Entering, leaving, flying
+9. Getting and giving up plots
+10. Members
+11. Finding and visiting plots
+12. Changing a plot
+13. Merging
+14. Chat, comments, ratings
+15. Schematics, downloads, backups
+16. Plot worlds: setting up and generating
+17. Administration
+18. Clusters
+19. Economy
+20. Settings
+21. Storage and moving over from PlotSquared
+22. What SoulPlots offers other plugins
+23. SoulKit, SoulEdit, SoulGuard and the WASM build
+24. Goals
+25. Differences from the original
+26. Where the public documentation is silent or contradicts itself
+27. The first version and what can come later
+28. Licence
+29. Open decisions on the scope
+30. Commands and permissions at a glance
+31. Sources
+
+---
+
+## 1. How to read the entries
+
+Commands look like this:
+
+> **`/plot visit <player> [#]`** (`v`, `tp`, `teleport`, `goto`, `warp`) · `soulplots.visit` · common · player
+
+- `<x>` is required, `[x]` optional, `a | b` a choice.
+- **`[plot]` in front:** the command takes a plot before its name, `/plot 3;-2 info` (2.3). Section 30 marks these commands.
+- **Importance:** `common` (most servers use it), `rare` (specialists).
+- **Sender:** `any` (also the console), `plot` (the console too, if it names a plot), `player` (needs a body).
+- **First version:** everything is meant for the first version unless it is marked *later*; section 27 gives the reasons.
+- ***Proposal*** marks what is not decided yet. The text describes the proposed answer.
+- **[A]** marks an assumption: the public documentation is silent or unclear there. The text states what users expect.
+- **[O1]**, **[O2]** … mark points that have to be observed on a server with the original; section 26 explains them.
+- Letters in brackets such as [F] name the public page, see section 31. `[RN 7.3.6]` is the release note of that version, `[IS 4923]` an issue description.
+
+Words used throughout: a **plot area** is a grid of plots in a world. An **unowned** plot has no owner; a **road** is everything in an area that belongs to no plot, walls included. An **admin permission** is one with `.admin.` in its name.
+
+## 2. Common rules
+
+### 2.1 Names of commands
+
+- One main command, `/plot`, with the aliases `plots`, `p`, `plotsquared`, `p2`, `ps`, `2`, `plotme` [C]. Our own name `/soulplots` is added. The original's settings also list `plot2`, `plotz` and `ap` for suggestions [S]; whether they run a command is unclear **[O16]**, we accept them.
+- If a plugin that loaded earlier owns one of these names, it keeps it (Soulshale skips the later one), and the console says which.
+- Most subcommands have a second path, and both do the same: `/plot sethome` and `/plot set home`, `/plot setbiome` and `/plot set biome`, `/plot alias set` and `/plot set alias`.
+
+### 2.2 Arguments
+
+- Arguments are separated by spaces. The last text argument (comment, description, greeting) takes the rest of the line.
+- A missing, surplus or unknown argument is an error that names it and shows the usage. Nothing is changed then.
+- Every argument has suggestions: subcommands the sender may use, plots, online and known players, flags with fitting values, areas, worlds, block patterns, saved schematics. Players who are vanished for the sender are not suggested **[A]**.
+- An unknown subcommand or flag gets up to three similar names.
+
+### 2.3 Which plot is meant
+
+- **Plot ids** are two whole numbers, `X;Z`, both may be negative [C]. In front may stand the world or area: `plotworld;3;-2`.
+- Without a plot, the command means the plot at the sender's position. On a road or outside every area it is an error that says so.
+- `/plot 3;-2 clear` acts on that plot from anywhere [C]. The same rights hold as when standing there. The console must name a plot with its world unless there is only one area.
+- **Merged plots are one plot** for every command: naming any of the ids inside means the whole. Its first id, called the **base plot**, stands for all of them: the lowest id **[O5]**.
+- Ids outside the area's limits (minimum and maximum id) do not exist and are refused [RN 7.5.5].
+
+### 2.4 Players in commands
+
+- By name or UUID; several with commas, `/plot trust Kim,Lee` [RN 3.4.1]; `*` means everybody, where the command allows it.
+- Names are turned into UUIDs in the background: online players first, then the server's list of known players, then Mojang's profile service. A command answers at once if it can, and otherwise reports as soon as the names are known. An unknown name is an error and changes nothing, also for the other names in the list.
+- A UUID whose name cannot be found is shown as "unknown" with its first characters. The original shows "Unknown".
+
+### 2.5 Confirming
+
+- Commands that destroy or cost something ask first, and `/plot confirm` runs them: `clear`, `delete`, `merge`, `unlink`, `move`, `swap`, `copy` onto a plot, `buy`, `purge`, `trim`, `condense`, `regenallroads`, `area regen`, `database`, and `claim`, `auto` when they cost money **[O7]**. A click on the question does the same.
+- The question holds for `confirmation.confirmation-timeout-seconds` (20) [S]. One question per player is open; a new one replaces the old one.
+- **The answer runs what was asked:** if the plot changed its owner, was merged or was unlinked in between, the question no longer holds and the player is told so.
+- Another player's consent (merging with a neighbour, 13.1) works the same way: the question goes to the neighbour.
+- Without the permission `soulplots.confirm` the original does not let anybody confirm [C]. Its permission pack contains it, so we grant it together with `soulplots.use` **[A]**.
+- The console confirms, too.
+
+### 2.6 Permissions and operators
+
+- All permissions start with `soulplots.`; behind it stands the original's name: `plots.claim` is `soulplots.claim` (difference, section 25; decision 1).
+- **Being an operator gives nothing.** So it is in the original since version 6 [CL]; its idea is a permission plugin. `soulplots.*` gives everything, `soulplots.admin` all admin permissions [BP]. An operator who types an admin command without the permission is told exactly this, because "my commands do not work" often means just that.
+- **Numbered permissions** (`soulplots.plot.5`): the highest number a player has counts. Asked are the numbers up to `limit.max-plots` (127) [S]. `soulplots.plot.*` and `soulplots.admin` mean without limit [PH].
+- **Packs** [PP]: `soulplots.permpack.basic`, `.basicflags` and `.basicinbox` contain the same permissions as in the original.
+
+### 2.7 Messages
+
+- All texts are ours, in language files with MiniMessage markup, English by default, the client's language with `enabled-components.per-user-locale` (off by default, as in the original [S]). Placeholders stand in braces.
+- Texts players write themselves (greeting, farewell, description, plot title, alias, comments) may use colours; the click actions of `chat.click-event-actions-to-remove` are taken out, by default all of them [S].
+- When an action is refused, the player gets one message that names the missing right, at most once every half second. Refusals for things a player does not start knowingly (pressure plates, picking up items) are silent. *The interval is taken over from SoulGuard;* **[O8]**.
+- Messages about entering and leaving go to the action bar with `chat.notification-as-actionbar` [S].
+
+### 2.8 Long work
+
+- Clearing, copying, merging, pasting and regenerating run in the background within a time budget per tick. The player hears at once that it began and, for long work, how far it is: first after 5 seconds, then every 5 seconds (`queue.notify-wait`, `queue.notify-interval`) [S].
+- **One piece of work per plot at a time.** A second command for the same plot is refused with the name of the running one. While a plot is being cleared, moved or swapped, nobody may build on it.
+- **Stopping the server** finishes the chunk at hand and remembers the rest; the work goes on after the start. A cleared or merged plot is therefore never left half done (difference, section 25). The original has a comparable setting only for roads, `persistent-road-regen` [S].
+
+### 2.9 When something fails
+
+- **Plot data cannot be read at the start:** the areas are closed. Nobody except admins may build or claim, a message says so, and the damaged file is not written over. The original starts with what it could load **[A]**; then plots look unowned and can be claimed by strangers. That is loss of data, so we deviate.
+- **An area's settings are faulty:** that area is closed the same way; the console names file, key and line. Its world still generates only if everything that shapes the ground could be read; otherwise the world is not started, so that no wrong chunks are written.
+- **An unknown flag** in the data is kept and shown as unknown.
+- **`/plot reload` with a faulty file:** the old settings stay in force.
+- **An error inside SoulPlots while deciding** means "refused", as Soulshale treats a failed handler.
+
+## 3. Areas, plots and roads
+
+### 3.1 Kinds of areas
+
+| Kind | What it is | First version |
+|---|---|---|
+| `normal` | a whole world made of plots, without end | yes |
+| `partial` | a rectangle of plots inside an ordinary world, or several of them | yes, with terrain `none` and `all` |
+| `augmented` | a whole world of another generator, with plots laid over it | *later* |
+| single plot | one box in an ordinary world is one plot, made from a selection | *later, right after* |
+| worlds as plots | each plot is a world of its own | *later* |
+
+The first three names are the original's area types [JD]. Its **terrain** says what lies inside: `none` (only what the settings say), `ore` (the same with Vanilla's ores), `road` (Vanilla's landscape with roads through it), `all` (Vanilla's landscape, plots are only borders) [JD].
+
+- A world can hold several `partial` areas. Each has a name, an own set of settings, and a lowest and highest plot id. Areas in one world must not overlap **[A]**.
+- An area has a full name: the world, or `world:id` for areas inside a world [C].
+
+### 3.2 The grid
+
+An area with plot size `s` (42) and road width `r` (7) repeats every `s + r` blocks in both directions. Each cell holds one plot and its share of the road.
+
+```
+          r          s = 42            r
+      +------+----------------------+------+
+      | road |  road (wall at edge) | road |
+      +------+----------------------+------+
+      | road |                      | road |
+      |      |      plot 1;1        |      |
+      |      |                      |      |
+      +------+----------------------+------+
+```
+
+- A plot reaches from the lowest to the highest block of the world; only its ground plan is limited.
+- **The wall** is the outermost line of road blocks around a plot. It belongs to the road: owners cannot break it, but may change it with `/plot set wall` and `border` (12.2). With road width 0 there is neither road nor wall **[A]**.
+- With an odd road width, one side of a plot has one block more road than the other. **Where exactly plot 1;1 begins, which side has the extra block, and how ids grow must match the original to the block**, or imported worlds would be off by one **[O1]**.
+- `X` grows to the east, `Z` to the south **[O1]**.
+
+**Finding the plot at a block** is arithmetic plus one look into a table (section 24). It never depends on how many plots exist.
+
+### 3.3 What a plot has
+
+| Part | Notes |
+|---|---|
+| id | the pair of numbers inside its area |
+| owner | a player's UUID, or the server (`server-plot` flag) |
+| added, trusted, denied | lists of UUIDs; `*` stands for everybody |
+| alias | a name, unique in its area **[O9]** |
+| description | the flag `description` |
+| home | a position in the plot, or the area's default |
+| merged directions | which of the four neighbours it is joined with |
+| flags | only those set on this plot |
+| ratings, comments | section 14 |
+| time of claiming | shown by `info` and a placeholder |
+| marked as done | since when |
+
+A plot without an owner has nothing: it is not stored. **Merged plots may have several owners** [PH, RN]; members, flags, home and alias are those of the whole.
+
+### 3.4 Heights
+
+- `world.min_height` and `max_height` limit where players may build. The defaults are -63 and 320, while blocks are generated from -64 to 319 [W]. The effect is that the lowest layer cannot be touched. Going past it needs `soulplots.admin.build.heightlimit` [BP].
+- With `plot.bedrock` the lowest layer is bedrock. Nobody breaks it without `soulplots.admin.destroy.groundlevel` [C, BP].
+
+## 4. Who may do what
+
+### 4.1 Tiers
+
+| Tier | How one gets it | Enter | Build and use | Edit with SoulEdit, `/plot set`, manage |
+|---|---|---|---|---|
+| Owner | claiming, buying, `setowner` | yes | yes | yes |
+| Trusted | `/plot trust` | yes | always | edit with SoulEdit: yes; manage: no |
+| Added ("member") | `/plot add` | yes | **only while an owner is online** | no |
+| Guest | everybody else | yes | no | no |
+| Denied | `/plot deny` | no | no | no |
+
+Source: [M]. More exactly:
+
+- **Added players** may build while at least one owner of the (merged) plot is online anywhere on the server. On a plot of the server they may always build **[O2]**.
+- `*` in a list gives everybody that tier. A player who is named in one list and also covered by `*` in another has the tier they are named for; denied by name beats `*` in trusted **[O3]**.
+- An owner cannot be denied. A player stands in at most one of the three lists: adding a trusted player to `deny` takes the player out of `trusted` **[A]**.
+- Management commands (members, flags, home, alias, clear …) belong to owners. Everyone else needs the command's admin permission.
+
+### 4.2 The decision
+
+Whoever asks "may this player do this to this block" gets the answer in this order:
+
+1. **Not in a plot area:** SoulPlots has no opinion.
+2. **Admin:** the player has the bypass permission for this kind of action and place (4.3): permitted.
+3. **Work is running on the plot** (2.8), or the plot is **done** and `done.restrict-building` is on: refused for building.
+4. **Road:** the road's flags decide (`road.flags` of the area); without one, refused.
+5. **Unowned plot:** refused.
+6. **Owned plot:** the player is owner, trusted, or added with an owner online: permitted. Otherwise the flags of this action decide (section 5); without one, refused.
+
+A flag's value is the plot's own, else the area's default (`flags` in `worlds.yml`), else the flag's built-in default (section 7).
+
+**Things that act without a player** (pistons, water, dispensers, explosions) belong to the plot or road they stand on. They may act inside the same (merged) plot and nowhere else (section 6).
+
+### 4.3 Bypass
+
+| Permission (behind `soulplots.admin.`) | Effect |
+|---|---|
+| `build.<place>`, `destroy.<place>`, `interact.<place>`, `projectile.<place>`, `pve.<place>`, `vehicle.break.<place>` | does this action at this place; `<place>` is `road`, `unowned` or `other` (a stranger's plot) |
+| `pvp` | hits players where PvP is off |
+| `entry.denied`, `entry.forcefield`, `exit.denied` | enters although denied, is not pushed by `forcefield`, leaves in spite of `deny-exit` |
+| `build.heightlimit`, `destroy.groundlevel` | 3.4 |
+| `interact.blockedcommands` | uses commands that `blocked-cmds` forbids |
+| `flight` | keeps flying where `fly` forbids it |
+
+The original documents that `build.other` and `destroy.other` work only together with `interact.other` [BP]. We keep the names and drop this trap: each works alone (difference, section 25).
+
+`/plot info` and refusals tell admins when only a bypass lets them act, so that "protection does not work" is quickly explained.
+
+## 5. What counts as which action
+
+The catalogue of actions (what is a door, a container, a vehicle, an animal; who stands behind an arrow, a potion or a burning TNT) is the same as in [SoulGuard's specification, sections 4.1, 5 and 6](https://github.com/hthoene/SoulGuard/blob/main/docs/specification.md#5-what-counts-as-which-action), which was observed in detail. SoulPlots must not build it a second time (23.3). What differs is only which flag of the plot lets a stranger do it.
+
+**Blocks**
+
+| What a stranger does | Permitted by |
+|---|---|
+| break a block, fill a bucket | `break` with this block in its list |
+| place a block, empty a bucket | `place` with this block; for a bucket the fluid **[O4]** |
+| use a door, button, lever, container, bed, anvil … | `use` with this block |
+| step on a pressure plate, tripwire, sculk sensor | `use`, for sensors also `sculk-sensor-interact` [RN 7.0.0]; refused silently |
+| use a device: jukebox, note block, cauldron and similar | `use`, or `device-interact` **[O4]** |
+| fill or empty a cauldron | `use` with the cauldron |
+| edit or colour a sign | `edit-sign`; `use` with the sign is not enough [RN 7.2.1] |
+| take a book from a lectern | `use` with the lectern, but not if `lectern-read-book` is true |
+| light a fire | `place` with fire **[A]**; `block-ignition` false stops everybody |
+
+`use '#signs'` lets strangers use shops made of signs, the original's own advice [CS].
+
+**Beings and things**
+
+| What a stranger does | Permitted by |
+|---|---|
+| hurt an animal | `animal-attack`, or `pve` |
+| hurt a tamed animal | `tamed-attack`, or `pve` |
+| hurt a monster | `hostile-attack`, or `pve` |
+| hurt another player | `pvp`: for everybody, members too |
+| feed, breed, shear, milk an animal | `animal-interact` |
+| the same with a tamed one | `tamed-interact` |
+| use a monster (name, lead) | `hostile-interact` |
+| trade with a villager | `villager-interact` |
+| right click on a player | `player-interact` |
+| place, break paintings, frames, leash knots | `hanging-place`, `hanging-break` |
+| place, use, break armour stands and similar | `misc-place`, `misc-interact`, `misc-break` |
+| use interaction entities | `interaction-interact` [JD] |
+| place, ride, break a boat or minecart | `vehicle-place`, `vehicle-use`, `vehicle-break` |
+| shoot, throw | `projectiles` for guests; on other people's plots without the flag: `soulplots.projectile.other`, on unowned ones `soulplots.projectile.unowned` [C] |
+| throw a wind charge | `wind-charge` **and** `projectiles` [RN 7.6.0] |
+| fish | `fishing` [RN 7.3.6] |
+| pick up items | permitted, unless `drop-protection` |
+
+- **Owner, trusted and (with an owner online) added players** may do all of this, except hurting players without `pvp`.
+- **Animals and monsters that hurt a member** are not a matter of protection; `invincible` stops all damage.
+- **Members and PvE:** members may hurt animals and monsters on their plot without any flag **[A]**.
+- Where a being fits several categories (a tamed horse is an animal, tamed and a vehicle [F]), the narrowest one decides: tamed before animal, vehicle only for riding **[O4]**.
+
+## 6. Edge cases at plot borders
+
+The rule behind all rows: a thing belongs to the plot it is in; the road, walls included, belongs to nobody. A merged plot is one plot, with its former road inside.
+
+| Case | What happens |
+|---|---|
+| **Piston** at the edge | Moves only blocks whose old and new place are in its own plot. One block beyond stops the whole movement. Slime and honey machines are the same case. |
+| Pistons placed over the edge by an edit | Stopped the same way. In the original only with `redstone.detect-invalid-edge-pistons` [S]; for us it costs nothing extra, because every piston is asked anyway. |
+| **Water and lava** | Flow only inside their plot, never on the road or into a neighbour. `liquid-flow` disabled stops them inside, too; enabled lets them flow where the area forbids it. On the road they stand still. |
+| **Dispenser** | May place, light or empty only inside its plot; arrows from it carry its plot. |
+| **Hopper** | Pulls and pushes only inside its plot; on refusal nothing moves, and nothing breaks **[A]**. |
+| **Explosion** | Destroys blocks only with `explosion` true, and only in the plot where it started; blocks of other plots and the road stay. Beings outside that plot take no damage from it **[O6]**. With `general.always-show-explosions` the effect is seen even if nothing breaks [S]. |
+| **Falling sand** | Falls inside its plot. If it would come down in another plot or on the road, it becomes an item **[A]**. |
+| **Trees, huge mushrooms** | Only the blocks inside the plot grow. *Until Soulshale names the blocks of a growing tree, one that would cross the border does not grow at all.* |
+| **Bone meal, grass, vines, mycelium, sculk, fire** | Spread only inside the plot, each with its own flag (7.3). |
+| **Arrow, potion, trident** | The shooter counts at the place of the hit. A cloud harms only beings in the plot where it lies **[A]**. |
+| **Mob that walks out** | With `paper-components.entity-pathing` (on by default) mobs plan no way out of their plot [S]. A mob that gets out in spite of that is removed on the road only if the area says so (17.7). |
+| **Boat, minecart** | May not leave the plot with nobody in it **[A]**. With a rider: the rider's rights at the new place count. |
+| **Leashed or ridden animals on the road** | Stay, unless `kill-owned-road-mobs`. |
+| **Beacon** | Acts only on players in its own plot (`disable-beacon-effect-overflow`, on by default) [S]; `beacon-effects` false switches it off in this plot. |
+| **Ender pearl, chorus fruit** | As going there on foot: refused where the player is denied. |
+| **Portal** | With `deny-portals` none can be made. A nether portal that would place blocks outside its plot is refused. |
+| **Player pushed over the border** | Entry rules hold for every way of getting there: walking, riding, gliding, pistons, teleports. |
+| **Sponge, wind charge, dragon egg** | A sponge dries only its plot; a wind charge moves doors and buttons only where its thrower may use them; the dragon egg jumps only inside the plot. |
+
+In partial areas inside an ordinary world the same holds at the outer edge. The wilderness outside is not protected; things from outside may not act inwards.
+
+## 7. Flags
+
+### 7.1 How flags work
+
+- Types: yes/no; number; choice; list of blocks (names, states, tags like `#signs` [VT]); list of words; text; an interval with an amount.
+- `/plot flag set` replaces the value, `add` and `remove <value>` change lists; for all other types `add` is the same as `set`. `remove` without a value deletes the flag from the plot, and the area's default holds again.
+- Each flag needs `soulplots.set.flag.<flag>`, and each value `soulplots.set.flag.<flag>.<value>`; `.*` covers all values [F]. For numbers, `soulplots.set.flag.mob-cap.20` allows values up to 20 **[O10]**.
+- Names have at most 64 characters **[A]**. A flag of another plugin is registered while plugins load (22.4).
+- Flags of the road stand in the area's `road.flags`, defaults for all plots of an area in `flags` [F]. A default counts like a value of the plot, but `info` shows it separately.
+- Merged plots: when two plots are joined, the values of the plot from which the command was given win; lists are joined **[O5]**.
+
+In the tables, "default" is the built-in value. "Who" says whom the flag concerns: **guests** (everybody without building rights) or **all**.
+
+### 7.2 Building and using (guests)
+
+| Flag | Type | Default | Effect |
+|---|---|---|---|
+| `break`, `place`, `use` | blocks | empty | strangers may break, place, use these blocks |
+| `edit-sign` | yes/no | no | strangers may write on and dye signs, on the road too |
+| `device-interact`, `sculk-sensor-interact`, `interaction-interact` | yes/no | no | use devices, set off sculk sensors, use interaction entities |
+| `lectern-read-book` | yes/no | no | *true* keeps strangers from taking books, reading stays possible |
+| `hanging-place`, `hanging-break` | yes/no | no | paintings, frames, leash knots |
+| `misc-place`, `misc-interact`, `misc-break` | yes/no | no | armour stands and other things |
+| `vehicle-place`, `vehicle-use`, `vehicle-break` | yes/no | no | boats and minecarts |
+| `animal-attack`, `animal-interact` | yes/no | no | animals |
+| `tamed-attack`, `tamed-interact` | yes/no | no | tamed animals |
+| `hostile-attack`, `hostile-interact` | yes/no | no | monsters |
+| `villager-interact`, `player-interact` | yes/no | no | villagers, other players |
+| `projectiles` | yes/no | no | shoot and throw |
+| `wind-charge` | yes/no | no | wind charges, together with `projectiles` |
+| `fishing` | yes/no | no | fishing rods |
+| `prevent-creative-copy` | yes/no | no | *true* keeps strangers from copying a block with its contents (pick block with data) |
+| `drop-protection` | yes/no | no | *true* keeps strangers from picking up items |
+
+### 7.3 Fighting, beings and nature (all)
+
+| Flag | Default | Effect |
+|---|---|---|
+| `pvp`, `pve` | no | players may hurt players; strangers may hurt beings |
+| `invincible` | no | players take no damage |
+| `fall-damage` | yes **[O11]** | players take damage from falling |
+| `keep-inventory` | no | nothing is lost on dying |
+| `explosion` | no | explosions break blocks |
+| `block-burn`, `block-ignition` | no, yes | fire destroys blocks; fire can be lit |
+| `mob-break`, `mob-place`, `entity-change-block` | no | beings break, place or change blocks |
+| `projectile-change-block` | no | projectiles change blocks (light TNT, break pots) [RN 7.3.0] |
+| `tile-drop` | yes | broken blocks drop items [RN 7.3.7] |
+| `item-drop` | yes | players may drop items |
+| `instabreak` | no | blocks break at once in survival |
+| `beacon-effects` | yes | beacons act |
+| `weaving-death-place` | no | cobwebs from the "weaving" effect [RN 7.4.0] |
+| `redstone` | yes | redstone works |
+| `disable-physics` | no | *true*: blocks are not updated by their neighbours |
+| `liquid-flow` | area's | `enabled`, `disabled`: fluids flow |
+| `crop-grow`, `grass-grow`, `kelp-grow`, `mycel-grow`, `vine-grow` | yes | grow and spread |
+| `concrete-harden` | yes | powder becomes concrete in water |
+| `leaf-decay` | yes | leaves decay |
+| `copper-oxide`, `coral-dry`, `soil-dry` | no | copper weathers, coral dies, farmland dries |
+| `ice-form`, `ice-melt` | no | ice forms, melts |
+| `snow-form`, `snow-melt` | no, yes **[O11]** | snow forms, melts |
+
+**Caps:** `entity-cap` (all beings and things), `mob-cap` (animals, villagers, tamed, monsters), `animal-cap` (animals, villagers, tamed), `hostile-cap`, `misc-cap` (projectiles, hanging and other things), `vehicle-cap`: whole numbers, unlimited by default [F]. A new being above the cap does not appear; existing ones stay. `/plot caps` shows used and allowed numbers. Counting is described in section 24, because the original's way is a known cost.
+
+### 7.4 Entering and being there
+
+| Flag | Type, default | Effect |
+|---|---|---|
+| `greeting`, `farewell` | text | message on entering, leaving; placeholders of other plugins work [PH] |
+| `plot-title` | two texts in quotes | title and subtitle on entering instead of the usual ones |
+| `titles` | `true`, `false`, none | show the title; none follows `titles.display-titles` |
+| `notify-enter`, `notify-leave` | no | owners online are told who comes, goes; not for players with `soulplots.flag.notify-enter.bypass` or `-leave.bypass` |
+| `gamemode`, `guest-gamemode` | game mode | for everybody; for guests only, which wins over `gamemode` for them. Not for `soulplots.gamemode.bypass` |
+| `fly` | `enabled`, `disabled`, `default` | flying. The flags page calls it yes/no; `true` and `false` are accepted |
+| `time` | number | the time of day players see |
+| `weather` | `rain`, `clear` | the weather players see |
+| `music` | item name of a disc | plays the disc |
+| `feed`, `heal` | seconds, amount | food, health at this interval; amount 0 or missing: 1 point **[O11]** |
+| `deny-exit` | no | nobody can leave, except owners and `exit.denied` **[A]** |
+| `forcefield` | no | strangers near an owner or member are pushed away |
+| `untrusted-visit` | yes | *false*: only trusted players may visit by command [RN 6.1.0] |
+| `deny-teleport` | `members`, `nonmembers`, `trusted`, `nontrusted`, `nonowners` | this group cannot teleport here |
+| `deny-portals`, `deny-portal-travel` | no | no portals made; no travel through portals |
+| `blocked-cmds` | list | commands strangers cannot use here; aliases count too |
+| `chat` | yes **[O11]** | *false*: no plot chat here |
+
+### 7.5 About the plot
+
+| Flag | Type, default | Effect |
+|---|---|---|
+| `description` | text | shown by `info` |
+| `price` | number | the plot is for sale (19.2) |
+| `hide-info` | no | *true*: `info` tells strangers nothing; `-f` with `soulplots.admin.info.force` does |
+| `no-worldedit` | no | *true*: no edits with SoulEdit, not even by the owner |
+| `server-plot` | no | the server owns the plot; expiry leaves it alone |
+| `keep` | time or `true` | expiry leaves the plot alone, for ever or until then [JD] **[O11]** |
+| `done`, `analysis` | internal | set only by `/plot done` and the analysis of plots |
+
+**Removed in the original** and therefore not here: `hanging-interact`, `sleep`, `fire-spread` [RN 6.1.0]. The import names them.
+
+## 8. Entering, leaving, flying
+
+- **Entering** means that the feet reach a block of another (merged) plot. Everything in this section happens once per change of plot, not per step.
+- **Order on entering:** denied? then the player goes back to the last allowed place. Otherwise: farewell and restored settings of the old plot, then game mode, flying, time, weather, music, title, greeting and notices of the new one.
+- **Taking back:** on leaving, game mode, flying, time, weather and music return to what the world gives. The original stores a flight state for players who leave the server [JD]; we do the same for flight and game mode, so nobody comes back in creative mode after a crash.
+- **Title:** plot id or alias and owner, for `titles-fade-in`, `-stay`, `-fade-out` ticks (10, 50, 20) [S]; as action bar with `titles-as-actionbar`. Not on unowned plots; on plots of the server only with `display-default-on-server-plot`. `/plot toggle titles` switches it off for oneself.
+- **Denied while standing there** (`/plot deny`, `*`): the player is brought out at once. So is everybody who is online in the plot and denied by `*`.
+- **Kick:** `/plot kick` sends a player to the road beside the plot or, if that is not possible, to the world's spawn **[A]**.
+- **Riders** of boats and minecarts are stopped at the border with the vehicle. Riders of horses and other animals are not reported by Soulshale yet; until then they are asked once they have stepped in, and brought back.
+- **World border:** with `world.border` the border follows the plot claimed farthest from the centre, plus `border_size` plots [WR, RN 7.2.0]. It grows with claims and shrinks on a restart **[A]**. Permission to pass it: `soulplots.admin.border.bypass`; the original has one, too [RN 6.1.4], but its pages do not name it.
+
+## 9. Getting and giving up plots
+
+> **`/plot claim [schematic]`** (`c`) · `[plot]` · `soulplots.claim` · common · player
+
+- Takes the unowned plot. Conditions: below the player's limit or a grant is left (9.1), no work running on it, inside the world border, money if the area asks for it.
+- With `schematic.specify_on_claim` the player may name one of the area's `schematic.schematics`; each needs `soulplots.claim.<schematic>`, or `soulplots.admin.command.schematic`. Without a name and with `schematic.on_claim`, the area's `schematic.file` is pasted [SC].
+- Afterwards: the wall's top changes to `wall.block_claimed`, a sign appears (`plot.create_signs`), the player is brought to the plot with `teleport.on-claim` (on), and neighbours with the same owner are joined if `plot.auto_merge` is on, within the limits and for the price of merging [RN 7.0.0].
+
+> **`/plot auto [length,width] [schematic]`** (`a`) · `soulplots.auto` · common · player
+
+- Finds the free plot nearest to the centre of the area, going round it in rings, claims it and brings the player there (`teleport.on-auto`, on). Plots given up get used again. Outside an area it uses the server's only area, or asks for a world **[A]**.
+- `2,2` claims a square of plots and joins them: `soulplots.auto.mega`, at most `claim.max-auto-area` (4) plots [S], and within `soulplots.merge.<n>`.
+- Two players at the same moment never get the same plot.
+
+> **`/plot delete`** (`dispose`, `del`) · `[plot]` · `soulplots.delete` · `…admin.command.delete` · common · plot
+
+- After confirmation: the plot is cleared, owner, members, flags, name, home, ratings and comments are gone, the roads of a merged plot come back, the wall's top changes back, the sign goes. The area's `economy.prices.sell` is paid out **[O12]**. A used grant does not come back [C].
+- Before that, a backup is made if backups on destructive commands are on, and deleted again at once with `backup.delete-on-unclaim` (15.3). We keep it for 24 hours, **for admins only** (difference, section 25), because a deleted plot cannot be brought back otherwise.
+
+> **`/plot setowner <player | none>`** (`owner`, `so`, `seto`) · `[plot]` · `soulplots.admin.command.setowner` · common · plot
+
+- Owners may give away their own plot with `soulplots.set.owner` **[O13]**; the new owner has to be below the limit or have a grant, and is asked if online. `none` takes the owner away without clearing; the plot is free afterwards.
+- For merged plots, the whole gets the new owner; the other owners lose it. Unlinking may follow **[O5]**.
+
+### 9.1 Limits and grants
+
+- **Limit:** `soulplots.plot.<n>` per area, or over all areas with `limit.global` (off) [S]. Without any number a player cannot claim. Each plot inside a merged one counts [PH]; plots marked done count with `done.counts-towards-limit` (on).
+- **Grants:** `/plot grant add <player>` gives one plot beyond the limit; it is used up when claiming above the limit. `/plot grant check [player]` shows how many are left [C].
+
+> **`/plot grant <check | add> [player]`** · `soulplots.grant`, `.check`, `.add` · rare · any
+
+> **`/plot buy`** · `[plot]` · `soulplots.buy` · rare · player: section 19.2.
+
+## 10. Members
+
+> **`/plot trust <player,… | *>`** (`t`) · `soulplots.trust` · common · plot
+> **`/plot add <player,… | *>`** · `soulplots.add` · common · plot
+> **`/plot deny <player,… | *>`** (`d`, `ban`) · `soulplots.deny` · common · plot
+> **`/plot remove <player,… | *>`** (`r`, `untrust`, `ut`, `undeny`, `ud`, `unban`) · `soulplots.remove` · common · plot
+> **`/plot kick <player | *>`** (`k`) · `soulplots.kick` · common · plot
+> **`/plot leave`** · `soulplots.leave` **[A]** · rare · player
+
+All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<command>`.
+
+- `soulplots.trust.<n>`, `.add.<n>`, `.deny.<n>` limit how many entries a list may have; `.everyone` is needed for `*` [C]. Without a number the count is unlimited **[O10]**.
+- `remove` takes the player out of all three lists at once [RN 7.2.1], whichever alias is used. `remove *` clears all lists **[O3]**.
+- `deny` brings the player out if online. Players with `soulplots.admin.entry.denied` cannot be kept out; the answer says so.
+- `leave` takes oneself off the plot of somebody else [RN 6.1.0].
+
+## 11. Finding and visiting plots
+
+> **`/plot info [category] [-f]`** (`i`) · `[plot]` · `soulplots.info` · common · plot
+
+- Shows id, alias, owner, biome, size, whether one may build, last time an owner was seen, flags, members, denied players, rating, description, time of claiming. A category shows only that part: `members`, `alias`, `biome`, `seen`, `denied`, `flags`, `id`, `size`, `trusted`, `owner`, `rating` [C].
+- `/plot info 3;-2` works too.
+
+> **`/plot list <filter> [page]`** (`l`, `find`, `search`) · `soulplots.list` and `soulplots.list.<filter>` · common · any
+
+- Filters [C]: `mine`, `shared` (added or trusted), `world`, `area`, `all`, `top` (by rating), `forsale`, `unowned`, `unknown` (owner's name not known), `done`, `expired`, a player's name, a world's name (`soulplots.list.world.<world>`), `fuzzy <text>` (alias, owner, id).
+- Each entry can be clicked: visit. Lists over 100,000 plots are put together in the background and paged (24).
+
+> **`/plot visit <player | alias | X;Z | area;X;Z> [area] [#]`** (`v`, `tp`, `teleport`, `goto`, `warp`) · `soulplots.visit` · common · player
+> **`/plot home [area] [# | alias | X;Z]`** (`h`) · `soulplots.home` · common · player
+
+- `#` counts a player's plots: 1 is the oldest and the default; `-1`, `last` or `n` the newest [C]. A merged plot counts once. With `teleport.per-world-visit` plots are ordered by world first; `teleport.visit-merged-owners` (on) finds merged plots for all their owners [S].
+- Permissions for the goal: `soulplots.visit.owned` (one's own), `.shared` (added or trusted), `.other` (strangers'), `.unowned`; `soulplots.admin.visit.untrusted` in spite of `untrusted-visit false` [C].
+- **Where one arrives:** the plot's home, else the area's `home.default`, for strangers `home.nonmembers` [W]. `side` is on the road before the plot, `center`/`middle` its middle at the highest block, or `x,z` / `x,y,z` from the plot's corner. If the place is not safe (in a block, over the void), the nearest safe height is taken.
+- `teleport.delay` seconds of waiting, cancelled by moving **[A]**; not with `soulplots.teleport.delay.bypass`. `teleport.on-login`, `on-death`: to the own first plot.
+
+> **`/plot middle`** (`center`, `centre`) · `[plot]` · `soulplots.middle` · common · player: to the plot's middle.
+> **`/plot near`** · `soulplots.near` **[A]** · rare · player: who is in this plot; vanished players are not shown [RN 6.10.1].
+> **`/plot target <X;Z | nearest>`** · `soulplots.target` · rare · player: the compass points to the plot. *Waits for Soulshale: only a packet can do this for a single player today.*
+> **`/plot caps`** · `[plot]` · `soulplots.caps`, others' plots `soulplots.admin.caps.other` · rare · plot: 7.3.
+> **`/plot help [category | page]`** (`?`) · `soulplots.use` · common · any: categories with commands one may use [RN 6.5.0].
+> **`/plot plugin`** (`version`) · `soulplots.use` · rare · any: version, link, what we are.
+
+## 12. Changing a plot
+
+### 12.1 Name, home, description
+
+> **`/plot alias set <name>`**, **`/plot alias remove`** (`setalias`, `sa`, `name`, `rename`, `setname`, `seta`, `nameplot`) · `[plot]` · `soulplots.alias.set`, `.remove`; `soulplots.admin.alias.set`, `.remove` · common · plot
+
+- Up to 50 characters, no spaces, not a plot id and not the name of a known player, so that `visit` stays clear **[O9]**.
+
+> **`/plot sethome [none]`** (`sh`, `seth`, `set home`) · `[plot]` · `soulplots.set.home` · common · player: `none`, `unset`, `reset`, `remove` give back the default [PC].
+> **`/plot desc <text>`** (`setdescription`, `setdesc`, `setd`, `description`) · `[plot]` · `soulplots.set.desc` · common · plot
+
+### 12.2 Blocks
+
+> **`/plot set <component> <pattern>`** (`s`) · `[plot]` · `soulplots.set`, `soulplots.set.<component>` · common · plot
+
+| Component | Blocks |
+|---|---|
+| `main` | below the floor, down to the bedrock |
+| `floor` | the floor's layer |
+| `air` | everything above the floor |
+| `all` | the whole plot |
+| `middle` | the one block, or up to four, in the middle of the floor |
+| `outline` | the outermost blocks of the plot itself, all heights **[O14]** |
+| `wall` | the body of the wall in the road |
+| `border` | the wall's top layer |
+
+- **Patterns** are "block buckets": `stone,grass_block` in equal parts, `stone:50,grass_block:30` by weight, with states [BB]. If an entry is written with WorldEdit's syntax (`50%stone,30%dirt`, `##wool`), SoulEdit's pattern reader takes it, without SoulEdit being installed (23.2).
+- `general.invalid-blocks` lists blocks that may not be used, because they fall off, open something or break machines [S]. We keep the list as a setting and ship it as groups of tags (`#doors`, `#beds`, `#flowers` …) instead of almost 300 names; `soulplots.admin.unsafe` ignores it [PC].
+- On merged plots everything holds for the whole, inner roads included.
+
+> **`/plot components`** · `soulplots.components`, others' plots `soulplots.admin.components.other` · common · player
+
+- A menu with presets from `components.yml`: component, pattern, name, icon, description, price, permission [CP]. **A preset needs no permission for its component:** offering what players may not do freely is its purpose. Not visible without its own permission.
+
+> **`/plot setbiome [biome]`** (`biome`, `sb`, `setb`, `b`) · `[plot]` · `soulplots.set.biome` · common · plot: without a name, a list. Clearing gives the area's biome back [C].
+> **`/plot music`** · `[plot]` · `soulplots.music`, `soulplots.admin.music.other` · rare · player: a menu of discs; sets the flag `music`.
+> **`/plot flag [list | info <flag> | set <flag> <value> | add <flag> <value> | remove <flag> [value]]`** (`setflag`, `f`) · `[plot]` · `soulplots.flag`, `.list`, `.info`, `.add`, `.remove`, `soulplots.set.flag` · common · plot: section 7. Other people's plots: `soulplots.set.flag.other`.
+
+### 12.3 Clearing, copying, moving
+
+> **`/plot clear`** (`reset`) · `[plot]` · `soulplots.clear`, `soulplots.admin.command.clear` · common · plot
+
+- The plot looks as it did when the world was generated, or as its schematic on generation. Beings and things in it are removed, players stay (`teleport.on-clear` brings them out, `on-delete` when deleting). Members, flags, name and home stay, the biome does not [C]. If it was done, it is no longer.
+- The wall gets its default filling back [RN 6.9.1].
+
+> **`/plot copy <X;Z>`** (`copypaste`), **`/plot move <X;Z>`**, **`/plot swap <X;Z>`** (`switch`) · `[plot]` in front is the source · `soulplots.copy`, `.move`, `.swap`; `soulplots.admin.command.<command>` · common · plot
+
+| | Goal must be | What goes along | Source afterwards |
+|---|---|---|---|
+| copy | one's own plot | blocks with contents, biomes, beings; flags, members, description | unchanged |
+| move | unowned | everything, owner included | cleared and free |
+| swap | owned by the same person, or admin | everything both ways | the other plot |
+
+- Both must have the same size and shape; a merged plot needs an equally shaped free or own goal **[A]**. Between areas only if size, road and heights are the same.
+- Ratings, comments and backups go along with `move` and `swap`, not with `copy` **[A]**. Players inside stay where they stand.
+- During a swap, both plots are locked; a crash in between is repaired at the next start (2.8).
+
+> **`/plot done`** (`submit`), **`/plot continue`** · `[plot]` · `soulplots.done`, `.continue`; `soulplots.admin.command.done`, `.continue` · common · plot
+
+- Marks the plot as finished, for competitions. The commands page says nobody can build then [C]; the setting for it, `done.restrict-building`, is off by default [S]. The setting decides **[O13]**. `required-for-ratings` and `required-for-download` make "done" a condition for these.
+- With the analysis of plots (*later*), a minimum of complexity may be required for `done` **[A]**.
+
+> **`/plot toggle <chat | chatspy | clear-confirmation | time | titles | worldedit>`** · `soulplots.toggle` with `.chat`, `.time`, `.titles`; `soulplots.admin.command.chat`, `soulplots.admin.command.autoclear`, `soulplots.worldedit.bypass` · common · player
+
+- Personal switches, kept over restarts (`persistent-meta`). `/plot chat` and `/plot wea` are short forms. `time` ignores the time and weather of plots; `clear-confirmation` hides the questions of expiry (17.2); `worldedit` is in 23.2. The `debug` switch is not taken over (section 27).
+
+## 13. Merging
+
+> **`/plot merge <all | n | e | s | w | auto> [removeroads]`** (`m`) · `[plot]` · `soulplots.merge` · common · plot
+> **`/plot unlink [createroads]`** (`u`, `unmerge`) · `[plot]` · `soulplots.unlink` · common · plot
+
+- `removeroads` is true by default; false keeps the road blocks but gives them to the plot. It needs `soulplots.merge.keeproad` [C]. `createroads` false leaves the ground as it is after unlinking.
+- Without a direction the player's view decides **[A]**. `all` and `auto` join every neighbour of the same owner; `soulplots.merge.all` for `all` [RN 7.0.0].
+- `soulplots.merge.<n>` is the greatest number of plots in one merged plot. The price of the area is taken once per plot joined; if the merge fails, no money is taken [RN 7.6.0].
+
+### 13.1 With somebody else's plot
+
+- Needs `soulplots.merge.other`. The neighbour is asked and confirms with `/plot confirm`; then both are owners [C, RN]. If the neighbour is offline, only an admin permission helps, `soulplots.admin.command.merge.other.offline` [RN 6.10.5].
+
+### 13.2 What it does to the ground
+
+- **Merging:** the road between two joined plots becomes plot: floor, filling, air as in a fresh plot, walls gone. Where four plots meet and all are joined, the crossing goes, too. The outer wall is closed with the claimed top; `general.merge-replace-wall` (on) uses the plot's present wall blocks for it [S].
+- Merged plots need not form a rectangle [JD]. Two plots are one if they are joined directly or through others.
+- **Unlinking:** all plots of the whole become single plots again, each with its owner, members and flags; roads and walls come back from the settings or the road schematic. **What was built on the former road is lost:** the question says how many blocks that are, and a backup is made (difference, section 25).
+- Unlinking also happens on deletion, on a new owner of a part, and on expiry [JD].
+
+## 14. Chat, comments, ratings
+
+### 14.1 Plot chat
+
+- `/plot toggle chat`, or `chat.forced` of the area: messages go only to players in the same plot. `chat.enabled` of the area allows it at all, `chat` false on the plot forbids it.
+- `/plot toggle chatspy` lets staff read along. `chat.log-plotchat-to-console` (on). `soulplots.admin.chat.bypass` writes to everybody in spite of `forced` **[A]**.
+
+### 14.2 Comments
+
+> **`/plot comment <owner | public | report> <text>`** (`msg`) · `[plot]` · `soulplots.comment` · rare · plot
+> **`/plot inbox [owner | public | report] [page | delete <#> | clear]`** · `[plot]` · `soulplots.inbox` · rare · plot
+
+- Three boxes per plot: for the owner, for everybody, for the staff. Reading, writing and deleting each need `soulplots.inbox.<read | write | modify>.<box>` [PP]. The owner's box is only for owners and admins, with `soulplots.inbox.read.owner` alone one reads only one's own **[A]**.
+- With `comment-notifier` (on) owners hear on entering how many new ones there are, if they have `soulplots.comments.notifications.enabled` (in the original without `plots.` in front [PP]).
+- At most 100 comments per box; the oldest goes **[A]**. Without a limit anybody could fill the storage.
+
+### 14.3 Ratings
+
+> **`/plot rate [# | next | purge]`** (`rt`) · `[plot]` · `soulplots.rate`; `purge`: `soulplots.admin.command.rate` · rare · player
+> **`/plot like`, `/plot dislike` `[next | purge]`** · `[plot]` · `soulplots.like`, `.dislike` · rare · player
+
+- One rating per player and plot, not for one's own. Without categories a number from 1 to 10 or a menu **[O13]**; with `ratings.categories` one after the other in a menu with the blocks `block-0` to `block-8` [S].
+- `next` leads to a plot one has not rated yet, better ones first [AN]. `ratings.use-likes` replaces the rating by likes; then `rate` does not exist.
+- `purge` deletes all ratings of the plot. `/plot list top` orders by average, weighted so that one single 10 does not win over many 9s **[A]**.
+
+## 15. Schematics, downloads, backups
+
+### 15.1 Schematics
+
+> **`/plot schematic <save | paste <name> | list | saveall <area>>`** (`sch`, `schem`; `exportall` = `saveall`) · `[plot]` · `soulplots.schematic`, `.save`, `.paste`, `.list`; `soulplots.admin.command.schematic.save`, `.paste` · common · plot; `saveall` from the console
+
+- Files lie in the folder `paths.schematics`. Written is Sponge's format `.schem`; read are `.schem` and the old `.schematic`, with the same code and limits as in SoulEdit (23.2).
+- A file as large as the plot is pasted from the lowest block or on top of the floor, as `schematics.paste-on-top` says. Others only with `paste-mismatches` (on): cut off at the plot's edge [S].
+- Names of files never lead out of the folder.
+
+### 15.2 Downloads
+
+> **`/plot download [schematic | world]`** (`dl`) · `[plot]` · `soulplots.download`, `.world`; `soulplots.admin.command.download` · common · plot
+
+- The original uploads the plot to a web service of its makers and gives the player two links, to download and to delete [S]. That service is theirs, and a build leaves the server without the admin having chosen it.
+- ***Proposal*** (decision 5): the same command and the same protocol, but the address `arkitektonika.backend-url` is empty by default. Then the file is written to the server's folder `downloads`, and the answer names it. Admins who enter an address get links as in the original.
+- `world` packs the plot as a small world. *Later.*
+- `/plot save` and `/plot load` belonged to a web interface that the original has given up; not taken over (section 27). `save` answers with a hint to `schematic save` and `backup save`.
+
+### 15.3 Backups
+
+> **`/plot backup <save | list | load <#>>`** · `[plot]` · `soulplots.backup`, `.save`, `.list`, `.load`; `soulplots.admin.backup.other` · common · plot
+
+- Blocks with contents, biomes and beings of a plot; not flags or members [BK]. At most `backup.backup-limit` (3) per plot, the oldest goes. With `automatic-backups` (on [S]) one is made before clearing and before `/plot set <component>`.
+- The original cannot do this for merged plots [BK]. Ours can: stored is the whole with its shape. It can be brought back as long as the plot has the same shape (difference, section 25).
+- Unchanged parts are left out, so the backup of an untouched plot is almost empty.
+- `delete-on-unclaim` (on) deletes them with the plot; for the 24 hours of grace see section 9.
+
+## 16. Plot worlds: setting up and generating
+
+### 16.1 Setting up
+
+> **`/plot setup`** (`create`) · `soulplots.admin.command.setup` · common · player
+
+- A guided setup: generator, kind of area, for partial areas its name and lowest and highest plot id, terrain, then the values of 16.2 one after the other, at last the world's name. Each step shows the default and takes `/plot setup <value>`; `back` and `cancel` are possible. At the end the world exists and the player stands in it [I].
+- **Our addition:** a click on "use all defaults" after the choice of the kind, because most servers change only size and road.
+- A world made by other means (Soulshale's settings, a multi-world plugin) with SoulPlots as its generator gets the default values, as in the original.
+- **As the server's first world:** the generator is named in Soulshale's settings before the world is made; the documentation shows the lines. The original needs the same step in `bukkit.yml` [I].
+
+> **`/plot area create [world[:id]] [key=value …]`** (`world`) · `soulplots.area.create` · rare · player for partial areas, otherwise any
+
+- Keys: `size`, `gap`, `height`, `type`, `terrain`, `main`, `floor`, `wall`, `border`; for `type` and `terrain` also the numbers older guides show [FO]. For partial areas the command then asks for two corners (`/plot area create pos1`, `pos2`) and a confirmation [FO]. The rectangle is widened to whole plots.
+
+> **`/plot area <list [page] | info [area] | tp <area> | regen>`** · `soulplots.area.list`, `.info`, `.tp`, `.regen` · rare · any, `tp` and `regen` player
+
+- `regen` makes the ground of a partial area anew, after confirmation. `info` shows number of plots, share of claimed ones, and settings.
+
+> **`/plot area single <name>`** · `soulplots.area.single` **[A]** · rare · player · *later, right after the first version*
+
+- The selection of SoulEdit becomes one plot in an ordinary world. Its lowest layer is the plot's height; a schematic of the original state is saved and comes back on `clear` and `delete` [SA].
+
+### 16.2 What a plot world looks like
+
+Settings of the area in `worlds.yml`, with the original's names and defaults [W]:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `plot.size` | 42 | side of a plot |
+| `plot.height` | 62 | height of the floor layer |
+| `plot.filling`, `plot.floor` | `stone`, `grass_block` | below the floor; the floor |
+| `plot.bedrock` | true | lowest layer of bedrock |
+| `plot.biome` | `forest` | biome of the whole world |
+| `plot.create_signs`, `plot.sign_material` | true, `oak_wall_sign` | sign at the corner of a claimed plot |
+| `plot.auto_merge` | false | join neighbours of the same owner on claiming |
+| `wall.filling`, `wall.height` | `stone`, 62 | body of the wall |
+| `wall.block`, `wall.block_claimed` | `stone_slab`, `sandstone_slab` | its top, unowned and claimed |
+| `wall.place_top_block` | true | whether there is a top at all |
+| `road.block`, `road.height`, `road.width` | `quartz_block`, 62, 7 | the road; width 0: no road |
+| `world.min_gen_height`, `max_gen_height` | -64, 319 | lowest and highest block generated |
+
+- Every block value is a block bucket. **Which block of a mixture comes where is ours:** fixed by the position, so a chunk that is generated again looks the same. The original's choice cannot be repeated; this shows only where new ground meets old (section 25).
+- Structures, caves, ores and trees do not appear with terrain `none`.
+- **Generating must not slow the server down:** section 24.
+- **Heights other than Vanilla's** need a data pack for the world, on Soulshale as on Paper.
+
+### 16.3 Roads and plots from schematics
+
+> **`/plot createroadschematic`** (`crs`) · `soulplots.createroadschematic` · rare · player
+> **`/plot debugroadregen <plot | region [height]>`** · `soulplots.debugroadregen` · rare · player
+> **`/plot regenallroads <area> [height]`** (`rgar`) · `soulplots.regenallroads` · rare · console, *player too*
+
+- `crs` saves the road beside the plot one stands in and the crossing as two schematics, in `schematics/GEN_ROAD_SCHEMATIC/<world>/`, named `sideroad` and `intersection`, as in the original [RS] **[O14]**. New chunks use them at once. `sideroad` serves all four sides, turned.
+- `debugroadregen plot` makes the road around one plot anew, `region` that of the region file, to try it out; `regenallroads` all of them. `height` is the air cleared above. It may be stopped with `/plot regenallroads stop` *(ours)* and goes on after a restart.
+- Roads that belong to a merged plot are left alone.
+- A file `plot.schem` in the same folder is placed in every plot on generation [SG]; clearing gives it back.
+- `schematics.paste-road-on-top`, `paste-on-top` and `use-wall-in-road-schem-height` decide the height [S] **[O14]**.
+- Contents of blocks (signs, chests) and beings in these schematics are placed too.
+
+### 16.4 Rules of an area
+
+| Key | Default | Meaning |
+|---|---|---|
+| `natural_mob_spawning`, `mob_spawner_spawning` | false | mobs appear by themselves; from spawners |
+| `misc_spawn_unowned` | false | things (frames, armour stands) may appear on unowned plots |
+| `event.spawn.egg`, `.breeding`, `.custom` | false, false, true | spawn eggs, breeding, beings made by plugins |
+| `world.gamemode` | creative | game mode of the world |
+| `world.border`, `border_size` | false, 1 | section 8 |
+| `flags`, `road.flags` | none | 7.1 |
+| `home.default`, `home.nonmembers` | `side` | section 11 |
+| `chat.enabled`, `chat.forced` | true, false | 14.1 |
+| `schematic.*` | off | section 9 |
+| `economy.*` | off, 100 each | section 19 |
+
+- `gamemode` is set when a player comes into the world, except with `soulplots.gamemode.bypass` **[A]**.
+
+### 16.5 Templates
+
+> **`/plot template export <area>`, `import <world> <template>`** · `soulplots.admin` · rare · any · *later*
+
+- A package with an area's settings and schematics, to set up the same world elsewhere. The original's packages may hold more; format **[A]**.
+
+## 17. Administration
+
+### 17.1 Purging
+
+> **`/plot purge <key:value …>`** · `soulplots.admin` · rare · any
+
+- `world:`, `area:`, `id:`, `owner:`, `shared:` (a player among the members), `unknown:true` (owner not known), `clear:true` (also clear the ground) [C]. All conditions must hold; at least one is required. Before the confirmation, the number of plots and the first ten are shown.
+
+### 17.2 Expiry
+
+- With `enabled-components.plot-expiry` (off). Any number of tasks under `auto-clear.<name>`, each with: `days` (90) since an owner was last online, `worlds`, `skip-account-age-days` (-1), `delete-if-owner-is-unknown` (false), `required-plots` (-1: always; otherwise only while an area has more plots than this, oldest first), `confirmation` (true), `threshold` and `calibration` (17.3) [S].
+- A plot is expired when **all** its owners were away long enough and no flag `keep` holds. Plots of the server never expire. Whether members count is not documented; we do not count them **[A]**.
+- With `confirmation`, staff with `soulplots.admin.command.autoclear` are asked when they enter an expired plot: delete, keep, later. Without it, plots are deleted one after the other, at low priority.
+- **Never on unsure ground:** if the last time online is unknown (data of players lost, first start after moving over), the plot is not expired; the console counts such cases. The original has the setting for unknown names only. Difference, section 25.
+- `ban-deleter` (off): banning a player deletes the player's plots. We ask staff first, whatever `confirmation` says **[A]**.
+
+### 17.3 Analysing plots, *later*
+
+- Ten values per plot from its columns: number of changes against the generated ground, variety of blocks, visible faces, block states, air, each as mean and spread [AN]. Weighted with `calibration`, their sum is the plot's complexity; expired plots below `threshold` are deleted. `/plot debugexec calibrate-analysis <percent>` finds the weights from ratings.
+- *Later*, because the exact formula is documented only roughly and `threshold -1` (delete all expired) is the default. The first version refuses a task with another threshold instead of ignoring it, because ignoring would delete too much.
+
+### 17.4 Condensing and trimming
+
+> **`/plot condense <area> <info | start | stop> [radius]`** · `soulplots.admin` · rare · any · *later*: moves plots from outside the radius to free places inside [WR].
+> **`/plot trim <world> [regenerate]`** · `soulplots.admin` · rare · any · *waits for Soulshale* (deleting chosen chunks of a plugin's world): removes chunks without claimed plots from the disk; they are generated again when needed [WR].
+
+- `chunk-processor.auto-trim` (chunks without claims are not saved) waits for the same. It is worth having: it keeps files of plot worlds small from the start.
+
+### 17.5 Limits per chunk
+
+- `enabled-components.chunk-processor` (off), `max-tiles` (4096), `max-entities` (512): beyond these numbers players cannot place further blocks with contents, SoulEdit's edits leave them out, and beings do not appear [CH]. The original also deletes surplus ones when a chunk is saved or loaded. We delete **beings only**, never blocks with contents: chests would be lost (difference, section 25). *Later.*
+
+### 17.6 The rest
+
+> **`/plot reload`** (`rl`) · `soulplots.admin.command.reload` · common · any: settings, areas' rules, texts, presets. What shapes the ground cannot change while the world is loaded; the answer names such values.
+> **`/plot debug`** · `soulplots.admin` · rare · any: versions, areas, number of plots, queue, which handlers are awake.
+> **`/plot debugallowunsafe`** · `soulplots.debugallowunsafe` · rare · player: until switched off, one may act in a plot while work is running on it **[A]**.
+> **`/plot database`**: 21.4.
+
+### 17.7 Clean roads
+
+- `kill-road-mobs`, `kill-road-items`, `kill-road-vehicles` (off), with `kill-owned-road-mobs` and `kill-named-road-mobs` [S]: beings and things on the road are removed. Looked at are only beings that Soulshale moves anyway, twice a second **[A]**.
+- `redstone.disable-unoccupied` (nobody in the plot) and `disable-offline` (no owner or member online) stop redstone there; plots of the server are excepted from the second [RN].
+
+## 18. Clusters
+
+*Later.* A cluster is a rectangle of plots with an owner of its own, helpers and invited players; only invited players may claim inside. It exists in areas of any kind; in partial areas it also shapes the ground.
+
+> **`/plot cluster <list | info | create <name> <X;Z> <X;Z> | delete | resize | invite | kick | leave | helpers <add | remove> | tp | sethome>`** (`clusters`) · `soulplots.cluster.<command>`, others' clusters `.other` · rare · player
+
+- `soulplots.cluster.<n>` limits their number, `.resize.expand`, `.shrink` the direction [C].
+- Rare, but servers with clusters lose the claiming rule if it is missing. Therefore the first version imports clusters, keeps them and **enforces the claiming rule**; managing them follows.
+
+## 19. Economy
+
+Needs a plugin that answers Soulshale's economy contract. Off by default (`enabled-components.economy`, and `economy.use` of the area).
+
+### 19.1 Prices
+
+- `economy.prices.claim`, `merge`, `sell`: a number or an expression with `{plots}`, the number of plots the player has [W]. Expressions follow WorldEdit's rules; SoulEdit's core reads them.
+- Money is taken after everything else has been checked and before the ground changes; if the work cannot start, it is given back. Whether admins pay is open **[O12]**; until then a permission of our own, `soulplots.admin.economy.bypass`, frees from prices.
+- `sell` is what the owner gets when deleting the plot **[O12]**.
+
+### 19.2 Selling to players
+
+- `/plot flag set price 500` offers a plot; `/plot list forsale` finds it. `/plot buy`, after confirmation, moves the money from buyer to seller, changes the owner, removes the flag and updates sign and wall. The buyer needs a free place in the limit or a grant [C].
+- Members and flags otherwise stay **[O12]**. Merged plots with several owners cannot be sold; the answer says why **[A]**.
+- **Money and plot change together:** if the server stops in between, at the next start either both have changed or neither has.
+
+## 20. Settings
+
+### 20.1 Files
+
+| File | Holds |
+|---|---|
+| `settings.yml` | everything for the whole server, below |
+| `worlds.yml` | areas (16.2, 16.4), in the form the original documents |
+| `components.yml` | presets (12.2) |
+| `texts/<language>` | messages |
+
+- **Names and defaults are the original's**; commented files are ours. Files of the original are read as they are (21.2).
+- `/plot setup` and `/plot area` write into `worlds.yml`; comments and order of a file edited by hand stay.
+- Format: YAML is needed to read the original's files. Whether our own files are YAML or TOML like those of SoulEdit and SoulGuard is for the architecture plan; for `worlds.yml` we advise YAML, since guides everywhere show it.
+
+### 20.2 `settings.yml`, taken over
+
+| Section | Keys |
+|---|---|
+| `redstone` | `disable-unoccupied`, `disable-offline`, `detect-invalid-edge-pistons` (always on) |
+| `enabled-components` | `rating-cache`*, `worldedit-restrictions` (true), `economy`, `plot-expiry`, `chunk-processor`, `kill-…` (17.7), `comment-notifier` (true), `ban-deleter`, `external-placeholders` (true), `component-presets` (true), `per-user-locale`, `default-locale`, `disable-beacon-effect-overflow` (true), `persistent-meta`* |
+| `auto-clear` | 17.2 |
+| `done`, `ratings`, `teleport`, `claim`, `limit`, `titles`, `confirmation`, `backup`, `chat`, `schematics`, `arkitektonika`, `paths` | as in the sections above |
+| `timeformat` | form and time zone of the time of claiming |
+| `queue` | `notify-progress`, `notify-interval`, `notify-wait`; `max-iteration-time` as our budget per tick (default 10 ms instead of 30, section 25) |
+| `paper-components` | `entity-pathing`, `creature-spawn`, `spawner-spawn`, `cancel-chunk-spawn` without the prefix |
+| `general` | `merge-replace-wall`, `always-show-explosions`, `invalid-blocks`, `scientific` |
+
+*always on in SoulPlots; the key is accepted.
+
+### 20.3 Not taken over
+
+| Keys | Reason |
+|---|---|
+| `platform`, `debug`, `updatechecker`, `update-notifications` | nothing to choose; versions come with Soulshale |
+| `uuid.*`, `extended-username-completion` | Soulshale knows its players; no cache of our own |
+| `fawe-components`, `queue.lighting-mode`, `update-edges`, `initial-batch-size` | one way of writing blocks, chosen for speed; light is always right |
+| `enabled-components.database`, `events`, `commands` | the plugin does not work without them |
+| `use-mvdwapi`, `web`, `tab-completions`; of `paper-components`: `paper-listeners`, `player-projectile`, `async-tab-completion`, `tile-entity-check` | belong to other plugins, a service given up, or Paper |
+| `database-purger` | the storage cannot hold orphaned entries |
+
+The import names each of these if its value differs from the default.
+
+## 21. Storage and moving over from PlotSquared
+
+### 21.1 Our storage
+
+- One storage for all areas in the plugin's folder; which form is for the architecture plan. No database server is needed, and none is offered: `mysql` is not supported (decision 3).
+- **What was answered is kept:** a claim, a member, a flag is on disk within one second, without the tick waiting for it. After a crash the storage is whole; what is lost is at most the last second.
+- Daily copies, the last seven are kept (difference, section 25).
+- Data of areas whose world is not loaded stays untouched.
+- `/plot database export` writes everything into one readable file, so nobody is locked in.
+
+### 21.2 What is taken over
+
+> **`/plot import [folder] [-n]`** · `soulplots.admin` · common · console
+
+| From | To | Notes |
+|---|---|---|
+| `config/worlds.yml` | `worlds.yml` | all kinds of areas; kinds of *later* are kept and named |
+| `config/settings.yml`, `components.yml` | ours | 20.2; the rest is listed |
+| `storage.db` (SQLite, with or without a prefix for its tables [ST]) | our storage | plots, owners, added, trusted, denied, flags, names, homes, merged directions, ratings, comments, clusters, grants, time of claiming **[O15]** |
+| `schematics/` | the same folder | including `GEN_ROAD_SCHEMATIC` |
+| Backups | *not in the first version* | their folder layout has to be seen first **[O15]** |
+| `user_data.db` | not needed | names come from the server |
+| Language files | not taken | our texts are ours |
+| Permissions | table in the documentation | `plots.` becomes `soulplots.`, one command in most permission plugins |
+
+- `-n` only shows what would happen. The old folder is never changed. The import refuses if plots exist already, unless `-f`, which adds missing ones and never replaces any.
+- At the end it lists: plots per area, unknown flags (kept), values it could not read, settings without a counterpart, areas without a world, owners without a name.
+- **Entries that contradict each other** (merged directions known by one side only, two plots with one id, members in two lists) are repaired by fixed rules and listed.
+
+### 21.3 Worlds
+
+- **Blocks need no conversion:** the world is an ordinary Minecraft world. What matters is the ground that will be generated from now on: chunks never visited, clearing, unlinking. It has to continue the old grid to the block **[O1]** and use the same road schematics **[O14]**.
+- **Check before the first change:** the import compares some saved chunks with what SoulPlots would generate there (roads of unmerged plots, heights) and warns if they do not fit. It then starts the area closed for clearing and unlinking until an admin agrees.
+- **The world's generator:** worlds moved from Paper carry the name of the original as their generator. Soulshale refuses to start a world whose generator is missing, which is right. Today the admin must allow the change in Soulshale's settings (`generation.switch`) for each world; the import prints the exact lines. Our proposal to Soulshale lets the plugin do it.
+- Until SoulPlots answers for such a world, nobody can get in; there is no moment without protection.
+
+### 21.4 Step by step
+
+1. Move the server to Soulshale as its guide says. Take out PlotSquared, put in SoulPlots; leave the folder `plugins/PlotSquared` where it is.
+2. **Data in MySQL:** while the original still runs, `/plot database sqlite` there writes it to the file the import reads [I].
+3. Start, `/plot import -n`, read the list, `/plot import`, restart.
+4. Change permissions `plots.` to `soulplots.`.
+
+> **`/plot database <export | backup | check>`** (`convert`) · `soulplots.database` · rare · console: takes the place of the original's conversion between SQLite and MySQL.
+
+- `/plot uuidconvert <online | offline>`: *later*, only for servers that change their mode.
+
+## 22. What SoulPlots offers other plugins
+
+### 22.1 Soulshale's protection contract
+
+| Question | Answer |
+|---|---|
+| `may` BREAK, PLACE, INTERACT, DAMAGE, ENTER | the decision of section 4 at this place |
+| `may_area` (being built) | for a box: allowed, denied or mixed with one bit per block. **Counts as editing with a tool:** added players are refused, `no-worldedit` refuses all (23.2) |
+
+- Soulshale asks providers one after the other until one says allowed or denied. **SoulPlots therefore only ever answers "denied" or "no opinion"** and asks to be placed first. So a region of SoulGuard inside a plot world is still heard, and one refusal of either is enough, as with the originals.
+- Answers come from any thread, from one consistent state, without waiting.
+
+### 22.2 Placeholders
+
+All of the original's [PH], with our prefix, and with the old one as long as no other plugin offers it, so that scoreboards go on working:
+
+- About the plot one stands in, `%soulplots_currentplot_…%`: `alias`, `owner`, `owners`, `members`, `members_added`, `members_added_list`, `members_trusted`, `members_trusted_list`, `members_denied`, `members_denied_list`, `can_build`, `xy`, `x`, `y`, `abs_xy`, `abs_x`, `abs_y`, `rating`, `biome`, `size`, `creationdate`, `flag_<flag>`, `localflag_<flag>` (only what is set on the plot) [CL].
+- About the player: `has_plot`, `plot_count`, `base_plot_count`, each also with `_<world>` or `_this`; `allowed_plot_count`, `total_grants`, `world_name`.
+- About the server: `server_plot_count`, `server_base_plot_count`, also per world.
+
+### 22.3 Events
+
+Before and after, where a plugin may refuse the first: claim, automatic claim (also with the plots chosen), merge, automatic merge, unlink with its reason, change of owner, delete, clear, component set, flag added or removed, denied, trusted, added, teleport to a plot with its cause, rating, marking as done, buying. Only after: entering, leaving, a being removed from the road [EV].
+
+As long as Soulshale does not say whether anybody listens, entering and leaving is told only with a setting, as in SoulGuard.
+
+### 22.4 Service, *later*
+
+A versioned table of functions: areas, plot at a place, plots of a player, all data of a plot, claim, clear, set flag, add and remove members, register a flag with type and default, limits given by a plugin [API]. The first version already keeps flags in one list with one entry each and passes all changes through one place, so this comes without a rebuild.
+
+**Java plugins that build on PlotSquared** (HoloPlots, Plot2Dynmap, PlotHider and others) do not find it with SoulPlots. An imitation of its Java interface would be a project of its own (decision 6).
+
+## 23. SoulKit, SoulEdit, SoulGuard and the WASM build
+
+### 23.1 What SoulPlots needs from SoulKit
+
+SoulKit is built soon. The first table is what **its design has to allow from the start**, because adding it later would change how every command is described; the second can be added when SoulPlots begins.
+
+| Allowed for from the start | Why |
+|---|---|
+| An optional argument **before** the subcommand, taken only if it fits (`/plot 3;-2 clear`) | nearly every command of SoulPlots; suggestions and help must know it |
+| One root with many names, also a digit (`/2`), and many names per subcommand | 2.1 |
+| Two paths to one subcommand (`sethome`, `set home`) without describing it twice | 2.1 |
+| An argument with several players: commas, `*`, offline names, UUIDs, looked up off the tick, before the command's body runs | 2.4; SoulGuard's owners and members are the same case |
+| **Confirmation** as an outcome of a command: the question, a time limit, a click, and running with the state checked again; also a confirmation **by another player** | 2.5, 13.1 |
+| Arguments whose suggestions depend on an earlier one (value after the flag) | 7.1; SoulGuard's `/rg flag` as well |
+| Settings with a free number of named sections, each with a whole set of fields and defaults (areas, expiry tasks, presets) | 16, 17.2, 12.2; and writing single values back without losing comments |
+| Reading YAML besides TOML | 20.1; SoulGuard's regions, too |
+
+| Can be added later | Why |
+|---|---|
+| Data per player with an open list of fields, on disk, for offline players too | switches, grants, stored game mode and flight |
+| Highest number of a permission `x.<n>` | 2.6 |
+| Titles, action bars, menus' texts from language files | 7.4, 12.2 |
+| Waiting before a teleport, broken off by moving | 11 |
+| Progress messages for long work | 2.8 |
+
+Storage, plots, menus and reading SQLite stay in SoulPlots until a second plugin needs them.
+
+### 23.2 SoulEdit
+
+**As a library.** SoulPlots must write very many blocks, quickly and within a budget: clear, merge, copy, swap, paste, regenerate. SoulEdit's core has this already or gets it: writing by sections, patterns, clipboard, schematic formats, expressions. SoulPlots uses this crate and does not repeat it. **It never needs the plugin SoulEdit on the server.** The original needs WorldEdit.
+
+- The architecture plan decides whether these parts stay in `souledit-core` or move to a crate of their own. Needed either way: use without commands, sessions and history; a source of blocks that is a function (the generator) as well as a clipboard; several plots at a time with one budget.
+- **One budget:** if SoulEdit and SoulPlots both work in the same tick, their times add up. Soulshale's planned "time left in this tick" solves it for all plugins; until then the sum of both defaults stays below 20 ms.
+
+**As a plugin on the same server**
+
+- Edits reach only plots the player may edit: owner and trusted, in unowned plots and on roads only with `soulplots.admin.build.unowned`, `.road` [WE]. SoulEdit asks the protection contract and leaves out what is refused.
+- **Added players may build by hand but not edit** [M]. `may` cannot tell the two apart, `may_area` can, because only tools ask it. Until it exists, an added player with an owner online can use SoulEdit in this plot. This is a stopgap, not intended.
+- `soulplots.worldedit.bypass` with `/plot toggle worldedit` lifts the limits for oneself [WE]. `enabled-components.worldedit-restrictions` false lifts them for all.
+- The original also forbids some WorldEdit commands and limits iterations and volume (50 million) for players without bypass [WE]. SoulEdit has limits of its own for this, so SoulPlots adds none.
+- `/plot area single` and the corners of partial areas read SoulEdit's selection.
+- `//wea` in SoulEdit shows the area one may edit; SoulPlots answers with the plot.
+
+### 23.3 SoulGuard
+
+Both protect, with different rules: SoulGuard asks regions with priorities, parents and groups; SoulPlots asks one plot with tiers. **The decision stays separate; everything before it is the same** and must be built once:
+
+| Shared | Today in SoulGuard's plan |
+|---|---|
+| which block, item or being belongs to which class (door, container, vehicle, animal …) | `core::catalog` |
+| who acts: arrow → shooter, TNT → who lit it, piston → its place | `core::decide`, handlers |
+| which events there are, which questions each one asks and at which places, and how a refusal is carried out (give the item back, send the block again, take single blocks out of an explosion) | `core::rule`, `handler` |
+| handlers that rest until something needs them | `wake` |
+| following players from block to block; game mode and flight given back, also after a crash | `players`, `effects` |
+
+- ***Proposal*** (decision 4): SoulGuard is built first and keeps these parts free of regions: they ask "may this subject do this kind of action here?" and get an answer. When SoulPlots starts, they move into a crate of their own beside SoulKit. SoulGuard's packages G2 to G10 should know this now; it costs them a trait at the border, nothing more.
+- **Together on one server:** each decides for itself, one refusal is enough. SoulGuard's regions inside plot worlds go on working, for example for a spawn. In a world where only SoulPlots protects, SoulGuard rests.
+- SoulPlots needs neither SoulGuard nor SoulEdit.
+
+### 23.4 The WASM build
+
+Soulshale does not let WASM plugins generate worlds or offer services of their own. So the WASM build of SoulPlots
+
+- **can:** partial areas with terrain `none` or `all` in ordinary worlds (the ground is written as an edit, not generated), later single plots; protection, commands, flags, members, everything that needs no generator.
+- **cannot:** plot worlds. `/plot setup` says so and names the native package; a world that needs our generator does not start. No service for other plugins (22.4), no work on several threads, so large clearing takes longer.
+
+A plugin for plots without plot worlds is of little use. ***Proposal*** (decision 2): keep the code free of anything that hinders WASM, but publish a WASM package only when Soulshale lets WASM plugins describe such a world.
+
+## 24. Goals
+
+Speed ranks before memory, a correct answer before both. The numbers are goals to be measured, not promises. They follow from measurements with SoulEdit on Soulshale: writing 1 million blocks takes 0.11 to 0.16 s of a tick's time in total, reading them about 2 ms.
+
+### 24.1 The hot paths
+
+| Path | How often | What makes it cheap |
+|---|---|---|
+| Which plot is this block in? | every protected event, every step | arithmetic on the grid, then one look into a table; no search |
+| May this player do it? | every block, hit, click | owner and lists sorted by UUID; flags of a plot in a compact set; area defaults merged in advance |
+| Fluids, pistons, growth, spawning | thousands per tick, without players | same chunk, same plot in most cases; handlers rest while no loaded world has plots |
+| Movement | every step of every player | compare block and cell; go on only if the cell changes |
+| Generating | up to thousands of chunks per second, many threads | layers as ready-made chunk sections; only roads and patterns differ; everything prepared per area once |
+| Clearing, merging, moving | rare, but up to 100 million blocks | whole sections; skip those that are already right; budget per tick |
+| Caps | every new being | counts per plot kept up to date instead of counting beings in all chunks each time |
+
+### 24.2 Targets
+
+| Goal | Value | Reason |
+|---|---|---|
+| **Idle:** no area in any loaded world | no handler awake, no task per tick, below 1 MB | as in SoulGuard |
+| Areas exist, nobody online | below 0.05 ms per tick | only nature in loaded chunks |
+| Find the plot at a block | below 50 ns, the same with 10 and with 100,000 plots | arithmetic and one look |
+| Decide about an action | below 0.3 µs on average, 1 µs at most, without allocating | block events come in tens of thousands per second |
+| Step inside the same plot | below 30 ns | 500 players, 20 steps a second: 0.3 ms per second |
+| Generate a chunk of a flat plot world | not slower than Soulshale's own flat world by more than a quarter | flying must not run ahead of it |
+| The same with road schematics | at most twice that | |
+| Clear a plot of 42 × 42 | below 1 s, at most 10 ms per tick | 0.68 million blocks, about 0.1 s of work |
+| Clear a plot of 512 × 512, built on up to half its height | below 40 s, the same limit per tick | 100 million blocks, a third of the sections already empty |
+| Clear a plot nobody has built on | below 0.1 s | comparing instead of writing |
+| Merge two plots of 42 × 42 | below 0.5 s | 0.1 million blocks |
+| Swap two plots of 42 × 42 | below 2 s | reading and writing both |
+| Memory for clearing, copying, pasting | below 64 MB, whatever the size | chunk by chunk |
+| Claim, answered | in the same tick; on disk within 1 s | |
+| `/plot auto` with 100,000 plots | below 0.1 ms | the next free plot is remembered, not searched from the centre |
+| 100,000 plots, 3 members and 3 flags each, in memory | below 25 MB | about 150 bytes of data each |
+| Start with 100,000 plots | below 1 s | |
+| Import of 100,000 plots | below 30 s | |
+
+All of them are measured on a prepared world, together with a number that shows what a tick costs with and without SoulPlots: 100 players building, pistons and fluids running.
+
+## 25. Differences from the original
+
+| Difference | Reason |
+|---|---|
+| Permissions `soulplots.*` instead of `plots.*` | own plugin, as with SoulEdit and SoulGuard; a table and one bulk command of the permission plugin help |
+| No MySQL; own storage; the original's data only imported | nothing in the documentation needs a shared database; a server beside the server costs start time and can fail |
+| Unreadable plot data closes the areas instead of showing plots as free | loss of data: strangers could claim and clear |
+| Daily copies of the storage | loss of data |
+| Clearing, merging and moving go on after a restart | loss of data: half a plot, half a swap |
+| Backups for merged plots | loss of data |
+| Deleted plots can be brought back by admins for 24 hours | loss of data |
+| `unlink` names the blocks that will be lost and makes a backup | loss of data |
+| Expiry leaves out plots whose owner's last visit is unknown | loss of data: after moving over, every plot would be affected |
+| Surplus blocks with contents in a chunk are never deleted, only prevented | loss of data |
+| `build.other` and `destroy.other` work without `interact.other` | the original's documentation names it as a trap; nobody can rely on the opposite |
+| Budget per tick 10 ms instead of 30 | speed: a tick has 50 ms for everything |
+| Counting for caps is kept up to date | speed |
+| Mixtures of blocks are placed by position, not at random | speed (no state between threads), and the same chunk always looks the same |
+| Downloads go to the server's folder until the admin enters an address (*Proposal*) | licence and privacy: the web service belongs to the original's makers |
+| Forbidden blocks for components are shipped as tags | the same effect, also for new versions of Minecraft |
+| WorldEdit is not needed | Soulshale; patterns and schematics come from SoulEdit's core |
+| No commands or iterations of WorldEdit forbidden | SoulEdit's own limits do it |
+| `/plot setup` can take all defaults at once | addition, changes nothing else |
+| `/plot import`, `/plot regenallroads stop`, `/plot database export`, `backup`, `check` | additions; moving over |
+| Trees that would cross a border do not grow; compass and trimming come later | Soulshale, until the gaps are closed |
+| No plot worlds in the WASM build | Soulshale |
+
+## 26. Where the public documentation is silent or contradicts itself
+
+### 26.1 Contradictions, and what we take
+
+| Topic | Sources | We take |
+|---|---|---|
+| Backups on destructive commands | settings page: on; backups page: off | on, the settings page is newer |
+| `max-tiles` | settings page: 4096; chunk page: 3 | 4096 |
+| Flag `chat` | text: false switches off; default "false" | default true, **[O11]** |
+| `snow-form`, `snow-melt` | texts say the opposite of the defaults | the defaults, **[O11]** |
+| `fly` | flags page: yes/no; API: enabled, disabled, default | the API |
+| `done` | commands page: nobody can build; setting: off | the setting, **[O13]** |
+| `worlds.yml`: `plot.size`, `plot.height` | comments speak of the road | side of the plot, height of the floor |
+| Permission for blocked commands | two different names on two pages | `…admin.interact.blockedcommands`; the import table names both |
+| Flag of a plot's title | example sets `title`, table says `plot-title` | `plot-title` |
+| `chatspy`, `chat-spy` | both occur | both work |
+| `plots.admin.area.sudo` | named without a meaning | not taken over |
+
+### 26.2 To be observed before coding
+
+On a server with the original, from outside, with scripted players, as was done for SoulGuard:
+
+| | Question | Matters for |
+|---|---|---|
+| **O1** | Exact position of plot 1;1, walls and roads for even and odd widths; direction of ids; signs' place | imported worlds, **must be right to the block** |
+| **O2** | Added players: which owner counts on merged plots; plots of the server | 4.1 |
+| **O3** | `*` in one list and the player in another; `remove *` | 4.1, 10 |
+| **O4** | Which blocks belong to `use`, which to `device-interact`; buckets; beings in several categories | 5 |
+| **O5** | Merging: base plot, flags, members, owners of the whole; change of owner of a merged plot | 2.3, 7.1, 9, 13 |
+| **O6** | Explosions at borders: blocks and beings; fluids and pistons at the edge of merged plots | 6 |
+| **O7** | Which commands ask for confirmation, and when | 2.5 |
+| **O8** | How often and where refusals are told | 2.7 |
+| **O9** | Alias: length, characters, unique where | 12.1 |
+| **O10** | Numbered permissions for flag values and list lengths; what holds without a number | 7.1, 10 |
+| **O11** | Real defaults of `chat`, `snow-*`, `fall-damage`, amounts of `feed` and `heal`; values of `keep`; a few flags missing in the table | 7 |
+| **O12** | Economy: when `sell` is paid, what bypasses prices, what stays when buying | 19 |
+| **O13** | `setowner` by owners; scale of `rate`; what `done` stops | 9, 12.3, 14.3 |
+| **O14** | Components `outline`, `wall`, `middle`; road schematics: size, turning, height | 12.2, 16.3; **matters for imported worlds** |
+| **O15** | Tables and columns of `storage.db`, values for "everybody" and "the server", folder of backups; the original can fill them with known data | 21.2, **the import cannot be written without it** |
+| **O16** | Which names of the main command run | 2.1 |
+
+A file `storage.db` that the original wrote on our server is data, not source; reading its structure is observing. O1, O14 and O15 come first, everything about imports depends on them.
+
+## 27. The first version and what can come later
+
+### 27.1 The first version
+
+Plot worlds and partial areas with setup, road schematics and generation; claiming, limits, grants; all member commands; all flags of section 7 except those waiting for Soulshale; info, list, visit, home; clear, delete, copy, move, swap, merge, unlink; components, presets, biome, music; done, ratings, likes; plot chat and comments; schematics, download to the folder or an address, backups; expiry by days, purge; economy with buying; border; clean roads; placeholders, protection contract, events; import. With it a normal server using the original can move over.
+
+### 27.2 Later
+
+Each has its place already and needs no rebuild:
+
+| What | Why not at once |
+|---|---|
+| Single plots from a selection | right after; needs SoulEdit's selection |
+| Managing clusters | rare; the claiming rule is there at once |
+| Condense | rare |
+| Templates, `download world` | rare; the format is not documented |
+| Analysis of plots, `threshold`, calibration | the formula is not documented exactly; off by default |
+| Limits per chunk | off by default; caps per plot are there at once |
+| Import of backups; `uuidconvert` | need observing; rare |
+| Service and own flags for other plugins | nobody can use it yet |
+| Each plot a world of its own | rare, a project of its own |
+
+**Waits for Soulshale**
+
+| What | For what |
+|---|---|
+| Augmented worlds and terrain `ore`, `road` in partial areas | generating Vanilla's ground apart from the world, for clearing |
+| `/plot trim`, `auto-trim` | deleting or not saving chosen chunks of a plugin's world |
+| Trees and bone meal over borders | the list of blocks |
+| `/plot target` | compass of one player |
+| Riders of animals at the border | movement of riders |
+| Changing an imported world's generator without editing settings | a flag for loading a world |
+| Plot worlds in the WASM build | generators for WASM |
+
+### 27.3 Left out for good
+
+| What | Why |
+|---|---|
+| MySQL | section 25 |
+| `/plot save`, `/plot load`, `web.*` | belong to a web interface the original has given up itself |
+| `/plot debugexec` with scripts, `allcmd`, `addcmd` | runs JavaScript inside the plugin; what is useful of it has its own command (17.3) |
+| `/plot debugpaste` | sends settings to a foreign server |
+| `debugsavetest`, `debugloadtest`, `debugimportworlds`, `relight`, `toggle debug` | tools of the original's developers |
+| Update checker | Soulshale's matter |
+| Settings of section 20.3 | reasons there |
+| Import from PlotMe | the original has dropped it, too; servers go by way of an old version |
+
+## 28. Licence
+
+- PlotSquared is under the **GPL, version 3**. There is one edition: the finished file is sold on SpigotMC, the source is public. It is not offered on Modrinth or Hangar. Versions up to 1.12.2 of Minecraft are a separate, ended line.
+- Our plugins are under Apache-2.0. The GPL would extend to anything that contains parts of the original. **What follows:** nothing of it may go into SoulPlots: no code, no translated code, no texts, no messages, no documentation, no default files with their comments, no schematics or images. Names of commands, flags and settings, defaults and the form of data files are needed so that users find their way; they are used as facts, everything around them is written new.
+- Whoever works on SoulPlots does not open the original's repository. Its documentation links to source files under nearly every command; these links are not followed. Descriptions of issues sometimes quote code; such parts are not used.
+- The name "PlotSquared" appears only where it is needed to say what SoulPlots replaces or imports. No logo; the page says that there is no connection to IntellectualSites. The web service for downloads is theirs, too (15.2).
+- This is our reading, not legal advice.
+
+## 29. Open decisions on the scope
+
+1. **Permissions:** only `soulplots.*`, with a table for changing over. *Proposal:* yes. (2.6)
+2. **WASM:** no package until WASM plugins can describe worlds. *Proposal:* yes. (23.4)
+3. **MySQL:** neither for running nor for the import. *Proposal:* yes. (21)
+4. **Shared protection** with SoulGuard as a crate of its own, prepared while SoulGuard is built. *Proposal:* yes. (23.3)
+5. **Downloads** to the server's folder unless the admin enters an address. *Proposal:* yes. (15.2)
+6. **Java plugins that need PlotSquared** do not find it; the page says so. *Proposal:* yes. (22.4)
+7. **Observing the original** on a test server before the architecture plan is finished. *Proposal:* yes. (26.2)
+8. **First version** as in 27.1, single plots right after it. *Proposal:* yes.
+
+## 30. Commands and permissions at a glance
+
+`[plot]`: takes a plot in front. Admin: permission for other people's plots. All names below start with `soulplots.`; the original's start with `plots.`.
+
+| Command | Aliases | [plot] | Permission | Admin |
+|---|---|---|---|---|
+| help | ? | | use | |
+| confirm | | | confirm | |
+| info | i | yes | info | admin.info.force |
+| list | l, find, search | | list, list.<filter> | |
+| near | | | near | |
+| caps | | yes | caps | admin.caps.other |
+| target *(waits)* | | | target | |
+| home | h | | home | |
+| visit | v, tp, teleport, goto, warp | | visit, visit.<kind> | admin.visit.untrusted |
+| middle | center, centre | yes | middle | |
+| claim | c | yes | claim, plot.<n>, claim.<schematic> | admin.command.schematic |
+| auto | a | | auto, auto.mega | admin.command.schematic |
+| buy | | yes | buy | |
+| grant | | | grant, grant.check, .add | |
+| setowner | owner, so, seto | yes | set.owner | admin.command.setowner |
+| delete | dispose, del | yes | delete | admin.command.delete |
+| trust | t | yes | trust, trust.<n>, .everyone | admin.command.trust |
+| add | | yes | add, add.<n>, .everyone | admin.command.add |
+| deny | d, ban | yes | deny, deny.<n>, .everyone | admin.command.deny |
+| remove | r, untrust, ut, undeny, ud, unban | yes | remove | admin.command.remove |
+| kick | k | yes | kick | admin.command.kick |
+| leave | | | leave | |
+| merge | m | yes | merge, merge.<n>, .all, .other, .keeproad | admin.command.merge, .other.offline |
+| unlink | u, unmerge | yes | unlink | admin.command.unlink |
+| sethome | sh, seth, set home | yes | set.home | |
+| alias | setalias, sa, name, rename, setname, seta, nameplot | yes | alias.set, .remove | admin.alias.set, .remove |
+| desc | setdescription, setdesc, setd, description | yes | set.desc | |
+| set | s | yes | set, set.<component> | admin.unsafe |
+| components | | | components | admin.components.other |
+| setbiome | biome, sb, setb, b | yes | set.biome | |
+| music | | yes | music | admin.music.other |
+| flag | setflag, f | yes | flag, flag.<command>, set.flag.<flag>.<value> | set.flag.other |
+| clear | reset | yes | clear | admin.command.clear |
+| copy, move, swap | copypaste, –, switch | yes | copy, move, swap | admin.command.<command> |
+| done | submit | yes | done | admin.command.done |
+| continue | | yes | continue | admin.command.continue |
+| toggle | chat, wea | | toggle, toggle.<switch> | admin.command.chat, .autoclear, worldedit.bypass |
+| comment | msg | yes | comment | |
+| inbox | | yes | inbox, inbox.<right>.<box> | |
+| rate | rt | yes | rate | admin.command.rate |
+| like, dislike | | yes | like, dislike | admin.command.rate |
+| schematic | sch, schem | yes | schematic, schematic.<command> | admin.command.schematic.save, .paste |
+| download | dl | yes | download, download.world | admin.command.download |
+| backup | | yes | backup, backup.<command> | admin.backup.other |
+| setup | create | | | admin.command.setup |
+| area | world | | area, area.<command> | |
+| createroadschematic | crs | | createroadschematic | |
+| debugroadregen | | | debugroadregen | |
+| regenallroads | rgar | | regenallroads | |
+| purge, debug, import | | | | admin |
+| condense, trim, template *(later)* | | | | admin |
+| cluster *(later)* | clusters | | cluster, cluster.<command>, cluster.<n> | cluster.<command>.other |
+| database | convert | | database | |
+| reload | rl | | | admin.command.reload |
+| debugallowunsafe | | | debugallowunsafe | |
+| plugin | version | | use | |
+
+**Without a command:** `permpack.basic`, `.basicflags`, `.basicinbox`; `comments.notifications.enabled`; `projectile.other`, `.unowned`; `teleport.delay.bypass`; `gamemode.bypass`; `flag.notify-enter.bypass`, `flag.notify-leave.bypass`; `admin.chat.bypass`, `admin.border.bypass`, `admin.economy.bypass`, and everything in section 4.3.
+
+## 31. Sources
+
+Read in December 2026. Pages without another address are below `https://intellectualsites.gitbook.io/plotsquared/`.
+
+| Letter | Page |
+|---|---|
+| [AN] | `optimization/plot-analysis` |
+| [API] | `api/api-documentation`, `api/flag-api` |
+| [BB] | `features/block-bucket` |
+| [BK] | `features/plot-backups` |
+| [BP] | `permissions/bypass-permissions` |
+| [C] | `features/commands` |
+| [CH] | `optimization/chunk-processor` |
+| [CL] | `Changelog` in the older wiki, https://github.com/IntellectualSites/PlotSquared-Documentation/wiki |
+| [CP] | `customization/plot-component-presets` |
+| [CS] | `features/chestshop-compatibility` |
+| [EV] | `api/event-api` and the list of events in the API documentation |
+| [F] | `features/plot-flags` |
+| [FO] | the makers' post in Sponge's forum, https://forums.spongepowered.org/, "PlotSquared - Grief Protection" |
+| [I] | `getting-started/installation` |
+| [IS n] | description of an issue, https://github.com/IntellectualSites/PlotSquared/issues |
+| [JD] | API documentation, https://intellectualsites.github.io/plotsquared-javadocs/ |
+| [M] | `features/plot-membership-tiers` |
+| [PC] | `customization/plot-components` |
+| [PH] | `customization/placeholders` |
+| [PP] | `permissions/permission-packs` |
+| [RN x] | release notes, https://github.com/IntellectualSites/PlotSquared/releases |
+| [RS] | `schematics/road-schematic` |
+| [S] | `configuration/settings` |
+| [SA] | `customization/single-plot-area` |
+| [SC] | `schematics/schematic-on-claim` |
+| [SG] | `schematics/schematic-generation` |
+| [ST] | `configuration/storage` |
+| [VT] | `features/vanilla-tags` |
+| [W] | `configuration/worlds` |
+| [WE] | `features/worldedit-features` |
+| [WR] | `optimization/world-reduction` |
+
+What the older wiki says was used only where the present pages are silent.
