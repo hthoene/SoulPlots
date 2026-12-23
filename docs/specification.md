@@ -127,7 +127,7 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 ### 2.8 Long work
 
 - Clearing, copying, merging, pasting and regenerating run in the background within a time budget per tick. The player hears at once that it began and, for long work, how far it is: first after 5 seconds, then every 5 seconds (`queue.notify-wait`, `queue.notify-interval`) [S].
-- **One piece of work per plot at a time.** A second command for the same plot is refused with the name of the running one. While a plot is being cleared, moved or swapped, nobody may build on it.
+- **One piece of work per plot at a time.** A second command for the same plot is refused with the name of the running one. While a plot is being cleared, moved, swapped, merged or unlinked, nobody may build on it, and pistons, fluids, falling blocks and explosions change nothing there.
 - **Stopping the server** finishes the chunk at hand and remembers the rest; the work goes on after the start. A cleared or merged plot is therefore never left half done (difference, section 25). The original has a comparable setting only for roads, `persistent-road-regen` [S].
 
 ### 2.9 When something fails
@@ -270,7 +270,9 @@ The catalogue of actions (what is a door, a container, a vehicle, an animal; who
 | What a stranger does | Permitted by |
 |---|---|
 | break a block, fill a bucket | `break` with this block in its list |
-| place a block, empty a bucket | `place` with this block; for a bucket the fluid **[A]** |
+| place a block, empty a bucket | `place` with this block; for a bucket the fluid **[A]**, never `use` with the clicked block [IS 4851] |
+| put out one's own fire in a cauldron or in powder snow | `use` with the cauldron, `break` with the snow **[A]**; refused silently [IS 3034] |
+| use a spawn egg, on a block or on water | needs building rights **[A]** [IS 2245]; for members only if the area allows `event.spawn.egg` (16.4) |
 | use a door, button, lever, container, bed, anvil … | `use` with this block |
 | step on a pressure plate | `use` with this block, or `device-interact`; refused silently **[O4]** |
 | walk through a tripwire | always permitted **[O4]** |
@@ -300,7 +302,8 @@ The catalogue of actions (what is a door, a container, a vehicle, an animal; who
 | trade with a villager | `villager-interact` |
 | right click on a player | `player-interact` |
 | place, break paintings, frames, leash knots | `hanging-place`, `hanging-break`; turning what is in a frame: `misc-interact` **[O4]** |
-| place, use, break armour stands and similar | `misc-place`, `misc-interact`, `misc-break` |
+| place, use, break armour stands and similar, cushions among them **[A]** | `misc-place`, `misc-interact`, `misc-break` |
+| light the TNT inside a sulfur cube, give the cube a block or take it | `hostile-interact` **[A]** |
 | use interaction entities | `interaction-interact` [JD] |
 | place, ride, break a boat or minecart | `vehicle-place`, `vehicle-use`, `vehicle-break` |
 | shoot, throw | `projectiles` for guests; on other people's plots without the flag: `soulplots.projectile.other`, on unowned ones `soulplots.projectile.unowned` [C] |
@@ -309,6 +312,9 @@ The catalogue of actions (what is a door, a container, a vehicle, an animal; who
 | pick up items | permitted, unless `drop-protection` |
 
 - **Owner, trusted and (with an owner online) added players** may do all of this, except hurting players without `pvp`.
+- **Things with two halves** (doors, beds, tall plants) ask at both halves: neither may lie on the wall or beyond [IS 3483]. A double chest is asked at both halves when it is opened.
+- **A bucket** is asked at the block that gets or loses the fluid, not at the one clicked: a slab or fence in the wall belongs to the road [IS 4639].
+- **What one holds is a question of its own:** a block that `use` opens permits no bucket, block or being at that place, also while sneaking; and food or a book in the hand opens no container [IS 945].
 - **Animals and monsters that hurt a member** are not a matter of protection; `invincible` stops all damage.
 - **Members and PvE:** members may hurt animals and monsters on their plot without any flag **[A]**.
 - Where a being fits several categories, attacking asks for the narrowest one (tamed before animal); using a tamed animal is permitted by either of `animal-interact` and `tamed-interact` **[O4]**.
@@ -319,23 +325,24 @@ The rule behind all rows: a thing belongs to the plot it is in; the road, walls 
 
 | Case | What happens |
 |---|---|
-| **Piston** at the edge | Moves only blocks whose old and new place are in its own plot. One block beyond, the wall included, stops the whole movement **[O6]**. Slime and honey machines are the same case. |
+| **Piston** at the edge | Moves only blocks whose old and new place are in its own plot. One block beyond, the wall included, stops the whole movement **[O6]**. Slime and honey machines, extended pistons that are placed, and pistons without a head are the same case [IS 1484, 2729]. In a merged plot the former road is inside, so pistons work there [IS 4232]. |
 | Pistons placed over the edge by an edit | Stopped the same way. In the original only with `redstone.detect-invalid-edge-pistons` [S]; for us it costs nothing extra, because every piston is asked anyway. |
-| **Water and lava** | Flow only inside their plot, never over the wall, on the road or into a neighbour **[O6]**. `liquid-flow` disabled stops them inside, too; enabled lets them flow where the area forbids it. On the road they stand still. |
-| **Dispenser** | May place, light or empty only inside its plot; arrows from it carry its plot. |
+| **Water and lava** | Flow only inside their plot, never over the wall, on the road or into a neighbour **[O6]**. `liquid-flow` disabled stops them inside, too; enabled lets them flow where the area forbids it. On the road they stand still; also as wall or border, for which `/plot set border water` may choose them [IS 4925]. Flowing water carries no being out of the plot past a cap **[A]**. Below the lowest and above the highest height to build at, the same holds [IS 3582]. |
+| **Dispenser** | May place, light or empty only inside its plot, whatever the item is: buckets, boats, armour stands, spawn eggs (only with `event.spawn.egg`), TNT, and items whose data (`dispense_behavior`, since 26.4) makes the dispenser do something. Arrows from it carry its plot. |
 | **Hopper** | Pulls and pushes only inside its plot; on refusal nothing moves, and nothing breaks **[A]**. |
-| **Explosion** | Destroys blocks only with `explosion` true, and only in the (merged) plot where it started: the road, the wall and other plots stay, even if `explosion` is on there, too. Beings and players are hurt only with `pve` true, the owner as well, and only in this plot **[O6]**. With `general.always-show-explosions` the effect is seen even if nothing breaks [S]. |
-| **Falling sand** | Falls inside its plot, over a merged plot's former road too. Over the wall or the road it disappears, without an item **[O6]**. |
+| **Explosion** | Destroys blocks only with `explosion` true, and only in the (merged) plot where it started: the road, the wall and other plots stay, even if `explosion` is on there, too. Beings and players are hurt only with `pve` true, the owner as well, and only in this plot **[O6]**. TNT, a minecart or a sulfur cube with TNT that moved into another plot after it was lit or put down breaks nothing there **[A]**; a wither breaks no wall [IS 4049]. With `general.always-show-explosions` the effect is seen even if nothing breaks [S]. |
+| **Falling sand, anvils, dripstone, sulfur spikes, icicles** | Fall inside their plot, over a merged plot's former road too. Over the wall, the road or another plot they disappear, without an item **[O6]**; also when they come through a portal. |
 | **Trees, huge mushrooms** | Only the blocks inside the plot grow. *Until Soulshale names the blocks of a growing tree, one that would cross the border does not grow at all.* |
 | **Bone meal, grass, vines, mycelium, sculk, fire** | Spread only inside the plot, each with its own flag (7.3). |
 | **Arrow, potion, trident** | The shooter counts at the place of the hit. A cloud harms only beings in the plot where it lies **[A]**. |
 | **Mob that walks out** | With `paper-components.entity-pathing` (on by default) mobs plan no way out of their plot [S]. A mob that gets out in spite of that is removed on the road only if the area says so (17.7). |
-| **Boat, minecart** | May not leave the plot with nobody in it **[A]**. With a rider: the rider's rights at the new place count. |
+| **Copper golem, jukebox under a chest** | As a hopper. *Waits for events of Soulshale;* until then only `entity-pathing` keeps golems in their plot. |
+| **Boat, minecart** | May not leave the plot with nobody in it **[A]** [IS 1633]. Guests can push them by walking into them, as in the original [IS 3552]; `strict.pushing-vehicles` closes that (20.4). With a rider: the rider's rights at the new place count. |
 | **Leashed or ridden animals on the road** | Stay, unless `kill-owned-road-mobs`. |
 | **Beacon** | Acts only on players in its own plot (`disable-beacon-effect-overflow`, on by default) [S]; `beacon-effects` false switches it off in this plot. |
 | **Ender pearl, chorus fruit** | As going there on foot: refused where the player is denied. |
 | **Portal** | With `deny-portals` none can be made. A nether portal that would place blocks outside its plot is refused. |
-| **Player pushed over the border** | Entry rules hold for every way of getting there: walking, riding, gliding, pistons, teleports. |
+| **Player pushed over the border** | Entry rules hold for every way of getting there: walking, riding, gliding, flying as a spectator, pistons, teleports also from another world, getting onto a boat, animal or cushion beyond the border and getting off there [IS 3008, 861, 3782]. |
 | **Sponge, wind charge, dragon egg** | A sponge dries only its plot; a wind charge moves doors and buttons only where its thrower may use them; the dragon egg jumps only inside the plot. |
 
 In partial areas inside an ordinary world the same holds at the outer edge. The wilderness outside is not protected; things from outside may not act inwards.
@@ -401,7 +408,7 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 | `ice-form`, `ice-melt` | no | ice forms, melts |
 | `snow-form`, `snow-melt` | no, yes **[O11]** | snow forms, melts |
 
-**Caps:** `entity-cap` (all beings and things), `mob-cap` (animals, villagers, tamed, monsters), `animal-cap` (animals, villagers, tamed), `hostile-cap`, `misc-cap` (projectiles, hanging and other things), `vehicle-cap`: whole numbers, unlimited by default [F]. A new being above the cap does not appear; existing ones stay. `/plot caps` shows used and allowed numbers. Counting is described in section 24, because the original's way is a known cost.
+**Caps:** `entity-cap` (all beings and things), `mob-cap` (animals, villagers, tamed, monsters), `animal-cap` (animals, villagers, tamed), `hostile-cap`, `misc-cap` (projectiles, hanging and other things), `vehicle-cap`: whole numbers, unlimited by default [F]. A new being above the cap does not appear; existing ones stay. `/plot caps` shows used and allowed numbers. The whole merged plot counts as one, its former road included [IS 4338], and so do things on the inner side of the wall [IS 870]. A being that comes in from outside, by water, on a lead or in a vehicle, counts from then on, so that a cap reached that way lets nothing new appear [IS 2063]. Counting is described in section 24, because the original's way is a known cost.
 
 ### 7.4 Entering and being there
 
@@ -445,7 +452,7 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 - **Order on entering:** denied? then the player goes back to the last allowed place. Otherwise: farewell and restored settings of the old plot, then game mode, flying, time, weather, music, title, greeting and notices of the new one.
 - **Taking back:** on leaving, game mode, flying, time, weather and music return to what the world gives. The original stores a flight state for players who leave the server [JD]; we do the same for flight and game mode, so nobody comes back in creative mode after a crash.
 - **Title:** plot id or alias and owner, for `titles-fade-in`, `-stay`, `-fade-out` ticks (10, 50, 20) [S]; as action bar with `titles-as-actionbar`. Not on unowned plots; on plots of the server only with `display-default-on-server-plot`. `/plot toggle titles` switches it off for oneself.
-- **Denied while standing there** (`/plot deny`, `*`): the player is brought out at once. So is everybody who is online in the plot and denied by `*`.
+- **Denied while standing there** (`/plot deny`, `*`): the player is brought out at once. So is everybody who is online in the plot and denied by `*`. Who was denied while away is brought out on joining, and nobody respawns in a plot that denies them [IS 3070].
 - **Kick:** `/plot kick` sends a player to the road beside the plot or, if that is not possible, to the world's spawn **[A]**.
 - **Riders** of boats and minecarts are stopped at the border with the vehicle. Riders of horses and other animals are not reported by Soulshale yet; until then they are asked once they have stepped in, and brought back.
 - **World border:** with `world.border` the border follows the plot claimed farthest from the centre, plus `border_size` plots [WR, RN 7.2.0]. It grows with claims and shrinks on a restart **[A]**. Permission to pass it: `soulplots.admin.border.bypass`; the original has one, too [RN 6.1.4], but its pages do not name it.
@@ -888,6 +895,34 @@ Needs a plugin that answers Soulshale's economy contract. Off by default (`enabl
 
 The import names each of these if its value differs from the default.
 
+### 20.4 Stricter than the original
+
+By default SoulPlots lets through what the original lets through, also where that is a gap. This section names the switches that close one, so that an admin finds them in one place; the tricks behind them are in [known tricks](known-tricks.md).
+
+**Flags and settings of the original**
+
+| Switch | Closes |
+|---|---|
+| flags `deny-teleport`, `untrusted-visit` false | strangers coming by command |
+| flags `deny-portals`, `deny-portal-travel` | building and using portals |
+| flags `drop-protection`, `lectern-read-book`, `prevent-creative-copy` | strangers taking items, books, copies with contents |
+| flag `block-ignition` false, `redstone` false | fire, machines |
+| flags `entity-cap`, `mob-cap` and the other caps; `enabled-components.chunk-processor` (17.5) | plots that slow the server down |
+| `redstone.disable-offline`, `redstone.disable-unoccupied` | machines running while no one is there |
+| `soulplots.projectile.other`, `.unowned` not given | shooting on other people's plots |
+| `kill-road-mobs`, `kill-road-vehicles` (17.7) | beings and vehicles left on the road |
+
+Set as `flags` or `road.flags` of an area (16.4) they hold for all its plots or its road.
+
+**Ours,** both false, each for one area. They come with the shared protection and mean the same as in [SoulGuard](https://github.com/hthoene/SoulGuard/blob/main/docs/specification.md#1214-strict-stricter-than-the-original).
+
+| Setting | With `true` | |
+|---|---|---|
+| `strict.pushing-vehicles` | Walking into a boat or minecart moves it only if one may use it (`vehicle-use`). | rare |
+| `strict.double-chests` | Placing a chest beside one of another plot, and breaking one half of a double chest, are asked at the other half, too. Matters only without a road between the plots. | rare |
+
+SoulGuard's other `strict` settings are not needed here: a thing acts only inside its own plot anyway (6).
+
 ## 21. Storage and moving over from PlotSquared
 
 ### 21.1 Our storage
@@ -1204,6 +1239,7 @@ Each has its place already and needs no rebuild:
 | Trees and bone meal over borders | the list of blocks |
 | `/plot target` | compass of one player |
 | Riders of animals at the border | movement of riders |
+| Copper golems and jukeboxes that move items over a border | events for both |
 | Changing an imported world's generator without editing settings | a flag for loading a world |
 | Plot worlds in the WASM build | generators for WASM |
 

@@ -612,6 +612,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | Vanilla's ground apart from the world | later | no augmented worlds, no terrain `road`, `ore` |
 | Blocks of a growing tree, of bone meal | PL9 | a tree that could cross the border does not grow |
 | Riders of living mounts | PL10 | they are asked once inside and brought back |
+| Copper golems and jukeboxes moving items (26.4) | PL9 | mobs plan no way out of their plot; a jukebox reaches only the chest straight above |
 | `may` tells containers, doors, animals apart | PL17 | answered as the stricter case |
 | Light per section, beings in bulk, time left in the tick | PL8, PL12 | slower or less exact |
 
