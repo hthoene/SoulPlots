@@ -1,0 +1,789 @@
+# SoulPlots: architecture plan
+
+Basis: the [behaviour specification](specification.md) ("the specification") with the original as observed in its section 26.2, SoulGuard's [architecture plan](https://github.com/hthoene/SoulGuard/blob/main/docs/architecture.md) with the shared protection (its 2.4 to 2.8), SoulKit's [design](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md), and SoulEdit's code. State: 2026-12-23; Soulshale `dev` at `4bfd22bbe`, SoulKit at `123a259`, SoulGuard at `0afddb1`, SoulEdit at `77a5d54`. Code and documentation were read; nothing of SoulPlots was built, run or measured.
+
+**Marks**
+
+| Mark | Meaning |
+|---|---|
+| **[A]** | Assumption or calculated figure, not measured. Section 13 lists those that matter with the package that confirms them. |
+| **[M]** | Measured with SoulEdit on Soulshale beta.37, on a shared machine: processor times are reliable, wall times rough. |
+| ***Proposal*** | Not decided yet; the text says what changes if the answer is another one. |
+| **[O1]** … **[O16]** | Follows from this observation of the original, section 26.2 of the specification. |
+| **T1** … | Targets, section 10. |
+| **PL1** … | Work packages of SoulPlots; **P1** in SoulKit and SoulGuard, **E2** in SoulEdit, **K3**, **K4** in SoulKit. Section 12. |
+
+## Contents
+
+0. The plan in twelve sentences
+1. Crates and modules
+2. What comes from the other repositories
+3. Plots in memory: finding and deciding
+4. The shared protection: is the interface enough?
+5. SoulGuard and SoulPlots on one server
+6. The blank ground: generating, clearing, unlinking
+7. Changing the ground: works
+8. Storage, settings, data per player
+9. Import from PlotSquared
+10. Targets and how they are measured
+11. Gaps in Soulshale by package
+12. Order of the work
+13. Open assumptions
+14. Risks
+
+---
+
+## 0. The plan in twelve sentences
+
+1. Three crates as in SoulEdit and SoulGuard: a core with plots, rules, ground and files, the commands, and a thin plugin crate that alone knows Soulshale.
+2. What is done to which block and who does it comes from the protection shared with SoulGuard; SoulPlots only answers whether this plot permits it.
+3. The shared interface is enough as it stands; its remaining packages get six requirements, none of which changes code that exists.
+4. The plot at a block is found with arithmetic and one look into a table, however many plots there are.
+5. All plots form one unchangeable state that is read without a lock and swapped as a whole.
+6. One function says what untouched ground looks like; the generator, clearing, unlinking and backups all ask it, so they always agree.
+7. Every change of the ground goes through SoulEdit's edit engine, linked in as a library; the plugin SoulEdit is never needed.
+8. Nothing ever waits for a chunk within a tick: a command changes the data at once, the ground follows as a work in the background with a time budget.
+9. A work is written down before it begins and can be repeated from its start at any time, so a crash never leaves half a plot.
+10. Plots are stored in a file to which each change adds one line; a line is there as a whole or not at all.
+11. Where SoulGuard and SoulPlots both want something of a player, the place entered last wins, and the player gets back what was there before both.
+12. After a foundation and a first claimed plot, four developers work side by side, each in folders of their own.
+
+---
+
+## 1. Crates and modules
+
+```mermaid
+flowchart TD
+    plugin["soulplots (cdylib)<br/>generator, handlers, works, contracts"]
+    commands["soulplots-commands (rlib)<br/>commands, menus, texts"]
+    core["soulplots-core (rlib)<br/>plots, flags, decision, blank ground, storage, import"]
+    prot["soulkit-protect, soulkit-protect-server"]
+    kit["soulkit, soulkit-server"]
+    edit["souledit-core<br/>engine, sections, patterns, files"]
+    world["souledit-world<br/>the engine on a server"]
+    plugin --> commands --> core
+    core --> prot --> kit
+    core --> edit --> kit
+    plugin --> world --> edit
+    plugin --> prot
+```
+
+| Crate | Responsibility | Must not |
+|---|---|---|
+| `soulplots-core` | Everything that can be decided without a server: grid, plots, members, flags, the answer to a question of the protection, the blank ground, what a work changes, storage, settings, import | know Soulshale, clocks or threads; `unsafe` (`forbid`) |
+| `soulplots-commands` | The commands of sections 9 to 19 of the specification, who may use them on which plot, suggestions, menus as data, answers | know Soulshale; `unsafe` (`forbid`) |
+| `soulplots` | Ties the plots to the shared protection, registers the generator, runs works, carries out the results of commands | hold a rule that could be tested without a server |
+
+The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
+
+| `soulplots-core` | Holds |
+|---|---|
+| `grid` | from a block to cell, road, wall or crossing and back **[O1]**; order of `/plot auto` **[O5]** |
+| `plot` | `Plot`, ids, owners, members, joins, the rarely read rest (`More`) |
+| `flag` | the list of flags, their types and values, sets of flags |
+| `set` | `Plots`: all plots of an area, the table of cells, plots by owner, the next free plot, changes |
+| `view` | `View`: areas of all worlds with rules and plots; `Needs`: what they require from events |
+| `decide` | tiers, the decision, its reason; `Ground` and `Spot` of the shared protection for plots |
+| `rule` | one file per topic: which flag permits which shared action (`blocks`, `using`, `beings`, `machines`, `nature`, `movement`) |
+| `blank` | what untouched ground looks like (6) |
+| `work` | what clearing, merging, copying … change; their steps and what is written down (7) |
+| `store` | the file of plots, daily copies, export (8) |
+| `settings` | settings of the server and of areas |
+| `import` | data of the original, with the reader for SQLite (9) |
+
+| `soulplots-commands` | Holds |
+|---|---|
+| `claim`, `member`, `find`, `ground`, `merge`, `flag`, `social`, `file`, `setup`, `admin` | one folder per section of the specification, one file per subcommand |
+| `access` | the plot meant, the right to it, limits by numbered permissions |
+
+| `soulplots` | Holds |
+|---|---|
+| `protects` | the shared protection's trait for SoulPlots, bypass permissions |
+| `handler` | events only SoulPlots needs, one file per topic: caps, redstone, updates of blocks, beacons, dropped blocks, clean roads |
+| `needs` | which flag, area or setting wakes which handler |
+| `generator` | the blank ground as Soulshale's generator |
+| `works` | queue of works, locks, progress, going on after a start |
+| `visit` | titles, greetings, music, flight, teleports, border |
+| `contract` | `may_area`, placeholders, events, economy |
+| `input` | commands, menus, suggestions |
+
+**Decision: `soulplots-core` depends on `souledit-core`.** The blank ground is made of the engine's sections, and patterns use its block states. *Alternative: hide the engine behind a trait of our own.* A trait with one implementation, and every section would be translated twice.
+
+---
+
+## 2. What comes from the other repositories
+
+### 2.1 Table
+
+| From | What | State | Package |
+|---|---|---|---|
+| **SoulKit** `soulkit`, `soulkit-server` | commands, settings, messages, files, `Kit`, `Soon`, background work | there, version 0.1.2; the palette of colours is in work | |
+| | an argument before the subcommand, names of two words, several players in one argument, confirming, sections with free names, writing one setting back | named in its design (7.2), not built | **K3** |
+| | data per player (8.4) | named in its design, not built | **K4** |
+| **SoulGuard**, later SoulKit | `soulkit-protect`, `soulkit-protect-server` | interface, `ask` and `State` are there; catalog, players and most handlers come with SoulGuard's packages G6 to G10 | **P1** |
+| **SoulEdit** `souledit-core` | engine, sections, block states, patterns, schematics, compressed files, expressions | there, except schematics and large copies on disk, both in work | |
+| `souledit-world` | the engine on a real server | today inside the plugin crate `souledit` | **E2** |
+
+### 2.2 Which part of SoulEdit, and how
+
+SoulPlots needs to write up to 100 million blocks without holding up ticks. SoulEdit's engine does exactly this: it reads and writes sections within a budget per tick, computes in the background, loads chunks without waiting, stays below a fixed memory bound, leaves out what is right already, and handles contents and beings without doubling items.
+
+| Way | |
+|---|---|
+| **As a library, from SoulEdit's repository: chosen** | One engine, tested and measured once. A tag of SoulEdit is named like that of SoulKit. |
+| Ask the plugin SoulEdit at run time | SoulPlots would need it on every server, and a table of functions between plugins is planned only after SoulEdit 1.0. |
+| Move the engine to SoulKit now | It still changes daily with SoulEdit; each change would need two repositories. Possible later, as for the protection: only manifests change. |
+| Write a smaller one | The hard part (budget, order, loading, contents, crash) is the same. |
+
+**E2, in SoulEdit's repository:**
+
+1. The parts of the plugin crate that connect the engine with a server (`tables`, `world`, `runtime`, about 1,800 lines) become a crate of their own, `souledit-world`. SoulEdit uses it like SoulPlots. Two references to `souledit-commands` go: the type `Tables` moves along, the kinds of beings stay outside.
+2. From a file of the history the old content of a section can be read, without the list of undo steps around it; files can be limited by number. Both are for backups (7.5).
+3. No name, permission or text of SoulEdit in the new crate.
+
+**What SoulPlots does not take:** sessions, limits, masks, history of players, commands.
+
+**One version of SoulKit:** SoulEdit's tag names a SoulKit commit; SoulPlots has to name the same one, or `BlockPos` exists twice and nothing compiles. `scripts/lint.py` compares them and says which one to raise. If SoulPlots needs a newer SoulKit, SoulEdit gets a tag with it first.
+
+**Two budgets.** Engine settings are per plugin: SoulEdit spends at most 8 ms of a tick, SoulPlots 10. Both shrink as soon as a tick takes longer than 40 ms, so together they stay within what a tick has, as the specification asks (23.2). Exact sharing comes with "time left in the tick", which Soulshale knows about.
+
+### 2.3 Decisions left open by SoulKit's design (its 7.2)
+
+- **Confirming (K3):** a body returns `Failure::Confirm` with the question, who has to agree (the sender or another player) and a **stamp**: numbers that describe what was asked, here plot, its version and price. After "yes" the body runs again from its beginning, so permission, money and limits are checked again; if it arrives at the same stamp, it goes on, otherwise the answer is "the question no longer holds". So nothing that was asked is stored twice, and a merged or sold plot cannot be cleared by an old question.
+- **Consent of another player:** the body runs as the one who asked, not as the one who agrees. If either has left, the question is void.
+- **Data per player (K4):** 8.4. `Soon` with `quiet` and `most` also suits SoulPlots: the assumption in section 11 of SoulKit's design holds.
+- **Highest number of a permission, waiting before a teleport, progress messages** stay in SoulPlots until a second plugin needs them.
+
+---
+
+## 3. Plots in memory: finding and deciding
+
+### 3.1 The state
+
+One unchangeable `View`, read without a lock and swapped with `State` of `soulkit-protect`, as in SoulGuard:
+
+```mermaid
+flowchart LR
+    h["Handler, any thread"] -- "read, no lock" --> v
+    subgraph v["View"]
+        w["world → its areas"]
+        a["area: grid, rules, plots, next free one, open or closed"]
+        o["owner → plots"]
+    end
+    c["Command, work, import"] -- "changed parts, rest shared" --> n["new View"] -- "swap" --> v
+```
+
+- **One record for a merged plot.** Members, flags, home and name belong to the whole, so they are stored once, with the list of its parts, each with its owner and its joins. The original repeats them at every part and has to keep them equal.
+- **Table of cells:** for each claimed cell its id, the number of its plot, four bits for the neighbours it is joined with and four for its corners. It is divided into 1,024 parts by a hash of the id.
+- **Rarely read things** (description, ratings, comments, home, former owner) lie behind one pointer (`More`), away from what a decision reads.
+- **A change** copies the block of 64 plots, the one or two parts of the table it touches, and the short lists that point to them: below 50 µs **[A]**. Claims are thus one after the other; two players never get the same plot.
+- **Areas of worlds that are not loaded** stay in the state, only without a world.
+
+### 3.2 Which plot is this block in?
+
+1. World → areas. Usually one; a world with several partial areas compares their boxes.
+2. Position inside the cell, by division. A small table per axis, made once per area, says road, wall or plot.
+3. Plot: look up the cell. **Road:** look up the same cell and test one bit: is the plot joined across this road, or, at a crossing, are all four joined? So a former road of a merged plot costs the same single look.
+
+`Place::{Outside, Road, Unowned, Plot(number)}` is the answer; everything else builds on it.
+
+### 3.3 Deciding
+
+In the order of section 4.2 of the specification:
+
+1. Area closed or a work running here: refused, whoever asks. Only `/plot debugallowunsafe` gets past a running work.
+2. Road: the area's `road.flags`. Unowned: refused.
+3. Plot: is the subject owner, trusted, or added with an owner online? Members stand in one list sorted by UUID with their tier; `*` is two bits.
+4. Otherwise the flag of this action. Flags with yes or no are bits; lists of blocks are sorted ranges of block states, made once when the flag is set. The flags of the plot and the defaults of its area are joined in advance; equal sets are stored once.
+5. Refused, and the subject is a player: ask for the bypass permission of this kind of action and place.
+
+- **"Added, only while an owner is online"** asks the shared table of players. Joining and leaving therefore change no plot.
+- **Machines and nature** compare places: same (merged) plot or not, then the flag. Nothing about a player is asked.
+- **No answers are cached,** for the reason given in SoulGuard's plan (3.4).
+- **`/plot auto`** starts at the remembered lowest free place in the order of **[O5]**. A claim moves it on, giving up a plot moves it back.
+- **`may_area`:** the box is cut along the grid; each piece is one decision and whole rows of bits.
+
+### 3.4 Memory
+
+| Per plot with three members and three flags | Bytes **[A]** |
+|---|---|
+| record | 72 |
+| members | 67 |
+| flags, if no other plot has the same | 40 |
+| table of cells | 23 |
+| by owner | 24 |
+| **Sum** | **about 230; 100,000 plots: 23 MB** |
+
+Offline players cost nothing beyond that. Text of `More` counts only for plots that have it.
+
+---
+
+## 4. The shared protection: is the interface enough?
+
+**Yes. `Ground`, `Spot` and `Protects` can stay as they are; nothing that exists has to change before the move to SoulKit (P1).** Each row of sections 4 to 8 of the specification was followed through the interface.
+
+### 4.1 How SoulPlots fills it
+
+| | SoulPlots |
+|---|---|
+| `Ground` | the areas of one world in one `View` |
+| `Ground::spot` | `None` if the box touches no area; otherwise the areas it touches. No search for plots yet |
+| `Spot::may`, `sift` | 3.2 and 3.3 for each place; the cell of the block before is remembered, so a row of blocks costs one look |
+| `sift` with an error | an explosion that begins on the road, or in a plot without `explosion` |
+| `Why` | which kind of place (road, unowned, somebody's), which right or flag was missing, "work running", "closed" |
+| `overrule` | the permission that belongs to action and place, never for a closed area |
+| `Here` | the number of the plot, or road |
+| `Subject::Place`, `from` | same plot or not |
+
+### 4.2 What the packages still to come have to provide
+
+Six requirements. They are cheap because none of this is written yet. They stand in SoulGuard's plan, too (its 2.6).
+
+| | Requirement | Why | Package of SoulGuard |
+|---|---|---|---|
+| **R1** | **Finer actions,** table below | an action is as fine as the finer of the two plugins needs | G7 to G10 |
+| **R2** | **How often a refusal is told is the plugin's choice:** a method `tells` with a default gets the `Why` of the player's last refusal and how long ago it was, and answers whether to write again. Side effects always happen. | SoulGuard: any message at most every half second. SoulPlots: the same text only after 5 seconds, another one at once **[O8]** | G6 |
+| **R3** | **"Is this player online?"** answered from the shared table of players without a lock and from any thread | added players may build only while an owner is online, asked on every block | G6 |
+| **R4** | **The effects shared between two plugins** (section 5): asking for and handing over the earlier value; a new base value for game modes of whole worlds | both change the game mode | G10 |
+| **R5** | **Movement says how:** on foot, riding, with a teleport and its cause; `wants` gets the player, not only the place | `deny-teleport`, `untrusted-visit`; `guest-gamemode` holds for guests only | G10 |
+| **R6** | **The contract takes from the plugin its priority and whether "yes" becomes "allowed" or "no opinion"** | the server stops asking at the first "allowed"; 5.1 | G12 |
+
+**Actions that plots tell apart (R1).** What SoulGuard's own table already separates is not listed.
+
+| Topic | Has to be an action, or visible in `What` |
+|---|---|
+| Blocks (G7) | stepping on a pressure plate, walking through a tripwire, setting off a sculk sensor: three, apart from buttons and levers · putting out a candle or campfire, apart from lighting it · bone meal on a crop, apart from on earth · writing on or dyeing a sign · taking the book from a lectern, apart from reading · copying a block with its contents in creative mode · emptying a bucket carries the fluid's block state |
+| Things (G7) | turning what is in a frame, apart from breaking it · leash knots · interaction entities |
+| Nature (G8) | crops, kelp, vines, grass, mycelium, sculk, leaves, copper, coral, farmland, concrete, ice and snow: each on its own, forming and melting apart |
+| Machines (G8) | a falling block that would land over a border: the plugin says whether it breaks into an item or disappears; in SoulPlots it disappears **[O6]** |
+| Beings (G9) | hurting an animal, a tamed animal, a villager, a monster, a player, an end crystal · **being hurt by an explosion**, with its centre in `from` · a projectile that changes a block · a being that breaks, places or changes a block · fishing · wind charge · cobwebs of a dying player |
+| Appearing (G9) | by itself, from a spawner, an egg, a dispenser, by breeding, by a plugin: each on its own, because areas allow them separately |
+| Vehicles (G9) | placing, using, breaking, and **rolling over a border with nobody in it** |
+| Items, portals (G10) | picking up, dropping; making a portal, travelling through one |
+
+- **`What` for a being** carries its class, its kind and its handle, so that `refused` can remove or stop it.
+- **Source and target:** G2, the trial of Soulshale's events, records both for fluids, spreading, growth and falling blocks. SoulPlots needs `from` in every such case.
+- **The table of situations** of each topic gets a row for each line above. SoulPlots runs the tables with its own rules, as SoulGuard does.
+
+### 4.3 What stays in SoulPlots
+
+Caps, redstone switched off where nobody is, updates of blocks (`disable-physics`), beacons, dropped blocks, `instabreak`, clean roads, flight, music, titles, plot chat. They use the same form of handler and are put to rest with the shared ones.
+
+- **Caps** are counted only for plots with such a flag: once from the loaded chunks when the first being wants to appear, then with each one that comes or goes, and again after 30 seconds **[A]**, because beings that walk from plot to plot are not reported cheaply (11, gap 4).
+- **`disable-physics` and `redstone`** wake very frequent events. They are awake only while a loaded area uses the flag.
+- **Mobs stay in their plot** by refusing paths that end in another one; asked only in worlds with areas.
+
+---
+
+## 5. SoulGuard and SoulPlots on one server
+
+Normal case: a plot world with a region of SoulGuard around the spawn, or plots inside a protected ordinary world. Regions and plots may overlap in any way.
+
+### 5.1 Permitting and refusing
+
+- Each plugin hears each event itself and answers for itself. **One refusal is enough.** The second one sees that the event is cancelled and is silent, so the player gets one message.
+- **Asked by others** (SoulEdit): Soulshale asks one provider after the other and stops at the first "allowed" or "denied". SoulGuard answers "allowed" where a region permits it. **SoulPlots therefore registers with the highest priority and only ever says "denied" or "no opinion"** (R6). SoulGuard stays below the highest. Otherwise a region over plots would open them for tools.
+- A work of SoulPlots (clearing, merging) changes blocks inside a region too, as in the original: it is the plot's owner or staff who asked for it.
+
+### 5.2 Game mode, time and weather: who restores what
+
+**The problem:** a player in survival enters a plot that sets creative, then a region inside it that sets adventure. If each plugin gives back what it found, leaving in the other order ends in creative outside. That would be a way to get items for nothing.
+
+**Decision: the two copies of the shared `effects` talk to each other.** They do so with one event of their own, fired only when an effect begins or ends and only if somebody listens (`has_handlers`). It carries the player, the effect and, when ending, the earlier value.
+
+| Moment | What happens |
+|---|---|
+| **A plugin begins** an effect | It asks: "does somebody hold this for this player?" *Nobody:* it writes down the present value as the earlier one, then sets its own. *Somebody:* it sets its own and writes down that the earlier value lies with the other. |
+| **A plugin ends** its effect | It says so and hands over the earlier value. *Somebody still holds it:* that one takes the earlier value and sets its own again. *Nobody:* the plugin that ends gives the earlier value back. |
+| **Both hold, one changes its value** | the change counts at once |
+
+- **So the place entered last wins,** the other one returns when it is left, and in the end the player has what was there before both, in whichever order they are left.
+- **The event is answered at once,** on the thread of the player's world; there is no moment in between.
+- **After a crash** each plugin has written what it held. When the player joins, one of them gives back the earlier value, and whoever still wants something at this place begins anew. The file of the plugin that ended is deleted some seconds after handing over, so there is always at least one.
+- **Time and weather** go the same way, without an earlier value: what is given back is that of the world.
+- **`world.gamemode` of an area is no effect** but the normal mode of that world. It is set as the new base: if somebody holds the game mode, only the earlier value changes (R4).
+- **Flight** is SoulPlots' alone and is applied after the game mode, because changing the mode changes flight.
+- **With `soulguard` or `soulplots` alone** nothing of this runs.
+
+| Alternative | Why not |
+|---|---|
+| Advise admins to set it in one plugin only | an exploit stays open for everybody who does not read it |
+| SoulPlots always wins | a region for an arena inside a plot world would not work |
+| A common file | two writers, and a file is read too slowly for a step |
+
+### 5.3 Other meetings
+
+| | |
+|---|---|
+| Denied in one, wanted in the other | one refusal: the player stays outside |
+| Greeting and title of both | both are shown, as with the originals; SoulPlots' `titles` flag switches its own off |
+| Flying | SoulPlots only |
+| Cost | the second plugin adds its own search per event (T3); in a world only one protects, the other ends after one look at the world |
+| Same command names | none |
+
+---
+
+## 6. The blank ground: generating, clearing, unlinking
+
+**`blank` answers one question: which block belongs here if nobody has built?** The generator fills chunks with it, clearing and unlinking write it, backups leave out what equals it, the import compares old chunks with it.
+
+| Part | How |
+|---|---|
+| **Along the ground** | a small table per axis for one cell: road, wall, plot. A row of 16 blocks is one to four runs |
+| **Upwards** | layers: bedrock, filling, floor, air; the wall with its own heights. Sections in which every layer is the same block are one value |
+| **Mixtures** (`stone:50,…`) | chosen by a hash of area and position, so the same chunk always comes out the same |
+| **Road schematics** | `sideroad` and `intersection`, loaded once per area, turned once for the north side **[O14]**, laid over the road's columns. Contents and beings in a list by position |
+| **`plot.schem`** | the same for the plot |
+| **Merged plots** | the works give the joined cells; their former road counts as plot |
+
+- **The generator** registers one name, `soulplots`; the id behind it is the area. Soulshale calls it on many threads with an empty chunk as an array. It reads the present blank ground of the area without a lock; nothing is allocated per chunk.
+- **Contents of road schematics** (signs, chests) need Soulshale's populate step, which costs more. An area takes part in it only if its schematics contain such things. Whether that can be switched on while the world runs is asked in PL2; otherwise they appear from the next start on.
+- **Claims are not known to the generator.** The claimed wall top and the sign are written as a small work after the chunk exists. A question to the plots per generated chunk is thus not needed.
+- **An area whose shape cannot be read** gives no generator, and Soulshale does not start the world. So no wrong chunk is ever written.
+- **What shapes the ground cannot change** while the world is loaded, except road schematics, which `createroadschematic` replaces at once.
+- **Bound:** schematics are kept packed; one that takes more than 64 MB is refused with a message.
+- **Heights, block entities and biomes** come from the same function, so `clear` also gives back the area's biome.
+
+**Not possible yet:** terrain `road` and `ore`, augmented worlds. They need Vanilla's ground apart from the world (section 11). `blank` then gets a second source for the columns below; nothing else changes.
+
+---
+
+## 7. Changing the ground: works
+
+### 7.1 A command never waits
+
+```mermaid
+sequenceDiagram
+    participant P as Player
+    participant T as Tick
+    participant S as Storage
+    participant B as Background
+    P->>T: /plot clear, /plot confirm
+    T->>T: check, lock the plot, put the work into the state
+    T-->>P: "clearing …"
+    T->>S: one line: change of the data and the work
+    S-->>B: written
+    loop per chunk, within the budget
+        B->>B: compute blank ground, leave out what is right already
+        B->>T: ready sections
+        T->>T: write, at most 10 ms per tick
+    end
+    T->>S: one line: work done, lock gone
+    T-->>P: "cleared"
+```
+
+**The rule: no call that loads or generates a chunk is ever made from a tick.** A check in the repository refuses `load_chunk` and the flag `LOAD`. Where a chunk is needed:
+
+| Who needs it | How |
+|---|---|
+| wall top and sign after claiming | a small work; the claim holds before the chunk exists |
+| home, visit, middle: is the place safe, where is the highest block | the chunk is requested, the player is teleported when it is there; meanwhile the player stays where they are |
+| works | the engine requests 64 chunks ahead and writes what it has |
+| import: comparing old chunks | requested one by one in the background |
+
+The original waits there and was seen to hold up its server for over 30 seconds (specification, 26.2).
+
+### 7.2 Why a work can be repeated
+
+A work is written down as an order ("clear plot 12"), not as a list of what is done. It ends in the same result however often it starts, because each step computes the final content of a block and never from what an earlier step has left. After a crash it starts again; what is right already is read and not written, which costs 2 ns instead of 56 ns per block **[M]**.
+
+| Work | Steps | What makes it repeatable |
+|---|---|---|
+| **Clear, delete** | write blank ground; remove beings | the result does not depend on what is there |
+| **Set a component, biome** | write the pattern | mixtures are chosen by position |
+| **Merge** | write the former road as plot, close the outer wall | |
+| **Unlink** | write road and walls | |
+| **Wall top and sign** | write a few blocks | |
+| **Paste a schematic** | write from the file | the file is copied beside the work first |
+| **Restore a backup** | write blank ground with the backup laid over it | |
+| **Make roads anew** | region file by region file | the number of the last finished one is kept |
+| **Copy** | **save** the source to a file; write the goal from the file | the file is complete before the first block changes |
+| **Move** | save; empty the source; write the goal | the same |
+| **Swap** | save both; remove the beings of both; write both | the same |
+
+- **Between saving and writing** stands one line in the storage: "saved". Before it, a crash has changed nothing and saving starts over. After it, the files are the truth and are written again. They are deleted when the work is done.
+- **Beings** keep their unique id when they move and get a new one in a copy, computed from the number of the work and the old id. The engine never adds one whose id is there already, so a repeated work does not double them.
+- **Files** are written with SoulEdit's copies on disk: packed, with names instead of numbers, a checksum per piece.
+- **Data and ground:** the change of the data (owner gone, plots joined) stands in the same line as the work. From this moment the data are right and the ground follows. A deleted plot is therefore free at once, but locked until it is cleared.
+
+### 7.3 Locks, and why no item is doubled or lost
+
+While a work runs, the plots it touches are locked in the state. Every question of the protection is refused there for players, machines and nature, also for the owner and for admins.
+
+| Danger | What prevents it |
+|---|---|
+| A hopper moves an item from a chest that is not saved yet into one that is | hoppers, droppers, crafters and pistons are refused in a locked plot |
+| A player has a chest open while the plot is saved or cleared | open containers of the plot are closed before the work begins; opening is refused |
+| Somebody picks up an item that is already in the file | picking up and dropping are refused |
+| A chest minecart drops what it holds when it is removed | the engine empties it first |
+| The goal of a copy is claimed meanwhile | it belongs to the player from the first line on |
+| Another plugin or a command writes there | the engine compares before each write; what others change on purpose is not our matter |
+
+- Players stay in the plot. Whoever stands in blocks afterwards is lifted to the next safe height; `teleport.on-clear` brings them out beforehand.
+- `copy` copies the contents of chests, as the original does. That doubles items on purpose; the permission is the admin's decision.
+- A test counts all items of both plots before and after each work, also when it is cut off after every step.
+
+### 7.4 Tick time and memory
+
+- **Budget:** at most 10 ms per tick and world, less when ticks are slow. In this time about 170,000 blocks are written **[M]**.
+- **Small works first:** wall tops, signs and works up to 32,768 blocks go before large ones. At most four large works per world run side by side, the others wait. A purge of 500 plots is a queue, not 500 works at once.
+- **Memory:** one pool of 64 MiB for all works together, however large the plots are. Files on disk hold what copying and swapping need.
+- **Untouched parts cost almost nothing:** a section that is one block in both, blank ground and world, is one comparison.
+- **Expiry and roads** run only while nothing else waits.
+
+| Example **[A]** | Changed blocks | Time |
+|---|---|---|
+| Clear 42 × 42, fully built | 0.7 million | 40 ms of work, 5 ticks |
+| Clear 512 × 512, built up to half its height | 50 million | 2.8 s of work without, 4.8 s with changing light: 14 to 26 s |
+| Merge two plots of 42 × 42 | 0.1 million at most | 1 to 2 ticks |
+| Swap two of 42 × 42, half built | 2 × 0.35 million | below 1 s with saving |
+
+### 7.5 Backups
+
+A backup is a file of the engine's history: the old content of every block that differs from the blank ground.
+
+- **Before clearing** it costs no second reading, because the engine hands over what it replaces anyway, and it is on disk before the world changes. If the disk is full, the work stops before the first change and says so.
+- **`/plot backup save`, and before `set`,** read the plot, compare it with the blank ground and write the difference.
+- **Bringing back** writes the blank ground with this difference laid over it. The untouched plot is an empty file.
+- Merged plots are one file with their shape. It fits as long as the shape is the same.
+- The file names the shape of the area's ground. If a road or plot schematic was replaced since, the answer says that untouched parts follow the new one.
+
+### 7.6 Money
+
+Checked first, then taken, then the plot changes: all within one call, without a pause. If the plot cannot change, the money goes back.
+
+**What cannot be promised yet:** if the server crashes, the economy plugin and SoulPlots may have saved different moments of the last second. Soulshale's contract has no number for a transaction, so neither side can find out afterwards. The gap is in section 11; the specification says so in 19.2.
+
+---
+
+## 8. Storage, settings, data per player
+
+### 8.1 Files
+
+```
+plugins/soulplots/
+  config.toml                    settings of the server
+  worlds.toml                    areas: what the original has in worlds.yml
+  components.toml                presets for /plot components
+  lang/<locale>.json             changed texts
+  plots.log                      all plots
+  copies/plots-<date>.log        daily copies, seven by default
+  works/<number>/                files of running copies and swaps
+  backups/<area>/<X>_<Z>/        backups of plots
+  schematics/                    as in the original, GEN_ROAD_SCHEMATIC included
+  players/<uuid>.json            switches, grants (8.4)
+  effects/<uuid>.toml            only while a plot has changed game mode or flight
+```
+
+### 8.2 `plots.log`
+
+- **One line per change:** a checksum and the new content of all plots and works it touches, as JSON. The last line that names a plot counts. A merge, a sale and a swap change several plots in **one** line: all of it is there or nothing.
+- **Written in the background,** all lines of the last half second together, then flushed. No tick waits. After a crash at most this moment is missing.
+- **Reading:** a torn last line is cut off and named on the console. A damaged line in the middle means that something is wrong with the file: the areas concerned are closed, nothing is written over, the console names the line and the newest whole copy.
+- **Tidying up:** when more than half of the lines are out of date, the present state is written into a new file and swapped; changes meanwhile go to the end of the new one.
+- **Daily copies** are such tidied files.
+- **Size:** about 300 bytes per plot, 100,000 plots 30 MB **[A]**.
+- `/plot database check` reads the file and compares it with the state in memory; `export` writes one readable file.
+
+| Alternative | Why not |
+|---|---|
+| SQLite | C code with `unsafe` at the border, a second compiler for WASM; we need no queries, because all plots are in memory |
+| `redb`, a storage in pure Rust | works, but nobody can look into the file or repair a line, and we would use a small part of it |
+| One file per plot | 100,000 files; a change of two plots is no longer one step |
+| Rewriting everything on each change, as SoulGuard does | right for regions edited by hand; here thousands of players change something all day |
+
+### 8.3 Settings
+
+***Proposal:* our own files are TOML, with the names and the nesting of the original.** `plot.size` stays `plot.size`.
+
+- SoulKit reads TOML with checks, comments, and the line of each mistake, and SoulEdit and SoulGuard use the same. `/plot setup` and `/plot area` have to write single values into a file that people edit by hand, without losing their comments. For TOML there are tested tools for that; for YAML there are none we could rely on.
+- **Guides on the web show `worlds.yml`.** Whoever has such a file puts it into the folder and types `/plot import areas <file>`: only its areas are taken over.
+- *If the answer is YAML for `worlds`:* K3 and PL5 get a second reader and a writer that keeps comments, both for that one file, and a wrong indentation can change what an area means without being an error.
+
+An area is a section with a free name, `[worlds.plotworld]`. `/plot reload` swaps the rules of an area at once; values that shape the ground are compared and, if changed, named and ignored until the next start.
+
+**What an operator might want different is a setting,** with the original's value as default. Everything in this plan that is a number or a choice and not a matter of correctness belongs there, too:
+
+| Where | What | Who changes it |
+|---|---|---|
+| `config.toml`: server | everything of section 20.2 of the specification; besides, with our defaults: budget per tick and slow-tick limit, workers, memory for works, works at the same time, size of schematics, daily copies kept, hours deleted plots can be brought back, seconds until a refusal is repeated, seconds between two counts for caps and two looks at the roads, comments per box, prefix and colours | admin, `/plot reload` |
+| `config.toml`, `[area-defaults]` | the same keys as an area; hold for every area that does not say otherwise | admin |
+| `worlds.toml`: area | ground, rules, flags for its plots and roads, prices, home | admin, `/plot setup`, `/plot area` |
+| Permissions: group or player | limits by number (`soulplots.plot.5`), flags and their values, components, everything that is allowed at all. As in the original there is no second list of groups in our files | permission plugin |
+| Flags: plot | what an owner may decide | owner |
+| `lang/`: texts | every text, in every language, with its own colours if wanted | admin |
+
+- **Setting up an area writes all values that shape its ground into the area,** also those equal to the defaults. A default changed later therefore never changes the ground of a world that exists.
+- **Switching off:** ratings, comments, plot chat, menus, backups, downloads, expiry, economy, titles, border and each group of nature flags can be switched off. Its commands then are not offered, its handlers rest.
+- **One place per setting:** an entry of `settings!` with comment, name, type, bounds and default. From it come the typed field, the line in the written file, the check with file, line and key, the reference, and the import if the original has the same name. An entry in the area's section is at the same time one in `[area-defaults]`.
+- **No cost on hot paths:** settings are worked into the state when they are read. An area's rules are finished values; a decision reads a field, never a table of settings. What is switched off is not awake. T1 to T5 hold with every setting, and the benchmark runs with defaults and with all flags in use.
+- **Not a setting:** what protects data or items (locks during works, closing on damaged files, the order of writing), and the number of parts and blocks inside our tables.
+
+**Colours** are those of the original by default (specification, 2.7). Messages name a tone (done, information, error, value, name, frame), never a colour. The palette from tone to colour stands in `config.toml` and comes from SoulKit for all plugins; SoulPlots only brings its defaults and its prefix. An admin changes a colour once for all messages, or a single text with its own markup.
+
+### 8.4 Data per player (K4, in SoulKit)
+
+SoulKit's design left open whether this becomes a part of the library. **Yes, with SoulPlots as its first user and SoulEdit's tested file code as its base:**
+
+- a module `records` in `soulkit`: one small file per player, with a structure the plugin defines; unknown fields are kept, damaged files put aside;
+- a module `players` in `soulkit-server`: loaded in the background when somebody joins, saved with `Soon`, written before it is dropped;
+- **players who are offline:** `change(uuid, …)` reads, changes and writes in the background, one after the other per player. `/plot grant add` needs it.
+
+SoulPlots keeps in it: the switches of `/plot toggle`, grants, which notices were seen. Limits and rights are not stored.
+
+**Not in it:** the earlier game mode. It must be on disk *before* the mode changes, and it exists only while it is needed. That stays with `effects` of the shared protection.
+
+---
+
+## 9. Import from PlotSquared
+
+```mermaid
+flowchart LR
+    y["worlds.yml, settings.yml,<br/>components.yml"] --> p["Plan in memory"]
+    d["storage.db"] --> r["own reader"] --> p
+    s["schematics"] --> p
+    p --> c["compare old chunks<br/>with the blank ground"]
+    c --> l["list for the admin"]
+    l -- "without -n" --> w["one new state, our files"]
+```
+
+- **Reading `storage.db`:** a small reader of our own for SQLite's published file format: only whole tables, only reading, with bounds on every length. *Alternative: the usual library.* It brings C code into the plugin for a command that runs once. If beside the file lies a journal of an unfinished write, the import refuses and says how to end it with the original.
+- **The two swapped tables [O15]:** `plot_helpers` holds the **trusted**, `plot_trusted` the **added** players. This stands in one place in the code, in the table that names all columns, and a test with a file written by the original (made on our test server) checks a player of each kind. The list of `-n` shows for the first plots who gets which tier, so an admin sees it before anything is written.
+- **Plots of the server [O15]:** with the flag `server-plot` the owner becomes the server. The former owner goes into `More` as a note only `/plot info` for admins shows. **No rights, no place in the limit, not found by `/plot home`.** `/plot setowner` gives the plot to somebody again.
+- **Merged plots:** joins known to one side only count if the other plot exists and has the same owner, or if they form one whole with it; everything else is listed. Members and flags are taken from the base plot; differences at other parts are listed.
+- **Members in two lists:** denied beats added, trusted beats added; denied and trusted together counts as denied and is listed.
+- **Comments** keep the sender's name as text, because the original stores no UUID.
+- **Everything ends in one new state and one new file.** If anything fails, nothing has changed. The old folder is only read.
+- **Is the grid the same?** Up to 64 saved chunks per area are compared with the blank ground at roads and walls. If they do not fit, the area starts closed for clearing and unlinking until an admin agrees.
+- **The world's generator** is still the old one. Until Soulshale lets us take it over (11, gap 2), the import prints the lines for the settings of each world.
+- **Speed:** the plan is made in the background; 100,000 plots in below 30 s (T14).
+
+---
+
+## 10. Targets and how they are measured
+
+From section 24.2 of the specification, on the reference machine. All are goals until PL18 has measured them. Correct before fast, fast before small: a memory target is never met at the price of a time target.
+
+| | Target | Measured by |
+|---|---|---|
+| **T1** No area in any loaded world | no handler awake except worlds, joining and leaving; no task; below 1 MB | count in a test; server |
+| **T2** Areas exist, nobody online | below 0.05 ms per tick | server, 1,000 loaded chunks |
+| **T3** Find the plot at a block | below 50 ns with 10 and with 100,000 plots, for blocks around 100 players; below 200 ns for blocks chosen at random in the whole world, where the processor's caches do not help | benchmark |
+| **T4** One question, from the handler's first line to its answer | 0.3 µs on average, 1 µs at most; no memory requested | benchmark with recorded events; counting allocator |
+| **T5** A step inside the same plot | below 30 ns | benchmark |
+| **T6** Generate a chunk of a flat plot world | at most a quarter slower than Soulshale's own flat world; with road schematics at most twice that | server: 4,096 new chunks, both worlds in turn, several times |
+| **T7** Clear 42 × 42 | below 1 s, at most 10 ms of a tick | server |
+| **T8** Clear 512 × 512, built up to half its height | below 40 s, the same limit | server, with and without changing light |
+| **T9** Clear a plot nobody has built on | below 0.1 s in loaded chunks | server |
+| **T10** Merge two of 42 × 42; swap two | below 0.5 s; below 2 s | server |
+| **T11** Memory of works | below 64 MB of ours, whatever the size; what the server itself needs is stated beside it | counting allocator in the simulated world; server |
+| **T12** Claim | answered in the same tick, chunk loaded or not; on disk within 1 s; `/plot auto` with 100,000 plots below 0.1 ms | benchmark; server with 50 bots claiming in chunks that do not exist |
+| **T13** 100,000 plots | below 25 MB; read in below 1 s | counting allocator, benchmark |
+| **T14** Import of 100,000 plots | below 30 s | benchmark with a made-up `storage.db` |
+| **T15** 100 players building, machines and fluids running | tick time with and without SoulPlots differs by less than 1 ms | server with bots |
+| **T16** Both plugins, a region over plots | T4 holds for each of the two | benchmark, server |
+
+- **Hot paths** (`grid`, `decide`, `set`, `blank`, the shared handlers): a change states before and after.
+- **Load:** the build machine is shared. A target counts as missed only if it is missed on a quiet machine too or in counted instructions.
+- **Correctness of works:** the simulated world of `souledit-core` runs each work and is cut off after every step, line and write; afterwards the ground, the data and the number of items must be right.
+
+---
+
+## 11. Gaps in Soulshale by package
+
+The numbers are the order in which they should be reported to Soulshale: first what is cheap only now, then by use for the first version.
+
+| | Gap | Package | Blocks? |
+|---|---|---|---|
+| **1** | `may_area` says that tools ask it | PL17 | no. One sentence in a document, cheap only while that change is still open; so first |
+| **2** | Taking over the generator of an existing world: today only a setting per world, `generation.switch`, does it | PL14 | no: admins add a line per world. The most noticeable step of moving over |
+| **3** | **New: a number for a payment.** A withdrawal can name an id; asking later tells whether it was carried out | PL11 | no: after a crash, money and plot may differ by the last second (7.6) |
+| **4** | Beings that entered another block, in one batch | PL9, PL16 | no: caps are counted again now and then; mobs that got out stay unnoticed |
+| **5** | Deleting chosen chunks of a plugin's world | later | `/plot trim` only |
+| **6** | Marking a chunk as not to be saved | later | `auto-trim` only |
+| **7** | Populators only for chosen worlds | later | augmented worlds would slow down all others |
+| **8** | A generator that is described instead of called, a grid of ready columns the server repeats; possible for WASM, too | WASM | the WASM package only. If T6 is missed because whole chunks go through arrays, this is also the answer for native and moves up |
+
+**Already reported, and what waits for them**
+
+| | Package | Until then |
+|---|---|---|
+| `may_area` (our change is open at Soulshale) | PL17 | `may` per block; added players with an owner online can use tools |
+| Vanilla's ground apart from the world | later | no augmented worlds, no terrain `road`, `ore` |
+| Blocks of a growing tree, of bone meal | PL9 | a tree that could cross the border does not grow |
+| Riders of living mounts | PL10 | they are asked once inside and brought back |
+| `may` tells containers, doors, animals apart | PL17 | answered as the stricter case |
+| Light per section, beings in bulk, time left in the tick | PL8, PL12 | slower or less exact |
+
+**None of them blocks the first version.**
+
+---
+
+## 12. Order of the work
+
+SoulPlots' own code starts when SoulGuard's protection works on a real server (its milestone M2) and P1 is done. The packages in other repositories can start earlier.
+
+### 12.1 Before: other repositories
+
+| Package | Goal | Needs |
+|---|---|---|
+| **P1** Shared protection moves to SoulKit | as in SoulGuard's plan, with R1 to R6 of section 4 built in by G6 to G10 and G12 | SoulGuard M2 |
+| **E2** SoulEdit's engine for other plugins | 2.2: crate `souledit-world`, reading old content from a history file, first tag | schematics and large copies in SoulEdit |
+| **K3** SoulKit: commands and settings for plots | argument before the subcommand, names of two words, several players in one argument (offline ones too), confirming with stamp and by another player; sections with free names that fall back to a section of defaults, writing one value back | nothing |
+| **K4** SoulKit: data per player | 8.4 | nothing |
+
+### 12.2 Foundation and the first plot
+
+| Package | Goal | Needs |
+|---|---|---|
+| **PL1** Foundation | repository as SoulGuard's: conventions, scripts, native package; three crates; versions of SoulKit and SoulEdit compared by the lint; the plugin loads and answers `/plot plugin`; `cargo check` for WASM stays green | P1, E2, K3 |
+| **PL2** Trial | throwaway plugin: speed of a generator (T6), contents and beings on generation, switching that on later; a world made at run time; taking over a world with a foreign generator by its settings; refusing paths; which event a beacon's effect on a player is; order of the two protection providers | nothing |
+| **PL3** Plots and decision | `grid`, `plot`, `flag`, `set`, `view`, `decide`. **The types land first and alone**; PL5 to PL7 build on them | PL1 |
+| **PL4** Blank ground and generator | `blank`, `generator`; a plot world from the settings of `worlds.toml`; without schematics | PL1; PL2 helps |
+| **PL5** Storage and settings | `store`, `settings` with server, area defaults and areas (8.3), prefix and colours, daily copies, closed areas, `reload` | types of PL3, K3 |
+| **PL6** Commands 1 | `access`; `claim`, `auto`, `info`, `list`, `visit`, `home`, `middle`, `trust`, `add`, `deny`, `remove`, `kick`, `leave`, `flag` | types of PL3, K3 |
+| **PL7** Connection to the protection | `protects`, `needs`, bypass, texts of refusals; breaking, placing and using as proof | PL3, P1 |
+
+**M1:** a new plot world, `/plot auto`, a stranger can neither build nor open anything, a friend can, a restart keeps everything. T1, T3, T4, T6, T12 and T13 measured.
+
+### 12.3 The first version to try
+
+| Package | Goal | Needs |
+|---|---|---|
+| **PL8** Works | `work`, queue, locks, going on after a start; `clear`, `delete`, `set`, `setbiome`, `merge`, `unlink`, wall top and sign, `setowner`; progress messages | M1, E2 |
+| **PL9** All flags for blocks, beings, nature and machines | sections 5, 6, 7.2 and 7.3 of the specification: `rule`, the tables of situations; SoulPlots' own handlers: caps, redstone, updates, beacons, drops | M1 |
+| **PL10** Movement and effects | sections 7.4, 8 and 14.1: entering, titles, greetings, flight, music, feeding, `deny`, `forcefield`, border, teleports with waiting, plot chat; the two plugins together (5.2) | M1, K4 |
+| **PL11** Commands 2 | limits, grants, economy and `buy`, `alias`, `desc`, `sethome`, `done`, ratings, comments, `toggle`, `near`, `caps`, `help` | M1, K3, K4 |
+
+**M2:** the first version to try on a real server. T2, T5, T7 to T11, T15 and T16 measured.
+
+### 12.4 Completing the first version
+
+| Package | Goal | Needs |
+|---|---|---|
+| **PL12** Copy, move, swap, backups | 7.2 to 7.5 | PL8 |
+| **PL13** Schematics and roads | `schematic`, `claim` with a schematic, `download`; `createroadschematic`, `debugroadregen`, `regenallroads`, `plot.schem` | PL4, PL8 |
+| **PL14** Import | 9, with clusters | PL5, PL13 for road schematics |
+| **PL15** Setting up | `setup`, `area` with partial areas, menus for components and music | PL4, PL5, PL8 |
+| **PL16** Administration | expiry, `purge`, clean roads, clusters' claiming rule, `debug`, `database`, `ban-deleter` | PL8, PL11 |
+| **PL17** Other plugins | contract with `may_area`, all placeholders, events | PL3 |
+| **PL18** Measurements and server tests | T1 to T16, a prepared world with 100,000 plots, bots, both plugins on one server | M1; grows with each package |
+| **PL19** Documentation and release | README, generated reference, table for changing over, permissions, release for all platforms | all |
+
+**M3:** first release.
+
+### 12.5 Later
+
+| Package | Waits for |
+|---|---|
+| **PL20** Single plots from a selection | M3, right after; SoulEdit's selection (E1) |
+| **PL21** Managing clusters | M3 |
+| **PL22** `condense`, templates, `download world`, analysis of plots, import of backups, `uuidconvert`, limits per chunk | M3; each on its own |
+| **PL23** `trim`, `auto-trim` | gaps 5 and 6 |
+| **PL24** Augmented worlds, terrain `road` and `ore` | Vanilla's ground apart from the world, gap 7 |
+| **PL25** Service and flags for other plugins | the first plugin that asks |
+| **PL26** WASM package | gap 8 |
+| **PL27** Each plot a world of its own | a plan of its own |
+
+### 12.6 Dependencies
+
+```mermaid
+flowchart LR
+    P1["P1 Protection"] --> PL1["PL1 Foundation"]
+    E2["E2 Engine"] --> PL1
+    K3["K3 Commands"] --> PL1
+    PL1 --> PL3["PL3 Plots"]
+    PL1 --> PL4["PL4 Generator"]
+    PL2["PL2 Trial"] --> PL4
+    PL3 --> PL5["PL5 Storage"]
+    PL3 --> PL6["PL6 Commands 1"]
+    PL3 --> PL7["PL7 Connection"]
+    PL4 --> M1(("M1"))
+    PL5 --> M1
+    PL6 --> M1
+    PL7 --> M1
+    K4["K4 Player data"] --> PL10
+    M1 --> PL8["PL8 Works"] --> M2(("M2"))
+    M1 --> PL9["PL9 Flags"] --> M2
+    M1 --> PL10["PL10 Movement"] --> M2
+    M1 --> PL11["PL11 Commands 2"] --> M2
+    M2 --> rest["PL12 to PL19"] --> M3(("M3<br/>release"))
+```
+
+### 12.7 Four developers at once
+
+| Step | Dev A | Dev B | Dev C | Dev D |
+|---|---|---|---|---|
+| 0, other repositories | P1 | E2 | K3 | K4, PL2 |
+| 1 | PL1 | | | |
+| 2 | PL3, PL7 | PL4 | PL5 | PL6 |
+| **M1** | | | | |
+| 3 | PL8 | PL9 | PL10 | PL11 |
+| **M2** | | | | |
+| 4 | PL12 | PL13 | PL15 | PL17, PL18 |
+| 5 | PL16 | PL14 | help with PL18 | PL19 |
+| **M3** | | | | |
+
+PL1 is short; the types of PL3 land right after it. With fewer developers the order within a step is from left to right.
+
+**Without collisions:** each package owns folders. Common to all are the lists (one line per addition), the types of PL3 and `Action`; changes to these land on their own.
+
+| Folder | Step 2 | Step 3 | Steps 4 and 5 |
+|---|---|---|---|
+| `core/{grid,plot,flag,set,view,decide}` | PL3 | on their own | on their own |
+| `core/blank`, `plugin/generator` | PL4 | | PL13 |
+| `core/{store,settings}` | PL5 | on their own | on their own |
+| `core/rule`, `plugin/{handler,needs}` | PL7 | PL9 | PL16 adds files |
+| `core/work`, `plugin/works` | | PL8 | PL12, PL13 one file each |
+| `core/import` | | | PL14 |
+| `plugin/visit` | | PL10 | |
+| `plugin/contract` | | PL11: `economy` | PL17 |
+| `commands/{claim,member,find,flag}` | PL6 | PL11 adds files | |
+| `commands/{ground,merge}` | | PL8 | PL12 |
+| `commands/social` | | PL11 | |
+| `commands/{file,setup,admin}` | | | PL13, PL15, PL16 |
+
+### 12.8 Growing: how something new is added
+
+| New | Place |
+|---|---|
+| **Flag** | one line in `core/flag/<section>.rs`: name, type, default, whom it concerns; its use in one rule, handler or in `visit`; its text. From the line come reading and writing, `/plot flag` with checks and suggestions, permissions, placeholder, what wakes a handler, import and reference |
+| **Command** | one file in `commands/<area>/`, one word in the list there |
+| **Setting** | one entry of `settings!`, for the server or for areas (8.3) |
+| **Work** | one file in `core/work/`: which cells it locks, its steps, the content of a section. Queue, locks, budget, progress, crash safety and backups come with it |
+| **Kind of terrain** | one source of columns in `core/blank/` |
+| **Action of the shared protection** | the compiler asks each plugin for its answer |
+
+---
+
+## 13. Open assumptions
+
+| Assumption | Matters for | Confirmed by |
+|---|---|---|
+| A generator that fills arrays is quick enough | T6 | PL2; otherwise gap 8 also for native |
+| Contents on generation can be chosen per world, later too | road schematics with signs and chests | PL2; otherwise from the next start on |
+| About 230 bytes per plot | T13 | PL3 |
+| A change of one plot among 100,000 stays below 50 µs | claims, joining | PL3 |
+| Large copies on disk can be read section by section by several jobs | copying and swapping within 64 MB | E2 |
+| The engine's crate can be separated without changing SoulEdit's speed | 2.2 | E2, with SoulEdit's benchmarks before and after |
+| Refusing paths keeps mobs in their plot | specification, 6 | PL2; swimming and flying ones too |
+| Counting again after 30 seconds is exact enough | caps | PL9 |
+| The own event of 5.2 is answered in the same call | both plugins together | G10 |
+| The original leaves no unfinished journal beside `storage.db` after a normal stop | import | PL14 |
+
+None of them changes the structure.
+
+---
+
+## 14. Risks
+
+| Risk | Effect | What we do |
+|---|---|---|
+| Three repositories have to fit together (SoulKit, SoulEdit, SoulPlots) | a change waits for two tags | few, planned tags; the lint compares versions; the engine moves to SoulKit if it happens often |
+| The engine bends towards SoulEdit's needs | SoulPlots needs exceptions | E2 before any code of ours; the simulated world runs our works in the engine's tests |
+| Requirements R1 to R6 are forgotten while SoulGuard is built | breaking changes of the shared crates later | they stand in SoulGuard's plan and at its packages; P1 is done only when they are met |
+| The generated ground differs from the original's by one block | visible seams, wrong clearing after moving over | the formula is observed at six widths and with negative ids **[O1]**; the import compares before the first change |
+| The two tables of members are read the wrong way round after all | strangers build, friends are locked out | one place in the code, a test with a real file, shown by `-n` |
+| Items doubled by moving and swapping | damaged economy of a server | locks for everything that moves items, counting tests at every step |
+| `plots.log` is damaged | plots look free | closed instead of free, daily copies, a checksum per line |
+| Similarity to the original | legal trouble | only public documentation and observed behaviour; own texts; the lint looks for traces |

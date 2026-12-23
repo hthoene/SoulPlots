@@ -1,6 +1,6 @@
 # SoulPlots: behaviour specification
 
-This document says **what** SoulPlots does, not how; an architecture plan follows later. SoulPlots replaces PlotSquared ("the original") on Soulshale servers. Command names, flags, defaults and effects follow what its users know; every description, algorithm and text here is our own. SoulPlots deviates only for a compelling reason: licence, Soulshale, clearly better speed, or loss of data. Section 25 lists every such difference with its reason.
+This document says **what** SoulPlots does, not how; that is in the [architecture plan](architecture.md). SoulPlots replaces PlotSquared ("the original") on Soulshale servers. Command names, flags, defaults and effects follow what its users know; every description, algorithm and text here is our own. SoulPlots deviates only for a compelling reason: licence, Soulshale, clearly better speed, or loss of data. Section 25 lists every such difference with its reason.
 
 State of the original: version 7.6.1 of 2026-11-21. Only public documentation, release notes, API documentation and issue descriptions were read, never its source. On 2026-12-23 the original ran on a test server and was watched from outside with scripted players; section 26.2 lists what was seen.
 
@@ -34,7 +34,7 @@ State of the original: version 7.6.1 of 2026-11-21. Only public documentation, r
 26. Where the public documentation is silent or contradicts itself
 27. The first version and what can come later
 28. Licence
-29. Open decisions on the scope
+29. Decisions on the scope
 30. Commands and permissions at a glance
 31. Sources
 
@@ -110,6 +110,18 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 - All texts are ours, in language files with MiniMessage markup, English by default, the client's language with `enabled-components.per-user-locale` (off by default, as in the original [S]). Placeholders stand in braces.
 - Texts players write themselves (greeting, farewell, description, plot title, alias, comments) may use colours; the click actions of `chat.click-event-actions-to-remove` are taken out, by default all of them [S].
 - When an action is refused, the player gets a message in the chat that names the missing permission. **The same text as the one before is not repeated for 5 seconds; another text comes at once [O8].** This holds for every message of the plugin, answers to commands included. Refusals for things a player does not start knowingly (pressure plates, picking up items) are silent.
+- **Colours as in the original by default** (seen on 2026-12-23), all of them changeable in one place, and in each single text by its markup:
+
+| What | Colour |
+|---|---|
+| Prefix in front of answers: a short name in brackets | name gold, brackets dark grey. The name is ours and a setting; empty means no prefix |
+| Plain sentence | grey |
+| Values: plot ids, names, amounts, permissions, commands | gold |
+| Something succeeded; names of switches | dark aqua |
+| Refusals and mistakes | red, with values in gold |
+| Lines, dashes and brackets of lists and help | dark grey; headings gold |
+| Being brought to a plot | gold |
+
 - Messages about entering and leaving go to the action bar with `chat.notification-as-actionbar` [S].
 
 ### 2.8 Long work
@@ -223,14 +235,14 @@ Source: [M]. More exactly:
 
 Whoever asks "may this player do this to this block" gets the answer in this order:
 
-1. **Not in a plot area:** SoulPlots has no opinion.
+1. **Not in a plot area:** SoulPlots has no opinion. **Work is running on the plot** (2.8): refused, also for owners and admins and for everything that moves items, because blocks and items would be lost or doubled; only `/plot debugallowunsafe` (17.6) gets past it.
 2. **Admin:** the player has the bypass permission for this kind of action and place (4.3): permitted.
-3. **Work is running on the plot** (2.8), or the plot is **done** and `done.restrict-building` is on: refused for building.
+3. The plot is **done** and `done.restrict-building` is on: refused for building.
 4. **Road:** the road's flags decide (`road.flags` of the area); without one, refused.
 5. **Unowned plot:** refused.
 6. **Owned plot:** the player is owner, trusted, or added with an owner online: permitted. Otherwise the flags of this action decide (section 5); without one, refused.
 
-A flag's value is the plot's own, else the area's default (`flags` in `worlds.yml`), else the flag's built-in default (section 7).
+A flag's value is the plot's own, else the area's default (`flags` in `worlds.toml`), else the flag's built-in default (section 7).
 
 **Things that act without a player** (pistons, water, dispensers, explosions) belong to the plot or road they stand on. They may act inside the same (merged) plot and nowhere else (section 6).
 
@@ -558,7 +570,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 > **`/plot components`** · `soulplots.components`, others' plots `soulplots.admin.components.other` · common · player
 
-- A menu with presets from `components.yml`: component, pattern, name, icon, description, price, permission [CP]. **A preset needs no permission for its component:** offering what players may not do freely is its purpose. Not visible without its own permission.
+- A menu with presets from `components.toml`: component, pattern, name, icon, description, price, permission [CP]. **A preset needs no permission for its component:** offering what players may not do freely is its purpose. Not visible without its own permission.
 
 > **`/plot setbiome [biome]`** (`biome`, `sb`, `setb`, `b`) · `[plot]` · `soulplots.set.biome` · common · plot: without a name, a list. Clearing gives the area's biome back [C].
 >
@@ -657,7 +669,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 > **`/plot download [schematic | world]`** (`dl`) · `[plot]` · `soulplots.download`, `.world`; `soulplots.admin.command.download` · common · plot
 
 - The original uploads the plot to a web service of its makers and gives the player two links, to download and to delete [S]. That service is theirs, and a build leaves the server without the admin having chosen it.
-- ***Proposal*** (decision 5): the same command and the same protocol, but the address `arkitektonika.backend-url` is empty by default. Then the file is written to the server's folder `downloads`, and the answer names it. Admins who enter an address get links as in the original.
+- The same command and the same protocol (decision 5), but the address `arkitektonika.backend-url` is empty by default. Then the file is written to the server's folder `downloads`, and the answer names it. Admins who enter an address get links as in the original.
 - `world` packs the plot as a small world. *Later.*
 - `/plot save` and `/plot load` belonged to a web interface that the original has given up; not taken over (section 27). `save` answers with a hint to `schematic save` and `backup save`.
 
@@ -695,7 +707,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 ### 16.2 What a plot world looks like
 
-Settings of the area in `worlds.yml`, with the original's names and defaults [W]:
+Settings of the area in `worlds.toml`, with the original's names and defaults [W]:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -829,7 +841,7 @@ Needs a plugin that answers Soulshale's economy contract. Off by default (`enabl
 
 - `/plot flag set price 500` offers a plot; `/plot list forsale` finds it. `/plot buy` at once moves the money from buyer to seller, changes the owner, removes the flag and updates sign and wall. The buyer needs a free place in the limit or a grant [C].
 - Name, home, members and all other flags stay **[O12]**; the seller is told if online. A merged plot is sold as a whole for the one price. Merged plots with several owners cannot be sold; the answer says why **[A]**.
-- **Money and plot change together:** if the server stops in between, at the next start either both have changed or neither has.
+- **Money and plot change together,** in one step without a pause; if one of them fails, the other is taken back. After a crash of the server they may differ by what happened in the last second, because the economy plugin saves for itself and Soulshale's contract has no number by which a payment could be found again. We ask for one.
 
 ## 20. Settings
 
@@ -837,16 +849,18 @@ Needs a plugin that answers Soulshale's economy contract. Off by default (`enabl
 
 | File | Holds |
 |---|---|
-| `settings.yml` | everything for the whole server, below |
-| `worlds.yml` | areas (16.2, 16.4), in the form the original documents |
-| `components.yml` | presets (12.2) |
+| `config.toml` | everything for the whole server, below; defaults for all areas |
+| `worlds.toml` | areas (16.2, 16.4), with the names and the nesting the original documents |
+| `components.toml` | presets (12.2) |
 | `texts/<language>` | messages |
 
 - **Names and defaults are the original's**; commented files are ours. Files of the original are read as they are (21.2).
-- `/plot setup` and `/plot area` write into `worlds.yml`; comments and order of a file edited by hand stay.
-- Format: YAML is needed to read the original's files. Whether our own files are YAML or TOML like those of SoulEdit and SoulGuard is for the architecture plan; for `worlds.yml` we advise YAML, since guides everywhere show it.
+- `/plot setup` and `/plot area` write into `worlds.toml`; comments and order of a file edited by hand stay.
+- ***Proposal*** (decision 9): our files are TOML like those of SoulEdit and SoulGuard, not YAML; reasons in the architecture plan (8.3). Files of the original, and pieces copied from a guide, are taken over with `/plot import`.
+- **Whatever an operator might want different is a setting,** the original's value its default: limits, times, budgets, what is stored how long, colours, and switching off whole parts such as ratings, comments, plot chat, menus or backups. Each has an explanation in the file and is checked when it is read; a mistake names file, line and key. Not adjustable is only what protects data and items.
+- **Four places:** the server; defaults for all areas; the area, which only needs what differs; permissions for groups and players, as in the original. A changed default never changes the ground of an area that exists.
 
-### 20.2 `settings.yml`, taken over
+### 20.2 `settings.yml` of the original, taken over
 
 | Section | Keys |
 |---|---|
@@ -878,7 +892,7 @@ The import names each of these if its value differs from the default.
 
 ### 21.1 Our storage
 
-- One storage for all areas in the plugin's folder; which form is for the architecture plan. No database server is needed, and none is offered: `mysql` is not supported (decision 3).
+- One storage for all areas in the plugin's folder. No database server is needed, and none is offered: `mysql` is not supported (decision 3).
 - **What was answered is kept:** a claim, a member, a flag is on disk within one second, without the tick waiting for it. After a crash the storage is whole; what is lost is at most the last second.
 - Daily copies, the last seven are kept (difference, section 25).
 - Data of areas whose world is not loaded stays untouched.
@@ -890,7 +904,7 @@ The import names each of these if its value differs from the default.
 
 | From | To | Notes |
 |---|---|---|
-| `config/worlds.yml` | `worlds.yml` | all kinds of areas; kinds of *later* are kept and named |
+| `config/worlds.yml` | `worlds.toml` | all kinds of areas; kinds of *later* are kept and named |
 | `config/settings.yml`, `components.yml` | ours | 20.2; the rest is listed |
 | `storage.db` (SQLite, with or without a prefix for its tables [ST]) | our storage | plots, owners, added, trusted, denied, flags, names, homes, merged directions, ratings, comments, clusters, grants, time of claiming; read as described below **[O15]** |
 | `schematics/` | the same folder | including `GEN_ROAD_SCHEMATIC` |
@@ -899,6 +913,7 @@ The import names each of these if its value differs from the default.
 | Language files | not taken | our texts are ours |
 | Permissions | table in the documentation | `plots.` becomes `soulplots.`, one command in most permission plugins |
 
+- `/plot import areas <file>` takes over only the areas of a `worlds.yml`, for files from guides.
 - `-n` only shows what would happen. The old folder is never changed. The import refuses if plots exist already, unless `-f`, which adds missing ones and never replaces any.
 - At the end it lists: plots per area, unknown flags (kept), values it could not read, settings without a counterpart, areas without a world, owners without a name.
 - **Entries that contradict each other** (merged directions known by one side only, two plots with one id, members in two lists) are repaired by fixed rules and listed.
@@ -1002,7 +1017,7 @@ Storage, plots, menus and reading SQLite stay in SoulPlots until a second plugin
 
 **As a library.** SoulPlots must write very many blocks, quickly and within a budget: clear, merge, copy, swap, paste, regenerate. SoulEdit's core has this already or gets it: writing by sections, patterns, clipboard, schematic formats, expressions. SoulPlots uses this crate and does not repeat it. **It never needs the plugin SoulEdit on the server.** The original needs WorldEdit.
 
-- The architecture plan decides whether these parts stay in `souledit-core` or move to a crate of their own. Needed either way: use without commands, sessions and history; a source of blocks that is a function (the generator) as well as a clipboard; several plots at a time with one budget.
+- These parts stay in SoulEdit's repository, as crates other plugins use too (architecture plan, 2.2). SoulPlots uses them without commands, sessions and history.
 - **One budget:** if SoulEdit and SoulPlots both work in the same tick, their times add up. Soulshale's planned "time left in this tick" solves it for all plugins; until then the sum of both defaults stays below 20 ms.
 
 **As a plugin on the same server**
@@ -1037,7 +1052,7 @@ Soulshale does not let WASM plugins generate worlds or offer services of their o
 - **can:** partial areas with terrain `none` or `all` in ordinary worlds (the ground is written as an edit, not generated), later single plots; protection, commands, flags, members, everything that needs no generator.
 - **cannot:** plot worlds. `/plot setup` says so and names the native package; a world that needs our generator does not start. No service for other plugins (22.4), no work on several threads, so large clearing takes longer.
 
-A plugin for plots without plot worlds is of little use. ***Proposal*** (decision 2): keep the code free of anything that hinders WASM, but publish a WASM package only when Soulshale lets WASM plugins describe such a world.
+A plugin for plots without plot worlds is of little use. **Decided** (decision 2): keep the code free of anything that hinders WASM, but publish a WASM package only when Soulshale lets WASM plugins describe such a world.
 
 ## 24. Goals
 
@@ -1095,10 +1110,11 @@ All of them are measured on a prepared world, together with a number that shows 
 | Expiry leaves out plots whose owner's last visit is unknown | loss of data: after moving over, every plot would be affected |
 | Surplus blocks with contents in a chunk are never deleted, only prevented | loss of data |
 | `build.other` and `destroy.other` work without `interact.other` | the original's documentation names it as a trap; nobody can rely on the opposite |
+| Settings files are TOML instead of YAML, with the same names (*Proposal*, decision 9) | as in SoulEdit and SoulGuard; single values can be written back without losing an admin's comments, and mistakes are found with their line |
 | Budget per tick 10 ms instead of 30 | speed: a tick has 50 ms for everything |
 | Counting for caps is kept up to date | speed |
 | Mixtures of blocks are placed by position, not at random | speed (no state between threads), and the same chunk always looks the same |
-| Downloads go to the server's folder until the admin enters an address (*Proposal*) | licence and privacy: the web service belongs to the original's makers |
+| Downloads go to the server's folder until the admin enters an address | licence and privacy: the web service belongs to the original's makers |
 | Forbidden blocks for components are shipped as tags | the same effect, also for new versions of Minecraft |
 | WorldEdit is not needed | Soulshale; patterns and schematics come from SoulEdit's core |
 | No commands or iterations of WorldEdit forbidden | SoulEdit's own limits do it |
@@ -1212,16 +1228,22 @@ Each has its place already and needs no rebuild:
 - The name "PlotSquared" appears only where it is needed to say what SoulPlots replaces or imports. No logo; the page says that there is no connection to IntellectualSites. The web service for downloads is theirs, too (15.2).
 - This is our reading, not legal advice.
 
-## 29. Open decisions on the scope
+## 29. Decisions on the scope
 
-1. **Permissions:** only `soulplots.*`, with a table for changing over. *Proposal:* yes. (2.6)
-2. **WASM:** no package until WASM plugins can describe worlds. *Proposal:* yes. (23.4)
-3. **MySQL:** neither for running nor for the import. *Proposal:* yes. (21)
-4. **Shared protection** with SoulGuard as a crate of its own, prepared while SoulGuard is built. *Proposal:* yes. (23.3)
-5. **Downloads** to the server's folder unless the admin enters an address. *Proposal:* yes. (15.2)
-6. **Java plugins that need PlotSquared** do not find it; the page says so. *Proposal:* yes. (22.4)
-7. **Observing the original** on a test server: done on 2026-12-23 (26.2).
-8. **First version** as in 27.1, single plots right after it. *Proposal:* yes.
+Decided on 2026-12-23, all as proposed:
+
+1. **Permissions:** only `soulplots.*`, with a table for changing over. (2.6)
+2. **WASM:** no package until WASM plugins can describe worlds; nothing in the code stands in its way. (23.4)
+3. **MySQL:** neither for running nor for the import. (21)
+4. **Shared protection** with SoulGuard as crates of their own, built with SoulGuard. (23.3)
+5. **Downloads** to the server's folder unless the admin enters an address. (15.2)
+6. **Java plugins that need PlotSquared** do not find it; the page says so. (22.4)
+7. **Observing the original** on a test server: done (26.2).
+8. **First version** as in 27.1, single plots right after it.
+
+Open:
+
+9. **Settings files in TOML** instead of YAML. *Proposal:* yes. (20.1)
 
 ## 30. Commands and permissions at a glance
 
