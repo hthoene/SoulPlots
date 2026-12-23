@@ -455,10 +455,15 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 ## 10. Members
 
 > **`/plot trust <player,… | *>`** (`t`) · `soulplots.trust` · common · plot
+>
 > **`/plot add <player,… | *>`** · `soulplots.add` · common · plot
+>
 > **`/plot deny <player,… | *>`** (`d`, `ban`) · `soulplots.deny` · common · plot
+>
 > **`/plot remove <player,… | *>`** (`r`, `untrust`, `ut`, `undeny`, `ud`, `unban`) · `soulplots.remove` · common · plot
+>
 > **`/plot kick <player | *>`** (`k`) · `soulplots.kick` · common · plot
+>
 > **`/plot leave`** · `soulplots.leave` **[A]** · rare · player
 
 All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<command>`.
@@ -481,6 +486,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 - Each entry can be clicked: visit. Lists over 100,000 plots are put together in the background and paged (24).
 
 > **`/plot visit <player | alias | X;Z | area;X;Z> [area] [#]`** (`v`, `tp`, `teleport`, `goto`, `warp`) · `soulplots.visit` · common · player
+>
 > **`/plot home [area] [# | alias | X;Z]`** (`h`) · `soulplots.home` · common · player
 
 - `#` counts a player's plots: 1 is the oldest and the default; `-1`, `last` or `n` the newest [C]. A merged plot counts once. With `teleport.per-world-visit` plots are ordered by world first; `teleport.visit-merged-owners` (on) finds merged plots for all their owners [S].
@@ -489,10 +495,15 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 - `teleport.delay` seconds of waiting, cancelled by moving **[A]**; not with `soulplots.teleport.delay.bypass`. `teleport.on-login`, `on-death`: to the own first plot.
 
 > **`/plot middle`** (`center`, `centre`) · `[plot]` · `soulplots.middle` · common · player: to the plot's middle.
+>
 > **`/plot near`** · `soulplots.near` **[A]** · rare · player: who is in this plot; vanished players are not shown [RN 6.10.1].
+>
 > **`/plot target <X;Z | nearest>`** · `soulplots.target` · rare · player: the compass points to the plot. *Waits for Soulshale: only a packet can do this for a single player today.*
+>
 > **`/plot caps`** · `[plot]` · `soulplots.caps`, others' plots `soulplots.admin.caps.other` · rare · plot: 7.3.
+>
 > **`/plot help [category | page]`** (`?`) · `soulplots.use` · common · any: categories with commands one may use [RN 6.5.0].
+>
 > **`/plot plugin`** (`version`) · `soulplots.use` · rare · any: version, link, what we are.
 
 ## 12. Changing a plot
@@ -504,6 +515,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 - Up to 50 characters, no spaces, not a plot id and not the name of a known player, so that `visit` stays clear **[O9]**.
 
 > **`/plot sethome [none]`** (`sh`, `seth`, `set home`) · `[plot]` · `soulplots.set.home` · common · player: `none`, `unset`, `reset`, `remove` give back the default [PC].
+>
 > **`/plot desc <text>`** (`setdescription`, `setdesc`, `setd`, `description`) · `[plot]` · `soulplots.set.desc` · common · plot
 
 ### 12.2 Blocks
@@ -530,7 +542,9 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 - A menu with presets from `components.yml`: component, pattern, name, icon, description, price, permission [CP]. **A preset needs no permission for its component:** offering what players may not do freely is its purpose. Not visible without its own permission.
 
 > **`/plot setbiome [biome]`** (`biome`, `sb`, `setb`, `b`) · `[plot]` · `soulplots.set.biome` · common · plot: without a name, a list. Clearing gives the area's biome back [C].
+>
 > **`/plot music`** · `[plot]` · `soulplots.music`, `soulplots.admin.music.other` · rare · player: a menu of discs; sets the flag `music`.
+>
 > **`/plot flag [list | info <flag> | set <flag> <value> | add <flag> <value> | remove <flag> [value]]`** (`setflag`, `f`) · `[plot]` · `soulplots.flag`, `.list`, `.info`, `.add`, `.remove`, `soulplots.set.flag` · common · plot: section 7. Other people's plots: `soulplots.set.flag.other`.
 
 ### 12.3 Clearing, copying, moving
@@ -564,6 +578,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 ## 13. Merging
 
 > **`/plot merge <all | n | e | s | w | auto> [removeroads]`** (`m`) · `[plot]` · `soulplots.merge` · common · plot
+>
 > **`/plot unlink [createroads]`** (`u`, `unmerge`) · `[plot]` · `soulplots.unlink` · common · plot
 
 - `removeroads` is true by default; false keeps the road blocks but gives them to the plot. It needs `soulplots.merge.keeproad` [C]. `createroads` false leaves the ground as it is after unlinking.
@@ -591,6 +606,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 ### 14.2 Comments
 
 > **`/plot comment <owner | public | report> <text>`** (`msg`) · `[plot]` · `soulplots.comment` · rare · plot
+>
 > **`/plot inbox [owner | public | report] [page | delete <#> | clear]`** · `[plot]` · `soulplots.inbox` · rare · plot
 
 - Three boxes per plot: for the owner, for everybody, for the staff. Reading, writing and deleting each need `soulplots.inbox.<read | write | modify>.<box>` [PP]. The owner's box is only for owners and admins, with `soulplots.inbox.read.owner` alone one reads only one's own **[A]**.
@@ -600,6 +616,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 ### 14.3 Ratings
 
 > **`/plot rate [# | next | purge]`** (`rt`) · `[plot]` · `soulplots.rate`; `purge`: `soulplots.admin.command.rate` · rare · player
+>
 > **`/plot like`, `/plot dislike` `[next | purge]`** · `[plot]` · `soulplots.like`, `.dislike` · rare · player
 
 - One rating per player and plot, not for one's own. Without categories a number from 1 to 10 or a menu **[O13]**; with `ratings.categories` one after the other in a menu with the blocks `block-0` to `block-8` [S].
@@ -684,7 +701,9 @@ Settings of the area in `worlds.yml`, with the original's names and defaults [W]
 ### 16.3 Roads and plots from schematics
 
 > **`/plot createroadschematic`** (`crs`) · `soulplots.createroadschematic` · rare · player
+>
 > **`/plot debugroadregen <plot | region [height]>`** · `soulplots.debugroadregen` · rare · player
+>
 > **`/plot regenallroads <area> [height]`** (`rgar`) · `soulplots.regenallroads` · rare · console, *player too*
 
 - `crs` saves the road beside the plot one stands in and the crossing as two schematics, in `schematics/GEN_ROAD_SCHEMATIC/<world>/`, named `sideroad` and `intersection`, as in the original [RS] **[O14]**. New chunks use them at once. `sideroad` serves all four sides, turned.
@@ -741,6 +760,7 @@ Settings of the area in `worlds.yml`, with the original's names and defaults [W]
 ### 17.4 Condensing and trimming
 
 > **`/plot condense <area> <info | start | stop> [radius]`** · `soulplots.admin` · rare · any · *later*: moves plots from outside the radius to free places inside [WR].
+>
 > **`/plot trim <world> [regenerate]`** · `soulplots.admin` · rare · any · *waits for Soulshale* (deleting chosen chunks of a plugin's world): removes chunks without claimed plots from the disk; they are generated again when needed [WR].
 
 - `chunk-processor.auto-trim` (chunks without claims are not saved) waits for the same. It is worth having: it keeps files of plot worlds small from the start.
@@ -752,8 +772,11 @@ Settings of the area in `worlds.yml`, with the original's names and defaults [W]
 ### 17.6 The rest
 
 > **`/plot reload`** (`rl`) · `soulplots.admin.command.reload` · common · any: settings, areas' rules, texts, presets. What shapes the ground cannot change while the world is loaded; the answer names such values.
+>
 > **`/plot debug`** · `soulplots.admin` · rare · any: versions, areas, number of plots, queue, which handlers are awake.
+>
 > **`/plot debugallowunsafe`** · `soulplots.debugallowunsafe` · rare · player: until switched off, one may act in a plot while work is running on it **[A]**.
+>
 > **`/plot database`**: 21.4.
 
 ### 17.7 Clean roads
