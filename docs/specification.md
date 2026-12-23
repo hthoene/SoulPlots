@@ -986,7 +986,7 @@ Both protect, with different rules: SoulGuard asks regions with priorities, pare
 | handlers that rest until something needs them | `wake` |
 | following players from block to block; game mode and flight given back, also after a crash | `players`, `effects` |
 
-- ***Proposal*** (decision 4): SoulGuard is built first and keeps these parts free of regions: they ask "may this subject do this kind of action here?" and get an answer. When SoulPlots starts, they move into a crate of their own beside SoulKit. SoulGuard's packages G2 to G10 should know this now; it costs them a trait at the border, nothing more.
+- **Decided** (decision 4): SoulGuard is built first and keeps these parts in two crates of their own that know no regions, `soulkit-protect` and `soulkit-protect-server`. They ask "may this subject do this kind of action here?" and get an answer. Before SoulPlots' first code they move into SoulKit's repository. What is shared and what SoulPlots has to provide stands in [SoulGuard's plan, sections 2.4 to 2.8](https://github.com/hthoene/SoulGuard/blob/main/docs/architecture.md#24-protection-what-soulplots-shares).
 - **Together on one server:** each decides for itself, one refusal is enough. SoulGuard's regions inside plot worlds go on working, for example for a spawn. In a world where only SoulPlots protects, SoulGuard rests.
 - SoulPlots needs neither SoulGuard nor SoulEdit.
 
