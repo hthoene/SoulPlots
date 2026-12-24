@@ -74,7 +74,11 @@ strip = "debuginfo"
 inherits = "release"
 lto = "thin"
 
-# The packages wait for it at the end.
+# The packages wait for these one after the other.
+[profile.checks.package.soulplots-core]
+codegen-units = 16
+[profile.checks.package.soulplots-commands]
+codegen-units = 16
 [profile.checks.package.soulplots]
 codegen-units = 16
 
