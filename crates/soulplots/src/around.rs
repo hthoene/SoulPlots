@@ -9,7 +9,8 @@ use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulkit_protect::catalog::Catalog;
 use soulkit_server::sdk::{
-    self, Key, OfflinePlayer, Owner, Player, PlayerView, Uuid, Vec3, World, WorldHandle, scheduler,
+    self, Ctx, Key, OfflinePlayer, Owner, Player, PlayerView, Uuid, Vec3, World, WorldHandle,
+    scheduler,
 };
 use soulkit_server::{PlayerData, Reply, worlds};
 use soulplots_commands::access::Spot;
@@ -63,6 +64,10 @@ impl fmt::Debug for Around {
 impl Server for Around {
     fn change(&self, edit: Edit<'_>) -> Result<(), Message> {
         self.areas.change(edit)
+    }
+
+    fn newest(&self) -> Arc<View> {
+        self.areas.get()
     }
 
     fn saved(&self, then: Saved) {
@@ -264,6 +269,14 @@ pub fn tell_beings(
     Ok(())
 }
 
+/// The biome of a block, in a tick of its place; `None` if the chunk is not loaded.
+pub fn biome(ctx: &Ctx<'_>, world: WorldHandle, at: sdk::BlockPos) -> Option<String> {
+    let world = ctx.world(world);
+    let is_loaded = world.is_chunk_loaded(at.x >> 4, at.z >> 4).unwrap_or(false);
+    let biome = is_loaded.then(|| world.biome(at).and_then(Key::name));
+    biome.and_then(Result::ok)
+}
+
 /// Answers with the biome of a block, if its chunk is loaded anyway.
 pub fn tell_biome(world: &str, at: BlockPos, answer: BiomeAnswer, reply: Reply) -> sdk::Result<()> {
     let Ok(world) = World::find(world) else {
@@ -272,10 +285,7 @@ pub fn tell_biome(world: &str, at: BlockPos, answer: BiomeAnswer, reply: Reply) 
     };
     let at = worlds::sdk_block(at);
     scheduler::run_on(Owner::of_block(world.0, at), 0, move |ctx| {
-        let world = ctx.world(world.0);
-        let is_loaded = world.is_chunk_loaded(at.x >> 4, at.z >> 4).unwrap_or(false);
-        let biome = is_loaded.then(|| world.biome(at).and_then(Key::name));
-        reply.send(answer(biome.and_then(Result::ok)));
+        reply.send(answer(biome(ctx, world.0, at)));
         Ok(())
     })?;
     Ok(())

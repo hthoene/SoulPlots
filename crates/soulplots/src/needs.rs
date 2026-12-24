@@ -1,12 +1,13 @@
 //! Which handlers the areas need.
 
 use std::collections::BTreeSet;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use soulkit_protect::{Action, Follow};
 use soulkit_protect_server::{Contract, Wake, handler, movement};
 use soulplots_core::view::View;
 
+use crate::contract::Events;
 use crate::handler::Topic;
 use crate::rights::{self, Rights};
 use crate::visit::{self, Visits};
@@ -51,15 +52,25 @@ pub struct Handlers {
     contract: Contract<Rights>,
     /// Follows players through the areas, once it is there.
     visits: OnceLock<Visits>,
+    events: Events,
+    /// The state other plugins know. It shares everything with the newest one.
+    told: Mutex<View>,
 }
 
 impl Handlers {
-    pub const fn new(wake: Wake<Need>, rights: Rights) -> Self {
+    pub fn new(wake: Wake<Need>, rights: Rights, events: Events) -> Self {
         Self {
             wake,
             contract: rights::contract(rights),
             visits: OnceLock::new(),
+            events,
+            told: Mutex::default(),
         }
+    }
+
+    /// What tells other plugins.
+    pub const fn events(&self) -> Events {
+        self.events
     }
 
     /// From now on players online get what changes around them.
@@ -103,6 +114,9 @@ impl Follow<View> for Handlers {
         if let Some(visits) = self.visits.get() {
             movement::look(visits, now.needs().areas);
         }
+        let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
+        self.events.changed(&told, now);
+        told.clone_from(now);
     }
 }
 
@@ -165,8 +179,15 @@ mod tests {
             Topic::Caps,
         ];
         let flags = flags.map(Need::Own).to_vec();
+        // Portals have flags of their own.
+        let portals = [
+            Shared::LightPortal,
+            Shared::LightPortal,
+            Shared::EnterPortal,
+        ];
+        let portals = portals.map(Need::Shared).to_vec();
         let push = vec![Need::Shared(Shared::Push)];
-        assert_eq!(resting(&view), [push, flags].concat());
+        assert_eq!(resting(&view), [push, portals.clone(), flags].concat());
         view.acting.needs_member = true;
         let area = view.area_mut(area).unwrap();
         Arc::make_mut(&mut area.rules).strict.pushing_vehicles = true;
@@ -183,7 +204,7 @@ mod tests {
         }
         assert!(plot.flags.set(flag::MISC_CAP, Value::Whole(1)));
         area.plots.insert(plot).unwrap();
-        assert_eq!(resting(&view), []);
+        assert_eq!(resting(&view), portals);
         view.unload(key.index);
         assert_eq!(resting(&view).len(), list.len());
     }

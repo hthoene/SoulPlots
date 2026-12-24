@@ -11,8 +11,10 @@ use soulplots_core::view::{Area, Arrival, View};
 
 use crate::access::Spot;
 use crate::find::own;
-use crate::{Asker, access, look};
+use crate::{Asker, access, ask, look};
 
+/// What other plugins are asked before somebody is taken to a plot.
+pub const TELEPORT: &str = "teleport";
 /// Lets a player go without waiting.
 const NO_DELAY: &str = "soulplots.teleport.delay.bypass";
 
@@ -52,29 +54,39 @@ pub enum Goal {
     },
 }
 
-/// Takes the sender to a plot, with the wait of the settings.
-pub fn go(caller: Asker<'_>, player: u128, to: Goal, spot: Spot) -> Trip {
+/// Takes the sender to a plot, with the wait of the settings. An error if another plugin refuses it;
+/// it is told the cause.
+pub fn go(
+    caller: Asker<'_>,
+    player: u128,
+    to: Goal,
+    spot: Spot,
+    cause: &str,
+) -> Result<Trip, Message> {
+    ask::others(caller, TELEPORT, spot, &[("cause", cause.to_owned())])?;
     let seen = caller.own();
     let delay = seen.settings.teleport.delay;
     let waits = delay > 0 && !access::may(caller, NO_DELAY);
-    Trip {
+    Ok(Trip {
         player,
         to,
         line: Message::new("find.arrived").arg(look::value(look::typed(&seen.view, spot))),
         delay: if waits { delay } else { 0 },
-    }
+    })
 }
 
-/// Takes a player to their oldest plot, without waiting; `None` if they have none.
-pub fn at_own(view: &View, settings: &Settings, player: u128) -> Option<Trip> {
+/// Takes a player to their oldest plot, without waiting; `None` if they have none. Other plugins
+/// have to be asked about the plot.
+pub fn at_own(view: &View, settings: &Settings, player: u128) -> Option<(Spot, Trip)> {
     let plots = own::in_order(view, &settings.teleport, player, None);
     let (spot, _) = *plots.first()?;
-    Some(Trip {
+    let trip = Trip {
         player,
         to: home(view.area(spot.area)?, spot.id, player),
         line: Message::new("find.arrived").arg(look::value(look::typed(view, spot))),
         delay: 0,
-    })
+    };
+    Some((spot, trip))
 }
 
 /// Where a player arrives at a plot: at its home, or else where its area says.

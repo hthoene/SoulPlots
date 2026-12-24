@@ -9,7 +9,7 @@ use soulkit::message::Message;
 use soulplots_core::flag::{Flag, Kind, MAX_ENTRIES, Reading, Value, Wrong};
 
 use crate::access::{self, Spot};
-use crate::{Asker, Command, SoulPlots, look};
+use crate::{Asker, Command, SoulPlots, ask, look};
 
 soulkit::area! { Command: overview, set, add, remove, list, info }
 
@@ -51,8 +51,20 @@ fn wrong(why: &Wrong, flag: Flag, text: &str) -> Message {
     }
 }
 
-/// Changes one flag of a plot. `edit` gets what holds there now, the area's value included, and
-/// answers with the new value, `None` taking it away.
+/// Asks other plugins about a new value; `None` if the flag is taken away.
+pub fn tell(
+    caller: Asker<'_>,
+    spot: Spot,
+    flag: Flag,
+    value: Option<&Value>,
+) -> Result<(), Message> {
+    let mut more = vec![("flag", flag.name().to_owned())];
+    more.extend(value.map(|value| ("value", value.to_string())));
+    ask::others(caller, "flag", spot, &more)
+}
+
+/// Changes one flag of a plot unless another plugin refuses it. `edit` gets what holds there now, the
+/// area's value included, and answers with the new value, `None` taking it away.
 fn change(
     caller: Asker<'_>,
     spot: Spot,
@@ -61,14 +73,18 @@ fn change(
 ) -> Answer<SoulPlots> {
     let right = access::manage(caller, spot, OTHER)?;
     let seen = caller.own();
-    let rules = access::area(&seen.view, spot)?.rules.clone();
-    let value = seen.change_plot(spot, right, |plot| {
-        let own = plot.flags.get(flag);
-        let old = own
-            .as_ref()
-            .or_else(|| rules.flags.value(&plot.flags, flag));
-        let new = edit(old)?;
-        match new.clone() {
+    let area = access::area(&seen.view, spot)?;
+    let (_, plot) = access::owned(area, spot.id)?;
+    let own = plot.flags.get(flag);
+    let old = own.as_ref();
+    let value = edit(old.or_else(|| area.rules.flags.value(&plot.flags, flag)))?;
+    tell(caller, spot, flag, value.as_ref())?;
+    seen.change_plot(spot, right, |plot| {
+        // Somebody else may have changed it since.
+        if plot.flags.get(flag) != own {
+            return Err(Message::new("access.changed"));
+        }
+        match value.clone() {
             Some(value) => {
                 if !plot.flags.set(flag, value) {
                     return Err(Message::new("access.changed"));
@@ -76,7 +92,7 @@ fn change(
             }
             None => plot.flags.remove(flag),
         }
-        Ok(new)
+        Ok(())
     })?;
     let name = look::value(flag.name());
     let id = look::value(look::typed(&seen.view, spot));

@@ -16,9 +16,9 @@ use crate::view::{AreaNo, View, WorldKey};
 /// The areas of a world as the ones who answer.
 #[derive(Clone, Copy)]
 pub struct Protection<'a> {
-    view: &'a View,
-    areas: &'a [AreaNo],
-    online: &'a dyn Online,
+    pub(super) view: &'a View,
+    pub(super) areas: &'a [AreaNo],
+    pub(super) online: &'a dyn Online,
 }
 
 /// The areas around some places, for one action.

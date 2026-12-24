@@ -724,6 +724,11 @@ impl Works {
             view.settle_work(run.number, changed);
             Ok(())
         });
+        // Roads are not the ground of a plot.
+        if !matches!(run.work.order, work::Order::Roads { .. }) {
+            let areas = &self.0.areas;
+            areas.events().ground_done(&run.work, &areas.get());
+        }
         if let Err(error) = self.lift(&run.work) {
             error!("players could not be lifted out of blocks: {error}");
         }

@@ -10,7 +10,7 @@ use soulplots_core::view::{Area, AreaNo, View};
 
 use crate::access::{self, Spot};
 use crate::pay::{self, Deal};
-use crate::{Asker, SoulPlots, begin, look};
+use crate::{Asker, SoulPlots, ask, begin, look};
 
 /// Says how many plots a player can have.
 const NODE: &str = "soulplots.plot";
@@ -30,20 +30,22 @@ struct Allowed {
 }
 
 /// Plots somebody wants.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Wish {
     /// Who gets them.
     pub player: u128,
     /// In which area.
     pub area: AreaNo,
-    /// Which one, if that is known already.
-    pub plot: Option<PlotId>,
+    /// Which one; of several the lowest one.
+    pub plot: PlotId,
     /// How many.
     pub count: usize,
     /// Who sells them, and for how much; `None` if nobody owns them.
     pub seller: Option<(u128, f64)>,
     /// The command.
     pub command: &'static str,
+    /// What other plugins are told besides, by key.
+    pub more: Vec<(&'static str, String)>,
 }
 
 impl Allowed {
@@ -105,7 +107,7 @@ pub fn has_room(caller: Asker<'_>, player: u128, area: AreaNo, lots: usize) -> R
 /// fails.
 pub fn obtain<R: Send + 'static>(
     caller: Asker<'_>,
-    wish: Wish,
+    wish: &Wish,
     change: impl FnOnce(&mut View) -> Result<R, Message> + Send + 'static,
     then: impl FnOnce(Asker<'_>, R, Vec<Message>) -> Answer<SoulPlots> + Send + 'static,
 ) -> Answer<SoulPlots> {
@@ -114,7 +116,7 @@ pub fn obtain<R: Send + 'static>(
         area,
         count,
         ..
-    } = wish;
+    } = *wish;
     let seen = caller.own();
     let mut allowed = Allowed::new(caller, player);
     let profile = seen.server.profile(player);
@@ -136,8 +138,14 @@ pub fn obtain<R: Send + 'static>(
         amount,
         command: wish.command,
         area,
-        plot: wish.plot,
+        plot: Some(wish.plot),
     };
+    pay::check(caller, &deal)?;
+    let spot = Spot {
+        area,
+        id: wish.plot,
+    };
+    ask::others(caller, wish.command, spot, &wish.more)?;
     let change = move |caller: Asker<'_>| {
         let server = &caller.own().server;
         let taken = allowed.grants;

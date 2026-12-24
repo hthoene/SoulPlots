@@ -5,7 +5,7 @@ use soulkit::command::players::{Everyone, PlayerNames, SomePlayers};
 use soulkit::command::{Before, Required};
 use soulkit::message::Message;
 
-use super::listing::MOST;
+use super::listing::{self, MOST};
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
 use crate::{Command, PLOT, SoulPlots, look};
@@ -26,6 +26,11 @@ pub const COMMAND: Command = Command::new(
         let right = access::manage(call.caller(), spot, "soulplots.admin.command.remove")?;
         input.players.look_up(call.caller(), move |players, caller| {
             let seen = caller.own();
+            let (_, plot) = right.check(access::area(&seen.view, spot)?, spot.id)?;
+            let mut named: Vec<_> = players.known.iter().map(|player| player.id).collect();
+            named.retain(|player| plot.members.named(*player).is_some());
+            let everybody = players.everyone && plot.members.everybody().is_some();
+            listing::tell(caller, "remove", spot, everybody, named)?;
             let (gone, unknown) = seen.change_plot(spot, right, |plot| {
                 let (mut gone, mut unknown) = (Vec::new(), Vec::new());
                 if players.everyone {

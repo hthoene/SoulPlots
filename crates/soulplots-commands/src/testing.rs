@@ -371,6 +371,10 @@ impl Server for Town {
         Ok(())
     }
 
+    fn newest(&self) -> Arc<View> {
+        Arc::new(self.view())
+    }
+
     fn saved(&self, then: Saved) {
         then(&Arc::new(self.view()));
     }

@@ -93,11 +93,13 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 | `expiry` | which plots nobody uses any more, from what the server knows of their owners |
 | `settings` | settings of the server and of areas |
 | `import` | data of the original, with the reader for SQLite (9) |
+| `outside` | what other plugins are told: the data of the events, the values of the placeholders |
 
 | `soulplots-commands` | Holds |
 |---|---|
 | `claim`, `member`, `find`, `ground`, `merge`, `flag`, `social`, `file`, `setup`, `admin` | one folder per section of the specification, one file per subcommand |
 | `access` | the plot meant, the right to it, limits by numbered permissions |
+| `ask` | asks other plugins before something happens to a plot |
 
 | `soulplots` | Holds |
 |---|---|
@@ -110,7 +112,7 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 | `works` | queue of works, locks, progress, going on after a start |
 | `visit` | players who come and go, on top of the shared `movement`: `felt` (flight, music, border), `said` (titles, greetings, notices), `ways` (bringing out, back and home), `chat` (plot chat, blocked commands), `push` (`forcefield`) |
 | `travel` | trips of commands, with waiting and without holding up the tick for a chunk |
-| `contract` | `may_area`, placeholders, events, economy |
+| `contract` | placeholders and events; the answers to `may` are in `rights` |
 | `input` | commands, menus, suggestions |
 
 **Decision: `soulplots-core` depends on `souledit-core`.** The blank ground is made of the engine's sections, and patterns use its block states. *Alternative: hide the engine behind a trait of our own.* A trait with one implementation, and every section would be translated twice.
@@ -123,7 +125,7 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 
 | From | What | State | Package |
 |---|---|---|---|
-| **SoulKit** `soulkit`, `soulkit-server` | commands, settings, messages, the palette of colours, files, `Kit`, `Soon`, background work | there, version 0.2.5 | |
+| **SoulKit** `soulkit`, `soulkit-server` | commands, settings, messages, the palette of colours, files, `Kit`, `Soon`, background work | there, version 0.3.3 | |
 | | an argument before the subcommand, names of two words, several players in one argument, confirming, sections with free names, writing one setting back | there: `command::Before`, `command::players::SomePlayers`, `Call::confirm`, `config::Named`, `Current::change` | **K3** |
 | | data per player (8.4) | there: `PlayerData`, `soulkit::records` | **K4** |
 | | `soulkit-protect`, `soulkit-protect-server` | there, moved from SoulGuard with version 0.1.17 | **P1** |
@@ -206,7 +208,7 @@ In the order of section 4.2 of the specification:
 - **Machines and nature** compare places: same (merged) plot or not, then the flag. Nothing about a player is asked.
 - **No answers are cached,** for the reason given in SoulGuard's plan (3.4).
 - **`/plot auto`** starts at the remembered lowest free place in the order of **[O5]**. A claim moves it on, giving up a plot moves it back.
-- **`may_area`:** the box is cut along the grid; each piece is one decision and whole rows of bits.
+- **`may_area`:** the box is cut along the grid, one decision for each piece (`Protection::reach` in `decide/area.rs`). It is ready and tested; Soulshale asks for it from the release after beta.38 on.
 
 ### 3.4 Memory
 
@@ -657,7 +659,9 @@ The numbers are the order in which they should be reported to Soulshale: first w
 
 | | Package | Until then |
 |---|---|---|
-| `may_area` (our change is open at Soulshale) | PL17 | `may` per block; added players with an owner online can use tools |
+| *In the next release:* `may_area` | PL17 | `may` per block; added players with an owner online can use tools |
+| *In the next release:* whether anybody listens to an event (`has_handlers`) | PL17 | entering and leaving is told only with the setting `plot-crossing-events` |
+| A biome that can be read from any thread | PL17 | the placeholder looks it up in the background |
 | Vanilla's ground apart from the world | later | no augmented worlds, no terrain `road`, `ore` |
 | Blocks of a growing tree, of bone meal | PL9 | a tree that could cross the border does not grow |
 | Riders of living mounts | PL10 | they are asked once they get off inside and brought back |
@@ -724,7 +728,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL14** Import | 9, with clusters | PL5, PL13 for road schematics |
 | **PL15** Setting up | `setup`, `area` with partial areas, menus for components and music | PL4, PL5, PL8 |
 | **PL16** Administration, *done* | expiry, `purge`, clean roads, clusters' claiming rule, `debug`, `debugallowunsafe`, `database`, `ban-deleter` | PL8, PL11 |
-| **PL17** Other plugins | contract with `may_area`, all placeholders, events | PL3 |
+| **PL17** Other plugins, *done but for `may_area`, which waits for Soulshale* | contract with `may_area`, all placeholders, events | PL3 |
 | **PL18** Measurements and server tests | T1 to T16, a prepared world with 100,000 plots, bots, both plugins on one server | M1; grows with each package |
 | **PL19** Documentation and release | README, generated reference, table for changing over, permissions, release for all platforms | all |
 
@@ -795,7 +799,7 @@ PL1 is short; the types of PL3 land right after it. With fewer developers the or
 | `core/work`, `plugin/works` | | PL8 | PL12, PL13 one file each |
 | `core/import` | | | PL14 |
 | `plugin/visit` | | PL10 | |
-| `plugin/contract` | | PL11: `economy` | PL17 |
+| `core/outside`, `plugin/contract` | | | PL17 |
 | `commands/{claim,member,find,flag}` | PL6 | PL11 adds files | |
 | `commands/{ground,merge}` | | PL8 | PL12 |
 | `commands/social` | | PL11 | |
@@ -810,6 +814,8 @@ PL1 is short; the types of PL3 land right after it. With fewer developers the or
 | **Setting** | one entry of `settings!`, for the server or for areas (8.3) |
 | **Work** | one file in `core/work/`: which cells it locks, its steps, the content of a section. Queue, locks, budget, progress, crash safety and backups come with it |
 | **Kind of terrain** | one source of columns in `core/blank/` |
+| **Placeholder** | one entry of a list in `core/outside/placeholder.rs`; the reference follows |
+| **Something other plugins are asked** | `ask::others` in the command, a row in `docs/for-developers.md` |
 | **Action of the shared protection** | the compiler asks each plugin for its answer |
 
 ---

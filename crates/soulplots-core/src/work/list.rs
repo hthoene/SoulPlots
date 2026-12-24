@@ -76,6 +76,30 @@ pub enum Order {
     },
 }
 
+impl Order {
+    /// Its name, as files and other plugins have it.
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::Clear => "clear",
+            Self::Delete => "delete",
+            Self::Merge => "merge",
+            Self::Unlink => "unlink",
+            Self::Release => "release",
+            Self::Frame => "frame",
+            Self::Signs => "signs",
+            Self::Set { .. } => "set",
+            Self::Biome(_) => "biome",
+            Self::Copy { .. } => "copy",
+            Self::Move { .. } => "move",
+            Self::Swap { .. } => "swap",
+            Self::Save => "save",
+            Self::Load { .. } => "load",
+            Self::Paste { .. } => "paste",
+            Self::Roads { .. } => "roads",
+        }
+    }
+}
+
 /// Something to do on the ground of some plots.
 ///
 /// It may have two parts. The first one changes no blocks: it writes down the ground that is needed

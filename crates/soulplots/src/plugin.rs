@@ -20,6 +20,7 @@ use crate::areas::Areas;
 use crate::around::{self, Around};
 use crate::bank::Till;
 use crate::borders::Borders;
+use crate::contract::{self, Events};
 use crate::expiry::Expiry;
 use crate::exports::Archive;
 use crate::files::Files;
@@ -68,7 +69,8 @@ impl ConcurrentPlugin for SoulPlots {
             state: Arc::new(State::new(View::default())),
             kept: Arc::new(Kept::default()),
         };
-        let handlers = Handlers::new(wake, rights.clone());
+        let events = Events::new(load)?;
+        let handlers = Handlers::new(wake, rights.clone(), events);
         let state = Arc::clone(&rights.state);
         let (temp, shelf) = (folder.join("temp"), Shelf::new(&folder));
         let till = Arc::new(Till::open(&folder));
@@ -79,6 +81,7 @@ impl ConcurrentPlugin for SoulPlots {
         menu::follow(load)?;
         let (files, problems) = Files::open(folder, settings, problems, state);
         let settings = files.settings();
+        contract::register(&rights, &files, &players)?;
         let areas = Areas::new(files, handlers);
         let expiry = Expiry::new(areas.clone(), rights.clone());
         areas.keep_with(expiry.clone(), Roads::new(rights.clone()));
@@ -131,6 +134,7 @@ impl ConcurrentPlugin for SoulPlots {
             travel,
             walks,
             expiry,
+            events,
         };
         areas.follow_players(visits.clone());
         let handlers = areas.handlers();

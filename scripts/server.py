@@ -8,7 +8,8 @@ usage: server.py run [--wasm]                     starts it with its console; `s
 
 Builds the packages first; SKIP_BUILD=1 uses those in dist/. For `test` they have to be built with
 SOULPLOTS_TRIAL=1: such a package gives permissions away and is for nothing else. With
-SOULGUARD=<folder with its packages> SoulGuard is tried beside it. By starting the server you accept
+SOULGUARD=<folder with its packages> SoulGuard is tried beside it, with SOULEDIT=<folder with its
+packages> players edit plots with SoulEdit. By starting the server you accept
 Minecraft's EULA (https://aka.ms/MinecraftEULA). `measure` needs Linux.
 """
 
@@ -28,6 +29,7 @@ import threading
 import time
 import urllib.request
 
+import trial_neighbour
 from project import ID, ROOT, TARGET, VERSION
 from trial_admin import test_admin, test_purge
 from trial_players import build_player, test_players
@@ -85,15 +87,15 @@ def server_program():
     return program
 
 
-# The other plugin of the tests, crates/soulplots/examples/purses.rs. A debug build is ready sooner.
-PURSES = TARGET / "debug/examples/libpurses.so"
-PURSES_MANIFEST = """id = "purses"
-name = "Purses"
+# The other plugins of the tests, from crates/soulplots/examples. Debug builds are ready sooner.
+EXAMPLES = TARGET / "debug/examples"
+MANIFEST = """id = "{name}"
+name = "{name}"
 version = "0.1.0"
 api = "1.0"
-library = "purses"
+library = "{name}"
 threading = "concurrent"
-description = "Keeps the players' money, for tests."
+description = "Is there for tests."
 """
 
 
@@ -109,10 +111,10 @@ def free_port():
 class Server:
     """A running server; its console output is kept in console.log and in `lines`."""
 
-    def __init__(self, wasm, console=False, trial="", files=None, beside=None, has_money=False):
+    def __init__(self, wasm, console=False, trial="", files=None, beside=None, examples=()):
         """Servers side by side are a `trial` each. `files` are those of the plugin by name, such as
-        config.toml. `beside` is the package of another plugin with its files. With `has_money`,
-        there is a plugin that keeps the players' money."""
+        config.toml. `beside` is the package of another plugin with its files, `examples`
+        are the names of those in crates/soulplots/examples that are there too."""
         kind = ("wasm" if wasm else "native") + trial
         self.is_wasm = wasm
         self.folder = TARGET / "server" / kind
@@ -135,11 +137,11 @@ class Server:
             # banned.
             grants = "".join(f'{package.stem} = ["commands.watch", "services.provide", "server.lists"]\n' for package in both)
             (plugins / "permissions.toml").write_text(f"[grants]\n{grants}")
-        if has_money:
-            purses = self.folder / "plugins/purses"
-            purses.mkdir()
-            shutil.copy(PURSES, purses)
-            (purses / "plugin.toml").write_text(PURSES_MANIFEST)
+        for name in examples:
+            folder = self.folder / "plugins" / name
+            folder.mkdir()
+            shutil.copy(EXAMPLES / f"lib{name}.so", folder)
+            (folder / "plugin.toml").write_text(MANIFEST.format(name=name))
         self.port = 25565 if console else free_port()
         (self.folder / "eula.txt").write_text("eula=true\n")
         (self.folder / "server.properties").write_text(f"server-port={self.port}\n{SETTINGS}")
@@ -235,7 +237,7 @@ def test():
 
     def rights(wasm):
         build = "WASM" if wasm else "native"
-        start = lambda name, files: Server(wasm, trial=f"-{name}", files=files, has_money=name == "paying")
+        start = lambda name, files: Server(wasm, trial=f"-{name}", files=files, examples=["purses"] if name == "paying" else [])
         test_players(start, player, lambda ok, what: report(ok, build, what))
 
     def visits(wasm):
@@ -249,6 +251,13 @@ def test():
         beside = {package: {"worlds/world/regions.yml": REGIONS}}
         server = Server(wasm, trial="-together", files=FILES, beside=beside)
         test_together(server, player, lambda ok, what: report(ok, build, what))
+
+    def neighbour(wasm):
+        build = "WASM" if wasm else "native"
+        editor = os.environ.get("SOULEDIT")
+        beside = {pathlib.Path(editor) / f"souledit.{'wasm' if wasm else 'soul'}": {}} if editor else {}
+        server = Server(wasm, trial="-neighbour", files=trial_neighbour.FILES, beside=beside, examples=["neighbour"])
+        trial_neighbour.test(server, player, lambda ok, what: report(ok, build, what), wasm, bool(editor))
 
     def works(wasm):
         start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
@@ -278,7 +287,7 @@ def test():
     trials = [(works, False), (schematics, False), (purge, False)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
-    trials += [(trial, wasm) for trial in (visits, rights, admins, test_build, test_files) for wasm in (False, True)]
+    trials += [(trial, wasm) for trial in (visits, rights, admins, neighbour, test_build, test_files) for wasm in (False, True)]
     with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
         for trial in trials:
             pool.submit(one, *trial)

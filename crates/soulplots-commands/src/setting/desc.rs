@@ -7,7 +7,7 @@ use soulplots_core::flag;
 
 use super::change;
 use crate::access::{self, Spot};
-use crate::flag::read;
+use crate::flag::{read, tell};
 use crate::kind::OnePlot;
 use crate::{Command, PLOT, SoulPlots};
 
@@ -26,13 +26,16 @@ pub const COMMAND: Command = Command::new(
         let caller = call.caller();
         let spot = access::spot(caller, input.plot)?;
         let admin = "soulplots.set.flag.other";
+        access::manage(caller, spot, admin)?;
         let Some(text) = input.text else {
+            tell(caller, spot, flag::DESCRIPTION, None)?;
             return change(caller, spot, admin, "setting.desc.removed", |plot| {
                 plot.flags.remove(flag::DESCRIPTION);
                 Ok(())
             });
         };
         let value = read(caller, flag::DESCRIPTION, &text)?;
+        tell(caller, spot, flag::DESCRIPTION, Some(&value))?;
         change(caller, spot, admin, "setting.desc.done", |plot| {
             _ = plot.flags.set(flag::DESCRIPTION, value);
             Ok(())

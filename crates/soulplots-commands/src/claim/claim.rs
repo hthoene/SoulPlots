@@ -47,21 +47,26 @@ pub const COMMAND: Command = Command::new(&["claim", "c"], "soulplots.claim", |g
     let wish = Wish {
         player,
         area: spot.area,
-        plot: Some(spot.id),
+        plot: spot.id,
         count: 1,
         seller: None,
         command: "claim",
+        more: schematic
+            .clone()
+            .map(|name| ("schematic", name))
+            .into_iter()
+            .collect(),
     };
-    let is_taken_there = seen.settings.teleport.on_claim;
+    let cause = seen.settings.teleport.on_claim.then_some("claim");
     allowed::obtain(
         caller,
-        wish,
+        &wish,
         move |view| {
             allowed::is_invited(view, spot, player)?;
             allowed::insert(view, spot, plot, Some(player))?;
             schematic::put(view, spot, schematic.as_deref(), asked)
         },
-        move |caller, (), more| done(caller, player, spot, is_taken_there, more),
+        move |caller, (), more| done(caller, player, spot, cause, more),
     )
 })
 .within(&PLOT)

@@ -36,6 +36,7 @@ use soulplots_core::profile::{Personal, Profile};
 use soulplots_core::view::View;
 use soulplots_core::visit::{self, At, How, Stay};
 
+use crate::contract::Events;
 use crate::expiry::Expiry;
 use crate::files::Files;
 use crate::needs::Need;
@@ -54,6 +55,7 @@ pub struct Visits {
     pub travel: Arc<OnceLock<Travel>>,
     pub walks: Walks,
     pub expiry: Expiry,
+    pub events: Events,
 }
 
 /// What a handler is for, besides those that follow steps.
@@ -127,7 +129,7 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>, wake: &mut Wake<Need>) -
 }
 
 /// A place as the core names it.
-const fn at(place: &Place) -> At {
+pub const fn at(place: &Place) -> At {
     At {
         world: key(place.world),
         block: place.block,
@@ -182,7 +184,7 @@ impl Visits {
 }
 
 /// Whether a permission gets the player past this refusal.
-fn passes(player: u128, why: Why) -> bool {
+pub fn passes(player: u128, why: Why) -> bool {
     let pass = why.pass_on_the_way();
     pass.is_some_and(|pass| nodes::may(player, pass.node()))
 }
@@ -248,7 +250,7 @@ impl Follows for Visits {
             online.own.felt.forget_music();
         }
         if is_new && self.files.settings().teleport.on_death {
-            self.go_home(player);
+            self.go_home(ctx, player, "death");
         }
         if let Some(from) = step.from
             && let Err(why) = self.enter_unasked(ctx, player, step)
@@ -256,6 +258,14 @@ impl Follows for Visits {
             self.bring_back(player, &from, why);
         } else if self.may_stay(player, &step.to).is_ok() {
             self.greet(player, step);
+            if self
+                .files
+                .settings()
+                .enabled_components
+                .plot_crossing_events
+            {
+                self.events.crossed(ctx, &self.view(), player, step);
+            }
         }
     }
 

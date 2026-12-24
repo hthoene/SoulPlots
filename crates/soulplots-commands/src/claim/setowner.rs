@@ -6,11 +6,12 @@ use soulkit::command::kind::Kind;
 use soulkit::command::players::{Everyone, KnownPlayer, PlayerNames, SomePlayers};
 use soulkit::command::{Answer, Before, Caller, Fault, Offers, Outcome, Required};
 use soulkit::message::Message;
+use soulplots_core::outside;
 use soulplots_core::plot::Plot;
 
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
-use crate::{Asker, Command, Effect, PLOT, SoulPlots, begin, look};
+use crate::{Asker, Command, Effect, PLOT, SoulPlots, ask, begin, look};
 
 /// Asked for even where the plot is one's own, as in the original.
 const NODE: &str = "soulplots.admin.command.setowner";
@@ -77,7 +78,8 @@ fn nobody(caller: Asker<'_>, agreement: &Agreement, spot: Spot) -> Answer<SoulPl
     let id = begin::name(caller, spot);
     let sure = Message::new("claim.setowner.sure-none").arg(id.clone());
     begin::sure(caller, agreement, spot, sure)?;
-    begin::work(caller, spot, right, |view, plot, by| {
+    let owner = ("owner", String::new());
+    begin::work(caller, spot, right, ("owner", &[owner]), |view, plot, by| {
         view.release(spot.area, plot, by)
     })?;
     Ok(look::done(Message::new("claim.setowner.none").arg(id)).into())
@@ -92,6 +94,7 @@ fn give(
     let (id, name) = (begin::name(caller, spot), player.shown());
     let seen = caller.own();
     let area = access::area(&seen.view, spot)?;
+    let owner = ("owner", outside::player(Some(player.id)));
     let owned = access::owned(area, spot.id).ok();
     if owned.is_some_and(|(_, plot)| plot.lots().iter().all(|lot| lot.owner() == player.id)) {
         return Err(Message::new("claim.taken").arg(id).arg(name).into());
@@ -101,10 +104,11 @@ fn give(
         let sure = Message::new("claim.setowner.sure");
         let sure = sure.arg(id.clone()).arg(name.clone());
         begin::sure(caller, agreement, spot, sure)?;
-        begin::work(caller, spot, right, |view, plot, by| {
+        begin::work(caller, spot, right, ("owner", &[owner]), |view, plot, by| {
             view.give(spot.area, plot, player.id, by)
         })?;
     } else {
+        ask::others(caller, "owner", spot, &[owner])?;
         let plot = Plot::new(spot.id, player.id, seen.server.now_ms());
         seen.change(|view| super::allowed::insert(view, spot, plot, begin::who(caller)))?;
     }

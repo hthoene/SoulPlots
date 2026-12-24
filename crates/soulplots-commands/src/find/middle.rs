@@ -26,7 +26,7 @@ pub const COMMAND: Command = Command::new(
             own::may_visit(caller, player, spot)?;
         }
         let to = arrive::middle(access::area(&call.own().view, spot)?, spot.id);
-        Ok(own::travel(caller, player, to, spot))
+        Ok(own::travel(caller, player, to, spot)?)
     },
 )
 .within(&PLOT)

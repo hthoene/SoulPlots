@@ -27,7 +27,11 @@ impl Visits {
         let said = visit::said(&view, from, to, player, &settings.titles);
         let line = |key: &'static str, line: Option<(&Plot, &str)>| {
             let (plot, text) = line?;
-            Some(Message::new(key).arg(name(plot)).arg(filled(player, text)))
+            Some(
+                Message::new(key)
+                    .arg(name(plot))
+                    .arg(filled(player, text, &settings)),
+            )
         };
         let lines = [
             line("arrival.farewell", said.farewell),
@@ -142,7 +146,7 @@ impl Visits {
         };
         let uuid = Uuid::from_u128(player);
         let [title, subtitle] = match title {
-            Title::Own(both) => [0, 1].map(|at| filled(player, &both[at])),
+            Title::Own(both) => [0, 1].map(|at| filled(player, &both[at], settings)),
             Title::Usual(plot) => [
                 Message::new("arrival.title.name").arg(name(plot)),
                 owners(plot),
@@ -206,9 +210,11 @@ fn owners(plot: &Plot) -> Message {
     Message::new("arrival.title.owner").arg(Message::join(all))
 }
 
-/// What a player has written, with the placeholders of other plugins filled in.
-fn filled(player: u128, text: &str) -> Message {
+/// What a player has written, with the placeholders of other plugins filled in unless the settings
+/// say otherwise.
+fn filled(player: u128, text: &str, settings: &Settings) -> Message {
     let filled = || services::resolve_placeholders(Some(Uuid::from_u128(player)), text).ok();
-    let filled = text.contains('%').then(filled).flatten();
+    let is_filled = settings.enabled_components.external_placeholders && text.contains('%');
+    let filled = is_filled.then(filled).flatten();
     Message::colored(filled.unwrap_or_else(|| text.to_owned()))
 }

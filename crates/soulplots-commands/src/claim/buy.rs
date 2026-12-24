@@ -39,14 +39,15 @@ pub const COMMAND: Command = Command::new(&["buy"], "soulplots.buy", |given, cal
     let wish = Wish {
         player,
         area: spot.area,
-        plot: Some(spot.id),
+        plot: spot.id,
         count: offer.lots,
         seller: Some((offer.seller, offer.price)),
         command: "buy",
+        more: vec![("price", offer.price.to_string())],
     };
     allowed::obtain(
         caller,
-        wish,
+        &wish,
         move |view| {
             let (number, now) = self::offer(access::area(view, spot)?, spot.id, player)?;
             if now != offer {
