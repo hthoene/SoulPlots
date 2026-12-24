@@ -37,7 +37,7 @@ pub struct Missing {
     pub of: usize,
 }
 
-/// What a [comparison](compare) has found, once it is over.
+/// What a comparison has found, once it is over.
 #[derive(Clone, Debug, Default)]
 pub struct Comparison(Arc<Counts>);
 
