@@ -106,11 +106,11 @@ fn one_line_and_two_corners_make_an_area() {
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(typed("/plot area create pos2")[0].starts_with("The first corner is missing"));
     town.put(ANNA, 25, 9);
-    assert!(typed("/plot area create pos1")[0].starts_with("The first corner is plot 3;1"));
+    assert!(typed("/plot area create pos1")[0].starts_with("The first corner is at 25, 9."));
     town.put(ANNA, -1, 10);
     let asked = confirmed("/plot area create pos2", &town.anna());
     assert!(
-        asked[0].ends_with("over the ground from -10, 0 to 29, 19? The ground stays as it is."),
+        asked[0].ends_with("over the ground from -1, 9 to 28, 18? The ground stays as it is."),
         "{asked:?}"
     );
     assert_eq!(asked.last().unwrap(), "The area world:a is there.");
@@ -125,15 +125,15 @@ fn one_line_and_two_corners_make_an_area() {
         typed("/plot area create selection"),
         ["There are plots of the area world:a in this place already."]
     );
-    town.select("cuboid minecraft:overworld 30,0,0 41,5,5");
+    town.select("cuboid minecraft:overworld 29,0,0 41,5,5");
     let asked = typed("/plot area create selection");
     assert!(
-        asked[0].contains("with 2 plots, from 4;1 to 5;1"),
+        asked[0].contains("with 2 plots, from 1;1 to 2;1"),
         "{asked:?}"
     );
 
     // Nothing brings back ground nobody knows.
-    town.put(ANNA, 5, 5);
+    town.put(ANNA, 5, 12);
     town.change_in(number, |area| {
         let plot = soulplots_core::plot::Plot::new(PlotId::new(1, 1), ANNA, 0);
         area.plots.insert(plot).unwrap();
@@ -187,7 +187,7 @@ fn areas_are_listed_and_described() {
     town.done();
     let (number, _) = town.view().find("world:a").unwrap();
     town.change_in(number, |area| {
-        let plot = soulplots_core::plot::Plot::new(PlotId::new(37, 1), BEN, 0);
+        let plot = soulplots_core::plot::Plot::new(PlotId::new(2, 1), BEN, 0);
         area.plots.insert(plot).unwrap();
     });
     assert_eq!(
@@ -203,7 +203,7 @@ fn areas_are_listed_and_described() {
         [
             "Area world:a",
             "Kind: partial, ground: none",
-            "It has 4 plots, from 36;1 to 39;1.",
+            "It has 4 plots, from 1;1 to 4;1.",
             "Claimed: 1, that is 25%",
             "Size of a plot: 10, width of the road: 4, height of the floor: 62",
             "Floor: minecraft:grass_block, below it: minecraft:stone, biome: minecraft:forest",
@@ -226,6 +226,6 @@ fn areas_are_listed_and_described() {
     let Goal::Column { at, .. } = to("/plot area tp world:a") else {
         panic!("no column");
     };
-    // On the road at plot 37;1.
-    assert!((506.0..516.0).contains(&at[0]) && at[1] < 2.0, "{at:?}");
+    // On the road at plot 2;1, which begins at 514.
+    assert!((514.0..524.0).contains(&at[0]) && at[1] < 0.0, "{at:?}");
 }

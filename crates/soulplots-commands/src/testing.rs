@@ -349,7 +349,9 @@ impl Town {
 
     /// The plugin has this folder.
     pub fn lies_in(&self, folder: &Path) {
-        self.state().folder = folder.to_owned();
+        let mut state = self.state();
+        state.areas = Areas::read(folder, &AreaSettings::default(), &[]);
+        state.folder = folder.to_owned();
     }
 
     /// How many lines the last report had.

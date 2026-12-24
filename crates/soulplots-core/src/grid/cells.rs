@@ -150,12 +150,18 @@ impl Grid {
     /// The blocks of all cells, half the road around the outermost plots included. `None` if some
     /// lie beyond the numbers there are.
     pub fn extent(&self) -> Option<Plan> {
-        let plan = Plan {
-            min: self.whole_cell(self.limits.min).min,
-            max: self.whole_cell(self.limits.max).max,
-        };
-        let is_near = |at: &i32| (-EDGE..=EDGE).contains(at);
-        (plan.min.iter().all(is_near) && plan.max.iter().all(is_near)).then_some(plan)
+        let Limits { min, max } = self.limits;
+        let cell = i64::from(self.cell);
+        let ends = [[min.x, max.x], [min.z, max.z]];
+        let is_near = ends.iter().zip(self.offset).all(|([min, max], offset)| {
+            let begins = (i64::from(*min) - 1) * cell + i64::from(offset);
+            let ends = i64::from(*max) * cell + i64::from(offset);
+            begins >= -i64::from(EDGE) && ends <= i64::from(EDGE)
+        });
+        is_near.then(|| Plan {
+            min: self.whole_cell(min).min,
+            max: self.whole_cell(max).max,
+        })
     }
 
     /// The block at which cell 1;1 begins.

@@ -544,7 +544,7 @@ impl AreaSettings {
         }
     }
 
-    /// Where the cells lie.
+    /// Where the cells lie, or why there is no such grid.
     pub fn grid(&self) -> Result<Grid, GridError> {
         let Generation { min, max, .. } = self.generator;
         let limits = self.is_partial().then_some(Limits { min, max });

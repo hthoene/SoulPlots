@@ -14,9 +14,10 @@ FILES = {
     "worlds.toml": NOTE,
 }
 WORLD, OWN = "overworld", "fields"
-# Four plots of 10 blocks, with 4 of road, beside each other. The flat world ends at -61.
-LOW, HIGH, DEEP = 490, 545, 13
-PLOT = 492
+# Four plots of 10 blocks, with 4 of road, beside each other, the first at the first corner. The
+# flat world ends at -61.
+LOW, HIGH, DEEP = 493, 548, 13
+PLOT = 495
 GROUND, FLAT = 62, -61
 NATIVE = "Plot worlds need the native package of SoulPlots."
 
@@ -94,7 +95,7 @@ class Setup(Works):
         """Lays an area from one place to another."""
         self.types(olga, f"area create world:{name}", "needs two corners")
         self.go(olga, *one, WORLD)
-        self.types(olga, "area create pos1", "The first corner is plot")
+        self.types(olga, "area create pos1", f"The first corner is at {one[0]}, {one[2]}")
         self.go(olga, *two, WORLD)
         self.types(olga, "area create pos2", *wanted)
 
@@ -103,7 +104,7 @@ class Setup(Works):
             self.ask(f"setblock {x} {y} 5 gold_block", "Changed", WORLD)
         for x in (LOW - 2, LOW + 2):
             self.ask(f"summon armor_stand {x} {FLAT + 1} 5 {{NoGravity:1b}}", "Summoned", WORLD)
-        corners = (LOW + 3, FLAT + 1, 3), (HIGH - 3, FLAT + 1, 3)
+        corners = (PLOT, FLAT + 1, 3), (HIGH - 3, FLAT + 1, 2)
         self.corners(olga, "town size=10 gap=4", *corners, "Lay the area world:town with 4 plots")
         took = self.types(olga, "confirm", "area world:town is there", "ground of the area world:town is done")
         self.check(True, f"its ground took {took:.2f} s")
@@ -115,7 +116,7 @@ class Setup(Works):
         self.check(self.passes(f"unless entity @e[type=armor_stand,x={LOW},y=-64,z=0,dx=55,dy=300,dz=13]", WORLD), "beings gave way")
         self.check(self.passes(f"if entity @e[type=armor_stand,x={LOW - 2},y=-64,z=5,dx=1,dy=300,dz=0]", WORLD), "those outside did not")
         self.go(olga, PLOT + 3, GROUND + 1, 5, WORLD)
-        self.types(olga, "claim", "36;1 is yours now", "You are at plot")
+        self.types(olga, "claim", "1;1 is yours now", "You are at plot")
 
     def surroundings(self):
         """Not a block outside is another one, up to the sky."""
@@ -199,7 +200,7 @@ class Setup(Works):
     def after(self, wasm):
         areas = 2 if wasm else 3
         self.server.ask("plot area list", f"Areas: {areas}")
-        self.server.ask("plot world:town;36;1 info owner", "Owner: Olga")
+        self.server.ask("plot world:town;1;1 info owner", "Owner: Olga")
         self.server.ask("plot world:wild;2;2 info owner", "Owner: Olga")
         self.check(self.block(PLOT + 1, GROUND + 4, 3, "diamond_block", WORLD), "what was built on a plot is back")
         self.check(self.block(LOW, GROUND, 5, "quartz_block", WORLD), "so is the ground")
@@ -210,7 +211,7 @@ class Setup(Works):
             self.types(olga, f"area tp {OWN}", f"You are in the area {OWN}")
         self.types(olga, "area tp world:town", "You are in the area world:town")
         self.go(olga, PLOT + 17, GROUND + 1, 5, WORLD)
-        self.types(olga, "claim", "37;1 is yours now")
+        self.types(olga, "claim", "2;1 is yours now")
         olga.leave()
 
     def crash(self, wasm):

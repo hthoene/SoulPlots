@@ -736,7 +736,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 > **`/plot area create [world[:id]] [key=value …]`** (`world`) · `soulplots.area.create` · rare · player for partial areas, otherwise any
 
-- Keys: `size`, `gap`, `height`, `type`, `terrain`, `main`, `floor`, `wall`, `border`; for `type` and `terrain` also the numbers older guides show [FO]. For partial areas the command then asks for two corners (`/plot area create pos1`, `pos2`) and a confirmation [FO]. The rectangle is widened to whole plots. `height` holds for plot, wall and road. `/plot area create selection` takes the corners from SoulEdit's selection **(addition)**.
+- Keys: `size`, `gap`, `height`, `type`, `terrain`, `main`, `floor`, `wall`, `border`; for `type` and `terrain` also the numbers older guides show [FO]. For partial areas the command then asks for two corners (`/plot area create pos1`, `pos2`) and a confirmation [FO]. The rectangle is widened to whole plots: plot 1;1 begins at the lowest corner, which `road.offset` keeps, and the road before it lies outside of the corners. `height` holds for plot, wall and road. `/plot area create selection` takes the corners from SoulEdit's selection **(addition)**.
 - `/plot area` alone lists these commands **(`soulplots.area`, [A])**.
 
 > **`/plot area <list [page] | info [area] | tp <area> | regen>`** · `soulplots.area.list`, `.info`, `.tp`, `.regen` · rare · any, `tp` and `regen` player

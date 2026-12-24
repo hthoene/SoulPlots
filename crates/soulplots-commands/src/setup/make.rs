@@ -106,7 +106,7 @@ pub fn sure(
     name: &str,
     settings: &AreaSettings,
 ) -> Result<(), Failure> {
-    let (Some(plan), Ok(grid)) = (settings.extent(), settings.grid()) else {
+    let (Some(plan), Some(grid)) = (settings.extent(), settings.grid().ok()) else {
         // A world of its own destroys nothing.
         return Ok(());
     };

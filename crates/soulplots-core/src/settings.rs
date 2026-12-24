@@ -31,8 +31,8 @@ pub use ways::{Limit, Teleport};
 pub(crate) use worlds::overlap;
 pub use worlds::{
     AreaChat, AreaKind, AreaSettings, Areas, ClaimSettings, Common, Events, FlagText, Generation,
-    HomeSettings, Names, PlotGround, RoadGround, SpawnEvents, StrictSettings, TERRAIN, WallGround,
-    WorldGround,
+    HomeSettings, Names, PlotGround, RoadGround, RoadOffset, SpawnEvents, StrictSettings, TERRAIN,
+    WallGround, WorldGround,
 };
 
 /// The name of the file.
