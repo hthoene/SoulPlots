@@ -193,7 +193,6 @@ Everything else is meant to work as you know it. If something does not, please [
 | `deny-exit` does not hold back commands and other plugins | staff could not help otherwise |
 | Forbidden blocks for `/plot set` are given as tags | the same effect, also for new versions of the game |
 | `strict`: two switches for gaps PlotSquared leaves open, both off | [stricter than PlotSquared](for-operators.md#stricter-than-plotsquared) |
-| A tree that would cross the edge of its plot does not grow at all | Soulshale does not name its blocks yet |
 
 The [specification](specification.md#25-differences-from-the-original) has all of it in detail.
 
