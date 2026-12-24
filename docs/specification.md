@@ -846,10 +846,15 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 
 ### 17.4 Condensing and trimming
 
-> **`/plot condense <area> <info | start | stop> [radius]`** · `soulplots.admin` · rare · any · *later*: moves plots from outside the radius to free places inside [WR].
+> **`/plot condense <area> <info | start | stop> [radius]`** · `soulplots.admin` · rare · any: moves plots from outside the radius to free places inside [WR].
 >
 > **`/plot trim <world> [regenerate]`** · `soulplots.admin` · rare · any · *waits for Soulshale* (deleting chosen chunks of a plugin's world): removes chunks without claimed plots from the disk; they are generated again when needed [WR].
 
+- The radius counts ids from 0;0 on both axes: 2 means `-2;-2` to `2;2` **[A]**. `info` says how many plots lie outside and what the smallest radius is, which is where all plots that can move have a place; `start` with a smaller one is refused. Before it begins it asks, as each plot gets another id.
+- The largest plots go first, then those nearest to the middle; each takes the first place in the order of `/plot auto` that has its shape. Merged plots move, too, with their former roads: they would otherwise keep the world as large as it was. `/plot move` leaves them alone, as in the original. What finds no place of its shape stays, and the last message counts it.
+- Plots in clusters stay, and nothing moves into a cluster **[A]**: both belong to its owner. The same for areas on the world's own ground: there the command is refused, like `/plot move`.
+- Four plots move at a time, as works, so everything belongs to them afterwards as after `/plot move`. After a crash it goes on by itself. After `stop` those on their way still arrive. Other plugins are not asked about each plot; they hear the changes.
+- With `world.border` the world ends nearer to the middle from the next start on.
 - `chunk-processor.auto-trim` (chunks without claims are not saved) waits for the same. It is worth having: it keeps files of plot worlds small from the start.
 
 ### 17.5 Limits per chunk
@@ -1316,7 +1321,6 @@ Each has its place already and needs no rebuild:
 |---|---|
 | Single plots from a selection | right after; needs SoulEdit's selection |
 | Clusters that shape the ground of partial areas | needs partial areas |
-| Condense | rare |
 | Templates, `download world` | rare; the format is not documented |
 | Analysis of plots, `threshold`, calibration | the formula is not documented exactly; off by default |
 | Limits per chunk | off by default; caps per plot are there at once |
@@ -1431,7 +1435,8 @@ Open:
 | debugroadregen | | | debugroadregen | |
 | regenallroads | rgar | | regenallroads | |
 | purge, debug, import | | | | admin |
-| condense, trim, template *(later)* | | | | admin |
+| condense | | | | admin |
+| trim, template *(later)* | | | | admin |
 | cluster | clusters | yes | cluster, cluster.<command>, cluster.<n>, cluster.resize.expand, .shrink | cluster.<command>.other |
 | database | convert | | database | |
 | reload | rl | | | admin.command.reload |

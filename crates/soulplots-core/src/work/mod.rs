@@ -6,6 +6,7 @@
 //! | `list` | [`Works`]: those that are not done, part of the [`View`](crate::view::View) |
 //! | `begin` | beginning them: changes the plots and notes the work in one step |
 //! | `transfer` | the same for copying, moving, swapping and for backups |
+//! | `condense` | [`Condensed`]: moves plots far out nearer to the middle, one after another |
 //! | `record` | a work as JSON |
 //! | `job` | [`Job`]: what the engine has to do for a work |
 //! | `site` | which columns belong to what, before and after |
@@ -42,6 +43,7 @@ mod begin;
 mod beings;
 mod blocks;
 mod component;
+mod condense;
 mod job;
 mod kept;
 mod laying;
@@ -63,6 +65,7 @@ mod transfer;
 pub use begin::WorkError;
 pub use blocks::{UnusableBlocks, parse_blocks, states_of};
 pub use component::Component;
+pub use condense::{Condensed, Next, Outside};
 pub use job::{Job, JobError, Materials, OpenKept, Which};
 pub use kept::{Keeper, Kept};
 pub use likeness::Likeness;

@@ -76,6 +76,14 @@ pub enum Order {
         /// Layers of air above them.
         height: u32,
     },
+    /// Moves plots of the area to free places within a radius, with works of their own. It has no
+    /// plots itself.
+    Condense {
+        /// How many ids from 0;0 on each axis.
+        radius: u32,
+        /// How many plots it has moved.
+        moved: u32,
+    },
 }
 
 impl Order {
@@ -99,6 +107,7 @@ impl Order {
             Self::Paste { .. } => "paste",
             Self::Roads { .. } => "roads",
             Self::Ground => "ground",
+            Self::Condense { .. } => "condense",
         }
     }
 }
@@ -168,7 +177,10 @@ impl Order {
     /// Whether nobody may change anything on the plots until it is done. Only works that touch
     /// nothing inside of them do without.
     pub const fn locks(&self) -> bool {
-        !matches!(self, Self::Frame | Self::Signs | Self::Roads { .. })
+        !matches!(
+            self,
+            Self::Frame | Self::Signs | Self::Roads { .. } | Self::Condense { .. }
+        )
     }
 
     /// Whether it writes ground as the settings of the area have it.
@@ -396,6 +408,15 @@ impl View {
         let work = &mut all[at].1;
         edit(Arc::make_mut(work));
         Some(Arc::clone(work))
+    }
+
+    /// So many more plots have moved for a work that condenses an area.
+    pub(super) fn count_moved(&mut self, number: WorkNo, more: u32) {
+        self.edit_work(number, |work| {
+            if let Order::Condense { moved, .. } = &mut work.order {
+                *moved = moved.saturating_add(more);
+            }
+        });
     }
 
     /// The ground becomes a backup before this work changes it, if something could be lost.

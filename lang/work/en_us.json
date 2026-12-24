@@ -1,6 +1,9 @@
 {
   "soulplots.work.biome": "The plot has its new biome.",
   "soulplots.work.cleared": "The plot is cleared.",
+  "soulplots.work.condense-failed": "%s is not condensed further, because a plot could not move. The log says more.",
+  "soulplots.work.condensed": "%s is condensed: %s plots have moved within a radius of %s.",
+  "soulplots.work.condensed-partly": "%s is condensed: %s plots have moved within a radius of %s. %s stay outside, because no free place there has their shape.",
   "soulplots.work.copied": "The plot is copied.",
   "soulplots.work.deleted": "The plot is cleared and free for somebody else.",
   "soulplots.work.failed": "Something went wrong on the ground of your plot, so it stays closed for now. It is tried again when the server starts the next time. Please tell an admin.",

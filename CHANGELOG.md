@@ -71,6 +71,7 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 - `/plot reload` reads settings, areas and texts again. If one of the files has a mistake, nothing changes.
 - Plots of players who stay away can expire: `enabled-components.plot-expiry` (off) and the sections `auto-clear.<name>`. By default staff are asked on entering such a plot. A plot stays whenever the server does not know when its owners were online last. `ban-deleter` asks in the same way about plots of banned players, and `/plot list expired` shows all of them.
 - `/plot purge owner:Kim clear:true` gives up all plots that fulfil some conditions, after a question that names them. After a crash it goes on.
+- `/plot condense <area> start <radius>` moves plots far out to free places near the middle, joined ones as well; `info` says before how many there are, and `stop` ends it.
 - `/plot database export`, `backup` and `check` write all plots into a readable file, make a copy that stays, and compare the file with the plots in memory. `/plot debug` shows areas, works and what is awake, and `/plot debugallowunsafe` opens plots on which work is running.
 - `kill-road-mobs`, `kill-road-items` and `kill-road-vehicles` (off) keep roads clean near players. `strict` closes two gaps PlotSquared leaves open.
 - The colours of messages are PlotSquared's; the section `colors` changes them, `messages.prefix` the name in front. No line repeats itself within five seconds, answers to commands included (`messages.repeat-after-ms`).

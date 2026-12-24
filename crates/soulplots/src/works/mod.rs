@@ -5,6 +5,7 @@
 //! |---|---|
 //! | `runner` | [`Works`]: which work begins when, and what follows when it is over |
 //! | `listener` | one running work: progress, what it has changed, its end |
+//! | `condense` | moves the next plots of areas that are being condensed |
 //! | `roads` | making roads anew behind all other works |
 //! | `shelf` | the files of works, backups, and schematics on their way |
 //! | `comparing` | whether the old chunks of an area that was taken over look as its settings say |
@@ -15,6 +16,7 @@
 //! [`Works::look`] for each change of them, and it begins as soon as it is on the disk.
 
 mod comparing;
+mod condense;
 mod counting;
 mod guests;
 mod listener;

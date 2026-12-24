@@ -852,6 +852,15 @@ Gives up all plots that fulfil every condition, after a question. With clear:tru
 - `conditions` – a condition such as owner:Kim, one of: world, area, id, owner, shared, unknown, clear
 - Permission: `soulplots.admin`
 
+### `/plot condense <area> <way> [radius]`
+
+Moves plots outside of a radius to free places inside: info says how many there are, start moves them, stop ends it.
+
+- `area` – the name of an area or of its world
+- `way` – one of: info, start, stop
+- `radius` – a whole number from 0 to 30000000
+- Permission: `soulplots.admin`
+
 ### `/plot debug`
 
 Shows versions, areas, works, and which handlers are awake.
@@ -883,7 +892,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.add` | operators | `/plot add` |
 | `soulplots.add.<number>` | operators | How many players one can add to a plot; `*` for no limit |
 | `soulplots.add.everyone` | operators | Adding `*`, which is everybody |
-| `soulplots.admin` | operators | `/plot import`, `/plot import areas`, `/plot import agree`, `/plot purge`, `/plot debug`, All permissions that begin with soulplots.admin |
+| `soulplots.admin` | operators | `/plot import`, `/plot import areas`, `/plot import agree`, `/plot purge`, `/plot condense`, `/plot debug`, All permissions that begin with soulplots.admin |
 | `soulplots.admin.alias.remove` | operators | Taking the name of other people's plots away |
 | `soulplots.admin.alias.set` | operators | Naming other people's plots |
 | `soulplots.admin.backup.other` | operators | Backups of other people's plots, and of plots that were given up |
