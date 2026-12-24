@@ -8,12 +8,12 @@ use soulplots_core::settings::{AreaSettings, Settings};
 
 use crate::testing::english;
 use crate::{
-    COMMANDS, Command, admin, backup, claim, file, find, flag, ground, member, merge, road,
-    setting, social,
+    COMMANDS, Command, admin, backup, claim, cluster, file, find, flag, ground, member, merge,
+    road, setting, social,
 };
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 12] = [
+const AREAS: [(&str, &str, &[&Command]); 13] = [
     (
         "Getting and giving up plots",
         "How many plots a player can have, a permission such as `soulplots.plot.5` says.",
@@ -61,6 +61,12 @@ const AREAS: [(&str, &str, &[&Command]); 12] = [
         "Roads from schematics",
         "Saved roads are in new chunks at once. Old ones are made anew only by these commands.",
         road::COMMANDS,
+    ),
+    (
+        "Clusters",
+        "Rectangles of plots in which only their owner, helpers and invited players claim. How many a \
+         player can have, a permission such as `soulplots.cluster.2` says.",
+        cluster::COMMANDS,
     ),
     ("Administration", "", admin::COMMANDS),
 ];
@@ -384,6 +390,50 @@ const EXTRA: &[(&str, &str)] = &[
     (
         "soulplots.admin.visit.untrusted",
         "Visiting plots that take no strangers",
+    ),
+    (
+        "soulplots.cluster.<number>",
+        "How many clusters one can have; `*` for no limit",
+    ),
+    (
+        "soulplots.cluster.create.other",
+        "Making clusters around other people's plots",
+    ),
+    (
+        "soulplots.cluster.delete.other",
+        "Giving up other people's clusters",
+    ),
+    (
+        "soulplots.cluster.resize.expand",
+        "Taking more plots into a cluster",
+    ),
+    (
+        "soulplots.cluster.resize.shrink",
+        "Leaving plots out of a cluster",
+    ),
+    (
+        "soulplots.cluster.resize.other",
+        "Changing the ends of other people's clusters, and taking in plots of others",
+    ),
+    (
+        "soulplots.cluster.invite.other",
+        "Inviting players into other people's clusters",
+    ),
+    (
+        "soulplots.cluster.kick.other",
+        "Taking players off the lists of other people's clusters",
+    ),
+    (
+        "soulplots.cluster.helpers.other",
+        "Naming helpers of other people's clusters",
+    ),
+    (
+        "soulplots.cluster.tp.other",
+        "Going to clusters one does not belong to",
+    ),
+    (
+        "soulplots.cluster.sethome.other",
+        "Saying where one arrives at other people's clusters",
     ),
     ("soulplots.admin.build.road", "Building on roads"),
     (

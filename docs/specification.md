@@ -866,12 +866,19 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 
 ## 18. Clusters
 
-*Later.* A cluster is a rectangle of plots with an owner of its own, helpers and invited players; only invited players may claim inside. It exists in areas of any kind; in partial areas it also shapes the ground.
+A cluster is a rectangle of plots with an owner of its own, helpers and invited players; only they may claim inside. It exists in areas of any kind. In partial areas it also shapes the ground; that part is *later*.
 
-> **`/plot cluster <list | info | create <name> <X;Z> <X;Z> | delete | resize | invite | kick | leave | helpers <add | remove> | tp | sethome>`** (`clusters`) · `soulplots.cluster.<command>`, others' clusters `.other` · rare · player
+> **`[plot] /plot cluster <list [area] | info [name] | create <name> <X;Z> <X;Z> | delete [name] | resize <X;Z> <X;Z> | invite <player> | kick <player> | leave [name] | helpers <add | remove> <player> | tp [name] | sethome [none]>`** (`clusters`) · `soulplots.cluster.<command>`, others' clusters `.other` · rare · any; `create`, `leave`, `tp` and `sethome` player
 
-- `soulplots.cluster.<n>` limits their number, `.resize.expand`, `.shrink` the direction [C].
-- Rare, but servers with clusters lose the claiming rule if it is missing. Therefore the first version imports clusters, keeps them and **enforces the claiming rule**; managing them follows. `/plot claim` names the cluster, `/plot auto` passes over its plots. Its owner, helpers and invited players may claim; no permission gets past the rule. `setowner` and buying are not claiming **[A]**.
+- **Which cluster:** the one named, looked for in the area one is in and then in the others; without a name the one around the sender, roads between its plots included, or around the plot in front of the command, which is our addition for the console **[A]**.
+- **The claiming rule:** its owner, helpers and invited players may claim; no permission gets past the rule. `/plot claim` names the cluster, `/plot auto` passes over its plots. `setowner` and buying are not claiming **[A]**.
+- **`create`:** `soulplots.cluster.<n>` limits how many clusters a player has [C], in this area or in all with `limit.global`; without a number none (2.6) **[A]**. Two clusters share no plot **[A]**. A name is unique in its area, whatever its capitals, and follows the rules of a plot's (12.1) **[A]**. Plots of others inside need `.create.other`; their owners are invited by themselves, so that they can claim beside their plots **[A]**.
+- **`resize`** needs `.resize.expand` as soon as a plot comes in and `.resize.shrink` as soon as one goes out [C]. For plots of others that come in it is as with `create`, with `.resize.other` **[A]**.
+- **Helpers** may do what the owner may, except `delete`, `helpers` and kicking other helpers **[A]**.
+- **`invite`, `kick` and `helpers`** take several players with commas (2.4), not `*`. Those in the game are told. `kick` and `leave` take a player off both lists; `helpers remove` leaves an invitation in place **[A]**.
+- **Plots stay whose they are,** whoever is kicked, leaves, or is outside after `resize` or `delete`; `kick` says who still has some. So nothing is lost, and none of these commands asks first **[A]**.
+- **`tp`** leads to the home, or without one to the road before the plot in the middle. Whoever does not belong to the cluster needs `.tp.other` [C]. The rules of the plot there hold: who is denied does not get in.
+- **`sethome`** takes the place where one stands, which has to be in the cluster, roads included; `none` removes it. The home stays in its place when the cluster is resized, and goes if it is outside then **[A]**.
 
 ## 19. Economy
 
@@ -1015,7 +1022,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 | plots of the server | flag `server-plot` = `true`; `owner` still holds the former owner, who must **not** get rights |
 | `plot_rating` | one number per player: 1 to 10, or with categories one decimal digit each, value + 1, the first category in the last digit |
 | `plot_comments` | `world` (area), `hashcode`: `X · 65536 + (Z & 65535)` as a signed 32-bit number, `inbox`, `comment`, `timestamp` (seconds), `sender` (**a name**, no UUID) |
-| `cluster`, `cluster_settings`, `cluster_invited`, `cluster_helpers` | two corners, owner, area; the cluster's name is `alias` of its settings; `timestamp` is a date as text |
+| `cluster`, `cluster_settings`, `cluster_invited`, `cluster_helpers` | two corners, owner, area; the cluster's name is `alias` of its settings; `position` as in `plot_settings`, counted from the first block of its lowest plot **[A]**; one outside the cluster is left out and named; `timestamp` is a date as text |
 | `player_meta` | `grantedPlots` (4 bytes, big-endian); `attrib_<switch>` with one byte for each `/plot toggle` |
 
 ### 21.3 Worlds
@@ -1059,6 +1066,7 @@ All of the original's [PH], with our prefix, and with the old one as long as no 
 - About the plot one stands in, `%soulplots_currentplot_…%`: `alias`, `owner`, `owners`, `members`, `members_added`, `members_added_list`, `members_trusted`, `members_trusted_list`, `members_denied`, `members_denied_list`, `can_build`, `xy`, `x`, `y`, `abs_xy`, `abs_x`, `abs_y`, `rating`, `biome`, `size`, `creationdate`, `flag_<flag>`, `localflag_<flag>` (only what is set on the plot) [CL].
 - About the player: `has_plot`, `plot_count`, `base_plot_count`, each also with `_<world>` or `_this`; `allowed_plot_count`, `total_grants`, `world_name`.
 - About the server: `server_plot_count`, `server_base_plot_count`, also per world. They stand behind our prefixes as well: `%soulplots_server_plot_count%`, not `%server_plot_count%`.
+- Our addition: `%soulplots_currentplot_cluster%`, the name of the cluster the plot lies in.
 - Reading one never waits for a file or a chunk. The biome is looked up in the background, so it is empty at first and can be some seconds old.
 - `enabled-components.external-placeholders` false turns them off.
 
@@ -1066,7 +1074,8 @@ All of the original's [PH], with our prefix, and with the old one as long as no 
 
 Before and after, where a plugin may refuse the first: claim, automatic claim (also with the plots chosen), merge, automatic merge, unlink, change of owner, delete, clear, copy, move, swap, paste of a schematic, backup, component and biome, flag set or removed, denied, trusted, added, removed from the lists, teleport to a plot with its cause, rating, marking as done, buying. Only after: entering, leaving, a being removed from the road (with 17.7) [EV].
 
-- There are four of them, `soulplots:ask`, `soulplots:plot`, `soulplots:ground` and `soulplots:crossed`, with lines `key=value` as in SoulGuard: [For developers](for-developers.md).
+- Our addition: before and after everything that changes a cluster. Setting its home is only told afterwards.
+- There are five of them, `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and `soulplots:crossed`, with lines `key=value` as in SoulGuard: [For developers](for-developers.md).
 - Others are asked last, when all rules of SoulPlots are met, and before any payment. Kicking, the name and the home of a plot are not asked.
 - What happened afterwards is told by comparing the plots before and after, so no change can be forgotten, whoever made it.
 - As long as Soulshale does not say whether anybody listens, entering and leaving is told only with the setting `enabled-components.plot-crossing-events` (off), as in SoulGuard.
@@ -1217,6 +1226,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | No commands or iterations of WorldEdit forbidden | SoulEdit's own limits do it |
 | `/plot setup` can take all defaults at once | addition, changes nothing else |
 | `/plot import`, `/plot regenallroads stop` | additions; moving over |
+| `/plot 3;-2 cluster …`, names for `cluster tp` and `list` in other areas | additions, change nothing else; the console can manage clusters |
 | Trees that would cross a border do not grow; compass and trimming come later | Soulshale, until the gaps are closed |
 | Commands with a price are refused while no plugin keeps money | loss of data: plots would be given away because another plugin does not start |
 | Payments are written down first, and open ones named after a crash | loss of data |
@@ -1292,7 +1302,7 @@ Each has its place already and needs no rebuild:
 | What | Why not at once |
 |---|---|
 | Single plots from a selection | right after; needs SoulEdit's selection |
-| Managing clusters | rare; the claiming rule is there at once |
+| Clusters that shape the ground of partial areas | needs partial areas |
 | Condense | rare |
 | Templates, `download world` | rare; the format is not documented |
 | Analysis of plots, `threshold`, calibration | the formula is not documented exactly; off by default |
@@ -1409,7 +1419,7 @@ Open:
 | regenallroads | rgar | | regenallroads | |
 | purge, debug, import | | | | admin |
 | condense, trim, template *(later)* | | | | admin |
-| cluster *(later)* | clusters | | cluster, cluster.<command>, cluster.<n> | cluster.<command>.other |
+| cluster | clusters | yes | cluster, cluster.<command>, cluster.<n>, cluster.resize.expand, .shrink | cluster.<command>.other |
 | database | convert | | database | |
 | reload | rl | | | admin.command.reload |
 | debugallowunsafe | | | debugallowunsafe | |

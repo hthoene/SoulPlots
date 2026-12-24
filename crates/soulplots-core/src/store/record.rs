@@ -48,7 +48,7 @@ struct Record<'a> {
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
-struct HomeRecord {
+pub(crate) struct HomeRecord {
     x: f64,
     y: f64,
     z: f64,
@@ -56,6 +56,29 @@ struct HomeRecord {
     yaw: f32,
     #[serde(default)]
     pitch: f32,
+}
+
+impl From<Home> for HomeRecord {
+    fn from(home: Home) -> Self {
+        let [x, y, z] = home.at;
+        Self {
+            x,
+            y,
+            z,
+            yaw: home.yaw,
+            pitch: home.pitch,
+        }
+    }
+}
+
+impl From<HomeRecord> for Home {
+    fn from(home: HomeRecord) -> Self {
+        Self {
+            at: [home.x, home.y, home.z],
+            yaw: home.yaw,
+            pitch: home.pitch,
+        }
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -116,13 +139,7 @@ pub(super) fn write(plot: &Plot) -> Result<String, String> {
         denied: list(Role::Denied),
         flags: Pairs(flags.chain(unread).collect()),
         alias: plot.alias().map(|alias| Text(alias.into())),
-        home: plot.home().map(|home| HomeRecord {
-            x: home.at[0],
-            y: home.at[1],
-            z: home.at[2],
-            yaw: home.yaw,
-            pitch: home.pitch,
-        }),
+        home: plot.home().map(HomeRecord::from),
         ratings: Pairs(
             ratings
                 .map(|one| (Player(one.player), one.points.to_vec()))
@@ -190,11 +207,7 @@ pub(super) fn read(id: PlotId, json: &str, reading: &Reading<'_>) -> Result<Plot
     let is_plain = record.home.is_none() && record.ratings.is_empty() && record.comments.is_empty();
     if !is_plain {
         plot.edit_more(|more| {
-            more.home = record.home.map(|home| Home {
-                at: [home.x, home.y, home.z],
-                yaw: home.yaw,
-                pitch: home.pitch,
-            });
+            more.home = record.home.map(Home::from);
             let ratings = record.ratings.0.into_iter();
             more.ratings = ratings
                 .map(|(player, points)| Rating {

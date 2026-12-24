@@ -12,7 +12,8 @@ use crate::access::{self, Spot};
 use crate::kind::OnePlot;
 use crate::{Asker, Command, PLOT, SoulPlots};
 
-const NONE: Choice<()> = Choice(&[(&["none", "unset", "reset", "remove"], ())]);
+/// Takes a home away.
+pub const NONE: Choice<()> = Choice(&[(&["none", "unset", "reset", "remove"], ())]);
 
 arguments! {
     struct Input for SoulPlots {

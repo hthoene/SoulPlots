@@ -26,6 +26,7 @@ mod record;
 mod shape;
 
 pub use members::{MAX_MEMBERS, Members, Online, Role, Standing, TooManyMembers};
+pub(crate) use more::check_name;
 pub use more::{Comment, Home, Inbox, MAX_COMMENTS, More, NameError, Rating};
 pub use record::{Lot, Plot};
 pub use shape::ShapeError;

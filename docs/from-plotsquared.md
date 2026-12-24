@@ -40,7 +40,6 @@ What you and your players have built stays as it is. Only chunks nobody has visi
 | Backups of plots | not there yet; the old folder keeps them |
 | Areas of the types `PARTIAL` and `AUGMENTED`, which lie in ordinary worlds | not there yet; their plots are left out and named |
 | `components.yml`, `templates/` | not there yet |
-| The home of a cluster | clusters have none here |
 | Rules of `auto-clear` with a `threshold` | SoulPlots cannot tell how much was built. Without that condition the rule would clear all old plots, so it is left out |
 | Language files | the texts are SoulPlots' own |
 | `user_cache.db` | names come from the server |

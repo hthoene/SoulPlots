@@ -11,6 +11,8 @@ soulkit::area! {
     Command: alias, desc, sethome, done, resume, toggle, chat, wea
 }
 
+pub use sethome::NONE as NO_HOME;
+
 /// Changes a plot if the sender owns it or has the permission for those of others.
 fn change(
     caller: Asker<'_>,
