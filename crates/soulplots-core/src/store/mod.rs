@@ -52,6 +52,8 @@ mod kind {
     pub const PLOTS: &str = "plots";
     /// What is still to do on the ground, by number.
     pub const WORKS: &str = "works";
+    /// The orders of other plugins that are over, by the numbers of their works.
+    pub const ORDERS: &str = "orders";
     /// Clusters by area and name, `plotworld;market`.
     pub const CLUSTERS: &str = "clusters";
 }

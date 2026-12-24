@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use soulkit::command::Caller;
 use soulkit::command::players::{KnownPlayer, Players};
 use soulkit_api::{Fault, Wrong};
-use soulkit_server::sdk::{Uuid, error};
+use soulkit_server::sdk::Uuid;
 use soulplots_api::{self as api, Changed, Claimed, Who};
 use soulplots_commands::access::Spot;
 use soulplots_commands::foreign::{self, By, Changes, Plots, Reply, Size};
@@ -24,14 +24,7 @@ pub fn change(call: &Call<'_>, asked: api::Change) -> Result<Changed, Fault> {
     };
     let done = foreign::change(call, &by, spot, &changes);
     let done = done.map_err(|refusal| call.refused(&refusal))?;
-    if let Some(travel) = call.around.travel.get() {
-        for trip in done.trips {
-            // The plot is changed all the same, and nobody denied gets far on it.
-            if let Err(problem) = travel.go(trip) {
-                error!("a player stays on a plot that denies them: {problem}");
-            }
-        }
-    }
+    call.bring_away(done.trips);
     Ok(Changed::new(done.differs))
 }
 
@@ -70,7 +63,8 @@ pub fn claim(call: &Call<'_>, asked: &api::Claim) -> Result<Claimed, Fault> {
     Ok(Claimed::new(spot.id.to_string(), is_paying))
 }
 
-fn spot(call: &Call<'_>, area: &str, plot: &str) -> Result<Spot, Fault> {
+/// The plot of an area that is there and open.
+pub fn spot(call: &Call<'_>, area: &str, plot: &str) -> Result<Spot, Fault> {
     let view = call.view();
     let (number, area) = open_area(&view, area)?;
     let id = plot_id(area, plot)?;

@@ -22,7 +22,7 @@ use crate::grid::{Grid, PlotId};
 use crate::plot::Plot;
 use crate::set::Plots;
 use crate::view::{Area, Cluster, Rules, View, WorkNo};
-use crate::work::Work;
+use crate::work::{Ended, Work};
 
 /// So many mistakes are named one by one.
 const NAMED: usize = 10;
@@ -60,6 +60,7 @@ struct Content {
     /// With the line and the name of each.
     plots: Vec<(usize, String, Plot)>,
     works: BTreeMap<WorkNo, Work>,
+    orders: BTreeMap<WorkNo, Ended>,
     /// With the area of each.
     clusters: Vec<(String, Cluster)>,
     rests: HashMap<String, Rest>,
@@ -165,6 +166,9 @@ pub(super) fn read(
         {
             others.insert((kind::WORKS.to_owned(), number.0.to_string()), json.into());
         }
+    }
+    for (number, ended) in content.orders {
+        view.restore_ended(number, ended);
     }
     let mut clusters: HashMap<_, Vec<Cluster>> = HashMap::new();
     for (area, cluster) in content.clusters {
@@ -370,6 +374,12 @@ fn content(
                 }
                 (Err(_), _) => fail(Fault::Work),
                 (_, Err(error)) => fail(Fault::Form(error.to_string())),
+            },
+            kind::ORDERS => match (name.parse(), Ended::read(json)) {
+                (Ok(number), Some(ended)) => {
+                    content.orders.insert(WorkNo(number), ended);
+                }
+                _ => fail(Fault::Work),
             },
             kind::CLUSTERS => match name.split_once(';') {
                 Some((area, own)) => match Cluster::read(own, json) {

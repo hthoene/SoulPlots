@@ -434,9 +434,10 @@ impl Town {
             .iter()
             .map(|(number, _)| number)
             .collect();
-        let done = works
-            .into_iter()
-            .filter_map(|work| state.view.end_work(work));
+        let done = works.into_iter().filter_map(|work| {
+            state.view.end_order(work, None);
+            state.view.end_work(work)
+        });
         done.map(|work| work.order.clone()).collect()
     }
 

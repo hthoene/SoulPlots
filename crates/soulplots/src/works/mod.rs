@@ -31,7 +31,7 @@ use soulkit_server::sdk::Concurrent;
 use soulkit_server::sdk::prelude::*;
 
 use crate::plugin::SoulPlots;
-pub use runner::Works;
+pub use runner::{Progress, Works};
 pub use shelf::Shelf;
 
 /// What the works hear of, each only as long as they need it.

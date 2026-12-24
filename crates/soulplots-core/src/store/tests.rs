@@ -14,8 +14,8 @@ use crate::flag::Reading;
 use crate::grid::{Grid, Limits, PlotId, Side};
 use crate::plot::Plot;
 use crate::set::PlotNo;
-use crate::view::{Rules, View};
-use crate::work::Left;
+use crate::view::{Rules, View, WorkNo};
+use crate::work::{Ended, Left, Ordered};
 
 const DAY: i64 = 86_400_000;
 /// Late enough for every pause to be over.
@@ -565,6 +565,86 @@ fn works_are_saved_with_the_plots_they_follow() {
         let text = fs::read_to_string(copy.unwrap().path()).unwrap();
         assert!(!text.contains("\"works\""), "{text}");
     }
+}
+
+#[test]
+fn an_order_ends_once_wherever_the_server_crashes() {
+    let folder = folder("store-orders");
+    let order = Arc::new(Ordered {
+        id: 5,
+        plugin: "my-shop".into(),
+    });
+    let change = |trial: &Trial, edit: &dyn Fn(&mut View)| {
+        let done: Result<(), Closed> = trial.store.change(&(), |view| {
+            edit(view);
+            Ok(())
+        });
+        assert_eq!(done, Ok(()));
+        trial.save(DAY);
+    };
+    let trial = open(&folder);
+    let plot = trial.claim("a", id(1, 1), 7).unwrap();
+    let begun: Result<WorkNo, Closed> = trial.store.change(&(), |view| {
+        let (area, _) = view.find("a").ok_or(Closed)?;
+        let work = view.delete(area, plot, None).map_err(|_| Closed)?;
+        view.order_work(work, &order);
+        Ok(work)
+    });
+    let work = begun.unwrap();
+    trial.save(DAY);
+
+    // It crashes before the ground is done.
+    let trial = open(&folder);
+    let is_open = |view: &View| view.works().ordered(&order).map(|(number, _)| number);
+    assert_eq!(is_open(&trial.store.get()), Some(work));
+    assert!(trial.store.get().works().ended(&order).is_none());
+
+    // It crashes when the ground is done and some chunks are not saved.
+    let left = Left {
+        unsaved: [[3, 4]].into(),
+        ..Left::default()
+    };
+    change(&trial, &|view| {
+        let ended = view.end_order(work, None).unwrap();
+        assert_eq!((&*ended.area, ended.plot), ("a", id(1, 1)));
+        view.settle_work(work, [left.clone(), Left::default()]);
+    });
+    let trial = open(&folder);
+    assert_eq!(is_open(&trial.store.get()), Some(work));
+    assert!(trial.store.get().works().ended(&order).is_some());
+    change(&trial, &|view| {
+        assert!(view.end_order(work, None).is_none(), "it is told once");
+        view.settle_work(work, <[Left; 2]>::default());
+    });
+
+    // Long after that.
+    let trial = open(&folder);
+    let view = trial.store.get();
+    assert_eq!(is_open(&view), None);
+    let (number, ended) = view.works().ended(&order).unwrap();
+    assert_eq!((number, &ended.problem), (work, &None));
+
+    // Only the newest are remembered, and no number comes again.
+    let refuse = |view: &mut View, id: u128| {
+        let gone = Ended {
+            order: Arc::new(Ordered {
+                id,
+                plugin: "my-shop".into(),
+            }),
+            work: "paste".into(),
+            area: "a".into(),
+            plot: PlotId::new(1, 1),
+            problem: Some("gone".into()),
+        };
+        assert!(view.refuse_order(gone).is_some());
+    };
+    change(&trial, &|view| (100..1123).for_each(|id| refuse(view, id)));
+    let trial = open(&folder);
+    assert_eq!(trial.store.get().works().all_ended().count(), 1024);
+    change(&trial, &|view| refuse(view, 9999));
+    let view = open(&folder).store.get();
+    assert_eq!(view.works().all_ended().count(), 1024);
+    assert!(view.works().ended(&order).is_none());
 }
 
 const OWNER: &str = "00000000-0000-0000-0000-000000000007";

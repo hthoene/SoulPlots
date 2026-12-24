@@ -9,6 +9,8 @@
 //! |---|---|
 //! | `open <player>` | a plot for a shop: the next free one, or `plot=1;2`; also `size=2,1`, `free` |
 //! | `change <plot>` | any change: `flag.pvp=true alias=market-1 trust=Kim remove=* owner=Kim home=1,64,1` |
+//! | `work <plot>` | `do=clear`, any work: `do=merge way=east`, `do=swap to=3;1`, `do=set component=floor blocks=stone`; the log says when it is over. The same `id=<uuid>` again begins nothing |
+//! | `order <id>` | tells how far an order is, also after a start of the server |
 //! | `show <plot>` | tells what a plot has |
 //! | `list` | tells which plots there are: `area=plots owner=Kim member=Kim count=5` |
 //! | `areas` | tells which areas there are |
@@ -32,11 +34,13 @@ use soulkit::arguments;
 use soulkit::command::kind::{Choice, Word, Words};
 use soulkit::command::{App, Command, Commands, Optional, Required};
 use soulkit::message::Message;
+use soulkit::uuid;
 use soulkit_server::sdk::{self, BlockPos, Ctx, info, prelude::*};
 use soulkit_server::{Act, Kit, act};
 use soulplots_api::{
-    ASK, Asked, At, CROSSED, Change, Claim, Fault, Home, LIST, List, On, PLOT, PLOTS_AT, Part,
-    SOULPLOTS, Size, Who, areas, change, claim, flag_at, flag_of, limit, plot, plot_at, plots,
+    ASK, Asked, At, CROSSED, Change, Claim, Component, Done, Fault, Goal, Home, LIST, List, On,
+    Outcome, PLOT, PLOTS_AT, Part, SOULPLOTS, Side, Size, WORKS, Who, Work, areas, change, claim,
+    flag_at, flag_of, limit, plot, plot_at, plots, progress,
 };
 
 /// The area of the market, unless `area=` says something else.
@@ -59,6 +63,8 @@ impl App for Market {
 enum Deed {
     Open,
     Change,
+    Work,
+    Order,
     Show,
     List,
     Areas,
@@ -71,6 +77,8 @@ enum Deed {
 const DEEDS: Choice<Deed> = Choice(&[
     (&["open"], Deed::Open),
     (&["change"], Deed::Change),
+    (&["work"], Deed::Work),
+    (&["order"], Deed::Order),
     (&["show"], Deed::Show),
     (&["list"], Deed::List),
     (&["areas"], Deed::Areas),
@@ -152,6 +160,27 @@ fn run(ctx: &Ctx<'_>, deed: Deed, text: &str, fields: &Fields<'_>) -> Result<Str
         Deed::Change => {
             let differs = change(ctx, one_change(text, fields)?)?;
             Ok(format!("[{}] changed", differs.join(" ")))
+        }
+        Deed::Work => {
+            let work = one_work(text, fields)?;
+            let id = work.start(ctx, |_, outcome| {
+                tell(&outcome);
+                Ok(())
+            })?;
+            Ok(format!(
+                "{} is on the way as {}",
+                work.work.word(),
+                uuid::write(id.to_u128())
+            ))
+        }
+        Deed::Order => {
+            let order = progress(ctx, order_id(text)?)?;
+            let (text, next) = (order.text, order.next_ms);
+            let end = order.end.map(|done| said(&done));
+            Ok(format!(
+                "{} {end:?}, {text:?}, next in {next:?} ms",
+                order.state.word()
+            ))
         }
         Deed::Show => show(ctx, fields.area(), text),
         Deed::List => list(ctx, fields),
@@ -266,6 +295,48 @@ fn one_change(plot: &str, fields: &Fields<'_>) -> Result<Change, Fault> {
             _ => return Err(wrong(&format!("there is no field {field}"))),
         })
     })
+}
+
+/// A work out of typed fields.
+fn one_work(plot: &str, fields: &Fields<'_>) -> Result<Work, Fault> {
+    // So that values with spaces can be typed.
+    let own = |field| fields.get(field).map(|value| value.replace('+', " "));
+    let needs = |field: &str| wrong(&format!("{field}= is missing"));
+    let what = fields.get("do").ok_or_else(|| needs("do"))?;
+    let mut work = Work::clear(fields.area(), plot);
+    work.work = what.into();
+    work.way = fields.get("way").map(Side::from);
+    work.to = fields.get("to").map(Goal::from);
+    work.schematic = own("schematic");
+    work.component = fields.get("component").map(Component::from);
+    work.blocks = own("blocks");
+    work.biome = own("biome");
+    if let Some(id) = fields.get("id") {
+        work.id = order_id(id)?;
+    }
+    Ok(work)
+}
+
+fn order_id(text: &str) -> Result<Uuid, Fault> {
+    let id = uuid::read(text).ok_or_else(|| wrong("that is no UUID"))?;
+    Ok(Uuid::from_u128(id))
+}
+
+/// What the market does when an order is over: it says so.
+fn tell(outcome: &Outcome<Done>) {
+    match outcome {
+        Outcome::Ended(done) => info!("market is told: {}", said(done)),
+        Outcome::Lost => info!("market is told nothing: SoulPlots has gone"),
+    }
+}
+
+fn said(done: &Done) -> String {
+    let id = uuid::write(done.id.to_u128());
+    let (work, end, text) = (done.work.word(), done.end.word(), &done.text);
+    format!(
+        "{id} {work} of {} in {} is {end} {text:?}",
+        done.plot, done.area
+    )
 }
 
 fn show(ctx: &Ctx<'_>, area: &str, id: &str) -> Result<String, Fault> {
@@ -401,6 +472,7 @@ struct MarketPlugin;
 
 impl Plugin for MarketPlugin {
     fn load(load: &mut Load<Self>) -> Result<Self> {
+        WORKS.listen(load)?;
         ASK.listen(load, |_, ctx, asked| {
             if is_kept(ctx, asked) {
                 info!("market keeps {:?} from {}", asked.plot, asked.what);

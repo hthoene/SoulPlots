@@ -49,6 +49,7 @@
 //! | [`limit`] | how many plots a player has and may have |
 //! | [`change()`], [`Change`] | flags, people, name, home and owner of a plot |
 //! | [`claim`], [`Claim`] | a plot for a player |
+//! | [`Work`], [`progress`], [`WORKS`] | orders that change the ground: clear, delete, merge, paste… |
 //! | [`ASK`], [`PLOT`], [`GROUND`], [`CROSSED`] | events |
 //! | [`SOULPLOTS`] | calls the functions, and says whether SoulPlots is there |
 //!
@@ -77,6 +78,7 @@ mod change;
 mod events;
 mod here;
 mod plot;
+mod work;
 
 use soulkit_api::Api;
 
@@ -92,7 +94,11 @@ pub use plot::{
     AREAS, Area, Areas, GET, Ground, Heights, Home, Kind, LIMIT, LIST, Limit, Limited, List, Part,
     Plot, Which, Who, areas, limit, plot, plots,
 };
-pub use soulkit_api::{Fault, Page, Reason, Refused, sdk, world_id};
+pub use soulkit_api::{Fault, Outcome, Page, Reason, Refused, Taken, sdk, world_id};
+pub use work::{
+    Component, DONE, Deed, Done, End, Goal, Order, PROGRESS, Progress, Side, State, WORK, WORKS,
+    Work, progress,
+};
 
 /// The version of the interface, not that of the plugin.
 pub const VERSION: (u32, u32) = (1, 0);
@@ -121,8 +127,9 @@ between plugins describes it.
 
 - **A plot is named by `area` and `plot`,** its id such as `3;-2`. Any part of a merged plot stands for \
   the whole, and answers name the lowest one.
-- **Everything answers at once,** from any thread, and what was changed is seen by the next call. Only \
-  a claim that costs money ends a moment after the answer, which says so with `paying`.
+- **Everything answers at once,** from any thread, and what was changed is seen by the next call. Two \
+  things end later: a claim that costs money, which says so with `paying`, and [works](#works) on the \
+  ground.
 - **A refusal** is an answer with the fields `refused` (a word), `text` (one sentence for a log) and \
   sometimes more. Nothing has changed then. `not-found`: there is no such area, plot or flag, or nobody \
   owns the plot that is to be changed. `not-loaded`: the world is not loaded. `closed`: the plots of \
@@ -143,8 +150,21 @@ between plugins describes it.
   change. **If SoulPlots is the WASM build, all of them answer `BUSY` in such a handler:** the sandbox \
   lets nobody in a second time. Use what the event says, or what was asked before.";
 
+    const WORKS_ABOUT: &str = "\
+What changes the ground takes longer than a call. It is an **order**: the call answers at once, and the \
+event `soulplots:done` tells the end.
+
+- **The plugin that orders makes up the id,** a random UUID, and notes it if the end matters to it. The \
+  same id again begins nothing: the answer has `end` if the order is over, otherwise the event follows. \
+  So whoever does not know whether a call has arrived makes it once more.
+- **The server may stop or crash at any time.** The work goes on after the start, nothing is there \
+  twice and nothing is lost, and the end is told once. A plugin that was not there when it was told asks \
+  `work.get` at its own start.
+- **How many orders of a plugin can be open** says `api.max-open-orders`; one more is refused with \
+  `limit`.";
+
     const EVENTS: &str = "\
-SoulPlots tells `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and \
+SoulPlots tells also `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and \
 `soulplots:crossed` as lines of `key=value`. \
 [SoulPlots for other plugins](for-developers.md#events) describes them.";
 
@@ -162,7 +182,11 @@ SoulPlots tells `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplo
         page.section("Changes", "");
         page.function(&CHANGE);
         page.function(&CLAIM);
-        page.section("Events", EVENTS);
+        page.section("Works", WORKS_ABOUT);
+        page.function(&WORK);
+        page.function(&PROGRESS);
+        page.event(&DONE);
+        page.section("Other events", EVENTS);
         page.check(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/api.md"));
     }
 
