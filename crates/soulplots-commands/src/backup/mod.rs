@@ -48,6 +48,7 @@ fn about(caller: Asker<'_>, backup: &Backup) -> Message {
         Why::Unlink => "backup.why.unlink",
         Why::Set => "backup.why.set",
         Why::Imported => "backup.why.imported",
+        Why::Arrived => "backup.why.arrived",
     });
     let about = Message::new("backup.about");
     about.arg(look::value(made)).arg(why).arg(by)
@@ -108,6 +109,7 @@ mod tests {
             by: Some(ANNA),
             shape,
             gone_ms: None,
+            seed: None,
         }
     }
 
@@ -181,6 +183,40 @@ mod tests {
         assert_eq!(town.done(), []);
         town.change(1, 1, |plot| plot.set_owner(BEN));
         assert!(lines("/plot backup", &town.ordinary(1))[0].starts_with("Plot 1;1 is not yours."));
+    }
+
+    #[test]
+    fn only_missing_beings_come_back_from_ground_that_has_arrived() {
+        let town = Town::new();
+        town.plot(1, 1, ANNA);
+        let arrived = Backup {
+            seed: Some(7),
+            ..backup(&town, Why::Arrived, 2)
+        };
+        town.backups(vec![arrived, backup(&town, Why::Asked, 1)]);
+        // Nothing is lost by it, so nobody is asked.
+        assert_eq!(
+            lines("/plot backup load 1 missing", &town.ordinary(1)),
+            ["What is missing on plot 1;1 is being brought back."]
+        );
+        let done = town.done();
+        let [
+            Order::Load {
+                seed: 7,
+                only_missing: true,
+                ..
+            },
+        ] = done[..]
+        else {
+            panic!("{done:?}");
+        };
+        assert_eq!(
+            lines("/plot backup load 2 missing", &town.ordinary(1)),
+            [
+                "Only from a backup of how the plot came here can missing beings be brought back. Backup 2 is another one."
+            ]
+        );
+        assert_eq!(town.done(), []);
     }
 
     #[test]

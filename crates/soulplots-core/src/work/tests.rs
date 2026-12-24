@@ -1,6 +1,7 @@
 //! Works in a simulated world, against the ground as the plots and what players have built say it
 //! has to be.
 
+mod arrival;
 mod foreign;
 mod measuring;
 mod schematics;
@@ -271,6 +272,7 @@ impl Ground {
                 entities: 0,
                 left_out: 0,
                 not_loaded: 0,
+                unpaid: Vec::new(),
                 took_ns: 0,
             };
             keeper.finish(&summary, &[]).unwrap();
@@ -924,6 +926,12 @@ fn records_keep_every_order() {
         Order::Load {
             file: "1-clear.ground".into(),
             seed: 5,
+            only_missing: false,
+        },
+        Order::Load {
+            file: "1-arrived.ground".into(),
+            seed: 5,
+            only_missing: true,
         },
     ] {
         let has_goal = matches!(
@@ -1301,7 +1309,8 @@ fn a_backup_brings_everything_back() {
 
     ground.furnish(id(1, 1), &mut random);
     for (content, expected) in [(full, was), (empty, untouched)] {
-        let load = ground.view.load_plot(area, id(1, 1), "x", ASKED).unwrap();
+        let load = ground.view.load_plot(area, id(1, 1), "x", None, ASKED);
+        let load = load.unwrap();
         ground.view.prepared_work(load);
         std::fs::write(file(&ground), content).unwrap();
         for round in 0.. {

@@ -20,6 +20,7 @@
 //! | `losses` | [`Losses`]: counts what unlinking would destroy |
 //! | `measuring` | [`Measuring`]: how much work is in a plot |
 //! | `likeness` | [`Likeness`]: whether the ground is the one the settings would generate |
+//! | `arrival` | [`Comparison`]: what a crash has taken from a plot that came from a file |
 //! | `beings` | removes beings together with their ground |
 //! | `kept` | [`Kept`]: ground in a file |
 //! | `saving` | writes ground down |
@@ -40,6 +41,7 @@
 //! **A new work** is an [`Order`] with what it does in `job`; one that changes plots also gets a
 //! method in `begin`.
 
+mod arrival;
 mod begin;
 mod beings;
 mod blocks;
@@ -65,6 +67,7 @@ mod site;
 mod tests;
 mod transfer;
 
+pub use arrival::{Comparison, Missing};
 pub use begin::WorkError;
 pub use blocks::{UnusableBlocks, parse_blocks, states_of, states_with_data};
 pub use component::Component;

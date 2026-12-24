@@ -92,8 +92,6 @@ DIFFERENT = {
 # What does not work on one's own plot either, although it might: nobody gets anywhere with it.
 CLOSED = {
     "burning into a cauldron": "the event names nobody",
-    "a dispenser shoots a fire charge at a item_frame": "nobody is found behind the fire charge",
-    "a dispenser shoots a fire charge at a minecart": "nobody is found behind the fire charge",
 }
 # The other cases with SoulGuard's strict settings are answered so by default.
 STRICT = ("20", "39")

@@ -285,6 +285,12 @@ settings! {
         /// Hours for which admins with the permission soulplots.admin.backup.other can still bring them
         /// back then. 0: they are deleted at once.
         keep_deleted_hours: u32 = 24 => Whole(0, 100_000),
+        /// Hours for which the ground of a plot that was copied, moved, swapped or brought back is kept
+        /// beside that, as it came. If the server crashes within that time, SoulPlots looks whether
+        /// something of it is missing, and says so on the console. 0: not at all.
+        keep_arrived_hours: u32 = 24 => Whole(0, 100_000),
+        /// How many megabytes that may take for all plots together. The oldest ones go.
+        arrived_megabytes: u32 = 1024 => Whole(1, 1_048_576),
     }
 }
 
@@ -408,6 +414,7 @@ impl Backup {
     /// How many stay, and how long.
     pub fn limits(&self) -> Limits {
         Limits::new(self.backup_limit, self.most_days, self.keep_deleted_hours)
+            .with_arrived(self.keep_arrived_hours, self.arrived_megabytes)
     }
 }
 

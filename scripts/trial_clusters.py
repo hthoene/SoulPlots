@@ -139,6 +139,8 @@ class Clusters:
         self.server.ask("plot world:yard;2;2 cluster info", "Plots: 1;1 to 2;2, 1 of 4 have an owner")
         self.check(True, "a cluster inside of a world is there after a crash")
         olga = Player(self.program, self.server, "Olga")
+        # The server can run a command before plugins hear who has joined, and then nobody goes anywhere.
+        self.stands(olga, 80, 80)
         self.types(olga, "cluster tp market", "You are at the cluster market.")
         self.types(olga, "cluster delete market", "There is no cluster market any more. .*")
         olga.leave()

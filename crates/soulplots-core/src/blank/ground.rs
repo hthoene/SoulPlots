@@ -706,6 +706,7 @@ pub(crate) mod tests {
                 text: name.clone(),
                 facts: facts.map(|fact| fact.1).collect(),
                 map_color: 0,
+                light: 0,
             };
             states.add_block(&name, state, state, vec![info]).unwrap();
         }

@@ -2,28 +2,12 @@
 
 Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises the middle number.
 
-## Unreleased
-
-- **Needs a build of Soulshale's `dev` branch from commit `7a8447e8f` (2026-12-24) on,** until the next beta is out: 0.1.0-beta.38 and the dev build of that day at 00:00 are too old.
-- **SoulEdit keeps to the player's own plots:** added players build by hand but do not edit, and with the flag `no-worldedit` nobody edits a plot. Whoever has `soulplots.worldedit.bypass` lifts both for themselves with `/plot toggle worldedit`.
-- **Work goes on where no player is:** wall and sign of a plot that has just been claimed, `/plot set` and the ground of a large new single plot no longer stop with "the world is no longer loaded".
-- `/plot regenallroads` also reaches parts of the world that are not loaded, in both of Soulshale's formats for worlds.
-- Trees and bone meal at an edge grow as far as they may, instead of not at all.
-- **Closed gaps:** sticky pistons pull nothing over the edge of a plot, and grass, vines, sculk and fire do not cross narrow roads. Between two hoppers the one that moves the item is asked, and a crafter that may not fill the container in front of it does not craft.
-- **Signs of plots are coloured** as PlotSquared's are. `colors.sign-label`, `sign-id`, `sign-owner` and `sign-claimed` change that. Signs that hang already follow when SoulPlots writes them again: on a claim, a change of owner, a merge or a clear.
-- **After a crash** a finished `/plot move`, `copy` or `swap` no longer puts chunks back that players have changed and the server has saved since.
-- Torches and the like stay with `disable-physics`.
-- Schematics, backups and roads of older versions of the game, from Minecraft 1.13 on, are upgraded. `schematics.upgrade-megabytes` limits how large such a file may be.
-- **Flags of other plugins:** a plugin can add flags of its own, at any time, which players set and see like all others, with `/plot flag`, `/plot info`, permissions, defaults of an area and placeholders, or hidden ones that only keep something with a plot. Their values stay in the files when the plugin is gone, and count again when it comes back. [How it works](docs/for-developers.md#flags-of-your-own).
-- **Events in SoulPlots' own name:** the server lets no other plugin publish `soulplots:ask`, `soulplots:plot` and the others that way. With the crate `soulplots-api` a plugin hears only genuine ones; [others look at the source](docs/for-developers.md#events). `soulplots:plot` and `soulplots:ground` name in `by` the plugin that has caused them. Without a listener SoulPlots prepares none of them.
-- **`enabled-components.plot-crossing-events` is gone:** entering and leaving is told whenever a plugin listens. The line in `config.toml` may stay: it does nothing, and the console notes that.
-
 ## 0.1.0
 
-The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands, flags and settings PlotSquared's users know. [Installation and first steps](README.md), [reference](docs/reference.md), [changing over from PlotSquared](docs/from-plotsquared.md), [for server operators](docs/for-operators.md).
+The first version: plots for Soulshale 0.1.0-beta.39 or newer, with the commands, flags and settings PlotSquared's users know. [Installation and first steps](README.md), [reference](docs/reference.md), [changing over from PlotSquared](docs/from-plotsquared.md), [for server operators](docs/for-operators.md).
 
 - **Native only.** WASM plugins cannot make worlds yet, so there is no `soulplots.wasm`.
-- **Read the [known limits on beta.38](docs/for-operators.md#known-limits-on-soulshale-beta38):** players who are added to a plot can use SoulEdit there while an owner is online, and the flag `no-worldedit` does not hold for SoulEdit.
+- **Very untested,** and its further development is not guaranteed. Try it on a copy of your server first, and read the [known limits](docs/for-operators.md#known-limits).
 - **[Not there yet](docs/from-plotsquared.md#not-there-yet):** some rare commands. Java plugins that need PlotSquared do not find it with SoulPlots.
 
 ### Plot worlds
@@ -36,7 +20,7 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 - What shapes the ground is written into the section of an area, so that a changed default never changes a world that exists. `road.offset` says where the grid begins.
 - Areas have PlotSquared's rules as settings: which beings appear, default flags for plots and roads, building heights, game mode (`world.gamemode`, creative) and more. `[area-defaults]` in `config.toml` holds for all areas that do not say otherwise.
 - With `world.border` a world has an end that grows with the claims.
-- `/plot createroadschematic` turns the road beside a plot and the crossing into the pattern for all roads of new chunks, chests, signs and beings included. `/plot debugroadregen` and `regenallroads` make those that exist anew, in the background and also after a crash; `/plot regenallroads stop` ends that. A `plot.schem` beside these files is on every new plot.
+- `/plot createroadschematic` turns the road beside a plot and the crossing into the pattern for all roads of new chunks, chests, signs and beings included. `/plot debugroadregen` and `regenallroads` make those that exist anew, in the background and also after a crash, in parts of the world that are not loaded and in both of Soulshale's formats for worlds as well; `/plot regenallroads stop` ends that. A `plot.schem` beside these files is on every new plot.
 
 ### Getting plots
 
@@ -46,7 +30,7 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 - `/plot grant add <player>` lets somebody have a plot beyond their limit.
 - Plots can cost money and be sold: `economy.use` and the prices of an area, `/plot flag set price 500` and `/plot buy`. That needs a plugin that keeps the players' money. Every payment is written down first, and the console names those a crash has interrupted.
 - `/plot cluster` makes rectangles of plots in which only their owner, helpers and invited players claim: `create`, `delete`, `resize`, `invite`, `kick`, `leave`, `helpers`, `tp`, `sethome`, `list` and `info`. How many somebody can have, permissions such as `soulplots.cluster.2` say. Clusters come over with an import, their home included.
-- A claimed plot gets another wall top and a sign with its owner. Nobody waits for a chunk: the plot is one's own at once, and wall and sign follow.
+- A claimed plot gets another wall top and a sign with its owner in PlotSquared's colours, which `colors.sign-label`, `sign-id`, `sign-owner` and `sign-claimed` change. Nobody waits for a chunk: the plot is one's own at once, and wall and sign follow, also where no player is.
 
 ### Members, finding and visiting
 
@@ -64,17 +48,19 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 - Denied players get into a plot by no way, and are brought to the road if they are there already. `deny-exit`, `deny-teleport`, `deny-portal-travel`, `blocked-cmds` and `forcefield` work.
 - Whoever comes to a plot reads its name and owner (`titles.*`), its `greeting` and on leaving its `farewell`; owners hear of visitors with `notify-enter` and `notify-leave`.
 - `gamemode`, `guest-gamemode`, `fly`, `time`, `weather`, `music`, `feed` and `heal` hold as long as a player is on the plot. Game mode and flight are as before afterwards, also after a crash and with SoulGuard beside it, whose `fly` and `game-mode` hold where a region was entered last.
-- An edit with SoulEdit over several plots changes only one's own.
+- Pistons, fluids, trees, grass, vines, sculk and fire stop at the edge of a plot, also where there is no road or a narrow one. Trees and bone meal at an edge grow as far as they may. Of two hoppers the one that moves the item is asked.
+- **SoulEdit keeps to one's own plots:** an edit over several changes only those. Added players build by hand but do not edit, and with the flag `no-worldedit` nobody edits a plot. Whoever has `soulplots.worldedit.bypass` lifts both with `/plot toggle worldedit`.
 
 ### Changing plots
 
-- `/plot clear`, `delete`, `set`, `setbiome`, `merge`, `unlink` and `setowner` change plots and their ground. The ground follows in the background, at most `queue.max-iteration-time` of a tick; meanwhile the plot is locked for everybody and everything. After a crash the work goes on by itself.
+- `/plot clear`, `delete`, `set`, `setbiome`, `merge`, `unlink` and `setowner` change plots and their ground. The ground follows in the background, at most `queue.max-iteration-time` of a tick; meanwhile the plot is locked for everybody and everything. After a crash the work goes on by itself, and chunks that players have changed and the server has saved since stay as they are.
 - Work on a plot that fails is tried again until it works, at growing intervals and without a restart. The console says why, `/plot debug` lists it, and `/plot reload` tries it at once.
 - `/plot components` is a menu of blocks for the parts of a plot, which `components.toml` describes; `/plot music` is one of music discs.
 - `clear`, `delete`, `unlink` and `setowner` ask first, `/plot confirm` agrees. `unlink` says how many blocks on the former road will be lost.
 - `/plot copy`, `move` and `swap` bring plots elsewhere, with blocks, contents, biomes and beings. Merged plots can only be copied.
 - `/plot backup save`, `list` and `load` keep the ground of a plot and bring it back. Before `clear`, `delete`, `unlink` and `set` a backup is made by itself (`backup.automatic-backups`), three are kept for each plot (`backup.backup-limit`), and those of a deleted plot stay for admins for 24 hours (`backup.keep-deleted-hours`).
-- `/plot schematic save`, `paste`, `list` and `saveall` write plots into `.schem` files and lay such files on plots.
+- **What has come to a plot stays for a day as a backup** after `copy`, `move`, `swap` and `backup load` (`backup.keep-arrived-hours`, at most `backup.arrived-megabytes`). After a crash SoulPlots compares it with the plot and the console says what is missing: the server can lose beings it has called saved. `/plot backup load <number> missing` brings back only those.
+- `/plot schematic save`, `paste`, `list` and `saveall` write plots into `.schem` files and lay such files on plots. Files of older versions of the game, from Minecraft 1.13 on, are upgraded, as large as `schematics.upgrade-megabytes` allows.
 - `/plot download` writes a plot into a folder of the server under a name nobody can guess. `downloads.address` says where a web server offers that folder. `/plot download world` makes a world of it that the game opens at home.
 
 ### Chat, comments and ratings
@@ -102,5 +88,6 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 ### Other plugins
 
 - Placeholders for chat, tab list and scoreboard: those of PlotSquared behind `%soulplots_…%`, and behind `%plotsquared_…%` so that old texts go on working. `enabled-components.external-placeholders` turns them off.
-- SoulEdit and other plugins that ask the server learn where plots refuse something. They can refuse what happens to a plot and hear what has changed, with five events that [For developers](docs/for-developers.md) describes. Entering and leaving is told only with `enabled-components.plot-crossing-events`.
+- SoulEdit and other plugins that ask the server learn where plots refuse something. They can refuse what happens to a plot and hear what has changed, with five events that [For developers](docs/for-developers.md#events) describes. They come in SoulPlots' own name, which no other plugin can publish under, and name in `by` the plugin that has caused them. Without a listener SoulPlots prepares none.
 - **Other plugins can read, claim and change plots,** whether native, WASM or Java: which plot is at a place, what a plot has, all plots of a player or an area; claim for a player with limit and price or without; change flags, members, name, home and owner. They can also clear, give up, join, take apart, copy, move and swap plots, paste schematics and set blocks and biomes; each of these works runs and ends once, also when the server crashes, and the event `soulplots:done` tells the end. Authors take the crate `soulplots-api`; the [reference](docs/api.md) lists all functions, `examples/market` is a whole plugin. The new settings are in `[api]`.
+- **Flags of other plugins:** a plugin can add flags of its own, at any time, which players set and see like all others, or hidden ones that only keep something with a plot. Their values stay in the files when the plugin is gone, and count again when it comes back. [How it works](docs/for-developers.md#flags-of-your-own).

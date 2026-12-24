@@ -5,12 +5,14 @@
 
 use std::collections::BTreeSet;
 use std::fs::{self, File};
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use souledit_core::history::HistoryError;
 use souledit_world::Tables;
+use soulkit::files::NewFile;
 use soulplots_core::backup::{Backup, Backups, Limits, Why};
 use soulplots_core::original::Originals;
 use soulplots_core::settings;
@@ -23,6 +25,9 @@ pub struct Shelf {
     works: PathBuf,
     backups: Backups,
     originals: Originals,
+    since: PathBuf,
+    /// How many bytes the ground takes that has arrived, at most; exact after each tidying.
+    arrived: AtomicU64,
 }
 
 impl Shelf {
@@ -32,6 +37,8 @@ impl Shelf {
             works: folder.join("works"),
             backups: Backups::new(folder.join("backups")),
             originals: Originals::of(folder),
+            since: folder.join("arrived-since"),
+            arrived: AtomicU64::new(0),
         }
     }
 
@@ -164,6 +171,53 @@ impl Shelf {
         Ok(())
     }
 
+    /// Notes which ground a work has brought to its plots, for the case that the server crashes, and
+    /// that older ground is gone. After [`Self::give`]; can be cut off and done again.
+    pub fn arrive(
+        &self,
+        number: WorkNo,
+        work: &Work,
+        (settings, now_ms): (&settings::Backup, i64),
+    ) -> io::Result<()> {
+        let arrivals = work.order.arrivals();
+        if arrivals.is_empty() {
+            if work.order.replaces_ground() {
+                let at = &work.at;
+                self.backups.forget_arrived(&at.area, at.id())?;
+            }
+            return Ok(());
+        }
+        let limits = settings.limits();
+        if limits.arrived_ms == 0 {
+            return Ok(());
+        }
+        for &(to, from) in arrivals {
+            let (Some(place), Some(seed)) = (work.place(to), work.order.seed()) else {
+                continue;
+            };
+            self.arrivals().began(now_ms)?;
+            // The work still needs its own until the server has saved the ground.
+            let way = self.folder(number).join("arrived");
+            let ground = Keeper::path(&self.ground(number, from));
+            let bytes = fs::metadata(&ground)?.len();
+            if fs::hard_link(&ground, &way).is_err() {
+                fs::copy(&ground, &way)?;
+            }
+            let backup = Backup::arrived(place, seed, work.by, now_ms);
+            let at = (&*place.area, place.id());
+            self.backups.put(at, &way, &backup, &limits)?;
+            if self.arrived.fetch_add(bytes, Ordering::Relaxed) + bytes > limits.arrived_bytes {
+                self.tidy(&limits, now_ms)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Since when ground has arrived that the server may not have saved.
+    pub fn arrivals(&self) -> Since<'_> {
+        Since(self)
+    }
+
     /// The works that have a folder.
     pub fn numbers(&self) -> io::Result<BTreeSet<WorkNo>> {
         let entries = match fs::read_dir(&self.works) {
@@ -188,7 +242,48 @@ impl Shelf {
 
     /// Deletes backups that are too old.
     pub fn tidy(&self, limits: &Limits, now_ms: i64) -> io::Result<()> {
-        self.backups.tidy(limits, now_ms)
+        let left = self.backups.tidy(limits, now_ms)?;
+        self.arrived.store(left, Ordering::Relaxed);
+        Ok(())
+    }
+}
+
+/// A file with the time since which ground has arrived. It is gone after the server has stopped as it
+/// should, and only then has it saved everything.
+#[derive(Debug)]
+pub struct Since<'a>(&'a Shelf);
+
+impl Since<'_> {
+    fn path(&self) -> PathBuf {
+        self.0.since.clone()
+    }
+
+    /// Some arrives now.
+    fn began(&self, now_ms: i64) -> io::Result<()> {
+        let path = self.path();
+        if path.try_exists()? {
+            return Ok(());
+        }
+        let mut new = NewFile::beside(&path)?;
+        write!(new, "{now_ms}")?;
+        new.finish()?.put(&path)
+    }
+
+    /// The time in milliseconds since 1970; `None` if nothing has arrived.
+    pub fn read(&self) -> io::Result<Option<i64>> {
+        match fs::read_to_string(self.path()) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            // With one that cannot be read everything is looked at that is still kept.
+            text => Ok(Some(text?.parse().unwrap_or(0))),
+        }
+    }
+
+    /// All of it is saved.
+    pub fn over(&self) -> io::Result<()> {
+        match fs::remove_file(self.path()) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            done => done,
+        }
     }
 }
 

@@ -37,6 +37,15 @@ const FLEETING: [&str; 3] = [
     "minecraft:lightning_bolt",
 ];
 
+/// What goes by itself after some minutes, or as soon as somebody comes near.
+const PASSING: [&str; 5] = [
+    "minecraft:item",
+    "minecraft:experience_orb",
+    "minecraft:arrow",
+    "minecraft:spectral_arrow",
+    "minecraft:tnt",
+];
+
 /// Writes the ground of plots into a file while an edit reads it. Copies share it; one of them has
 /// to be the recorder of the edit, so that the file gets its end.
 #[derive(Clone, Debug)]
@@ -235,9 +244,18 @@ pub(super) fn ids(being: &Entity) -> Result<Vec<u128>, RecordError> {
 
 /// Whether a being can come to another place.
 pub(super) fn lasts(being: &Entity) -> Result<bool, RecordError> {
+    is_none_of(being, &FLEETING)
+}
+
+/// Whether a being is still there after a while if nobody does anything to it.
+pub(super) fn stays(being: &Entity) -> Result<bool, RecordError> {
+    is_none_of(being, &PASSING)
+}
+
+fn is_none_of(being: &Entity, kinds: &[&str]) -> Result<bool, RecordError> {
     let data = decode(being)?;
-    let is_fleeting = |kind: &&str| matches!(data.get("id"), Some(Tag::String(id)) if id == kind);
-    Ok(!FLEETING.iter().any(is_fleeting))
+    let is_it = |kind: &&str| matches!(data.get("id"), Some(Tag::String(id)) if id == kind);
+    Ok(!kinds.iter().any(is_it))
 }
 
 fn decode(being: &Entity) -> Result<Compound, RecordError> {

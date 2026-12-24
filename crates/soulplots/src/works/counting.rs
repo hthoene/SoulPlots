@@ -73,6 +73,7 @@ impl Works {
                 generate: false,
                 allowed: None,
                 breaker: None,
+                payment: None,
                 recorder: None,
             }),
             listener: Box::new(Over(over)),

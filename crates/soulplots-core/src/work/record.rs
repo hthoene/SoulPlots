@@ -28,6 +28,9 @@ struct Record {
     biome: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     file: Option<String>,
+    /// Only beings that are missing come back.
+    #[serde(default, skip_serializing_if = "is_false")]
+    missing: bool,
     /// The lowest x and z, then the highest ones.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     part: Option<[i32; 4]>,
@@ -145,6 +148,7 @@ impl Work {
             seed: None,
             biome: None,
             file: None,
+            missing: false,
             part: None,
             height: None,
             radius: None,
@@ -173,7 +177,16 @@ impl Work {
             Order::Copy { seed } | Order::Move { seed } | Order::Swap { seed } => {
                 record.seed = Some(*seed);
             }
-            Order::Load { file, seed } | Order::Paste { file, seed } => {
+            Order::Load {
+                file,
+                seed,
+                only_missing,
+            } => {
+                record.file = Some(file.to_string());
+                record.seed = Some(*seed);
+                record.missing = *only_missing;
+            }
+            Order::Paste { file, seed } => {
                 record.file = Some(file.to_string());
                 record.seed = Some(*seed);
             }
@@ -223,6 +236,7 @@ impl Work {
             ("load", ..) => Order::Load {
                 file: record.file.unwrap_or_default().into(),
                 seed,
+                only_missing: record.missing,
             },
             ("paste", ..) => Order::Paste {
                 file: record.file.unwrap_or_default().into(),

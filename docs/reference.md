@@ -223,12 +223,13 @@ Lists the backups of a plot, the newest first.
 - `plot` – a plot such as 3;-2 or plotworld;3;-2
 - Permission: `soulplots.backup.list`
 
-### `/plot [plot] backup load <number>`
+### `/plot [plot] backup load <number> [missing]`
 
-Brings back the blocks, biomes and beings of a backup. Members and flags stay as they are.
+Brings back the blocks, biomes and beings of a backup. Members and flags stay as they are. With missing, only beings come back that were lost when the server crashed after the plot had come here.
 
 - `plot` – a plot such as 3;-2 or plotworld;3;-2
 - `number` – a whole number from 1 to 100000
+- `missing` – one of: missing
 - Permission: `soulplots.backup.load`
 
 ## Merging
@@ -1511,6 +1512,8 @@ Backups of plots: their blocks with contents, biomes and beings. Players bring t
 | `most-days` | `0` | Days until a backup is deleted. 0: never because of its age. |
 | `delete-on-unclaim` | `true` | Whether backups go when their plot is deleted or loses its owner. false: whoever claims it next can bring them back. |
 | `keep-deleted-hours` | `24` | Hours for which admins with the permission soulplots.admin.backup.other can still bring them back then. 0: they are deleted at once. |
+| `keep-arrived-hours` | `24` | Hours for which the ground of a plot that was copied, moved, swapped or brought back is kept beside that, as it came. If the server crashes within that time, SoulPlots looks whether something of it is missing, and says so on the console. 0: not at all. |
+| `arrived-megabytes` | `1024` | How many megabytes that may take for all plots together. The oldest ones go. |
 
 ### `[schematics]`
 

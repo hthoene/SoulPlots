@@ -7,6 +7,7 @@ import time
 
 from tricks.fighting import STILL
 from tricks.frame import case
+from tricks.machines import dispense
 
 
 def inside(kind, more=""):
@@ -179,3 +180,14 @@ def growing_over(t):
 
     t.both("grass grows over the edge", ["if block ~ ~ ~ grass_block"], before, grow, wait=10, after=2)
     t.server.say("gamerule random_tick_speed 0")
+
+
+@case("P23")
+def other_shots_of_dispensers(t):
+    wall = "setblock ~3 ~ ~ stone"
+    for item in ("snowball", "egg"):
+        frame = [wall, "summon item_frame ~2 ~ ~ {Facing:4b}"]
+        gone = "unless entity @e[type=item_frame,distance=..6]"
+        dispense(t, f"a dispenser shoots a {item} at a frame", item, [gone], frame, items=True)
+    lever = [wall, "setblock ~2 ~ ~ lever[face=floor]"]
+    dispense(t, "a dispenser shoots a wind charge at a lever", "wind_charge", ["if block ~2 ~ ~ lever[powered=true]"], lever)

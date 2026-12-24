@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use super::{Component, Ended};
+use super::{Component, Ended, Which};
 use crate::grid::{Grid, Joins, Plan, PlotId};
 use crate::view::{View, WorkNo};
 
@@ -62,6 +62,9 @@ pub enum Order {
         file: Box<str>,
         /// As for a copy.
         seed: u64,
+        /// Only beings that are not there any more come back, and everything else stays. The seed
+        /// is that of the work that has brought them.
+        only_missing: bool,
     },
     /// Puts a schematic on the plots.
     Paste {
@@ -249,6 +252,43 @@ impl Order {
                 | Self::Note
                 | Self::Load { .. }
                 | Self::Paste { .. }
+        )
+    }
+
+    /// Which places get their ground from files, each with the one whose file it is. Whether beings are
+    /// lost there can be found out later.
+    pub fn arrivals(&self) -> &'static [(Which, Which)] {
+        match self {
+            Self::Copy { .. } | Self::Move { .. } => &[(Which::Goal, Which::Here)],
+            Self::Swap { .. } => &[(Which::Goal, Which::Here), (Which::Here, Which::Goal)],
+            Self::Load { .. } if !self.lays_schematic() => &[(Which::Here, Which::Here)],
+            _ => &[],
+        }
+    }
+
+    /// What the ids of beings that come with it are made of; `None` if none come.
+    pub const fn seed(&self) -> Option<u64> {
+        match self {
+            Self::Copy { seed }
+            | Self::Move { seed }
+            | Self::Swap { seed }
+            | Self::Load { seed, .. }
+            | Self::Paste { seed, .. } => Some(*seed),
+            _ => None,
+        }
+    }
+
+    /// Whether nothing stays of what was on the plots.
+    pub const fn replaces_ground(&self) -> bool {
+        matches!(
+            self,
+            Self::Clear
+                | Self::Delete
+                | Self::Release
+                | Self::Copy { .. }
+                | Self::Move { .. }
+                | Self::Swap { .. }
+                | Self::Load { .. }
         )
     }
 

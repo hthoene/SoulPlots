@@ -14,6 +14,7 @@ use souledit_core::op::{ColumnOperation, EntityOperation, Reach};
 use souledit_core::world::{Entity, OldWorld};
 use soulkit::pos::{BlockBox, BlockPos, ChunkPos};
 
+use super::arrival;
 use super::beings::Leaving;
 use super::blocks::{UnusableBlocks, parse_blocks};
 use super::component::{SetBiome, SetComponent};
@@ -234,6 +235,20 @@ impl Work {
             }
             (&Order::Roads { part, height }, _) => {
                 return Ok(Some(self.roads(area, with, part, height, chunks)));
+            }
+            (
+                &Order::Load {
+                    seed,
+                    only_missing: true,
+                    ..
+                },
+                _,
+            ) => {
+                let site = Arc::new(Site::new(&area.plots, &place.lots));
+                let kept = (open(Which::Here)?, seed);
+                let blank = Arc::clone(with.blank);
+                let compared = arrival::compare(site, kept, blank, true, true)?;
+                return Ok(Some(compared.0));
             }
             (
                 &(Order::Copy { seed }
@@ -547,7 +562,7 @@ fn known(kept: &Kept) -> Result<HashSet<u128>, RecordError> {
 }
 
 /// How many layers of these can have blocks, about.
-fn height(blank: &Blank, [low, high]: [i32; 2]) -> u64 {
+pub(super) fn height(blank: &Blank, [low, high]: [i32; 2]) -> u64 {
     let levels = blank.levels();
     u64::from(high.min(levels.highest).abs_diff(low.max(levels.lowest))) + 1
 }

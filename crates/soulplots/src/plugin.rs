@@ -101,6 +101,7 @@ impl ConcurrentPlugin for SoulPlots {
                 plugin.grounds.loaded();
                 plugin.works.look();
                 plugin.works.compare_ground();
+                plugin.works.look_at_arrivals();
                 plugin.borders.read_soon(event.world())
             })?;
         load.on::<event::WorldUnload>()
@@ -207,8 +208,10 @@ impl ConcurrentPlugin for SoulPlots {
         self.areas.files().take_import(&self.players);
         movement::enable(&self.visits)?;
         self.grounds.load_worlds();
+        self.works.arrivals_from_before();
         self.works.look();
         self.works.compare_ground();
+        self.works.look_at_arrivals();
         self.areas.files().read_blocks()
     }
 

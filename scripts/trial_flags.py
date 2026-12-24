@@ -178,6 +178,18 @@ class Flags:
             time.sleep(0.5)
             self.check(self.passes("if items entity Olga hotbar.0 stone") == is_safe, f"Olga {'keeps' if is_safe else 'loses'} her things")
             olga.heard.clear()
+        # Who quits while dead loses them as well, whatever held at an earlier death.
+        self.say("kill @e[type=item]")
+        olga.go(MERGED[0] + 8, MERGED[1] + 8)
+        olga.holds("stone")
+        self.say("kill Olga")
+        olga.wait_for("health 0", 0)
+        olga.leave()
+        olga = self.olga = self.players[1] = self.trial.join("Olga")
+        olga.do("respawn")
+        time.sleep(0.5)
+        self.check(not self.passes("if items entity Olga hotbar.0 stone"), "Olga loses her things if she quits while dead")
+        self.check(self.passes(f"if entity @e[type=item,x={MERGED[0]},y={Y},z={MERGED[1]},dx=20,dy=20,dz=20]"), "and they lie there")
         self.say("gamemode creative Olga", "kill @e[type=item]")
 
         # What strangers may do to beings is asked by kind.
@@ -267,12 +279,14 @@ class Flags:
 
         # Mobs at the edge of an open plot stay in it.
         for number in range(16):
-            self.say(f"summon {'pig' if number % 2 else 'cow'} {20 - number % 4 * 4} {Y} {6 + number // 4 * 4}")
-        self.say(f"summon slime 20 {Y} 12 {{Size:1}}", f"summon slime 20 {Y} 16 {{Size:1}}")
+            self.say(f"summon {'pig' if number % 2 else 'cow'} {20 - number % 4 * 4} {Y} {6 + number // 4 * 4} {{Tags:[ours]}}")
+        self.say(*(f"summon slime 20 {Y} {z} {{Size:1,Tags:[ours]}}" for z in (12, 16)))
         self.server.ask("tick sprint 40s", "(?i)sprint")
         self.server.wait_for("(?i)sprint (completed|finished)|completed", 60, len(self.server.lines) - 1)
-        inside = "x=4,y=-64,z=4,dx=19,dy=60,dz=19"
-        out = {kind: self.count(kind) - self.count(kind, inside) for kind in ("pig", "cow", "slime")}
+        # Others can have walked here from far away.
+        ours, inside = "tag=ours", "tag=ours,x=4,y=-64,z=4,dx=19,dy=60,dz=19"
+        out = {kind: self.count(kind, ours) - self.count(kind, inside) for kind in ("pig", "cow", "slime")}
+        self.check(self.count("cow", ours) == 8, "the cows are still there")
         self.check(not any(out.values()), f"mobs that got out: {out}")
         self.say("kill @e[type=pig]", "kill @e[type=cow]", "kill @e[type=slime]")
 

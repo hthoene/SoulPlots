@@ -205,20 +205,25 @@ impl View {
     }
 
     /// Brings back the ground of a backup, given by the name of its file. `lots` are the ids of a plot,
-    /// or one that nobody owns. That their shape is that of the backup is up to the caller.
+    /// or one that nobody owns. That their shape is that of the backup is up to the caller. With the
+    /// [seed](crate::backup::Backup::seed) of ground that came here, only beings that are `missing` come.
     pub fn load_plot(
         &mut self,
         area: AreaNo,
         id: PlotId,
         file: &str,
+        missing: Option<u64>,
         asked: Asked,
     ) -> Result<WorkNo, WorkError> {
         let place = self.open(area)?;
         let plot = place.plots.at(id).and_then(|plot| place.plots.get(plot));
         let lots = plot.map_or_else(|| vec![(id, <_>::default())], lots);
         place.check_idle(&lots)?;
-        let seed = self.seed(asked);
-        let file = file.into();
-        self.begin(area, Order::Load { file, seed }, lots, Vec::new(), asked.by)
+        let order = Order::Load {
+            file: file.into(),
+            seed: missing.unwrap_or_else(|| self.seed(asked)),
+            only_missing: missing.is_some(),
+        };
+        self.begin(area, order, lots, Vec::new(), asked.by)
     }
 }
