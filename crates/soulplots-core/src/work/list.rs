@@ -171,7 +171,7 @@ pub struct Left {
     /// The server says when it has saved them. The work is over with the last one.
     pub unsaved: BTreeSet<[i32; 2]>,
     /// It need not say it of these: only beings have changed there, or they were saved while the
-    /// work ran.
+    /// work ran. If it does, somebody has changed them since, and they must not be done again.
     pub quiet: BTreeSet<[i32; 2]>,
 }
 
@@ -343,6 +343,11 @@ impl Left {
     /// All of them.
     pub fn all(&self) -> BTreeSet<[i32; 2]> {
         &self.unsaved | &self.quiet
+    }
+
+    /// Whether one of these is among them.
+    pub fn has_any(&self, chunks: &BTreeSet<[i32; 2]>) -> bool {
+        !self.unsaved.is_disjoint(chunks) || !self.quiet.is_disjoint(chunks)
     }
 
     fn saved(&mut self, chunks: &BTreeSet<[i32; 2]>) {
@@ -517,8 +522,7 @@ impl View {
         let works = self.works.iter().filter(|(number, work)| {
             let mut places = work.places();
             is_settled(*number)
-                && places
-                    .any(|place| !place.left.unsaved.is_disjoint(chunks) && is_here(self, place))
+                && places.any(|place| place.left.has_any(chunks) && is_here(self, place))
         });
         let works: Vec<_> = works.map(|(number, _)| number).collect();
         for number in works {

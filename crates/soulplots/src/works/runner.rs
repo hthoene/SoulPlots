@@ -995,8 +995,7 @@ impl Works {
         };
         let concerns = |(number, work): (WorkNo, &Arc<Work>)| {
             let mut places = work.places();
-            settled.contains(&number)
-                && places.any(|place| !place.left.unsaved.is_disjoint(&chunks))
+            settled.contains(&number) && places.any(|place| place.left.has_any(&chunks))
         };
         if view.works().iter().any(concerns) {
             self.chunks_saved(name, &chunks, &settled);
