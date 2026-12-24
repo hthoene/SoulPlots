@@ -16,7 +16,7 @@ Settings for the whole server are in `plugins/soulplots/config.toml`, those of s
 
 ## Who may do what
 
-**Nobody has any permission by themselves, operators included,** as with PlotSquared. Either a plugin for permissions gives them, or `op-permissions = true` in `config.toml` gives all of them to operators; everybody else still has none then. The console may do everything.
+**Nobody has any permission by themselves, operators included,** as with PlotSquared. Either a plugin for permissions gives them, or `op-permissions = true` in `config.toml` gives all of them to operators; everybody else still has none then. The console may do everything. **Whoever has all permissions is not asked before something is destroyed** and pays nothing for plots, because `soulplots.confirm.bypass` and `soulplots.admin.economy.bypass` are among them.
 
 - **Numbers are limits:** `soulplots.plot.5` allows five plots, `soulplots.trust.3` three trusted players for each plot. The highest number somebody has counts, `*` means no limit. **Without a number the limit is 0:** `soulplots.trust` alone trusts nobody. Numbers above `limit.max-plots` (127) are not looked for.
 - **Other people's plots** need `soulplots.admin.command.<command>`. `soulplots.admin` contains everything that begins like it.

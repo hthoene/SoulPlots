@@ -36,7 +36,7 @@ After the first start `plugins/soulplots` holds `config.toml` and `worlds.toml`.
 4. **Claim a plot:** `/plot auto` finds a free one and takes you there. You arrive on the road in front of it; go south over the wall, or type `/plot middle` once you are on the plot.
 5. **Let others in:** on your plot, `/plot trust Ben` lets Ben build at any time, `/plot add Ben` only while you are online. Everybody else can only look. `/plot deny Ben` keeps Ben out.
 6. **Allow something:** `/plot flag set use #buttons` opens buttons to everybody, `/plot flag set greeting Welcome!` greets. `/plot flag list` shows all flags.
-7. **Start over:** `/plot clear` puts the ground back and asks before: `/plot confirm`. `/plot backup load 1` brings back what was there, after the same question.
+7. **Start over:** `/plot clear` puts the ground back, `/plot backup load 1` brings back what was there. Players are asked before and agree with `/plot confirm`; whoever has all permissions, as you now, is **not** asked.
 
 Players need permissions, too, such as `soulplots.plot.2` for two plots: [a set for players](docs/for-operators.md#a-set-for-players). `/plot help` lists what you can do.
 
