@@ -14,6 +14,7 @@ use soulplots_core::settings;
 use soulplots_core::view::View;
 
 use crate::areas::Areas;
+use crate::generator::Grounds;
 use crate::needs::Handlers;
 use crate::rights::Rights;
 use crate::{nodes, trial};
@@ -28,11 +29,13 @@ pub struct SoulPlots {
     pub(crate) areas: Areas,
     /// How long the same text waits until it is told again.
     pub(crate) repeat_after: Duration,
+    grounds: Arc<Grounds>,
 }
 
 impl ConcurrentPlugin for SoulPlots {
     fn load(load: &mut Load<Self, Concurrent>) -> Result<Self> {
-        let (settings, problems) = settings::load(&data_dir()?);
+        let folder = data_dir()?;
+        let (settings, problems) = settings::load(&folder);
         let familiar = if settings.commands.familiar_names {
             Familiar::With
         } else {
@@ -68,10 +71,12 @@ impl ConcurrentPlugin for SoulPlots {
                 plugin.areas.unloaded(event.world());
                 Ok(())
             })?;
+        let grounds = Grounds::load(&folder, kit.texts())?;
         Ok(Self {
             kit,
             rights,
             areas,
+            grounds,
             repeat_after: Duration::from_millis(settings.messages.repeat_after_ms.into()),
         })
     }
@@ -79,6 +84,8 @@ impl ConcurrentPlugin for SoulPlots {
     fn enable(&self, _: &Ctx<'_>) -> Result<()> {
         self.kit.enable()?;
         self.rights.kept.enable()?;
-        self.areas.enable()
+        self.areas.enable()?;
+        self.grounds.load_worlds();
+        Ok(())
     }
 }

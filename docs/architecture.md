@@ -329,14 +329,17 @@ Normal case: a plot world with a region of SoulGuard around the spawn, or plots 
 | **`plot.schem`** | the same for the plot |
 | **Merged plots** | the works give the joined cells; their former road counts as plot |
 
-- **The generator** registers one name, `soulplots`; the id behind it is the area. Soulshale calls it on many threads with an empty chunk as an array. It reads the present blank ground of the area without a lock; nothing is allocated per chunk.
+- **Two ways to ask, one answer:** `Blank::fill` gives sections of the engine, `Blank::write` a whole new chunk as an array; a test compares both on random settings. `Blank::fill_as` gives chosen columns the ground of plot, wall or road, for joined plots.
+- **Mixtures:** each setting has its own seed, made from the area's name, so a change to one setting moves no other's blocks. The area's name must therefore stay.
+- **The generator** registers one name, `soulplots`; the id behind it is the area, which has the name of its world. Without an id the world's name counts, and without such an area the defaults. Soulshale calls it on many threads with an empty chunk as an array. It reads the present blank ground of the area without a lock; nothing is allocated per chunk, except one buffer per call for mixtures.
+- **Biomes** are written together with the blocks in the terrain step. Soulshale forgets those of its step for biomes if the terrain comes from a plugin as well (gap 11).
 - **Contents of road schematics** (signs, chests, item frames) are written in the event that reports the chunk as loaded and newly generated (`CHUNK_LOAD` with `generated`), **inside the handler**. That costs nothing measurable, works for pregenerated chunks too, and can be switched on and off while the world runs **[PL2]**. The handler is armed only while a loaded area has such schematics, and leaves at once if the chunk has none.
   - *Not in a task started from the handler:* a pregenerated chunk may be unloaded again by then; in the trial 50 of 121 stayed empty.
   - *Not in Soulshale's populate step:* it makes every chunk of the world four to five times as expensive, also those without contents, and is fixed when the world is loaded.
   - The generator leaves out blocks that need data (chests, signs), and the handler sets block and data together: such a block written by the generator alone never gets its data (gap 9).
 - **Claims are not known to the generator.** The claimed wall top and the sign are written as a small work after the chunk exists. A question to the plots per generated chunk is thus not needed.
-- **Worlds made at run time** stay on disk but are not loaded at the next start: Soulshale lists them nowhere. SoulPlots therefore loads the worlds of `worlds.toml` that it made itself in `enable`, each time. They are ready in the first global phase after the start; the generator's name in the world's own file wins over the one given **[PL2]**. A player who left in a world that is not loaded comes back in the main world at the same coordinates, so a world that cannot be loaded is reported loudly.
-- **An area whose shape cannot be read** gives no generator, and Soulshale does not start the world. So no wrong chunk is ever written.
+- **Worlds made at run time** stay on disk but are not loaded at the next start: Soulshale lists them nowhere. SoulPlots therefore loads the worlds of `worlds.toml` that are not loaded yet in `enable`, each time, and makes those that do not exist. They are ready in the first global phase after the start; the generator's name in the world's own file wins over the one given **[PL2]**. A player who left in a world that is not loaded comes back in the main world at the same coordinates, so a world that cannot be loaded is reported loudly.
+- **An area whose shape cannot be read** gives no generator, and Soulshale does not start the world. So no wrong chunk is ever written. The same holds for an unknown key in its section, which may be a misspelt one, and for heights the world does not have.
 - **What shapes the ground cannot change** while the world is loaded, except road schematics, which `createroadschematic` replaces at once.
 - **Bound:** schematics are kept packed; one that takes more than 64 MB is refused with a message.
 - **Heights, block entities and biomes** come from the same function, so `clear` also gives back the area's biome.
@@ -572,7 +575,7 @@ From section 24.2 of the specification, on the reference machine. All are goals 
 | **T3** Find the plot at a block | below 50 ns with 10 and with 100,000 plots, for blocks around 100 players; below 200 ns for blocks chosen at random in the whole world, where the processor's caches do not help | benchmark |
 | **T4** One question, from the handler's first line to its answer | 0.3 µs on average, 1 µs at most; no memory requested | benchmark with recorded events; counting allocator |
 | **T5** A step inside the same plot | below 30 ns | benchmark |
-| **T6** Generate a chunk of a flat plot world | at most a quarter slower than Soulshale's own flat world; with road schematics at most twice that. **Trial: about 0.7 of the flat world's processor time, contents included** (13.1) | server: 4,096 new chunks, both worlds in turn, several times |
+| **T6** Generate a chunk of a flat plot world | at most a quarter slower than Soulshale's own flat world; with road schematics at most twice that. **Met: 0.81 to 1.13 of the flat world's processor time, 0.93 on average** (13.3) | server: 4,096 new chunks, both worlds in turn, several times |
 | **T7** Clear 42 × 42 | below 1 s, at most 10 ms of a tick | server |
 | **T8** Clear 512 × 512, built up to half its height | below 40 s, the same limit | server, with and without changing light |
 | **T9** Clear a plot nobody has built on | below 0.1 s in loaded chunks | server |
@@ -606,6 +609,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **8** | A generator that is described instead of called, a grid of ready columns the server repeats; possible for WASM, too | WASM | the WASM package only: native meets T6 with arrays **[PL2]** |
 | **9** | **New, a bug:** chests and signs a generator writes in the terrain steps never get their data; the chest cannot be opened or filled | PL13 | no: we set them when the chunk is loaded (section 6) |
 | **10** | **New:** the populate step copies 3 × 3 chunks for every chunk, also where the plugin has nothing to do | none | no: we do not use it |
+| **11** | **New, a bug:** biomes a generator writes in the step for biomes are lost if it writes the terrain, too. In the terrain step they are kept, but each costs 64 single writes: about 0.5 ms per chunk, a quarter of all | PL4 | no: they are written in the terrain step, which is documented |
 
 **Already reported, and what waits for them**
 
@@ -643,7 +647,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL1** Foundation, *done* | repository as SoulGuard's: conventions, scripts, native package; three crates; versions of SoulKit and SoulEdit compared by the lint; the plugin loads and answers `/plot plugin`; `cargo check` for WASM stays green | P1, E2, K3 |
 | **PL2** Trial, *done (13.1)* | throwaway plugin: speed of a generator (T6), contents and beings on generation, switching that on later; a world made at run time; taking over a world with a foreign generator by its settings; refusing paths; which event a beacon's effect on a player is; order of the two protection providers | nothing |
 | **PL3** Plots and decision, *done (13.2)* | `grid`, `plot`, `flag`, `set`, `view`, `decide`. **The types land first and alone**; PL5 to PL7 build on them | PL1 |
-| **PL4** Blank ground and generator | `blank`, `generator`; a plot world from the settings of `worlds.toml`; without schematics | PL1; PL2 helps |
+| **PL4** Blank ground and generator, *done (13.3)* | `blank`, `generator`; a plot world from the settings of `worlds.toml`; without schematics | PL1; PL2 helps |
 | **PL5** Storage and settings | `store`, `settings` with server, area defaults and areas (8.3), prefix and colours, daily copies, closed areas, `reload` | types of PL3, K3 |
 | **PL6** Commands 1 | `access`; `claim`, `auto`, `info`, `list`, `visit`, `home`, `middle`, `trust`, `add`, `deny`, `remove`, `kick`, `leave`, `flag` | types of PL3, K3 |
 | **PL7** Connection to the protection | `protects`, `needs`, bypass, texts of refusals; breaking, placing and using as proof | PL3, P1 |
@@ -834,6 +838,19 @@ A throwaway plugin on Soulshale beta.38, 2026-12-24, on the shared machine with 
 | **T13** build the tables for them, without reading the file | 1 s with the file | 0.27 s |
 
 T4 begins here with reading the state; what the server's handler adds is measured with PL7, claiming and reading the file with PL5 and PL6. The values are averages; the longest single question was not measured.
+
+### 13.3 Speed of the generator (PL4)
+
+The plugin's release build on Soulshale beta.38, 2026-12-24, on the shared machine with a load of 69 to 78. Processor time of the whole server for 4,096 new chunks each, eight rounds in changing order; the flat world has the same 127 layers.
+
+| World | Processor time per chunk | Compared with the flat world |
+|---|---|---|
+| Soulshale's flat world, plains | 1.9 to 2.5 ms | 1 |
+| Ours with all defaults (forest) | 1.8 to 2.1 ms | 0.81 to 1.13, on average 0.93 |
+| Ours, plains | 1.3 to 1.6 ms | 0.52 to 0.77, on average 0.67 |
+| Ours, plains, `plot.filling = "stone:70,andesite:30"` | 1.5 to 1.9 ms | 0.69 to 0.96, on average 0.78 |
+
+The trial (13.1) had plains, which the server puts everywhere by itself, so it did not see what other biomes cost (gap 11).
 
 ---
 

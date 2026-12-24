@@ -1,5 +1,7 @@
-//! The settings of `config.toml`. A new one is an entry here; the file, its comments, its checks
-//! and the defaults come from that.
+//! The settings of `config.toml`, and in `worlds` those of areas. A new one is an entry here; the
+//! file, its comments, its checks and the defaults come from that.
+
+mod worlds;
 
 use std::path::Path;
 
@@ -8,6 +10,8 @@ use soulkit::files::Problem;
 use soulkit::message::Tone;
 use soulkit::palette::{Color, Palette, Style};
 use soulkit::settings;
+
+pub use worlds::{Areas, GroundSettings, PlotGround, RoadGround, WallGround, WorldGround};
 
 /// The name of the file.
 pub const FILE: &str = "config.toml";

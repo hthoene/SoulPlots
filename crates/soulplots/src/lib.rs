@@ -3,6 +3,7 @@
 #![deny(unsafe_code)]
 
 mod areas;
+mod generator;
 mod needs;
 mod nodes;
 mod plugin;
