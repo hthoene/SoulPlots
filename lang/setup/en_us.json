@@ -87,7 +87,6 @@
   "soulplots.setup.no-schematic": "The schematic %s cannot be used: %s",
   "soulplots.setup.no-tables": "The blocks of the server cannot be read: %s",
   "soulplots.setup.no-tag": "There is no block tag \"%s\" on this server.",
-  "soulplots.setup.no-threshold": "This must be -1: plots cannot be judged by what is built on them yet.",
   "soulplots.setup.no-value": "This is no value of the flag %s.",
   "soulplots.setup.no-world": "No world %s is loaded.",
   "soulplots.setup.no-worlds": "Plot worlds need the native package of SoulPlots.",

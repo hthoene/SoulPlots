@@ -265,7 +265,7 @@ These lie in the server. They go once SoulPlots is built for a newer version of 
 - **Names another plugin needs:** `commands.familiar-names = false` gives up `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2` and `/plotme` after a restart. `/plot` and `/soulplots` stay.
 - **Commands nobody shall use:** do not give their permission.
 - **What runs now:** `/plot debug` shows areas with their plots, works that wait, run or have failed, what is awake, how many plots are due, and whether everything is saved.
-- **Old plots:** `enabled-components.plot-expiry = true` and `[auto-clear-defaults]`. By default staff decide about each one on entering it; `/plot list expired` shows all of them first. With `confirmation = false` they are deleted by themselves.
+- **Old plots:** `enabled-components.plot-expiry = true` and `[auto-clear-defaults]`. By default staff decide about each one on entering it; `/plot list expired` shows all of them first. With `confirmation = false` they are deleted by themselves. `threshold` spares plots on which much was built: `/plot debugexec analyze` in some plots shows which number tells them from empty ones.
 - **Many plots at once:** `/plot purge owner:Kim`, with `clear:true` also their ground. It names them and asks before.
 - **A world that has become too large:** `/plot condense plotworld info 20` says how many plots lie outside of a radius of 20 plots around 0;0, `start` instead of `info` moves them to free places inside. Tell your players: a plot has another id afterwards.
 - **Plot chat** is in the console, unless `chat.log-plotchat-to-console = false`.

@@ -141,12 +141,12 @@ const AREA: Names = Names {
     only_main: &[],
 };
 
-/// A rule by which plots expire. What it says about builds means nothing without its threshold.
+/// A rule by which plots expire.
 const EXPIRY: Names = Names {
     renamed: &[],
     others: &[],
     defaults: &[],
-    silent: &["calibration"],
+    silent: &[],
     only_main: &[],
 };
 
@@ -186,34 +186,21 @@ pub(super) fn settings(old: &Foreign, now: &Settings, lost: &mut Vec<Problem>) -
     keep_own(now, &wanted, lost)
 }
 
-/// The rules by which plots expire. One that spares plots much was built on is left out: without
-/// that condition it would delete them.
+/// The rules by which plots expire. What is measured of a plot is not quite the same here, so staff
+/// decide where a rule asks for that.
 fn expiry(old: &Foreign, wanted: &mut Settings, lost: &mut Vec<Problem>) {
     let tasks = old.part("auto-clear");
     for task in tasks.entries() {
         let part = tasks.part(&task.key);
-        let threshold = part.get(&["threshold"]).and_then(Value::text);
-        if threshold.is_some_and(|threshold| threshold != "-1") {
+        let mut rule = part.over(&wanted.auto_clear_defaults, &EXPIRY, lost);
+        if rule.threshold >= 0 {
+            rule.confirmation = true;
             let what = Message::new("import.setting.threshold");
             lost.push(tasks.problem(&task.key, task.line, what));
-            continue;
         }
-        let rule = part.over(&wanted.auto_clear_defaults, &EXPIRY, lost);
         if rule != wanted.auto_clear_defaults {
             wanted.auto_clear.change(&task.key, |own| *own = rule);
         }
-    }
-    let is_left = wanted.auto_clear.iter().next().is_some();
-    if tasks.entries().is_empty() || is_left || !wanted.enabled_components.plot_expiry {
-        return;
-    }
-    let is_default = tasks.entries().iter().any(|task| {
-        let threshold = tasks.part(&task.key);
-        let threshold = threshold.get(&["threshold"]).and_then(Value::text);
-        threshold.is_none_or(|threshold| threshold == "-1")
-    });
-    if !is_default {
-        wanted.enabled_components.plot_expiry = false;
     }
 }
 

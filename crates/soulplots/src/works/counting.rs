@@ -35,6 +35,10 @@ impl Works {
     /// How many blocks players have built between the lots of a plot. Waits for the world, so never
     /// within a tick; `None` if it cannot be found out soon.
     pub fn lost_blocks(&self, spot: Spot) -> Option<u64> {
+        // As WASM a plugin does one thing at a time: while it waits, nothing is counted.
+        if cfg!(target_family = "wasm") {
+            return None;
+        }
         self.count(spot).ok().flatten()
     }
 

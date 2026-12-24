@@ -40,6 +40,7 @@ mod testing;
 use soulkit::command::{self, App, Caller};
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
+use soulplots_core::analysis::Values;
 
 use arrive::Trip;
 pub use pay::{Bank, Unpaid};
@@ -91,6 +92,13 @@ pub enum Effect {
         /// Makes the answer.
         answer: BeingsAnswer,
     },
+    /// Measures how much work is in plots and answers with it.
+    Measure {
+        /// Which plots.
+        spots: Vec<Spot>,
+        /// Makes the answer.
+        answer: ValuesAnswer,
+    },
     /// Opens a menu for the sender.
     Menu {
         /// What it asks.
@@ -118,6 +126,9 @@ pub struct Button {
 /// Makes an answer from the name of a biome.
 pub type BiomeAnswer = Box<dyn FnOnce(Option<String>) -> Vec<Message> + Send>;
 
+/// Makes an answer from what was measured of each plot; `None` where that was not possible.
+pub type ValuesAnswer = Box<dyn FnOnce(Vec<Option<Values>>) -> Vec<Message> + Send>;
+
 /// Makes an answer from the numbers of beings, in the order of the flags `entity-cap`, `mob-cap`,
 /// `animal-cap`, `hostile-cap`, `misc-cap` and `vehicle-cap`. It gets `None` if they cannot be
 /// counted.
@@ -144,6 +155,10 @@ impl std::fmt::Debug for Effect {
             Self::Beings { spot, .. } => f
                 .debug_struct("Beings")
                 .field("spot", spot)
+                .finish_non_exhaustive(),
+            Self::Measure { spots, .. } => f
+                .debug_struct("Measure")
+                .field("spots", spots)
                 .finish_non_exhaustive(),
             Self::Export(exports) => exports.fmt(f),
             Self::Menu { title, buttons } => f

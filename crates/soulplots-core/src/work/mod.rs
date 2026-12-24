@@ -18,6 +18,7 @@
 //! | `roads` | makes roads and walls anew |
 //! | `shape` | the blocks of a plot, to copy them |
 //! | `losses` | [`Losses`]: counts what unlinking would destroy |
+//! | `measuring` | [`Measuring`]: how much work is in a plot |
 //! | `likeness` | [`Likeness`]: whether the ground is the one the settings would generate |
 //! | `beings` | removes beings together with their ground |
 //! | `kept` | [`Kept`]: ground in a file |
@@ -50,6 +51,7 @@ mod laying;
 mod likeness;
 mod list;
 mod losses;
+mod measuring;
 mod pasting;
 mod record;
 mod repaint;
@@ -71,6 +73,7 @@ pub use kept::{Keeper, Kept};
 pub use likeness::Likeness;
 pub use list::{Left, Order, Place, Work, Works};
 pub use losses::Losses;
+pub use measuring::{Measured, Measuring};
 pub use record::BadRecord;
 pub use roads::roads_beside;
 pub use shape::PlotShape;

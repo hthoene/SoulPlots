@@ -44,7 +44,7 @@ worlds:
 const COMPONENTS: &str = "presets:\n- {component: floor, pattern: 'andesite', name: <red>Disco}\n";
 const SETTINGS: &str = "\
 auto-clear:
-  task1: {threshold: 1, days: 7}
+  task1: {threshold: 1, days: 7, confirmation: false, calibration: {air: 3}}
 done: {restrict-building: true}
 enabled-components: {plot-expiry: true}
 limit: {max-plots: 5}
@@ -143,8 +143,16 @@ fn everything_waits_for_the_next_start_and_is_there_then() {
         ]
     );
     assert_eq!(new.settings["limit.max-plots"], "5");
-    // The only rule it would have is left out.
-    assert!(!new.settings.contains_key("enabled-components.plot-expiry"));
+    // Staff decide where a rule measures plots.
+    let rule = |key: &str| {
+        new.settings
+            .get(&format!("auto-clear.task1.{key}"))
+            .cloned()
+    };
+    let value = |text: &str| Some(text.to_owned());
+    assert_eq!(rule("threshold"), value("1"));
+    assert_eq!(rule("calibration.air"), value("3"));
+    assert_ne!(rule("confirmation"), value("false"));
     assert_eq!(new.schematics.len(), 1);
     let all = ["p1", "p2", "p6", "pw", "world:yard"];
     assert_eq!(all.map(|name| count(&new.view, name)), [16, 14, 104, 1, 1]);

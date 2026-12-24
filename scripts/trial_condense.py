@@ -5,8 +5,8 @@ import json
 import re
 import time
 
-# Plots of 10 blocks and roads of 4: 1;1 begins at 4, 4.
-CELL, FIRST = 14, 4
+# Plots of 10 blocks and roads of 4: 1;1 begins at 2, 2.
+CELL, FIRST = 14, 2
 AREA = "world:yard"
 OWNER = "00000000-0000-0000-0000-00000000000{}"
 FAR = [(1, 1), (6, 6), (5, 6), (6, 2), (4, 4), (4, 5)]

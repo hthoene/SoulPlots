@@ -53,5 +53,5 @@
   "soulplots.import.setting.own": "stays as it is here; PlotSquared has %s",
   "soulplots.import.setting.paper": "concerns Paper or another plugin",
   "soulplots.import.setting.players": "names of players come from the server",
-  "soulplots.import.setting.threshold": "clears only plots on which little was built, which SoulPlots cannot tell. The rule is left out, or it would clear all of them"
+  "soulplots.import.setting.threshold": "clears only plots with little work in them. SoulPlots measures that in its own way, so staff are asked about each plot. /plot debugexec analyze shows the numbers"
 }

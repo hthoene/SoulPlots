@@ -10,6 +10,7 @@
 //! | `shelf` | the files of works, backups, and schematics on their way |
 //! | `comparing` | whether the old chunks of an area that was taken over look as its settings say |
 //! | `counting` | how many blocks unlinking would destroy |
+//! | `measuring` | how much work is in a plot, for expiry |
 //! | `guests` | players on the plots: closes their menus before, lifts them out of blocks after |
 //!
 //! Whoever begins a work only puts it into the state. [`Areas`](crate::areas::Areas) calls
@@ -20,6 +21,7 @@ mod condense;
 mod counting;
 mod guests;
 mod listener;
+mod measuring;
 mod roads;
 mod runner;
 mod shelf;

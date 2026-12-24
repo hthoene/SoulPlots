@@ -839,10 +839,15 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 - **Never on unsure ground:** if the last time online is unknown (data of players lost, first start after moving over), the plot is not expired; the console counts such cases. The same goes for data that cannot be read. `delete-if-owner-is-unknown` concerns only owners of whom the server has neither data nor a name. Difference, section 25.
 - `ban-deleter` (off): banning a player deletes the player's plots. We ask staff first, whatever `confirmation` says **[A]**, in the same way as about an expired plot. All owners have to be banned; once a ban is lifted, nobody asks any more. The list of bans is read once a minute.
 
-### 17.3 Analysing plots, *later*
+### 17.3 Analysing plots
 
-- Ten values per plot from its columns: number of changes against the generated ground, variety of blocks, visible faces, block states, air, each as mean and spread [AN]. Weighted with `calibration`, their sum is the plot's complexity; expired plots below `threshold` are deleted. `/plot debugexec calibrate-analysis <percent>` finds the weights from ratings.
-- *Later*, because the exact formula is documented only roughly and `threshold -1` (delete all expired) is the default. The first version refuses a task with another threshold instead of ignoring it, because ignoring would delete too much.
+> **`/plot debugexec <analyze | calibrate-analysis <percent>>`** (`exec`, `$`) · `soulplots.admin` · rare · any. The scripts of the original's command are left out (27.3).
+
+- Five things are counted in each column of a plot [AN]: `changes`, blocks that untouched ground does not have there; `faces`, sides of blocks that air touches; `data`, different states of blocks; `variety`, different blocks; `air`. Of each, a hundred times the mean over all columns counts, and with `-sd` a hundred times the standard deviation: seven changed blocks in each column are 700. Only the changes are documented that exactly; the others follow them **[A]**. Sides at the border of a chunk are left out **[A]**.
+- The ten values with the weights in `calibration` (only `changes-sd`, 1) add up to the plot's complexity. Expired plots **below** `threshold` go; with -1, the default, all go and nothing is ever measured.
+- Measured are only plots that are due otherwise, at most eight at a time and behind everything else; the values count for a day. Right before a plot is deleted it is measured once more. If that is not possible, it stays.
+- `analyze` shows the values of the plot one is in, or of the one in front of the command, and what each rule makes of them. `/plot debugexec remove-flag analysis` has no counterpart: the values are not kept with the plot, so they never get old.
+- `calibrate-analysis` measures plots with ratings, at least 10 and at most 500, and answers with weights and a threshold below which about so many percent of them lie. A value weighs the more, the better it goes along with the ratings **[A]**. The original writes them into its settings; we show them to be copied (difference, section 25).
 
 ### 17.4 Condensing and trimming
 
@@ -1022,7 +1027,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 - `-n` only shows what would happen. The old folder is never changed. The import refuses if plots exist already, unless `-f`, which adds missing ones and never replaces any.
 - It lists: plots per area, three plots with the members of each list, unknown flags (kept), values it could not read, settings without a counterpart. The answer has the first 15 things that are lost, `import-report.txt` all of them.
 - A setting somebody has changed here already stays and is listed with the old value.
-- Rules of `auto-clear` with a `threshold` are left out: without that condition they would clear what they were meant to spare.
+- Rules of `auto-clear` with a `threshold` keep it with their weights, but staff are asked about each plot, whatever `confirmation` said: what is measured is not exactly the same.
 - **Entries that contradict each other** (merged directions known by one side only, two plots with one id, members in two lists) are repaired by fixed rules and listed.
 
 **How `storage.db` is to be read [O15]** (structure seen in a file the original wrote):
@@ -1226,7 +1231,8 @@ All of them are measured on a prepared world, together with a number that shows 
 | Deleted plots can be brought back by admins for 24 hours | loss of data |
 | `unlink` names the blocks that will be lost and makes a backup | loss of data |
 | Expiry leaves out plots whose owner's last visit is unknown | loss of data: after moving over, every plot would be affected |
-| A mistake in `auto-clear` switches expiry off, and a `threshold` other than -1 is refused | loss of data: plots would go that were meant to stay |
+| A mistake in `auto-clear` switches expiry off | loss of data: plots would go that were meant to stay |
+| `calibrate-analysis` shows weights and threshold instead of writing them into the settings; an imported rule with a threshold asks staff about each plot | loss of data: they decide what is deleted, and the original's exact formula is not documented |
 | `ban-deleter` asks staff on entering instead of deleting at once | loss of data: a ban can be a mistake and is often lifted |
 | `purge` asks also with `soulplots.confirm.bypass`, and leaves merged plots that belong to somebody else as well | loss of data: many plots of others at once |
 | `database` has `export`, `backup` and `check` instead of `sqlite` and `mysql` | no database server; own storage |
@@ -1327,7 +1333,6 @@ Each has its place already and needs no rebuild:
 | Single plots from a selection | right after; needs SoulEdit's selection |
 | Clusters that shape the ground of partial areas | needs partial areas |
 | Templates, `download world` | rare; the format is not documented |
-| Analysis of plots, `threshold`, calibration | the formula is not documented exactly; off by default |
 | Limits per chunk for edits with SoulEdit | SoulEdit has to ask about the block, not only the place |
 | Import of backups; `uuidconvert` | need observing; rare |
 | Service and own flags for other plugins | nobody can use it yet |
@@ -1352,7 +1357,7 @@ Each has its place already and needs no rebuild:
 |---|---|
 | MySQL | section 25 |
 | `/plot save`, `/plot load`, `web.*` | belong to a web interface the original has given up itself |
-| `/plot debugexec` with scripts, `allcmd`, `addcmd` | runs JavaScript inside the plugin; what is useful of it has its own command (17.3) |
+| `/plot debugexec` with scripts, `allcmd`, `addcmd`, `remove-flag` | runs JavaScript inside the plugin; what is useful of it has its own command (17.3) |
 | `/plot debugpaste` | sends settings to a foreign server |
 | `debugsavetest`, `debugloadtest`, `debugimportworlds`, `relight`, `toggle debug` | tools of the original's developers |
 | Update checker | Soulshale's matter |

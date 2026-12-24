@@ -22,7 +22,7 @@ use soulkit::settings;
 use crate::backup::Limits;
 use crate::blank::Base;
 pub use acting::{ChunkProcessor, EnabledComponents, PaperComponents, Redstone};
-pub use expiry::Expiry;
+pub use expiry::{Calibration, Expiry};
 pub use presets::{Preset, Presets};
 pub use social::{AreaEconomy, AreaPrices, Claim, Comments, Done, Ratings};
 pub use time::{TimeFormat, Zone};
@@ -488,7 +488,8 @@ mod tests {
         for wrong in [
             "[auto-clear.a]\ndays = \"many\"",
             "[auto-clear.a]\nday = 400",
-            "[auto-clear-defaults]\nthreshold = 100",
+            "[auto-clear-defaults]\nthreshold = -2",
+            "[auto-clear-defaults]\ncalibration = 5",
             "auto-clear = 5",
             "[auto-clear.a",
         ] {

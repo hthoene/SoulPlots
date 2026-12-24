@@ -51,7 +51,7 @@ What you and your players have built stays as it is. Areas inside of a world cou
 | Backups of plots | not there yet; the old folder keeps them |
 | Areas of the type `AUGMENTED`, and `PARTIAL` ones with the terrain `ORE` or `ROAD` | not there yet; their plots are left out and named |
 | `templates/` | not there yet |
-| Rules of `auto-clear` with a `threshold` | SoulPlots cannot tell how much was built. Without that condition the rule would clear all old plots, so it is left out |
+| Rules of `auto-clear` with a `threshold` | SoulPlots counts blocks in its own way, so the same number can spare other plots. The rule keeps threshold and weights, but staff are asked about each plot. `/plot debugexec analyze` shows the numbers |
 | Language files | the texts are SoulPlots' own |
 | `user_cache.db` | names come from the server |
 
@@ -81,7 +81,7 @@ Flags SoulPlots does not know, such as those other plugins have added, are kept 
 | `debug` | also shows works and what is awake |
 | `database` | `export`, `backup` and `check` instead of `sqlite` and `mysql` |
 | `area single`, `target`, `trim`, `template`, `uuidconvert` | [not there yet](#not-there-yet) |
-| `save`, `load`, `debugexec`, `debugpaste` and other tools of its developers | [left out](#left-out-for-good) |
+| `save`, `load`, scripts of `debugexec`, `debugpaste` and other tools of its developers | [left out](#left-out-for-good) |
 
 ## Flags
 
@@ -162,7 +162,7 @@ Everything else is meant to work as you know it. If something does not, please [
 | Admins can bring back a deleted plot for 24 hours | `backup.keep-deleted-hours` |
 | `unlink` says how many blocks on the former road will go, and makes a backup | |
 | Expiry leaves out plots whose owner's last visit nobody knows | after moving to another server every plot would count as expired |
-| A mistake in `auto-clear` switches expiry off, and a `threshold` other than -1 is refused | plots would go that were meant to stay |
+| A mistake in `auto-clear` switches expiry off | plots would go that were meant to stay |
 | `ban-deleter` asks staff on entering the plot | a ban can be a mistake and is often lifted |
 | `purge` asks everybody, and leaves merged plots that also belong to somebody else | it is about many plots of others |
 | With prices on and no plugin that keeps money, buying is refused | plots would be free whenever that plugin does not start |
@@ -204,7 +204,7 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 | What | State |
 |---|---|
 | Single plots from a selection (`/plot area single`) | right after the first release |
-| `template`, `download world`, `uuidconvert`, taking over PlotSquared's backups, analysis of plots (`threshold`) | later |
+| `template`, `download world`, `uuidconvert`, taking over PlotSquared's backups | later |
 | `chunk-processor` for edits with SoulEdit | later; until then `max-block-entities` of SoulEdit limits each edit |
 | The settings `worldedit-restrictions`, `per-user-locale` and `default-locale` in `enabled-components`, `always-show-explosions` and `scientific` in `general`, `creature-spawn`, `spawner-spawn` and `cancel-chunk-spawn` in `paper-components` | later. Until then everybody reads the language of their client where there is a file for it |
 | `soulplots.permpack.*` | wait for Soulshale: a permission that is denied cannot be told from one nobody has set |
@@ -221,7 +221,7 @@ What works only in part on the present Soulshale: [known limits](for-operators.m
 |---|---|
 | MySQL | see above |
 | `/plot save`, `/plot load`, `web` | belong to a web interface PlotSquared has given up |
-| `/plot debugexec`, `allcmd`, `addcmd` | run scripts inside of the plugin |
+| `/plot debugexec` with scripts, `allcmd`, `addcmd`, `remove-flag` | run scripts inside of the plugin. `analyze` and `calibrate-analysis` are there |
 | `/plot debugpaste` | sends settings to a foreign server |
 | `debugsavetest`, `debugloadtest`, `debugimportworlds`, `relight`, `toggle debug` | tools for the developers of PlotSquared |
 | Import from PlotMe | PlotSquared has dropped it, too |
