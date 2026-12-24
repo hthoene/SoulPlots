@@ -103,7 +103,7 @@ impl<'a> Near<'a> {
         let mut last: Option<(Found<'a>, Result<(), Why>)> = None;
         for (index, &at) in places.iter().enumerate() {
             let found = find(at);
-            let known = last.filter(|(last, _)| last.id == found.id && last.place == found.place);
+            let known = last.filter(|(last, _)| last.id == found.id && last.is_same(&found));
             let mut answer = known.map_or_else(
                 || {
                     judge(

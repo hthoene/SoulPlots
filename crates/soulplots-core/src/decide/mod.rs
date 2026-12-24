@@ -35,6 +35,10 @@
 
 mod ground;
 mod judge;
+#[cfg(test)]
+mod situations;
+#[cfg(test)]
+mod tests;
 mod why;
 
 pub use ground::{Near, Protection};

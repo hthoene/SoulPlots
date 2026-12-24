@@ -168,22 +168,21 @@ flowchart LR
     h["Handler, any thread"] -- "read, no lock" --> v
     subgraph v["View"]
         w["world → its areas"]
-        a["area: grid, rules, plots, next free one, open or closed"]
-        o["owner → plots"]
+        a["area: grid, rules, plots, owner → plots, free places, open or closed"]
     end
     c["Command, work, import"] -- "changed parts, rest shared" --> n["new View"] -- "swap" --> v
 ```
 
 - **One record for a merged plot.** Members, flags, home and name belong to the whole, so they are stored once, with the list of its parts, each with its owner and its joins. The original repeats them at every part and has to keep them equal.
 - **Table of cells:** for each claimed cell its id, the number of its plot, four bits for the neighbours it is joined with and four for its corners. It is divided into 1,024 parts by a hash of the id.
-- **Rarely read things** (description, ratings, comments, home, former owner) lie behind one pointer (`More`), away from what a decision reads.
-- **A change** copies the block of 64 plots, the one or two parts of the table it touches, and the short lists that point to them: below 50 µs **[A]**. Claims are thus one after the other; two players never get the same plot.
+- **Rarely read things** (name, home, ratings, comments) lie behind one pointer (`More`), away from what a decision reads.
+- **A change** copies the block of 16 plots, the one or two parts of the table it touches, and the short lists that point to them: 2.5 µs for a flag, about 45 µs for giving a plot up and claiming one (13.2). Claims are thus one after the other; two players never get the same plot.
 - **Areas of worlds that are not loaded** stay in the state, only without a world.
 
 ### 3.2 Which plot is this block in?
 
 1. World → areas. Usually one; a world with several partial areas compares their boxes.
-2. Position inside the cell, by division. A small table per axis, made once per area, says road, wall or plot.
+2. Position inside the cell, by division. Two comparisons per axis say road or plot; a table would only add memory to read.
 3. Plot: look up the cell. **Road:** look up the same cell and test one bit: is the plot joined across this road, or, at a crossing, are all four joined? So a former road of a merged plot costs the same single look.
 
 `Place::{Outside, Road, Unowned, Plot(number)}` is the answer; everything else builds on it.
@@ -195,7 +194,7 @@ In the order of section 4.2 of the specification:
 1. Area closed or a work running here: refused, whoever asks. Only `/plot debugallowunsafe` gets past a running work.
 2. Road: the area's `road.flags`. Unowned: refused.
 3. Plot: is the subject owner, trusted, or added with an owner online? Members stand in one list sorted by UUID with their tier; `*` is two bits.
-4. Otherwise the flag of this action. Flags with yes or no are bits; lists of blocks are sorted ranges of block states, made once when the flag is set. The flags of the plot and the defaults of its area are joined in advance; equal sets are stored once.
+4. Otherwise the flag of this action. Flags with yes or no are bits; lists of blocks are sorted ranges of block states, made once when the flag is set. Two bit tests choose between the plot's own flags and the defaults of its area; so changing the defaults touches no plot.
 5. Refused, and the subject is a player: ask for the bypass permission of this kind of action and place.
 
 - **"Added, only while an owner is online"** asks the shared table of players. Joining and leaving therefore change no plot.
@@ -206,14 +205,7 @@ In the order of section 4.2 of the specification:
 
 ### 3.4 Memory
 
-| Per plot with three members and three flags | Bytes **[A]** |
-|---|---|
-| record | 72 |
-| members | 67 |
-| flags, if no other plot has the same | 40 |
-| table of cells | 23 |
-| by owner | 24 |
-| **Sum** | **about 230; 100,000 plots: 23 MB** |
+A plot with three members and three flags takes 249 bytes, everything included; 100,000 of them take 24.9 MB (13.2). The record is at most 88 bytes of it. Equal sets of flags are not shared: the target is met without a table for that.
 
 Offline players cost nothing beyond that. Text of `More` counts only for plots that have it.
 
@@ -554,7 +546,7 @@ flowchart LR
 
 - **Reading `storage.db`:** a small reader of our own for SQLite's published file format: only whole tables, only reading, with bounds on every length. *Alternative: the usual library.* It brings C code into the plugin for a command that runs once. If beside the file lies a journal of an unfinished write, the import refuses and says how to end it with the original.
 - **The two swapped tables [O15]:** `plot_helpers` holds the **trusted**, `plot_trusted` the **added** players. This stands in one place in the code, in the table that names all columns, and a test with a file written by the original (made on our test server) checks a player of each kind. The list of `-n` shows for the first plots who gets which tier, so an admin sees it before anything is written.
-- **Plots of the server [O15]:** with the flag `server-plot` the owner becomes the server. The former owner goes into `More` as a note only `/plot info` for admins shows. **No rights, no place in the limit, not found by `/plot home`.** `/plot setowner` gives the plot to somebody again.
+- **Plots of the server [O15]:** with the flag `server-plot` the owner becomes the server. The record keeps the former owner as a note only `/plot info` for admins shows; as long as the flag is on, it counts for nothing. **No rights, no place in the limit, not found by `/plot home`.** `/plot setowner` gives the plot to somebody again.
 - **Merged plots:** joins known to one side only count if the other plot exists and has the same owner, or if they form one whole with it; everything else is listed. Members and flags are taken from the base plot; differences at other parts are listed.
 - **Members in two lists:** denied beats added, trusted beats added; denied and trusted together counts as denied and is listed.
 - **Comments** keep the sender's name as text, because the original stores no UUID.
@@ -650,7 +642,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 |---|---|---|
 | **PL1** Foundation, *done* | repository as SoulGuard's: conventions, scripts, native package; three crates; versions of SoulKit and SoulEdit compared by the lint; the plugin loads and answers `/plot plugin`; `cargo check` for WASM stays green | P1, E2, K3 |
 | **PL2** Trial, *done (13.1)* | throwaway plugin: speed of a generator (T6), contents and beings on generation, switching that on later; a world made at run time; taking over a world with a foreign generator by its settings; refusing paths; which event a beacon's effect on a player is; order of the two protection providers | nothing |
-| **PL3** Plots and decision | `grid`, `plot`, `flag`, `set`, `view`, `decide`. **The types land first and alone**; PL5 to PL7 build on them | PL1 |
+| **PL3** Plots and decision, *done (13.2)* | `grid`, `plot`, `flag`, `set`, `view`, `decide`. **The types land first and alone**; PL5 to PL7 build on them | PL1 |
 | **PL4** Blank ground and generator | `blank`, `generator`; a plot world from the settings of `worlds.toml`; without schematics | PL1; PL2 helps |
 | **PL5** Storage and settings | `store`, `settings` with server, area defaults and areas (8.3), prefix and colours, daily copies, closed areas, `reload` | types of PL3, K3 |
 | **PL6** Commands 1 | `access`; `claim`, `auto`, `info`, `list`, `visit`, `home`, `middle`, `trust`, `add`, `deny`, `remove`, `kick`, `leave`, `flag` | types of PL3, K3 |
@@ -772,8 +764,6 @@ PL1 is short; the types of PL3 land right after it. With fewer developers the or
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|
-| About 230 bytes per plot | T13 | PL3 |
-| A change of one plot among 100,000 stays below 50 µs | claims, joining | PL3 |
 | Large copies on disk can be read section by section by several jobs | copying and swapping within 64 MB | E2 |
 | The engine's crate can be separated without changing SoulEdit's speed | 2.2 | E2, with SoulEdit's benchmarks before and after |
 | Counting again after 30 seconds is exact enough | caps | PL9 |
@@ -823,6 +813,27 @@ A throwaway plugin on Soulshale beta.38, 2026-12-24, on the shared machine with 
 - **Consequence:** refusing paths, with `SLIME_PATHFIND` for slimes, is what `entity-pathing` does by default. It keeps ordinary animals and monsters in, not those that fly or drift freely, and is no wall.
 - **A wall is possible:** cancelling `ENTITY_MOVE` at the border kept every mob in (one enderman teleported). But it comes for each moving mob in each tick, about 120 per tick for 180 mobs, and mobs that want out stay standing at the border. *Proposal:* a setting, off by default, for servers with ghasts or fish on plots, in PL9.
 - **Not tried:** the wither, the ender dragon, mounts with a rider, mobs in flowing water, merged plots that are not a rectangle (a path between two places of the same plot may lead over the road).
+
+### 13.2 What plots cost (PL3)
+
+`benches/decide.rs` and `tests/memory.rs` of `soulplots-core`, 2026-12-24, on the build server with a load of 5 to 15; four or more runs, the time per call in the middle:
+
+| | Target | Measured |
+|---|---|---|
+| **T3** around 100 players, 10 and 100,000 plots | 50 ns | 24 and 31 ns |
+| **T3** at random, 10 and 100,000 plots | 200 ns | 26 and 43 ns |
+| **T4** a player breaks a block, around players and at random | 0.3 µs on average, 1 µs at most | 0.10 µs; 0.21 to 0.28 µs, once 0.46 µs |
+| **T4** a piston moves two blocks, around players and at random | the same | 0.11 µs; 0.17 to 0.30 µs |
+| **T4** the player with each flag set, lists of 500 blocks and 100 members, 10,000 plots | the same | 0.17 µs; 0.27 µs, once 0.39 µs |
+| An explosion of 1,000 blocks | none | 3 to 4 µs |
+| Memory a question requests | none | none |
+| **T5** a step inside the same plot, 10 and 100,000 plots | 30 ns | 17 and 21 ns |
+| **T12** search for the next free place among 100,000 plots | 0.1 ms | 0.012 ms |
+| Change one plot among 100,000: a flag; give one up and claim one, two changes | 50 µs each | 2.5 µs; 46 µs together |
+| **T13** 100,000 plots with three members and three flags each | 25 MB | 24.9 MB, 249 bytes each |
+| **T13** build the tables for them, without reading the file | 1 s with the file | 0.27 s |
+
+T4 begins here with reading the state; what the server's handler adds is measured with PL7, claiming and reading the file with PL5 and PL6. The values are averages; the longest single question was not measured.
 
 ---
 
