@@ -152,7 +152,7 @@ impl Around for Known<'_> {
         let areas = self.view.world(key(world)).unwrap_or_default();
         let area = areas.first().and_then(|area| self.view.area(*area));
         area.map(|area| area.world.to_string())
-            .or_else(|| Some(worlds::name(World(world))?.folder))
+            .or_else(|| worlds::usual_name(World(world)))
     }
 }
 
