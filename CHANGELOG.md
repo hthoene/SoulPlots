@@ -58,7 +58,7 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 - `/plot copy`, `move` and `swap` bring plots elsewhere, with blocks, contents, biomes and beings. Merged plots can only be copied.
 - `/plot backup save`, `list` and `load` keep the ground of a plot and bring it back. Before `clear`, `delete`, `unlink` and `set` a backup is made by itself (`backup.automatic-backups`), three are kept for each plot (`backup.backup-limit`), and those of a deleted plot stay for admins for 24 hours (`backup.keep-deleted-hours`).
 - `/plot schematic save`, `paste`, `list` and `saveall` write plots into `.schem` files and lay such files on plots.
-- `/plot download` writes a plot into a folder of the server under a name nobody can guess. `downloads.address` says where a web server offers that folder.
+- `/plot download` writes a plot into a folder of the server under a name nobody can guess. `downloads.address` says where a web server offers that folder. `/plot download world` makes a world of it that the game opens at home.
 
 ### Chat, comments and ratings
 

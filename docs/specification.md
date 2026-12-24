@@ -706,7 +706,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 - The original uploads the plot to a web service of its makers and gives the player two links, to download and to delete [S]. That service is theirs, and a build leaves the server without the admin having chosen it.
 - The same command writes the file to the folder `paths.downloads` on the server, under a name nobody can guess (decision 5). `downloads.address` is where a web server offers that folder; the answer is then address and name, else the name alone. Files older than `downloads.keep-days` (30) are deleted. The original's protocol for uploads is not spoken: nothing leaves the server, and any web server can offer a folder.
-- `world` packs the plot as a small world. *Later.*
+- `world` packs the plot as a small world for the game at home, a `.zip` to unpack into the folder `saves`: creative mode, commands allowed, void around the plot. All blocks keep their coordinates, and one arrives on the highest block in the middle **[A]**. It is written for the version of Minecraft the server runs. A plot with blocks above 319 or below -64, where the game's overworld ends, is refused **[A]**.
 - `/plot save` and `/plot load` belonged to a web interface that the original has given up; not taken over (section 27). 
 
 ### 15.3 Backups
@@ -1336,7 +1336,7 @@ Each has its place already and needs no rebuild:
 | What | Why not at once |
 |---|---|
 | Clusters that shape the ground of partial areas | needs partial areas |
-| Templates, `download world` | rare; the format is not documented |
+| Templates | rare; the format is not documented |
 | Limits per chunk for edits with SoulEdit | SoulEdit has to ask about the block, not only the place |
 | Import of backups; `uuidconvert` | need observing; rare |
 | Service and own flags for other plugins | nobody can use it yet |

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use souledit_core::clipboard::{
     Clipboard, ContentBuilder, Copy, Filter, HeldClipboard, Missing, PastedEntities, Room,
 };
+use souledit_core::common::context::Tile;
 use souledit_core::common::section::{BlockSet, SectionContent};
 use souledit_core::common::shape::Shape;
 use souledit_core::common::state::{Fact, StateId};
@@ -143,19 +144,35 @@ fn air(tables: &Tables) -> StateId {
     states.min().unwrap_or(StateId::KEEP)
 }
 
-/// The same without the air above it. At least one layer stays.
-fn cropped(clip: &Arc<Clipboard>, tables: &Tables, room: Room) -> Result<Clipboard, Missing> {
-    let bounds = clip.bounds();
-    let (min, max) = (bounds.min(), bounds.max());
-    let held = HeldClipboard::new(Arc::clone(clip));
-    let filter = Filter {
-        biomes: true,
-        ..Filter::default()
-    };
-    let tile = held.tile(&tables.states, filter);
-    let read = |at: SectionPos, bounds: &BlockBox, into: &mut SectionContent| {
+/// The sections of a clipboard where they lay in the world.
+#[derive(Debug)]
+pub(super) struct Tiles {
+    tile: Box<dyn Tile>,
+    corner: BlockPos,
+}
+
+impl Tiles {
+    pub fn new(clip: &Arc<Clipboard>, tables: &Tables) -> Self {
+        let filter = Filter {
+            biomes: true,
+            ..Filter::default()
+        };
+        let held = HeldClipboard::new(Arc::clone(clip));
+        Self {
+            tile: held.tile(&tables.states, filter),
+            corner: clip.bounds().min(),
+        }
+    }
+
+    /// Reads what of a section lies within a box, which must not be larger than the clipboard.
+    pub fn read(
+        &self,
+        at: SectionPos,
+        bounds: &BlockBox,
+        into: &mut SectionContent,
+    ) -> Result<(), Missing> {
         into.reset(at.y);
-        let start = at.bounds().min();
+        let (start, min) = (at.bounds().min(), self.corner);
         let from = [(start.x, min.x), (start.y, min.y), (start.z, min.z)].map(|(own, low)| {
             let mut next = own.wrapping_sub(low).wrapping_sub(1);
             std::array::from_fn(|_| {
@@ -163,8 +180,18 @@ fn cropped(clip: &Arc<Clipboard>, tables: &Tables, room: Room) -> Result<Clipboa
                 next
             })
         });
-        tile.fill(&from, &BlockSet::from_box(at, bounds), into)
-    };
+        self.tile
+            .fill(&from, &BlockSet::from_box(at, bounds), into)?;
+        Ok(())
+    }
+}
+
+/// The same without the air above it. At least one layer stays.
+fn cropped(clip: &Arc<Clipboard>, tables: &Tables, room: Room) -> Result<Clipboard, Missing> {
+    let bounds = clip.bounds();
+    let (min, max) = (bounds.min(), bounds.max());
+    let held = HeldClipboard::new(Arc::clone(clip));
+    let tiles = Tiles::new(clip, tables);
     let sections = |bounds: &BlockBox| {
         let heights = bounds.section_heights();
         let chunks = bounds.chunks();
@@ -174,7 +201,7 @@ fn cropped(clip: &Arc<Clipboard>, tables: &Tables, room: Room) -> Result<Clipboa
     let mut new = SectionContent::keep(0);
     let mut top = min.y;
     for at in sections(&bounds) {
-        read(at, &bounds, &mut new)?;
+        tiles.read(at, &bounds, &mut new)?;
         let is_block = |state| state != StateId::KEEP && !airs.contains(state);
         let highest = new.blocks.blocks_where(is_block).iter().last();
         top = highest.map_or(top, |block| top.max(at.block(block).y));
@@ -182,7 +209,7 @@ fn cropped(clip: &Arc<Clipboard>, tables: &Tables, room: Room) -> Result<Clipboa
     let bounds = BlockBox::new(min, BlockPos::new(max.x, top, max.z));
     let mut content = ContentBuilder::new(&bounds, room)?;
     for at in sections(&bounds) {
-        read(at, &bounds, &mut new)?;
+        tiles.read(at, &bounds, &mut new)?;
         let entities = std::mem::take(&mut new.block_entities);
         content.put(at, &mut new.blocks, entities, new.biomes.as_mut())?;
     }

@@ -45,6 +45,8 @@ pub enum Export {
     Schematic(Spot, Name),
     /// A plot becomes a file to download.
     Download(Spot),
+    /// A plot becomes a world of its own to download.
+    World(Spot),
     /// The road west of a plot and the crossing beside it become those of its area.
     Roads(Spot),
 }

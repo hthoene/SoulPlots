@@ -189,7 +189,7 @@ Saves all plots of an area as schematics.
 
 ### `/plot [plot] download [form]`
 
-Writes a plot into a file to take home.
+Writes a plot into a file to take home: a schematic, or a world for the game.
 
 - Also: `/plot dl`
 - `plot` – a plot such as 3;-2 or plotworld;3;-2

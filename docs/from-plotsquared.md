@@ -73,7 +73,7 @@ Flags SoulPlots does not know, such as those other plugins have added, are kept 
 | `schematic`, `backup`, `createroadschematic`, `debugroadregen` | the same |
 | `cluster` | the same commands; plots stay their owners', also of players who are kicked from the cluster |
 | `regenallroads` | the same, and `regenallroads stop` |
-| `download` | writes a file into a folder of your server and uploads nothing |
+| `download` | writes a file into a folder of your server and uploads nothing; `world` as well |
 | `setup`, `area create`, `single`, `list`, `info`, `tp`, `regen` | the same, without a restart |
 | `components`, `music` | the same |
 | `purge`, `reload`, `debugallowunsafe` | the same |
@@ -204,7 +204,7 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 
 | What | State |
 |---|---|
-| `template`, `download world`, `uuidconvert`, taking over PlotSquared's backups | later |
+| `template`, `uuidconvert`, taking over PlotSquared's backups | later |
 | `chunk-processor` for edits with SoulEdit | later; until then `max-block-entities` of SoulEdit limits each edit |
 | The settings `worldedit-restrictions`, `per-user-locale` and `default-locale` in `enabled-components`, `always-show-explosions` and `scientific` in `general`, `creature-spawn`, `spawner-spawn` and `cancel-chunk-spawn` in `paper-components` | later. Until then everybody reads the language of their client where there is a file for it |
 | `soulplots.permpack.*` | wait for Soulshale: a permission that is denied cannot be told from one nobody has set |
