@@ -66,8 +66,8 @@ const AREAS: [(&str, &str, &[&Command]); 12] = [
 ];
 
 const ABOUT: &str = "\
-Every command, permission and setting of SoulPlots. How they work together is in the
-[specification](specification.md).
+Every command, permission, flag, placeholder and setting of SoulPlots. How they work together is in
+the [specification](specification.md).
 
 `<name>` has to be typed, `[name]` can be left out, `[name=2]` counts as 2 then, and of `[name…]`
 there can be several.";

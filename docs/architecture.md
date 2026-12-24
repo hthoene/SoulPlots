@@ -503,7 +503,7 @@ plugins/soulplots/
   players/<uuid>.json            switches, grants, comments read (8.4)
   payments.log                   payments since the start (7.6)
   payments-open.log              those that were under way when the server crashed
-  effects/<uuid>.toml            only while a plot has changed game mode or flight
+  modes/<uuid>.toml              only while a plot has changed game mode or flight
 ```
 
 ### 8.2 `plots.log`
@@ -731,7 +731,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL16** Administration, *done* | expiry, `purge`, clean roads, clusters' claiming rule, `debug`, `debugallowunsafe`, `database`, `ban-deleter` | PL8, PL11 |
 | **PL17** Other plugins, *done but for `may_area`, which waits for Soulshale* | contract with `may_area`, all placeholders, events | PL3 |
 | **PL18** Measurements and server tests | T1 to T16, a prepared world with 100,000 plots, bots, both plugins on one server | M1; grows with each package |
-| **PL19** Documentation and release | README, generated reference, table for changing over, permissions, release for all platforms | all |
+| **PL19** Documentation and release, *done but for publishing, which waits for PL15 and PL18* | README, generated reference, `from-plotsquared.md`, `for-operators.md`, `scripts/release.sh` for all systems | all |
 
 **M3:** first release.
 
