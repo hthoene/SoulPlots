@@ -4,6 +4,11 @@
 usage: server.py run [--wasm]                     starts it with its console; `stop` ends it
        server.py test                             tries both builds: commands, permissions, settings,
                                                   and what players may do on a fixed plot area
+       server.py tricks [--native|--wasm] [<case>...]
+                                                  the known tricks one by one, without a road between
+                                                  the plots and with roads of 1 and 6 blocks
+       server.py costs [<name>...]                what plots cost, for the targets of docs/architecture.md:
+                                                  idle, claims, works, import, single, beside, town
        server.py measure [--wasm] <command>...    tick time and peak memory after each command
 
 Builds the packages first; SKIP_BUILD=1 uses those in dist/. For `test` they have to be built with
@@ -29,17 +34,26 @@ import threading
 import time
 import urllib.request
 
+import measurements
+import tester
 import trial_neighbour
 from project import ID, ROOT, TARGET, VERSION
 from trial_admin import test_admin, test_purge
+from trial_analysis import test_analysis
+from trial_chunks import test_chunks
+from trial_clusters import test_clusters
+from trial_condense import test_condense
 from trial_import import test_import
-from trial_players import build_player, test_players
+from trial_players import test_players
 from trial_schematics import test_schematics
 from trial_setup import test_setup
 from trial_single import test_single
 from trial_together import FILES, REGIONS, test_together
+from trial_templates import test_templates
+from trial_tricks import try_tricks
 from trial_visit import test_visits
 from trial_works import test_works
+from trial_worlds import test_worlds
 
 RELEASE = "0.1.0-beta.38"
 GAME = "26.4.1"
@@ -49,6 +63,7 @@ BUILDS = {
     ("Darwin", "arm64"): ("macos-aarch64", "219840ec99b83aadb9e14a4ed849e4f6aa0d8fb475e22e148f2ab4fb5704f4af"),
     ("Darwin", "x86_64"): ("macos-x86_64", "b15ce6844fac11d5383725cf748d1a32e534264d622d293aeea3788ffdf4a812"),
 }
+# Nobody is thrown out for typing fast: how fast that is counts in ticks, which a busy machine has few of.
 SETTINGS = """online-mode=false
 level-type=minecraft\\:flat
 level-seed=1
@@ -57,11 +72,17 @@ allow-flight=true
 spawn-protection=0
 spawn-monsters=false
 max-tick-time=-1
+chat-spam-threshold-seconds=0
+command-spam-threshold-seconds=0
 pause-when-empty-seconds=-1
+max-players=1000
 """
 CACHE = pathlib.Path(os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache") / "soulshale-plugin-tools"
 START_SECONDS = 120
 STOP_SECONDS = 60
+# On a loaded machine a server stands still for a while. So much longer than expected is waited for
+# what has to come.
+PATIENCE = 4
 # So many trials run side by side, some of them with several servers. With more, one waits for the other
 # until the limits of the trials are over.
 AT_ONCE = 5
@@ -114,12 +135,15 @@ def free_port():
 class Server:
     """A running server; its console output is kept in console.log and in `lines`."""
 
-    def __init__(self, wasm, console=False, trial="", files=None, beside=None, examples=()):
+    def __init__(self, wasm, console=False, trial="", files=None, beside=None, examples=(), under=(), has_plugin=True, properties=""):
         """Servers side by side are a `trial` each. `files` are those of the plugin by name, such as
         config.toml. `beside` is the package of another plugin with its files, `examples`
-        are the names of those in crates/soulplots/examples that are there too."""
+        are the names of those in crates/soulplots/examples that are there too, or libraries
+        from elsewhere. `under` is a command that starts the server. `properties` are more lines of
+        server.properties."""
         kind = ("wasm" if wasm else "native") + trial
         self.is_wasm = wasm
+        self.under = under
         self.folder = TARGET / "server" / kind
         # Minecraft's data stays unpacked for the next start, everything else is new.
         for entry in self.folder.glob("*"):
@@ -127,7 +151,8 @@ class Server:
                 shutil.rmtree(entry) if entry.is_dir() else entry.unlink()
         plugins = self.folder / "plugins" / "wasm" if wasm else self.folder / "plugins"
         plugins.mkdir(parents=True)
-        both = {ROOT / "dist" / f"{ID}.{'wasm' if wasm else 'soul'}": files or {}, **(beside or {})}
+        own = {ROOT / "dist" / f"{ID}.{'wasm' if wasm else 'soul'}": files or {}} if has_plugin else {}
+        both = {**own, **(beside or {})}
         for package, files in both.items():
             shutil.copy(package, plugins)
             for name, text in {"": "", **files}.items():
@@ -140,14 +165,16 @@ class Server:
             # banned.
             grants = "".join(f'{package.stem} = ["commands.watch", "services.provide", "server.lists"]\n' for package in both)
             (plugins / "permissions.toml").write_text(f"[grants]\n{grants}")
-        for name in examples:
+        for example in examples:
+            library = EXAMPLES / f"lib{example}.so" if isinstance(example, str) else example
+            name = library.stem.removeprefix("lib")
             folder = self.folder / "plugins" / name
             folder.mkdir()
-            shutil.copy(EXAMPLES / f"lib{name}.so", folder)
+            shutil.copy(library, folder)
             (folder / "plugin.toml").write_text(MANIFEST.format(name=name))
         self.port = 25565 if console else free_port()
         (self.folder / "eula.txt").write_text("eula=true\n")
-        (self.folder / "server.properties").write_text(f"server-port={self.port}\n{SETTINGS}")
+        (self.folder / "server.properties").write_text(f"server-port={self.port}\n{SETTINGS}{properties}")
         self.start(console)
 
     def start(self, console=False):
@@ -155,7 +182,7 @@ class Server:
         self.lines = []
         self.news = threading.Condition()
         self.process = subprocess.Popen(
-            [server_program()],
+            [*self.under, server_program()],
             cwd=self.folder,
             stdin=None if console else subprocess.PIPE,
             stdout=None if console else subprocess.PIPE,
@@ -188,7 +215,7 @@ class Server:
             return next((l for l in self.lines[start:] if re.search(pattern, l)), None)
 
         with self.news:
-            if self.news.wait_for(find, seconds):
+            if self.news.wait_for(find, seconds * PATIENCE):
                 return find()
         self.process.kill()
         tail = "\n".join(self.lines[-30:])
@@ -240,7 +267,7 @@ def test():
     os.environ["SOULSHALE_PERFORMANCE__THREADS__COMPUTE_NICE"] = "0"
     # Side by side: most of the time is the start of the servers.
     failed = []
-    player = build_player(ROOT, CACHE, TARGET)
+    player = tester.build(ROOT, CACHE) / "player"
 
     def rights(wasm):
         build = "WASM" if wasm else "native"
@@ -277,13 +304,45 @@ def test():
 
     def single(wasm):
         build = "WASM" if wasm else "native"
-        start = lambda files: Server(wasm, trial="-single", files=files, examples=["neighbour"])
-        test_single(start, player, lambda ok, what: report(ok, build, what))
+        editor = os.environ.get("SOULEDIT")
+        more = {"beside": {pathlib.Path(editor) / f"souledit.{'wasm' if wasm else 'soul'}": {}}} if editor else {"examples": ["neighbour"]}
+        start = lambda files: Server(wasm, trial="-single", files=files, **more)
+        test_single(start, player, lambda ok, what: report(ok, build, what), bool(editor))
 
     def admins(wasm):
         build = "WASM" if wasm else "native"
         start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
         test_admin(start, player, lambda ok, what: report(ok, build, what))
+
+    def clusters(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda files: Server(wasm, trial="-clusters", files=files, examples=["neighbour"])
+        test_clusters(start, player, lambda ok, what: report(ok, build, what))
+
+    def condense(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda files: Server(wasm, trial="-condense", files=files)
+        test_condense(start, lambda ok, what: report(ok, build, what))
+
+    def analysis(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda files: Server(wasm, trial="-analysis", files=files)
+        test_analysis(start, lambda ok, what: report(ok, build, what))
+
+    def chunks(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda files: Server(wasm, trial="-chunks", files=files)
+        test_chunks(start, player, lambda ok, what: report(ok, build, what))
+
+    def worlds(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda files: Server(wasm, trial="-worlds", files=files)
+        test_worlds(start, lambda ok, what: report(ok, build, what))
+
+    def templates(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda files: Server(wasm, trial="-templates", files=files)
+        test_templates(start, wasm, lambda ok, what: report(ok, build, what))
 
     def purge(wasm):
         start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
@@ -309,7 +368,7 @@ def test():
     trials = [(works, False), (schematics, False), (purge, False), (areas, False), (areas, True)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
-    trials += [(trial, wasm) for trial in (visits, rights, admins, neighbour, single, imports, test_build, test_files) for wasm in (False, True)]
+    trials += [(trial, wasm) for trial in (visits, rights, admins, condense, analysis, chunks, clusters, worlds, templates, neighbour, single, imports, test_build, test_files) for wasm in (False, True)]
     with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
         for trial in trials:
             pool.submit(one, *trial)
@@ -463,19 +522,27 @@ def measure(wasm, commands):
 
 def main():
     match sys.argv[1:]:
-        case ["run" | "test" | "measure" as mode, *rest]:
+        case ["run" | "test" | "tricks" | "costs" | "measure" as mode, *rest]:
             wasm = "--wasm" in rest
-            commands = [a for a in rest if a != "--wasm"]
+            commands = [a for a in rest if a not in ("--native", "--wasm")]
         case _:
             sys.exit(__doc__)
     if not os.environ.get("SKIP_BUILD"):
-        only = [] if mode == "test" else ["--wasm" if wasm else "--native"]
+        both = mode in ("test", "tricks") and "--native" not in rest and not wasm
+        only = [] if both else ["--wasm" if wasm else "--native"]
         trial = {"SOULPLOTS_TRIAL": "1"} if mode == "test" else {}
         subprocess.run([ROOT / "scripts/package.sh", *only], check=True, env={**os.environ, **trial})
     if mode == "run":
         Server(wasm, console=True).process.wait()
     elif mode == "test":
         test()
+    elif mode == "tricks":
+        builds = [name == "--wasm" for name in ("--native", "--wasm") if name in rest] or [False, True]
+        start = lambda wasm, name, files, neighbour: Server(wasm, trial=name, files=files, examples=[neighbour])
+        try_tricks(start, CACHE, ROOT, builds, commands)
+    elif mode == "costs":
+        start = lambda name, files, **more: Server(False, trial=name, files=files, **more)
+        measurements.measure(start, CACHE, ROOT, commands)
     else:
         measure(wasm, commands)
 

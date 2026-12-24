@@ -66,7 +66,20 @@ Missing in the specification before: 3, 4, 6, 18 to 20, 23, 25, 29 (joining and 
 
 **For the server test:** each line answered "Stopped" is one case, tried by a guest or a denied player, with the same action on an own plot as control. 1 to 10 need roads of 1 and 6 blocks and a merged plot as well.
 
-**Tried so far** (1 to 28): `scripts/trial_players.py` and `scripts/trial_flags.py` on a real server, native and as WASM: 1 (pushing), 3 to 6, 9, 15, 16, 18, 20, 23 (dispenser), 25. Unit tests of the core, there with roads of 0, 1 and 4 blocks: 1, 2, 5, 7 to 10, 12, 15, 16, and the rules behind 11, 18 to 24, 26 to 28.
+**One by one:** `scripts/server.py tricks` tries SoulGuard's cases of the general tricks (`scripts/trial_tricks.py` says which make no sense on plots and why) and those of this list they do not contain (`scripts/tricks_of_plots.py`): 2, 3, 6, 7, 10, 11, 12, 19, 21, 22, 34. A guest or denied player does each act at the border of somebody else's plot, and the same inside an own merged plot as control. Whatever reaches over an edge is tried without a road and with roads of 1 and 6 blocks. On 2026-12-24, 345 lines per build, native and as WASM: none without the expected answer. Found and mended by it: TNT, fireballs and wither skulls flying in from another plot blew up blocks where `explosion` is on, and bone meal did nothing near the bottom of the world.
+
+**Still open there**, and shown as known by the script:
+
+| What | Waits for |
+|---|---|
+| Pistons left extended with the head beyond the border, or without a head, remove a block there (2) | SoulKit after 0.4.1; tried with it, stopped |
+| On one's own plot, too, an end crystal does not hurt boats and one's own firework does not hurt beings | the same |
+| A sticky piston pulls blocks out (1); a wooden button is pressed by an arrow; wind charges and maces push beings; a dragon breaks blocks; brittle ice breaks below a player | events of Soulshale after beta.38 or still missing |
+| Burning beings put out in a cauldron, and fire charges of dispensers against frames and minecarts, do nothing on one's own plot either | Soulshale names nobody behind them |
+
+**Not on a server:** 14 except with SoulEdit (`trial_neighbour.py`), and 17, building and pistons while work runs on a plot, only in unit tests.
+
+**Tried before that** (1 to 28): `scripts/trial_players.py` and `scripts/trial_flags.py` on a real server, native and as WASM: 1 (pushing), 3 to 6, 9, 15, 16, 18, 20, 23 (dispenser), 25. Unit tests of the core, there with roads of 0, 1 and 4 blocks: 1, 2, 5, 7 to 10, 12, 15, 16, and the rules behind 11, 18 to 24, 26 to 28.
 
 **29 to 33:** `scripts/trial_visit.py`, native and as WASM: denied while away and while standing there, coming back to life (29); riding in on a horse and getting off (30, as far as Soulshale tells); spectators (31); from the Nether (32). Walking up to the edge asks for the block of the feet (33); unit tests of `visit`.
 

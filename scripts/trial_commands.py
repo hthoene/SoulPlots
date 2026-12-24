@@ -28,7 +28,6 @@ class Commands:
 
     def types(self, player, line, *wanted):
         """Types a command. `wanted` are patterns, one for each line of the answer."""
-        self.paces(player)
         start = len(player.heard)
         player.do(f"/plot {line}".rstrip())
         with player.news:
@@ -36,16 +35,6 @@ class Commands:
         told = player.told(start)
         is_right = len(told) == len(wanted) and all(map(re.fullmatch, wanted, told))
         self.check(is_right, f"{player.name}: /plot {line}: {told}")
-
-    def paces(self, player):
-        """The server throws out who types more than ten commands at once, one more for each second."""
-        now = time.monotonic()
-        spent, last = getattr(player, "pace", (0, now))
-        spent = max(0, spent - (now - last))
-        if spent > 8:
-            time.sleep(spent - 8)
-            now, spent = time.monotonic(), 8
-        player.pace = (spent + 1, now)
 
     def go(self, player, x, z):
         """Takes the player there. Plugins read where players are as of the end of the last tick, and

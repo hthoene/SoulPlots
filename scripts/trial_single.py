@@ -1,7 +1,8 @@
 """One plot from a selection in an ordinary world, and how the ground it had before comes back: after
 clearing, giving up, a stop and a crash. Part of `server.py test`.
 
-The selection comes from crates/soulplots/examples/neighbour.rs, as SoulEdit would answer it."""
+The selection comes from crates/soulplots/examples/neighbour.rs, as SoulEdit would answer it, or from
+SoulEdit itself if it is there."""
 
 from trial_setup import FILES, FLAT, WORLD, Setup
 
@@ -13,6 +14,19 @@ NAME = "world:shop"
 
 
 class Single(Setup):
+    has_editor = False
+
+    def select(self, olga, one, two):
+        if not self.has_editor:
+            self.server.ask(f"neighbour select cuboid minecraft:overworld {one} {two}", "selects")
+            return
+        for command, at in (("//pos1", one), ("//pos2", two)):
+            start = len(olga.heard)
+            olga.do(f"{command} {at}")
+            told = lambda: any(at.replace(",", ", ") in line for line in olga.told(start))
+            with olga.news:
+                self.check(olga.news.wait_for(told, 20), f"{command} {at}: {olga.told(start)}")
+
     def run(self):
         self.ask("gamerule random_tick_speed 0", "random_tick_speed", WORLD)
         self.near()
@@ -78,9 +92,9 @@ class Single(Setup):
     def makes(self, olga):
         self.types(olga, "area single shop", "Please select a box with SoulEdit first")
         far = f"{LOW[0]},{FLAT + 9},{LOW[1]}"
-        self.server.ask(f"neighbour select cuboid minecraft:overworld {far} 5000,{FLAT},{HIGH[1]}", "selects")
+        self.select(olga, far, f"5000,{FLAT},{HIGH[1]}")
         self.types(olga, "area single shop", "A single plot has at most 1000 along each side")
-        self.server.ask(f"neighbour select cuboid minecraft:overworld {far} {HIGH[0]},{FLAT},{HIGH[1]}", "selects")
+        self.select(olga, far, f"{HIGH[0]},{FLAT},{HIGH[1]}")
         took = self.types(olga, "area single shop", f"The plot {NAME} is there", f"ground of the plot {NAME} is written down")
         self.check(True, f"writing its ground down took {took:.2f} s")
         self.original("as a plot")
@@ -134,8 +148,8 @@ class Single(Setup):
         olga.leave()
 
 
-def test_single(new_server, program, report):
-    """`new_server` starts one with these files."""
+def test_single(new_server, program, report, has_editor):
+    """`new_server` starts one with these files, and with SoulEdit or the example `neighbour` beside it."""
 
     def check(is_right, what):
         if not is_right:
@@ -143,5 +157,7 @@ def test_single(new_server, program, report):
         report("ok ", what)
 
     server = new_server(FILES)
-    Single(server, program, check).run()
+    trial = Single(server, program, check)
+    trial.has_editor = has_editor
+    trial.run()
     server.stop()

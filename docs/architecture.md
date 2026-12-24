@@ -618,11 +618,11 @@ flowchart LR
 
 ## 10. Targets and how they are measured
 
-From section 24.2 of the specification, on the reference machine. All are goals until PL18 has measured them. Correct before fast, fast before small: a memory target is never met at the price of a time target.
+From section 24.2 of the specification, on the reference machine. What was measured is in 13.2 to 13.8. Correct before fast, fast before small: a memory target is never met at the price of a time target.
 
 | | Target | Measured by |
 |---|---|---|
-| **T1** No area in any loaded world | no handler awake except worlds, joining and leaving; no task; below 1 MB | count in a test; server |
+| **T1** No area in any loaded world | no handler awake except worlds, joining and leaving; no task; below 1 MB. **Memory missed: 1.78 MB** (13.8) | count in a test; server |
 | **T2** Areas exist, nobody online | below 0.05 ms per tick | server, 1,000 loaded chunks |
 | **T3** Find the plot at a block | below 50 ns with 10 and with 100,000 plots, for blocks around 100 players; below 200 ns for blocks chosen at random in the whole world, where the processor's caches do not help | benchmark |
 | **T4** One question, from the handler's first line to its answer | 0.3 µs on average, 1 µs at most; no memory requested | benchmark with recorded events; counting allocator |
@@ -630,13 +630,13 @@ From section 24.2 of the specification, on the reference machine. All are goals 
 | **T6** Generate a chunk of a flat plot world | at most a quarter slower than Soulshale's own flat world; with road schematics at most twice that. **Met: 0.81 to 1.13 of the flat world's processor time, 0.93 on average** (13.3) | server: 4,096 new chunks, both worlds in turn, several times |
 | **T7** Clear 42 × 42 | below 1 s, at most 10 ms of a tick | server |
 | **T8** Clear 512 × 512, built up to half its height | below 40 s, the same limit | server, with and without changing light |
-| **T9** Clear a plot nobody has built on | below 0.1 s in loaded chunks | server |
+| **T9** Clear a plot nobody has built on | below 0.1 s in loaded chunks. **Missed** (13.5) | server |
 | **T10** Merge two of 42 × 42; swap two | below 0.5 s; below 2 s | server |
 | **T11** Memory of works | below 64 MB of ours, whatever the size; what the server itself needs is stated beside it | counting allocator in the simulated world; server |
 | **T12** Claim | answered in the same tick, chunk loaded or not; on disk within 1 s; `/plot auto` with 100,000 plots below 0.1 ms | benchmark; server with 50 bots claiming in chunks that do not exist |
 | **T13** 100,000 plots | below 25 MB; read in below 1 s | counting allocator, benchmark |
 | **T14** Import of 100,000 plots | below 30 s | benchmark with a made-up `storage.db` |
-| **T15** 100 players building, machines and fluids running | tick time with and without SoulPlots differs by less than 1 ms | server with bots |
+| **T15** 100 players building, machines and fluids running | tick time with and without SoulPlots differs by less than 1 ms. **Missed on beta.38, 1.2 ms of it in Soulshale** (13.8) | server with bots |
 | **T16** Both plugins, a region over plots | T4 holds for each of the two | benchmark, server |
 
 - **Hot paths** (`grid`, `decide`, `set`, `blank`, the shared handlers): a change states before and after.
@@ -689,6 +689,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | Updates of blocks in one batch, for typed handlers | PL9 | one event per block while a plot has `disable-physics` |
 | *In the next release:* what a sticky piston pulls; where grass, vines, sculk and fire spread from; updates of torches, plants and other shapes | PL9 | on beta.38 a pulled block can cross the border, whatever spreads can cross a road narrower than its reach, and torches fall off in spite of `disable-physics` |
 | `may` tells containers, doors, animals apart | PL17 | answered as the stricter case |
+| Players' input side by side while a plugin listens to joining, leaving, breaking or clicking | PL18 | 1.2 ms of every tick with 100 players, for any plugin that listens (13.8) |
 | Light per section, beings in bulk, time left in the tick | PL8, PL12 | slower or less exact |
 | Word that saved chunks are on the disk, not only handed to the storage | PL8, PL12 | if a server crashes in the seconds in which it saves the ground of a finished work, chunks of it can stay as they were before the work |
 | `CHUNKS_SAVED` for chunks in which only beings have changed, or a way to ask whether a chunk is saved | PL12 | if a server crashes after a work that changed nothing but beings in a chunk, and before that chunk is saved, they are not brought again once the rest was saved |
@@ -745,8 +746,8 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL15** Setting up | `setup`, `area` with partial areas, menus for components and music | PL4, PL5, PL8 |
 | **PL16** Administration, *done* | expiry, `purge`, clean roads, clusters' claiming rule, `debug`, `debugallowunsafe`, `database`, `ban-deleter` | PL8, PL11 |
 | **PL17** Other plugins, *done but for `may_area`, which waits for Soulshale* | contract with `may_area`, all placeholders, events | PL3 |
-| **PL18** Measurements and server tests | T1 to T16, a prepared world with 100,000 plots, bots, both plugins on one server | M1; grows with each package |
-| **PL19** Documentation and release, *done but for publishing, which waits for PL15 and PL18* | README, generated reference, `from-plotsquared.md`, `for-operators.md`, `scripts/release.sh` for all systems | all |
+| **PL18** Measurements and server tests, *done (13.8)* | T1 to T16, a prepared world with 100,000 plots, bots, both plugins on one server | M1; grows with each package |
+| **PL19** Documentation and release, *done but for publishing, which waits for PL15* | README, generated reference, `from-plotsquared.md`, `for-operators.md`, `scripts/release.sh` for all systems | all |
 
 **M3:** first release.
 
@@ -1002,6 +1003,50 @@ The plugin's release build on Soulshale beta.38, 2026-12-24, on the shared machi
 
 - Load 105, trial build, Soulshale beta.38. The memory was still there 10 s after the end in all three. The server's own command grows it as much as we do, so it is what the server keeps per changed chunk (light, chunks waiting to be saved). Which of the two was not separated.
 - **Killed in the middle** of copying, moving and swapping 256 × 256, each with half of the ground saved, and right after a move had begun: after the start all went on by themselves, and nine chests, nine chest minecarts and nine armour stands were there exactly once per plot, with what they held.
+
+### 13.8 The whole server (PL18)
+
+`scripts/server.py costs`, the plugin's release build on Soulshale beta.38, 2026-12-24, on the shared machine with a load of 49 to 116. Instructions do not depend on the load; times do, and are upper bounds.
+
+| | Target | Measured | Load |
+|---|---|---|---|
+| **T1** No area | no handler, no task; 1 MB | no instruction in 1,200 ticks; **memory missed:** 1.78 MB | 57 to 64 |
+| **T2** 100,000 plots, nobody online | 0.05 ms per tick | 106 instructions per tick once the work after the start is done; 1.9 million per tick in the first 400 ticks, 0.4 million in the next | 49 |
+| **T7** Clear 42 × 42, 18 high | 1 s | 0.48 to 0.83 s | 86 |
+| **T8** Clear 519 × 519 up to y 128, three times | 40 s; 10 ms of a tick | 12.8 to 14.2 s; whole ticks of 16 ms in the median, 31 to 52 ms at P99 | 49 to 61 |
+| **T9** Clear a plot nobody has built on | 0.1 s | **missed:** 0.45 to 0.70 s, for the reason in 13.5 | 86 |
+| **T10** Merge two; unlink them; swap two | 0.5 s; none; 2 s | 0.28 to 0.35 s; 0.51 to 0.76 s; 1.08 to 1.40 s | 74 to 83 |
+| **T11** The whole server during T8 | stated only | grew by 169 to 448 MiB per run, up to 1.8 GiB after three | 49 to 61 |
+| **T12** 50 players type `/plot auto` at once, in chunks that do not exist | same tick; on disk within 1 s | answered after 61, 108 and 139 ms, a command that does nothing after 43, 63 and 179 ms; on disk after 81 ms at most | 99 to 107 |
+| **T13** 100,000 plots on a server | 25 MB | 27.4 MB more than without an area, what the allocator adds included; the plots themselves 24.9 MB (13.2) | 57 |
+| **T14** Import of 100,000 plots | 30 s | `/plot import` 4.5 s, with `-n` 1.8 to 2.8 s; the start that takes them over 8.7 s in all, a later one 4.3 s | 110 to 116 |
+| The largest single plot, 1000 × 1000 | stated only | its ground written down in 13.2 s, laid again in 31.5 s; whole ticks of 15 and 16 ms in the median, 63 and 423 ms at P99 of 100; the server grew by 9 MiB at most; 1.0 MiB on the disk, on flat ground | 74 to 81 |
+
+- **T14, memory:** the server grew from 218 to at most 361 MiB during the import. Ticks stayed below 0.5 ms in the median.
+- **T1, memory:** about half of it are the tables of all blocks that works need, the rest commands, texts and settings. They are read at the start, area or not.
+- **T9:** T7 and T9 take equally long, so it is waiting for ticks, not work.
+
+**T15, missed because of Soulshale:** 100 players who place, break and walk, each beside eight hoppers, a clock with a piston and water; servers side by side with the same town, 16 rounds of 10 s in turn, load 88. Medians per tick:
+
+| | Without the plugin | With it, no area | On 100 of 100,000 plots |
+|---|---|---|---|
+| Processor time of the thread that ticks | 0.39 ms | +1.30 ms | +1.68 ms |
+| Processor time of all threads | 15.75 ms | +0.68 ms, between -0.72 and +1.65 | +1.79 ms, between +0.79 and +3.17 |
+| Length of a tick | 13.95 ms | +0.15 ms, between -1.72 and +2.00 | +3.10 ms, between +1.10 and +6.05 |
+
+- **1.2 ms are not ours.** A plugin of ten lines that only listens to `PLAYER_JOIN` or to `PLAYER_LEAVE` and does nothing costs as much: 1.5 to 1.6 instead of 0.4 ms, load 83 to 90. While anybody listens to one of 13 events, among them breaking blocks and clicking, Soulshale handles the input of all players in turn on one thread (`listens_to_input`). No plugin that protects blocks gets around that.
+- **0.4 ms are ours** and what the server does for our handlers. That alone meets the target; the length of a tick is to be measured again on a quiet machine.
+
+**T4 and T16, both plugins on one server,** a region over plots, instructions per event, with what the server does for the handler:
+
+| Event | SoulPlots | SoulGuard |
+|---|---|---|
+| A hopper hands on an item | 3,932 | 9,436 |
+| A piston moves | 1,548 | 6,247 |
+| Water flows | 1,350 | 2,259 |
+| An explosion of about 1,000 blocks | 471,488 | 1,172,294 |
+
+SoulPlots needs beside SoulGuard as much for pistons and water as alone (13.4). Instructions say nothing about the 0.3 µs of T4 by themselves; the times are to be taken on a quiet machine.
 
 ---
 
