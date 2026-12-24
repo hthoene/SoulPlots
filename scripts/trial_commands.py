@@ -232,7 +232,10 @@ class Paying(Commands):
         start = len(olga.heard)
         self.types(greg, "1;1 buy", "Plot 1;1 is yours now.", r"You have paid \$500.")
         olga.wait_for("chat [Plots] Greg has bought your plot 1;1 for $500.", start)
+        start = len(greg.heard)
         self.types(greg, "3;1 claim", "Plot 3;1 is yours now.", r"You have paid \$300.", "Plot 3;1 consists of 2 plots now.", r"You have paid \$30.", "You are at plot 3;1.")
+        # Both plots are joined, and this is said when it is done.
+        greg.wait_for("chat [Plots] The road between the plots is gone.", start)
         self.types(anna, "grant add Greg", ".*", ".*: 1")
         self.types(greg, "4;5 claim", r"This costs \$400, and you have \$70.")
         self.types(greg, "grant check", ".*: 1")

@@ -29,7 +29,7 @@ class Works:
         return self.server.ask(f"execute in minecraft:{world} run {command}", pattern, seconds)
 
     def passes(self, condition, world=WORLD):
-        return "passed" in self.server.ask(f"execute in minecraft:{world} {condition}", r"Test (passed|failed)")
+        return "passed" in self.server.ask(f"execute in minecraft:{world} {condition}", r"Test (passed|failed)|not loaded")
 
     def block(self, x, y, z, kind, world=WORLD):
         return self.passes(f"if block {x} {y} {z} {kind}", world)
