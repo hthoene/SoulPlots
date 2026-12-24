@@ -17,7 +17,7 @@ use soulkit_protect::effect::GameMode;
 
 use super::social::AreaEconomy;
 use crate::flag::{Defaults, Flag, Flags, Reading, Value, Wrong};
-use crate::grid::{Grid, MAX_SIZE};
+use crate::grid::{Grid, GridError, MAX_SIZE};
 use crate::schematic::Name;
 use crate::store::Planned;
 use crate::view::{Arrival, Chat, OnClaim, Origins, Rules, Strict};
@@ -34,6 +34,8 @@ const HEIGHT: Whole<i32> = Whole(-2032, 2031);
 /// Where somebody may build; above the highest block there is room for one more, as in the
 /// original's default.
 const BUILDING: Whole<i32> = Whole(-2032, 2032);
+/// Where a grid can begin.
+const OFFSET: Whole<i32> = Whole(-30_000_000, 30_000_000);
 /// The game modes, or none.
 const MODES: Choice<Option<GameMode>> = Choice(&[
     ("survival", Some(GameMode::Survival)),
@@ -46,7 +48,7 @@ const MODES: Choice<Option<GameMode>> = Choice(&[
 const FLAGS: Table<FlagText> = Table(FlagText, 200);
 
 /// What shapes the ground. A world that exists keeps these values, whatever the files say later.
-const GROUND: [&str; 15] = [
+const GROUND: [&str; 17] = [
     "plot.size",
     "plot.height",
     "plot.filling",
@@ -60,6 +62,8 @@ const GROUND: [&str; 15] = [
     "road.block",
     "road.height",
     "road.width",
+    "road.offset.x",
+    "road.offset.z",
     "world.min_gen_height",
     "world.max_gen_height",
 ];
@@ -172,6 +176,18 @@ settings! {
         width: u32 = 7 => Whole(0, MAX_SIZE),
         /// Flags for the roads. Without them nothing is permitted there.
         flags: BTreeMap<String, String> = BTreeMap::new() => FLAGS,
+        offset: RoadOffset,
+    }
+}
+
+settings! {
+    /// Where the grid begins, in blocks: 0, 0 is the outer corner of the road around plot 1;1.
+    #[underscores]
+    pub struct RoadOffset {
+        /// To the east.
+        x: i32 = 0 => OFFSET,
+        /// To the south.
+        z: i32 = 0 => OFFSET,
     }
 }
 
@@ -349,8 +365,9 @@ impl AreaSettings {
     }
 
     /// Where the cells lie.
-    fn grid(&self) -> Option<Grid> {
-        Grid::new(self.plot.size, self.road.width, None).ok()
+    pub(crate) fn grid(&self) -> Result<Grid, GridError> {
+        let RoadOffset { x, z } = self.road.offset;
+        Grid::at([x, z], self.plot.size, self.road.width, None)
     }
 
     /// The rules, ready for decisions, or what is wrong with which setting.
@@ -620,7 +637,7 @@ impl Areas {
             Planned {
                 name: name.into(),
                 world: name.into(),
-                grid: area.grid().filter(|_| is_ground_known),
+                grid: area.grid().ok().filter(|_| is_ground_known),
                 is_sound: rules.is_ok() && self.wrong_keys(name).is_empty(),
                 rules: rules.unwrap_or_default().into(),
             }

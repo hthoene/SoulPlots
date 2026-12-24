@@ -583,9 +583,10 @@ flowchart LR
     y["worlds.yml, settings.yml,<br/>components.yml"] --> p["Plan in memory"]
     d["storage.db"] --> r["own reader"] --> p
     s["schematics"] --> p
-    p --> c["compare old chunks<br/>with the blank ground"]
-    c --> l["list for the admin"]
-    l -- "without -n" --> w["one new state, our files"]
+    p --> l["list for the admin"]
+    p -- "without -n" --> w["folder import/,<br/>complete with the file ready"]
+    w -- "next start" --> n["one new state, our files"]
+    n --> c["compare old chunks<br/>with the blank ground"]
 ```
 
 - **Reading `storage.db`:** a small reader of our own for SQLite's published file format: only whole tables, only reading, with bounds on every length. *Alternative: the usual library.* It brings C code into the plugin for a command that runs once. If beside the file lies a journal of an unfinished write, the import refuses and says how to end it with the original.
@@ -594,10 +595,10 @@ flowchart LR
 - **Merged plots:** joins known to one side only count if the other plot exists and has the same owner, or if they form one whole with it; everything else is listed. Members and flags are taken from the base plot; differences at other parts are listed.
 - **Members in two lists:** denied beats added, trusted beats added; denied and trusted together counts as denied and is listed.
 - **Comments** keep the sender's name as text, because the original stores no UUID.
-- **Everything ends in one new state and one new file.** If anything fails, nothing has changed. The old folder is only read.
-- **Is the grid the same?** Up to 64 saved chunks per area are compared with the blank ground at roads and walls. If they do not fit, the area starts closed for clearing and unlinking until an admin agrees.
+- **Everything waits in a folder of its own for the next start** (`core/import/staged`): settings and areas in files like ours, the plots in a `plots.log` a second store writes, and the file `ready` last. The start puts settings, areas and schematics into their places before anybody reads them, and the plots into the state in one change. When that is on the disk, players' data follow, and the folder goes last. Every step does nothing where it was done before, so a start that is killed is made up for by the next one. The old folder is only read.
+- **Is the grid the same?** `Likeness` in `core/work` compares up to 64 saved chunks per area with the blank ground at roads and walls, each as it comes and without making chunks. `unchecked-areas.txt` names the areas this has not happened for; each has `Area::is_unsure`, and no work that restores ground begins there (`WorkError::Unsure`).
 - **The world's generator** is still the old one. Three cases **[PL2]**:
-  - *No generator is stored in the world's file:* a world that comes straight from Paper. Loading it with `bukkit:PlotSquared` fails, and a failed start stores nothing. SoulPlots loads the world with its own generator, and Soulshale stores that; the admin does nothing. *Tried with a world whose entry was removed, not with a real one from Paper; PL14 repeats it.*
+  - *No generator is stored in the world's file:* a world that comes straight from Paper. Loading it with `bukkit:PlotSquared` fails, and a failed start stores nothing. SoulPlots loads the world with its own generator, and Soulshale stores that; the admin does nothing. *Tried with a world whose entry was removed, not with a real one from Paper; PL14 did the same with eight worlds straight from Paper.*
   - *Another generator is stored:* the import prints one command per world to click, `/soulshale config set worlds.<dimension>.generation.switch true`. After that SoulPlots loads the world with its own generator, **without a restart**, although the command announces one. From then on the new name is stored and the setting can go again. Until Soulshale lets us take it over (11, gap 2), this click stays.
   - *The main world* cannot be unloaded; it needs the setting with the generator's name and a restart.
   - Until then a world whose generator is missing is not loaded; the server and its other worlds start.
@@ -827,7 +828,6 @@ PL1 is short; the types of PL3 land right after it. With fewer developers the or
 | Large copies on disk can be read section by section by several jobs | copying and swapping within 64 MB | E2 |
 | The engine's crate can be separated without changing SoulEdit's speed | 2.2 | E2, with SoulEdit's benchmarks before and after |
 | The own event of 5.2 is answered in the same call | both plugins together | G10 |
-| The original leaves no unfinished journal beside `storage.db` after a normal stop | import | PL14 |
 
 None of them changes the structure.
 

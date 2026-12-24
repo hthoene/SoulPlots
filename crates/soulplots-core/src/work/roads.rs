@@ -124,8 +124,9 @@ impl ColumnOperation for Roads {
         chunks.retain(|chunk| {
             // Most chunks of large plots have no road at all.
             let first = chunk.section(0).bounds().min();
-            let is_road = |from: i32| (0..16).any(|step| grid.from_plot(from + step) != 0);
-            is_road(first.x) || is_road(first.z)
+            let is_road =
+                |axis, from: i32| (0..16).any(|step| grid.from_plot(axis, from + step) != 0);
+            is_road(0, first.x) || is_road(1, first.z)
         });
         Some(chunks)
     }

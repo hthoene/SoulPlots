@@ -95,6 +95,15 @@ impl Profile {
         is_on
     }
 
+    /// Adds what another plugin has kept of them; what they have turned over here stays. Doing it
+    /// twice changes nothing more.
+    pub fn take_over(&mut self, old: &Self) {
+        self.grants = self.grants.max(old.grants);
+        for (switch, is_on) in &old.switches {
+            self.switches.entry(switch.clone()).or_insert(*is_on);
+        }
+    }
+
     /// Uses up grants; `false` if there are fewer, then none is.
     pub const fn take(&mut self, grants: u32) -> bool {
         let left = self.grants.checked_sub(grants);

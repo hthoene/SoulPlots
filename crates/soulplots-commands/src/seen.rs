@@ -3,6 +3,7 @@
 
 use std::fmt;
 use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use soulkit::files::Problem;
@@ -15,7 +16,7 @@ use soulplots_core::flag::StateTable;
 use soulplots_core::grid::{Plan, PlotId};
 use soulplots_core::plot::Plot;
 use soulplots_core::profile::Profile;
-use soulplots_core::settings::Settings;
+use soulplots_core::settings::{Areas, Settings};
 use soulplots_core::store::Checked;
 use soulplots_core::view::{AreaNo, View, WorkNo, WorldKey};
 use soulplots_core::work::Tables;
@@ -88,6 +89,10 @@ pub trait Server: Send + Sync {
     /// The same with the biomes.
     fn tables(&self) -> Option<Tables>;
 
+    /// The same, read now if they are not yet. Takes a moment, so only off the tick; `None` if they
+    /// cannot be read.
+    fn read_tables(&self) -> Option<Tables>;
+
     /// How many blocks would be lost if a merged plot was unlinked. Waits for the world, so only off
     /// the tick; `None` if that takes too long or the world is not loaded.
     fn lost_blocks(&self, spot: Spot) -> Option<u64>;
@@ -133,6 +138,16 @@ pub trait Server: Send + Sync {
 
     /// The time in milliseconds since 1970.
     fn now_ms(&self) -> i64;
+
+    /// The folder of the plugin.
+    fn folder(&self) -> PathBuf;
+
+    /// The settings of the areas in force.
+    fn areas(&self) -> Arc<Areas>;
+
+    /// Writes these lines into a file in the plugin's folder and answers how it is called. The error
+    /// is for people. Touches files.
+    fn write_report(&self, lines: &[Message]) -> Result<String, Message>;
 
     /// Reads settings, areas and, if it was damaged, the file with the plots again. Touches files,
     /// so only for work off the tick.

@@ -13,7 +13,7 @@ crc32fast.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 souledit-core.workspace = true
-soulkit = { workspace = true, features = ["config"] }
+soulkit = { workspace = true, features = ["config", "foreign"] }
 soulkit-protect.workspace = true
 
 [dev-dependencies]
