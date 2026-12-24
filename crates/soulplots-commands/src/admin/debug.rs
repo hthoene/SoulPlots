@@ -1,11 +1,16 @@
 //! `/plot debug`: what an admin needs to know to look for a mistake.
 
 use soulkit::command::{Caller, Outcome};
-use soulkit::message::Message;
+use soulkit::message::{Message, Tone};
 use soulplots_core::plot::Plot;
 use soulplots_core::view::Area;
+use soulplots_core::work::Order;
 
+use crate::seen::Trouble;
 use crate::{Asker, Command, PLOT, SoulPlots, look};
+
+/// So many works that have failed are named. How many there are stands above them.
+const MOST_TROUBLES: usize = 10;
 
 pub const COMMAND: Command = Command::new(&["debug"], "soulplots.admin", |_, _| {
     // Whether everything is saved can take a moment while a file is written.
@@ -32,6 +37,7 @@ fn report(caller: Asker<'_>) -> Vec<Message> {
     let works = running.works.map(look::value);
     let line = Message::new("admin.debug.works");
     lines.push(works.into_iter().fold(line, Message::arg));
+    lines.extend(running.troubles.iter().take(MOST_TROUBLES).map(trouble));
     let handlers = running.handlers.into_iter().map(Message::text);
     lines.push(if handlers.len() == 0 {
         Message::new("admin.debug.asleep")
@@ -50,6 +56,19 @@ fn report(caller: Asker<'_>) -> Vec<Message> {
         "admin.debug.unsaved"
     }));
     lines
+}
+
+fn trouble(it: &Trouble) -> Message {
+    let at = &it.work.at;
+    let line = match it.work.order {
+        Order::Roads { .. } => Message::new("admin.debug.trouble-roads"),
+        _ => Message::new("admin.debug.trouble").arg(look::value(at.id().to_string())),
+    };
+    line.arg(look::value(&*at.area))
+        .arg(look::value(it.tries))
+        .arg(Message::text(it.why.clone()))
+        .arg(look::value(it.next.as_secs()))
+        .tone(Tone::Error)
 }
 
 fn place(area: &Area, is_loaded: bool) -> Message {
@@ -92,6 +111,12 @@ mod tests {
         assert_eq!(
             told[4],
             "Expiry: 1 plots are due. Of 2 more nobody knows when their owners were online last."
+        );
+        lines("/plot backup save", &town.anna());
+        town.fails(4, "disk full", 40);
+        assert_eq!(
+            lines("/plot debug", &town.console())[3],
+            "Plot 1;1 in world: the work on its ground has failed 4 times, last because of: disk full. It is tried again in 40 s, or at once with /plot reload."
         );
     }
 }

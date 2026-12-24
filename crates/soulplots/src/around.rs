@@ -214,6 +214,7 @@ impl Server for Around {
     fn running(&self) -> Running {
         Running {
             works: self.areas.works().map(Works::phases).unwrap_or_default(),
+            troubles: self.areas.works().map(Works::troubles).unwrap_or_default(),
             handlers: self.areas.awake(),
             is_saved: self.areas.files().is_saved(),
         }

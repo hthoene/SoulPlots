@@ -761,7 +761,7 @@ Lets works on plots put untouched ground back in an area that was taken over alt
 
 ### `/plot reload`
 
-Reads settings, areas and texts again. If one of the files has a mistake, all settings stay as they are.
+Reads settings, areas and texts again, and tries work on plots that has failed at once. If one of the files has a mistake, all settings stay as they are.
 
 - Also: `/plot rl`
 - Permission: `soulplots.admin.command.reload`
@@ -775,7 +775,7 @@ Gives up all plots that fulfil every condition, after a question. With clear:tru
 
 ### `/plot debug`
 
-Shows versions, areas, works, and which handlers are awake.
+Shows versions, areas, works, why some of them fail, and which handlers are awake.
 
 - Permission: `soulplots.admin`
 

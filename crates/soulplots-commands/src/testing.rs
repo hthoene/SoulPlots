@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use souledit_core::common::biome::BiomeTable;
 use souledit_core::common::state::{DataVersion, StateId, StateInfo, StateTableBuilder};
@@ -28,6 +29,7 @@ use soulplots_core::work::{Order, Tables};
 
 use crate::access::Spot;
 use crate::arrive::Trip;
+use crate::seen::Trouble;
 use crate::{
     Bank, COMMANDS, Change, Edit, Effect, Export, Found, Renewed, Running, Saved, Schematics, Seen,
     Server, SoulPlots, Stand, Unpaid,
@@ -129,6 +131,8 @@ struct State {
     renewed: Renewed,
     /// What has expired; `None` if nothing can.
     found: Option<expiry::Found>,
+    /// The works that have failed.
+    troubles: Vec<Trouble>,
     checked: Checked,
     is_unsafe: bool,
     /// Those of every plot.
@@ -159,6 +163,7 @@ impl Town {
             hidden: None,
             renewed: Renewed::default(),
             found: None,
+            troubles: Vec::new(),
             checked: Checked {
                 plots: 5,
                 copies: 2,
@@ -284,6 +289,18 @@ impl Town {
         });
         let due = due.collect();
         self.state().found = Some(expiry::Found { due, unsure: 2 });
+    }
+
+    /// The first work has failed.
+    pub fn fails(&self, tries: u32, why: &str, seconds: u64) {
+        let view = self.view();
+        let (_, work) = view.works().iter().next().unwrap();
+        self.state().troubles = vec![Trouble {
+            work: Arc::clone(work),
+            tries,
+            why: why.to_owned(),
+            next: Duration::from_secs(seconds),
+        }];
     }
 
     pub fn checks(&self, checked: Checked) {
@@ -544,6 +561,7 @@ impl Server for Town {
     fn running(&self) -> Running {
         Running {
             works: [1, 2, 3, 4],
+            troubles: self.state().troubles.clone(),
             handlers: vec!["Build".to_owned()],
             is_saved: true,
         }
