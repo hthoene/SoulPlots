@@ -11,7 +11,9 @@ use soulplots_core::view::WorkNo;
 use crate::access::{self, Spot};
 use crate::{Asker, Command, Effect, SoulPlots, arrive, look, merge, pay};
 
-pub use allowed::has_room;
+pub use allowed::{Getting, Wish, agree, has_room};
+pub use auto::{Size, next};
+pub use claim::one;
 
 soulkit::area! { Command: claim, auto, buy, delete, setowner, grant }
 

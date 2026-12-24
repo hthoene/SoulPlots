@@ -27,6 +27,7 @@
   "soulplots.claim.none-left": "There is no room left for that in this area.",
   "soulplots.claim.none-within": "No plot of this area lies within the border of the world.",
   "soulplots.claim.not-size": "Please type how many plots in x and z, such as 2,2.",
+  "soulplots.claim.offline": "This player has to be in the game to get a plot, unless it is given for free.",
   "soulplots.claim.of-server": "Plot %s belongs to the server.",
   "soulplots.claim.schematic.none": "In this area no schematic can be chosen.",
   "soulplots.claim.schematic.one": "A schematic can only be chosen for a single plot.",

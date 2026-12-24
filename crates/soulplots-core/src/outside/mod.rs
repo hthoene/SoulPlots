@@ -10,6 +10,6 @@ mod placeholder;
 
 pub use event::{
     ASK, CLUSTER, CROSSED, GROUND, Lines, PLOT, ask, ask_cluster, changes, cluster_changes,
-    crossing, ground_done, player, players,
+    crossing, differences, ground_done, player, players,
 };
 pub use placeholder::{Around, Asked, Placeholder, about};

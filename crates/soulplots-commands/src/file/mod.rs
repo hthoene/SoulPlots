@@ -12,6 +12,8 @@ use soulplots_core::schematic::Name;
 use crate::access::Spot;
 use crate::{Asker, Command, Effect, SoulPlots, look};
 
+pub(crate) use paste::paste;
+
 soulkit::area! { Command: overview, save, paste, list, saveall, download }
 
 /// The files with schematics. The plugin implements it, and tests do.

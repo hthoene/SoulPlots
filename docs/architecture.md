@@ -84,7 +84,7 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 |---|---|
 | `grid` | from a block to cell, road, wall or crossing and back **[O1]**; order of `/plot auto` **[O5]** |
 | `plot` | `Plot`, ids, owners, members, joins, the rarely read rest (`More`) |
-| `flag` | the list of flags, their types and values, sets of flags |
+| `flag` | the list of flags, their types and values, sets of flags, the table of those other plugins describe |
 | `set` | `Plots`: all plots of an area, the table of cells, plots by owner, the next free plot, changes |
 | `view` | `View`: areas of all worlds with rules, plots and clusters; `Needs`: what they require from events |
 | `decide` | tiers, the decision, its reason; `Ground` and `Spot` of the shared protection for plots |
@@ -186,7 +186,7 @@ flowchart LR
 
 - **One record for a merged plot.** Members, flags, home and name belong to the whole, so they are stored once, with the list of its parts, each with its owner and its joins. The original repeats them at every part and has to keep them equal.
 - **Table of cells:** for each claimed cell its id, the number of its plot, four bits for the neighbours it is joined with and four for its corners. It is divided into 1,024 parts by a hash of the id.
-- **Rarely read things** (name, home, ratings, comments) lie behind one pointer (`More`), away from what a decision reads.
+- **Rarely read things** (name, home, ratings, comments, flags of other plugins) lie behind one pointer (`More`), away from what a decision reads.
 - **A change** copies the block of 16 plots, the one or two parts of the table it touches, and the short lists that point to them: 2.5 µs for a flag, about 45 µs for giving a plot up and claiming one (13.2). Claims are thus one after the other; two players never get the same plot.
 - **Areas of worlds that are not loaded** stay in the state, only without a world.
 
@@ -528,6 +528,7 @@ plugins/soulplots/
 - **Written in the background** half a second after the first change, then flushed. No tick waits. After a crash at most this moment is missing. If the disk is full or fails, the console says so and it is tried again; nothing is lost meanwhile.
 - **Reading:** a torn last line, which nobody was told is saved, is cut off, kept in `plots.log.torn` and named on the console. **Anything else that is wrong closes all areas**, not only those that stand in the damaged line: a line that cannot be read may be about any plot, and what players do meanwhile would be lost when an admin puts the mended file back. The file is not touched, the console names each line with its reason and the newest whole copy, and `/plot reload` reads the mended file without a restart. If the file is gone while there are copies, that counts as damage, too.
 - **By hand:** a line without a checksum is accepted. Whoever changes a line deletes the checksum in front. A file that somebody changes while the server runs is kept as `plots.log.changed-1`; the plots in memory count.
+- **Flags of other plugins** stand among the others in `flags`, as the text that was set. A work that another plugin has ordered has `id` and `plugin` in its line. Versions without these skip them.
 - **What is not known stays:** fields, flags and kinds of a later version, plots of areas that are no longer in `worlds.toml`, and those outside the limits of their area.
 - **Tidying up:** when more than half of the entries are out of date, the present state is written into a new file piece by piece and swapped; changes meanwhile stand in both.
 - **Daily copies** are such files with the state before the first change of the day (UTC). The setting `storage.daily-copies` says how many are kept.
@@ -552,7 +553,7 @@ plugins/soulplots/
 
 An area is a section with a free name, `[worlds.plotworld]`. `/plot reload` reads all files first and changes nothing if one has a mistake. Then the rules of an area count at once; values that shape the ground are compared and, if changed, named and ignored until the next start, as are new and removed areas.
 
-**A mistake closes the area it is in,** and one in `[area-defaults]` those that take the value from there. If it concerns the ground, or a key nobody knows and that may be a mistyped one of the ground, the world is not even loaded.
+**A mistake closes the area it is in,** and one in `[area-defaults]` those that take the value from there. If it concerns the ground, or a key nobody knows and that may be a mistyped one of the ground, the world is not even loaded. A flag nobody knows closes nothing: it is kept and named on the console, because its plugin may come later.
 
 **What an operator might want different is a setting,** with the original's value as default. Everything in this plan that is a number or a choice and not a matter of correctness belongs there, too:
 
@@ -1242,7 +1243,7 @@ flowchart LR
 
 ## 16. The interface for other plugins (PL25)
 
-*State: 2026-12-24, a plan. Nothing of it is built.* Names, versions, encoding, refusals, orders, extensions, crates and settings are the same for all plugins of this project: [SoulKit, section 13](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md#13-interfaces-for-other-plugins). Here is what SoulPlots offers with them.
+*State: 2026-12-24. SP1 and SP2 of 16.6 are built, inside of SoulPlots only: no plugin can call anything yet.* Names, versions, encoding, refusals, orders, extensions, crates and settings are the same for all plugins of this project: [SoulKit, section 13](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md#13-interfaces-for-other-plugins). Here is what SoulPlots offers with them.
 
 ### 16.1 What plugins use of the original
 
@@ -1306,6 +1307,15 @@ An extension `my-shop:soulplots`, version 1.0, with `describe`: `flags`, each wi
 - **Unknown again,** because the plugin is gone: the value stays in the file and comes back with the plugin.
 - **They lie behind the pointer `More`** (3.1), away from what a decision reads, so they cost nothing there.
 
+As built (SP1):
+
+- **A value is always kept as text** and read by the table each time (`AnyFlag`). Nothing has to be changed when a plugin comes or goes, and a value that does not fit any more, because the plugin has given its flag another kind, is passed over: what the area says counts then, or the default.
+- **The 32 KiB are for all values** of such flags of a plot together, because nobody knows which ones are hidden while their plugin is gone. What a file has, or two plots together, is never cut; only more is refused.
+- **Lists of ours are not joined** when two plots become one, as before; those of other plugins are, if somebody describes them at that moment.
+- **Each part of a merged plot keeps them** when it is taken apart, and a copy has them as well, as with our flags.
+- **`category` is not kept:** `/plot flag list` sorts by kind of value.
+- **A flag stays described** until the server stops, also if its plugin stops before. A plugin that describes its flags again replaces its own.
+
 ### 16.5 The way through the code
 
 | Part | Holds |
@@ -1316,12 +1326,21 @@ An extension `my-shop:soulplots`, version 1.0, with `describe`: `flags`, each wi
 | `soulplots-core/src/work/record.rs` | the id of the order in the line of a work |
 | `soulplots/src/foreign/` (new) | functions, orders, extension, settings `[api]` |
 
+As built (SP2), `soulplots_commands::foreign` has `claim`, `change` and `work`:
+
+- **They call the same functions as the commands**, with the plugin in place of the sender (`By`). All permissions count as given, but for a claim that is not free: there limit and price are those of the player, who has to be in the game.
+- **`Reply::Later`** holds what waits for a file, a payment or a schematic. It must run off the tick.
+- **A refusal has a word** beside the text a command would say; one table assigns them (`foreign/reply.rs`). Besides those of SoulKit there are `busy`, `changed`, `no-money`, `not-invited`, `no-room`, `not-ready`, `unfit` and `failed`.
+- **A change is one step.** Others are asked once for each thing that would be different: `flag`, `owner`, `remove`, `trust`, `add`, `deny`; not about name, home and hidden flags.
+- **An order gets its number in the step that begins its work.** The same one again is answered with that work as long as it is noted. Ended ones are for SP4 to remember.
+- **Giving a plot to nobody** is no change, but the work `delete`. `merge` joins only plots of the same owners.
+
 ### 16.6 Work packages
 
 | Package | Holds | Needs |
 |---|---|---|
-| **SP1** Foreign flags | table, values, files, hidden ones, merging | nothing, works on beta.38 |
-| **SP2** Changes without a sender | claiming, changing and works for a plugin instead of a player; the id in the line | nothing, works on beta.38 |
+| **SP1** Foreign flags, *done* | table, values, files, hidden ones, merging | nothing, works on beta.38 |
+| **SP2** Changes without a sender, *done* | claiming, changing and works for a plugin instead of a player; the id in the line | nothing, works on beta.38 |
 | **SP3** Reading and changing | the crate, all of 16.2 but `plot.work` | AP3 of SoulKit, SP2 |
 | **SP4** Works | `plot.work`, `work.get`, `soulplots:done` | SP3 |
 | **SP5** Extension | `describe` | SP1, SP3 |

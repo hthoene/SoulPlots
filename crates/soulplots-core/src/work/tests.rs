@@ -936,7 +936,14 @@ fn records_keep_every_order() {
             goal: goal(&[[5, 6]]),
             ..begun.clone()
         };
-        for work in [begun, kept, prepared, settled] {
+        let ordered = Work {
+            ordered: Some(Arc::new(Ordered {
+                id: 7 << 100,
+                plugin: "my-shop".into(),
+            })),
+            ..settled.clone()
+        };
+        for work in [begun, kept, prepared, settled, ordered] {
             let text = work.write().unwrap();
             assert_eq!(Work::read(&text).unwrap(), work, "{text}");
         }

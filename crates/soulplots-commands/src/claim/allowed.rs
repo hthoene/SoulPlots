@@ -6,7 +6,7 @@ use soulkit::message::Message;
 use soulplots_core::flag;
 use soulplots_core::grid::{Limits, PlotId};
 use soulplots_core::plot::Plot;
-use soulplots_core::view::{Area, AreaNo, View};
+use soulplots_core::view::{Area, AreaNo, View, WorkNo};
 
 use crate::access::{self, Spot};
 use crate::pay::{self, Deal};
@@ -46,6 +46,21 @@ pub struct Wish {
     pub command: &'static str,
     /// What other plugins are told besides, by key.
     pub more: Vec<(&'static str, String)>,
+}
+
+/// Gives somebody plots, and answers which work this has begun there.
+pub trait Getting: FnOnce(&mut View) -> Result<Option<WorkNo>, Message> + Send + 'static {}
+impl<F> Getting for F where F: FnOnce(&mut View) -> Result<Option<WorkNo>, Message> + Send + 'static {}
+
+/// A wish that limit, grants, money and other plugins allow.
+#[derive(Clone, Copy, Debug)]
+pub struct Agreed {
+    allowed: Allowed,
+    /// How many plots counted for them then.
+    has: usize,
+    count: usize,
+    /// What it costs.
+    pub deal: Deal,
 }
 
 impl Allowed {
@@ -111,6 +126,22 @@ pub fn obtain<R: Send + 'static>(
     change: impl FnOnce(&mut View) -> Result<R, Message> + Send + 'static,
     then: impl FnOnce(Asker<'_>, R, Vec<Message>) -> Answer<SoulPlots> + Send + 'static,
 ) -> Answer<SoulPlots> {
+    let agreed = agree(caller, wish)?;
+    pay::run(
+        caller,
+        agreed.deal,
+        move |caller| agreed.make(caller, change),
+        move |caller, (result, used), mut lines| {
+            if used > 0 {
+                lines.push(Message::new("claim.grants-used").arg(look::value(used)));
+            }
+            then(caller, result, lines)
+        },
+    )
+}
+
+/// Whether somebody can have what they wish. Nothing is paid or changed yet.
+pub fn agree(caller: Asker<'_>, wish: &Wish) -> Result<Agreed, Message> {
     let Wish {
         player,
         area,
@@ -146,7 +177,29 @@ pub fn obtain<R: Send + 'static>(
         id: wish.plot,
     };
     ask::others(caller, wish.command, spot, &wish.more)?;
-    let change = move |caller: Asker<'_>| {
+    Ok(Agreed {
+        allowed,
+        has,
+        count,
+        deal,
+    })
+}
+
+impl Agreed {
+    /// Changes the plots and answers how many grants that has used up. If it fails, the grants come
+    /// back.
+    pub fn make<R>(
+        self,
+        caller: Asker<'_>,
+        change: impl FnOnce(&mut View) -> Result<R, Message>,
+    ) -> Result<(R, u32), Message> {
+        let Self {
+            allowed,
+            has,
+            count,
+            deal,
+        } = self;
+        let Allowed { player, .. } = allowed;
         let server = &caller.own().server;
         let taken = allowed.grants;
         let mut is_taken = taken == 0;
@@ -158,30 +211,18 @@ pub fn obtain<R: Send + 'static>(
         }
         let done = caller.own().change(|view| {
             // A price that grows with the plots is for the number they had.
-            if amount > 0.0 && allowed.has(view, area) != has {
+            if deal.amount > 0.0 && allowed.has(view, deal.area) != has {
                 return Err(Message::new("access.changed"));
             }
-            let used = allowed.check(view, area, count)?;
+            let used = allowed.check(view, deal.area, count)?;
             Ok((change(view)?, used))
         });
         let back = done.as_ref().map_or(taken, |(_, used)| taken - used);
         if back > 0 {
             server.change_profile(player, &mut |profile| profile.grants += back);
         }
-        let (result, used) = done?;
-        Ok((result, used))
-    };
-    pay::run(
-        caller,
-        deal,
-        change,
-        move |caller, (result, used), mut lines| {
-            if used > 0 {
-                lines.push(Message::new("claim.grants-used").arg(look::value(used)));
-            }
-            then(caller, result, lines)
-        },
-    )
+        done
+    }
 }
 
 /// The ids of an area that lie inside the border of its world with the whole plot; an error if

@@ -1,6 +1,5 @@
 //! Bringing players out of a plot.
 
-use soulkit::command::Failure;
 use soulkit::command::players::Players;
 use soulkit::message::Message;
 use soulplots_core::plot::{Plot, Standing};
@@ -32,7 +31,7 @@ pub fn bring_out(
     spot: Spot,
     player: u128,
     line: Message,
-) -> Result<Trip, Failure> {
+) -> Result<Trip, Message> {
     let area = access::area(&caller.own().view, spot)?;
     Ok(Trip {
         player,
@@ -49,7 +48,7 @@ pub fn denied(
     spot: Spot,
     plot: &Plot,
     named: &Players,
-) -> Result<(Vec<Message>, Vec<Trip>), Failure> {
+) -> Result<(Vec<Message>, Vec<Trip>), Message> {
     let id = look::value(look::typed(&caller.own().view, spot));
     let (mut stay, mut trips) = (Vec::new(), Vec::new());
     for player in caller.players() {

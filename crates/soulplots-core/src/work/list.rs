@@ -137,6 +137,17 @@ pub struct Work {
     /// Whether the ground is done. Then the work is only noted for the case that the server crashes
     /// before it has saved the chunks.
     pub is_settled: bool,
+    /// Which order of another plugin it is; `None` for all others.
+    pub ordered: Option<Arc<Ordered>>,
+}
+
+/// An order of another plugin. The same one again begins nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ordered {
+    /// The number the plugin has given it.
+    pub id: u128,
+    /// The id of the plugin.
+    pub plugin: Box<str>,
 }
 
 /// Some plots of an area on whose ground a work is.
@@ -265,6 +276,7 @@ impl Work {
             has_backup: false,
             is_prepared,
             is_settled: false,
+            ordered: None,
         }
     }
 
@@ -348,6 +360,12 @@ impl Works {
     pub fn get(&self, number: WorkNo) -> Option<&Arc<Work>> {
         let at = self.all.binary_search_by_key(&number, |entry| entry.0);
         Some(&self.all[at.ok()?].1)
+    }
+
+    /// The work that carries out an order, as long as it is noted.
+    pub fn ordered(&self, order: &Ordered) -> Option<(WorkNo, &Arc<Work>)> {
+        self.iter()
+            .find(|(_, work)| work.ordered.as_deref() == Some(order))
     }
 
     /// Whether a work has this number, also one whose area is not there.
@@ -436,6 +454,11 @@ impl View {
                 *moved = moved.saturating_add(more);
             }
         });
+    }
+
+    /// This work carries out an order of another plugin.
+    pub fn order_work(&mut self, number: WorkNo, order: &Arc<Ordered>) {
+        self.edit_work(number, |work| work.ordered = Some(Arc::clone(order)));
     }
 
     /// The ground becomes a backup before this work changes it, if something could be lost.
