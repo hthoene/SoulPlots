@@ -161,7 +161,7 @@ mod tests {
             ["Nobody owns plot 1;1 any more."]
         );
         assert!(town.show(1, 1).is_none());
-        assert_eq!(town.done(), [Order::Frame]);
+        assert_eq!(town.done(), [Order::Release]);
     }
 
     #[test]

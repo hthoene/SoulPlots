@@ -4,7 +4,7 @@ use soulkit::command::kind::Kind;
 use soulkit::command::{Caller, Fault, Offers};
 use soulkit::message::Message;
 use soulplots_core::grid::PlotId;
-use soulplots_core::view::AreaNo;
+use soulplots_core::view::{AreaNo, View};
 
 use crate::access::{self, Spot};
 use crate::{Asker, SoulPlots, look};
@@ -29,6 +29,59 @@ fn parts(text: &str) -> Option<(Option<&str>, PlotId)> {
     Some((Some(area), id))
 }
 
+/// Where a plot goes to. Without the name of an area it is in that of the plot itself.
+#[derive(Clone, Copy, Debug)]
+pub struct Goal {
+    area: Option<AreaNo>,
+    id: PlotId,
+}
+
+impl Goal {
+    /// The plot there, for one that comes from here.
+    pub fn spot(self, caller: Asker<'_>, from: Spot) -> Result<Spot, Message> {
+        let (area, id) = (self.area.unwrap_or(from.area), self.id);
+        has(&caller.own().view, area, id)?;
+        access::spot(caller, Some(Spot { area, id }))
+    }
+}
+
+/// A [`Goal`], written like [`OnePlot`].
+#[derive(Clone, Copy, Debug)]
+pub struct OneGoal;
+
+impl Kind<SoulPlots> for OneGoal {
+    type Value = Goal;
+
+    fn parse(&self, text: &str, caller: &dyn Caller<SoulPlots>) -> Result<Goal, Fault> {
+        let wrong = |what| Fault::all(text, what);
+        let (name, id) = parts(text).ok_or_else(|| wrong(Message::new("access.not-plot")))?;
+        let find = |name| {
+            let found = access::find_area(&caller.own().view, name);
+            found.ok_or_else(|| wrong(no_such_area(name)))
+        };
+        let area = name.map(find).transpose()?;
+        Ok(Goal { area, id })
+    }
+
+    fn suggest(&self, caller: &dyn Caller<SoulPlots>, offers: &mut Offers<'_>) {
+        OnePlot.suggest(caller, offers);
+    }
+
+    fn explain(&self) -> Message {
+        OnePlot.explain()
+    }
+}
+
+/// An error if an id lies outside of the limits of its area.
+fn has(view: &View, area: AreaNo, id: PlotId) -> Result<(), Message> {
+    // Of a merged plot, too, each id is within them.
+    let found = view.area(area);
+    if found.is_some_and(|found| found.plots.grid().limits().has(id)) {
+        return Ok(());
+    }
+    Err(Message::new("access.no-such-plot").arg(look::value(id.to_string())))
+}
+
 impl OnePlot {
     /// Whether a text has the form of an id, whatever there is.
     pub fn is_one(text: &str) -> bool {
@@ -48,14 +101,7 @@ impl Kind<SoulPlots> for OnePlot {
             None => access::area_here(caller)
                 .ok_or_else(|| wrong(Message::new("access.which-area").arg(area_names(caller)))),
         }?;
-        let has = view.area(area).is_some_and(|found| {
-            // Of a merged plot, too, each id is within the limits.
-            found.plots.grid().limits().has(id)
-        });
-        if !has {
-            let id = look::value(id.to_string());
-            return Err(wrong(Message::new("access.no-such-plot").arg(id)));
-        }
+        has(view, area, id).map_err(wrong)?;
         Ok(Spot { area, id })
     }
 

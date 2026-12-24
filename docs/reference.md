@@ -98,11 +98,72 @@ Gives a plot another biome. Without one, all biomes are listed.
 - `biome` – the name of a biome
 - Permission: `soulplots.set.biome`
 
+### `/plot [plot] copy <goal>`
+
+Copies a plot with everything on it to one nobody owns, which is yours then.
+
+- Also: `/plot copypaste`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `goal` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.copy`
+
+### `/plot [plot] move <goal>`
+
+Moves a plot with everything that belongs to it to one nobody owns.
+
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `goal` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.move`
+
+### `/plot [plot] swap <goal>`
+
+Swaps two plots with everything that belongs to them.
+
+- Also: `/plot switch`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `goal` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.swap`
+
 ### `/plot confirm`
 
 Agrees to what you were asked last.
 
 - Permission: `soulplots.confirm`
+
+## Backups
+
+They have blocks with contents, biomes and beings. How many are kept and how long, the settings below `backup` say.
+
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+
+### `/plot [plot] backup`
+
+Lists the backups of a plot, the newest first.
+
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.backup`
+
+### `/plot [plot] backup save`
+
+Makes a backup of a plot. If there are too many, the oldest one goes.
+
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.backup.save`
+
+### `/plot [plot] backup list`
+
+Lists the backups of a plot, the newest first.
+
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.backup.list`
+
+### `/plot [plot] backup load <number>`
+
+Brings back the blocks, biomes and beings of a backup. Members and flags stay as they are.
+
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `number` – a whole number from 1 to 100000
+- Permission: `soulplots.backup.load`
 
 ## Merging
 
@@ -479,6 +540,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin` | operators | All permissions that begin with soulplots.admin |
 | `soulplots.admin.alias.remove` | operators | Taking the name of other people's plots away |
 | `soulplots.admin.alias.set` | operators | Naming other people's plots |
+| `soulplots.admin.backup.other` | operators | Backups of other people's plots, and of plots that were given up |
 | `soulplots.admin.border.bypass` | operators | Going beyond the border of an area (`world.border`) |
 | `soulplots.admin.build.heightlimit` | operators | Building above and below the heights of the area |
 | `soulplots.admin.build.other` | operators | Building on other people's plots |
@@ -491,12 +553,14 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.command.chat` | operators | Reading what is written in the chat of plots |
 | `soulplots.admin.command.clear` | operators | Clearing other people's plots |
 | `soulplots.admin.command.continue` | operators | Taking back that other people's plots are done |
+| `soulplots.admin.command.copy` | operators | Copying other people's plots |
 | `soulplots.admin.command.delete` | operators | Giving up other people's plots |
 | `soulplots.admin.command.deny` | operators | Denying players on other people's plots |
 | `soulplots.admin.command.done` | operators | Marking other people's plots as done |
 | `soulplots.admin.command.kick` | operators | Bringing players off other people's plots |
 | `soulplots.admin.command.merge` | operators | Joining other people's plots |
 | `soulplots.admin.command.merge.other.offline` | operators | Joining with other people's plots while they are not there |
+| `soulplots.admin.command.move` | operators | Moving other people's plots |
 | `soulplots.admin.command.rate` | operators | Deleting the ratings of a plot by `purge` |
 | `soulplots.admin.command.reload` | operators | `/plot reload` |
 | `soulplots.admin.command.remove` | operators | Taking players off the lists of other people's plots |
@@ -504,6 +568,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.command.setbiome` | operators | Changing the biome of other people's plots |
 | `soulplots.admin.command.sethome` | operators | Saying where one arrives at other people's plots |
 | `soulplots.admin.command.setowner` | operators | `/plot setowner` |
+| `soulplots.admin.command.swap` | operators | Swapping other people's plots |
 | `soulplots.admin.command.trust` | operators | Trusting players on other people's plots |
 | `soulplots.admin.command.unlink` | operators | Unlinking other people's plots |
 | `soulplots.admin.destroy.groundlevel` | operators | Breaking the lowest layer |
@@ -537,6 +602,10 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.alias.set` | operators | `/plot alias` |
 | `soulplots.auto` | operators | `/plot auto` |
 | `soulplots.auto.mega` | operators | Claiming several plots at once by `auto 2,2`, as many as `soulplots.merge.<number>` allows |
+| `soulplots.backup` | operators | `/plot backup` |
+| `soulplots.backup.list` | operators | `/plot backup list` |
+| `soulplots.backup.load` | operators | `/plot backup load` |
+| `soulplots.backup.save` | operators | `/plot backup save` |
 | `soulplots.buy` | operators | `/plot buy` |
 | `soulplots.caps` | operators | `/plot caps` |
 | `soulplots.claim` | operators | `/plot claim` |
@@ -546,6 +615,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.confirm` | operators | `/plot confirm` |
 | `soulplots.confirm.bypass` | operators | Never being asked before something is destroyed |
 | `soulplots.continue` | operators | `/plot continue` |
+| `soulplots.copy` | operators | `/plot copy` |
 | `soulplots.delete` | operators | `/plot delete` |
 | `soulplots.deny` | operators | `/plot deny` |
 | `soulplots.deny.<number>` | operators | How many players one can deny on a plot; `*` for no limit |
@@ -582,6 +652,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.merge.keeproad` | operators | Joining plots without removing the road |
 | `soulplots.merge.other` | operators | Joining with other people's plots, if they agree |
 | `soulplots.middle` | operators | `/plot middle` |
+| `soulplots.move` | operators | `/plot move` |
 | `soulplots.near` | operators | `/plot near` |
 | `soulplots.plot` | operators | Nothing by itself: with a number behind it, how many plots one can have |
 | `soulplots.plot.<number>` | operators | How many plots one can have, each part of a merged one counted; `*` for no limit |
@@ -598,6 +669,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.set.flag.<flag>.<value>` | operators | Giving it this value, a number up to this one, or this entry of a list; `*` for every value |
 | `soulplots.set.flag.other` | operators | Changing flags on other people's plots |
 | `soulplots.set.home` | operators | `/plot sethome` |
+| `soulplots.swap` | operators | `/plot swap` |
 | `soulplots.teleport.delay.bypass` | operators | Not having to stand still before going to a plot |
 | `soulplots.toggle` | operators | `/plot toggle`, `/plot chat`, `/plot wea` |
 | `soulplots.toggle.chat` | operators | Turning the chat of plots on and off |
@@ -911,6 +983,18 @@ The colours of messages: black, dark_blue, dark_green, dark_aqua, dark_red, dark
 | Setting | Default | What it does |
 |---|---|---|
 | `daily-copies` | `7` | How many daily copies of plots.log are kept in the folder copies. 0: none are made. |
+
+### `[backup]`
+
+Backups of plots: their blocks with contents, biomes and beings. Players bring them back with /plot backup load.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `automatic-backups` | `true` | Whether one is made before a plot is cleared, deleted or unlinked, and before /plot set. |
+| `backup-limit` | `3` | How many are kept for each plot. The oldest one goes. |
+| `most-days` | `0` | Days until a backup is deleted. 0: never because of its age. |
+| `delete-on-unclaim` | `true` | Whether backups go when their plot is deleted or loses its owner. false: whoever claims it next can bring them back. |
+| `keep-deleted-hours` | `24` | Hours for which admins with the permission soulplots.admin.backup.other can still bring them back then. 0: they are deleted at once. |
 
 ### `[area-defaults]`
 

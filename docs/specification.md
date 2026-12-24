@@ -557,7 +557,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 >
 > **`/plot caps`** · `[plot]` · `soulplots.caps`, others' plots `soulplots.admin.caps.other` · rare · plot: 7.3.
 >
-> **`/plot help [category | page]`** (`?`) · `soulplots.use` · common · any: categories with commands one may use [RN 6.5.0]. `/plot` alone shows the same. Our categories follow the sections of the [reference](reference.md): `claiming`, `finding`, `members`, `settings`, `flags`, `blocks`, `merging`, `social`, `administration`; the original's names that differ work, too **[A]**.
+> **`/plot help [category | page]`** (`?`) · `soulplots.use` · common · any: categories with commands one may use [RN 6.5.0]. `/plot` alone shows the same. Our categories follow the sections of the [reference](reference.md): `claiming`, `finding`, `members`, `settings`, `flags`, `blocks`, `backups`, `merging`, `social`, `administration`; the original's names that differ work, too **[A]**.
 >
 > **`/plot plugin`** (`version`) · `soulplots.use` · rare · any: version, link, what we are.
 
@@ -620,6 +620,9 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 - **Merged plots can be copied, but neither moved nor swapped [O7];** the answer says to unlink them first. Between areas only if size, road and heights are the same.
 - Ratings, comments and backups go along with `move` and `swap`, not with `copy` **[A]**. Players inside stay where they stand.
+- A copy counts as claimed: each part of a merged one needs room within `soulplots.plot.<n>`. A copy made from the console keeps the owners of its source. **[A]**
+- A goal without the name of an area lies in the area of the source.
+- Beings get new unique ids at the goal, also when they move. Nobody sees that, except datapacks and plugins that remember single beings by their id.
 - During a swap, both plots are locked; a crash in between is repaired at the next start (2.8).
 
 > **`/plot done`** (`submit`), **`/plot continue`** · `[plot]` · `soulplots.done`, `.continue`; `soulplots.admin.command.done`, `.continue` · common · plot
@@ -704,10 +707,12 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 > **`/plot backup <save | list | load <#>>`** · `[plot]` · `soulplots.backup`, `.save`, `.list`, `.load`; `soulplots.admin.backup.other` · common · plot
 
-- Blocks with contents, biomes and beings of a plot; not flags or members [BK]. At most `backup.backup-limit` (3) per plot, the oldest goes. With `automatic-backups` (on [S]) one is made before clearing and before `/plot set <component>`.
+- Blocks with contents, biomes and beings of a plot; not flags or members [BK]. At most `backup.backup-limit` (3) per plot, the oldest goes. With `automatic-backups` (on [S]) one is made before clearing, deleting, unlinking and before `/plot set <component>`.
+- The list has the newest one first, with time, reason, player and size; its number is the one for `load`. `load` asks first, because what is on the plot now is lost; whoever wants to keep it types `backup save` before. **[A]**
+- `backup.most-days` deletes backups by age as well; as in the original, 0 by default: never.
 - The original cannot do this for merged plots [BK]. Ours can: stored is the whole with its shape. It can be brought back as long as the plot has the same shape (difference, section 25).
 - Unchanged parts are left out, so the backup of an untouched plot is almost empty.
-- `delete-on-unclaim` (on) deletes them with the plot; for the 24 hours of grace see section 9.
+- `delete-on-unclaim` (on) deletes them with the plot; for the 24 hours of grace (`keep-deleted-hours`) see section 9. During this time admins with `soulplots.admin.backup.other` find them in the list of the plot, whether somebody owns it again or not, and can bring them back; on a plot without an owner only the ground returns.
 
 ## 16. Plot worlds: setting up and generating
 

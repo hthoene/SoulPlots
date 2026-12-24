@@ -191,7 +191,7 @@ fn consent(
     let what = what.arg(begin::name(caller, spot));
     let what = what.arg(begin::name(caller, other));
     Ok(Some(
-        begin::question(caller, what, &[spot, other])?.by(owner),
+        begin::question(caller, what, &[spot, other], "")?.by(owner),
     ))
 }
 

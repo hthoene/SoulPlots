@@ -2,12 +2,16 @@
 //! has to be.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
-use souledit_core::common::nbt::{Compound, EncodedCompound};
-use souledit_core::common::section::SectionContent;
+use souledit_core::common::biome::BiomeId;
+use souledit_core::common::nbt::{Compound, EncodedCompound, Tag};
+use souledit_core::common::section::{BlockEntity, SectionContent};
 use souledit_core::common::state::StateId;
 use souledit_core::common::tables::Tables;
+use souledit_core::engine::{End, Recorder as _, Summary};
 use souledit_core::op::ColumnOperation as _;
 use souledit_core::sim::{SimClock, SimWorld};
 use souledit_core::world::{Entity, WorldAccess as _};
@@ -37,6 +41,14 @@ struct Ground {
     area: AreaNo,
     /// What players have placed.
     built: HashMap<BlockPos, StateId>,
+    /// Where ground is written down.
+    folder: PathBuf,
+}
+
+impl Drop for Ground {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
 }
 
 fn id(x: i32, z: i32) -> PlotId {
@@ -67,7 +79,7 @@ impl Ground {
         let [low, high] = edges(blank.grid()).map(|at| at >> 4);
         for (x, z) in (low..=high).flat_map(|x| (low..=high).map(move |z| (x, z))) {
             let chunk = ChunkPos::new(x, z);
-            let mut new: Vec<_> = SECTIONS.map(SectionContent::keep).collect();
+            let mut new: Vec<_> = SECTIONS.map(with_biomes).collect();
             for section in &mut new {
                 let all = &souledit_core::common::section::BlockSet::FULL;
                 blank.fill(chunk.section(section.y), all, section);
@@ -85,6 +97,11 @@ impl Ground {
             view,
             area,
             built: HashMap::new(),
+            folder: {
+                static COUNT: AtomicU32 = AtomicU32::new(0);
+                let number = (std::process::id(), COUNT.fetch_add(1, Relaxed));
+                std::env::temp_dir().join(format!("soulplots-work-{}-{}", number.0, number.1))
+            },
         }
     }
 
@@ -108,8 +125,7 @@ impl Ground {
         self.built.insert(at, state);
     }
 
-    fn job(&self, work: WorkNo) -> Job {
-        let area = self.view.area(self.area).unwrap();
+    fn materials<R>(&self, with: impl FnOnce(&Materials<'_>) -> R) -> R {
         let sign = |plot: &Plot| {
             let owner = plot.owners().next().unwrap_or_default();
             [
@@ -119,23 +135,89 @@ impl Ground {
                 String::new(),
             ]
         };
-        let with = Materials {
+        with(&Materials {
             blank: &self.blank,
             tables: &self.tables,
             continues_walls: true,
             sign: &sign,
-        };
-        self.view
-            .works()
-            .get(work)
-            .unwrap()
-            .job(area, &with)
-            .unwrap()
+        })
     }
 
-    /// Does the first chunks of a job, in any order, and answers whether these were all.
+    fn kept(&self, which: Which) -> PathBuf {
+        self.folder.join(format!("{which:?}"))
+    }
+
+    /// The jobs of a work: at one place, or at two.
+    fn jobs(&self, work: WorkNo) -> Vec<Job> {
+        let area = self.view.area(self.area).unwrap();
+        let work = self.view.works().get(work).unwrap();
+        let open = |which| Kept::open(&Keeper::path(&self.kept(which)), &self.tables).map(Arc::new);
+        let job = |which| self.materials(|with| work.job(which, area, with, &open).unwrap());
+        [Which::Here, Which::Goal]
+            .into_iter()
+            .filter_map(job)
+            .collect()
+    }
+
+    /// Writes down what a work needs. It reads chunk by chunk, and changes nothing.
+    fn prepare(&mut self, work: WorkNo) {
+        for which in [Which::Here, Which::Goal] {
+            let _ = std::fs::remove_dir_all(self.kept(which));
+            let area = self.view.area(self.area).unwrap();
+            let mut writes = None;
+            let job = self.materials(|with| {
+                let work = self.view.works().get(work).unwrap();
+                let job = work.saving(which, area, with, |ground| {
+                    let keeper = Keeper::new(&self.kept(which), ground, &self.tables)?;
+                    writes = Some(keeper.clone());
+                    Ok(keeper)
+                });
+                job.unwrap()
+            });
+            let Some((mut job, mut keeper)) = job.zip(writes) else {
+                continue;
+            };
+            let beings = job.beings.as_mut().unwrap();
+            beings.found(self.world.all_entities().clone());
+            assert_eq!(beings.removed().unwrap().len(), 0);
+            for chunk in job.blocks.chunks().unwrap() {
+                let mut new: Vec<_> = SECTIONS.map(with_biomes).collect();
+                job.blocks.compute(chunk, &self.world, &mut new);
+                let is_kept = new
+                    .iter()
+                    .all(|new| new.blocks.as_uniform() == Some(StateId::KEEP));
+                assert!(is_kept && job.blocks.failure().is_none());
+            }
+            let summary = Summary {
+                end: End::Done,
+                changed: 0,
+                entities: 0,
+                left_out: 0,
+                not_loaded: 0,
+                took_ns: 0,
+            };
+            keeper.finish(&summary, &[]).unwrap();
+        }
+        self.view.prepared_work(work);
+    }
+
+    /// Does the first chunks of a work, in any order, and answers whether these were all.
     fn go(&mut self, work: WorkNo, most: usize, random: &mut Rng) -> bool {
-        let mut job = self.job(work);
+        if !self.view.works().get(work).unwrap().is_prepared {
+            self.prepare(work);
+        }
+        let mut left = most;
+        for mut job in self.jobs(work) {
+            let Some(rest) = self.go_job(&mut job, left, random) else {
+                return false;
+            };
+            left = rest;
+        }
+        true
+    }
+
+    /// How many chunks it could have done more; `None` if it was cut off.
+    fn go_job(&mut self, job: &mut Job, most: usize, random: &mut Rng) -> Option<usize> {
         if let Some(beings) = &mut job.beings {
             beings.found(self.world.all_entities().clone());
             for being in beings.removed().unwrap() {
@@ -152,9 +234,16 @@ impl Ground {
             let heights = bounds.min().section().y.max(0)..=bounds.max().section().y.min(1);
             let mut new: Vec<_> = heights.map(SectionContent::keep).collect();
             job.blocks.compute(chunk, &before, &mut new);
+            assert!(job.blocks.failure().is_none());
             self.world.write(chunk, &new).unwrap();
         }
-        most >= count
+        let left = most.checked_sub(count)?;
+        if let Some(beings) = &mut job.beings {
+            for being in beings.added().unwrap() {
+                self.world.add_entity(&being).unwrap();
+            }
+        }
+        Some(left)
     }
 
     /// Everything that is looked at: blocks, biomes and the data of signs.
@@ -536,7 +625,12 @@ fn a_done_work_is_noted_until_its_chunks_are_saved() {
     let work = ground.view.clear(area, plot, None).unwrap();
     assert!(ground.go(work, usize::MAX, &mut random));
     let chunks = places.map(|at| [at.x >> 4, at.z >> 4]);
-    ground.view.settle_work(work, chunks.into());
+    let changed = |unsaved: &[[i32; 2]]| {
+        let unsaved = unsaved.iter().copied().collect();
+        let quiet = [[7, 7]].into();
+        [Left { unsaved, quiet }, Left::default()]
+    };
+    ground.view.settle_work(work, changed(&chunks));
     assert!(ground.view.area(area).unwrap().locks.is_empty());
     let saved = |ground: &mut Ground, chunk, is_settled| {
         ground
@@ -546,8 +640,8 @@ fn a_done_work_is_noted_until_its_chunks_are_saved() {
     saved(&mut ground, chunks[0], false);
     saved(&mut ground, [99, 99], true);
     assert_eq!(
-        ground.view.works().get(work).unwrap().unsaved,
-        Some(chunks.into())
+        ground.view.works().get(work).unwrap().at.left,
+        changed(&chunks)[0]
     );
     saved(&mut ground, chunks[0], true);
 
@@ -562,13 +656,64 @@ fn a_done_work_is_noted_until_its_chunks_are_saved() {
     assert!(!ground.view.area(area).unwrap().locks.is_empty());
     assert!(ground.go(work, usize::MAX, &mut random));
     assert_eq!(places.map(|at| ground.name(at)), ["andesite", "air"]);
-    ground.view.settle_work(work, [chunks[1]].into());
+    ground.view.settle_work(work, changed(&chunks[1..]));
     saved(&mut ground, chunks[1], true);
     assert_eq!(ground.view.works().iter().count(), 0);
 }
 
 #[test]
+fn after_a_crash_a_plot_stays_locked_for_the_next_work() {
+    let mut ground = Ground::new(5, 7);
+    let area = ground.area;
+    let plots = &mut ground.view.area_mut(area).unwrap().plots;
+    let plot = plots.insert(Plot::new(id(0, 0), 7, 0)).unwrap();
+    let first = (ground.view.move_plot((area, plot), (area, id(1, 1)), ASKED)).unwrap();
+    let mut works = vec![(first, ground.view.end_work(first).unwrap())];
+    let plot = ground.plots().at(id(1, 1)).unwrap();
+    let second = (ground.view.move_plot((area, plot), (area, id(0, 0)), ASKED)).unwrap();
+    works.push((second, ground.view.end_work(second).unwrap()));
+
+    // The first one was done, but not all of it saved.
+    let mut done = Work::clone(&works[0].1);
+    (done.is_prepared, done.is_settled) = (true, true);
+    works[0].1 = Arc::new(done);
+    for (number, work) in works {
+        ground
+            .view
+            .restore_work(number, Work::clone(&work))
+            .unwrap();
+    }
+    let by = |ground: &Ground| {
+        let locks = &ground.view.area(area).unwrap().locks;
+        [id(0, 0), id(1, 1)].map(|id| locks.by(id))
+    };
+    assert_eq!(by(&ground), [Some(first); 2]);
+    let unsaved = Left {
+        unsaved: [[0, 0]].into(),
+        ..Left::default()
+    };
+    ground.view.settle_work(first, [unsaved.clone(), unsaved]);
+    assert_eq!(by(&ground), [Some(second); 2]);
+    ground.view.end_work(first);
+    assert_eq!(by(&ground), [Some(second); 2]);
+    ground.view.end_work(second);
+    assert_eq!(by(&ground), [None; 2]);
+}
+
+#[test]
 fn records_keep_every_order() {
+    let place = |area: &str, unsaved: &[[i32; 2]]| Place {
+        area: area.into(),
+        lots: vec![
+            (id(-1, 2), crate::grid::Joins(0x12)),
+            (id(0, 2), crate::grid::Joins(0)),
+        ],
+        signs: vec![id(-1, 2)],
+        left: Left {
+            unsaved: unsaved.iter().copied().collect(),
+            quiet: unsaved.iter().map(|[x, z]| [x + 1, *z]).collect(),
+        },
+    };
     for order in [
         Order::Clear,
         Order::Delete,
@@ -583,22 +728,455 @@ fn records_keep_every_order() {
             seed: u64::MAX,
         },
         Order::Biome("minecraft:plains".into()),
+        Order::Copy { seed: 5 },
+        Order::Move { seed: 5 },
+        Order::Swap { seed: 5 },
+        Order::Save,
+        Order::Load {
+            file: "1-clear.ground".into(),
+            seed: 5,
+        },
     ] {
-        let work = Work {
-            area: "w:a".into(),
+        let has_goal = matches!(
             order,
-            lots: vec![
-                (id(-1, 2), crate::grid::Joins(0x12)),
-                (id(0, 2), crate::grid::Joins(0)),
-            ],
-            signs: vec![id(-1, 2)],
-            by: Some(1),
-            unsaved: Some([[1, -2], [3, 4]].into()),
+            Order::Copy { .. } | Order::Move { .. } | Order::Swap { .. }
+        );
+        let goal = |unsaved| has_goal.then(|| place("w:b", unsaved));
+        let begun = Work::new(order, place("w:a", &[]), goal(&[]), Some(1));
+        let mut kept = begun.clone();
+        (kept.has_backup, kept.is_prepared) = (true, false);
+        let mut prepared = kept.clone();
+        prepared.is_prepared = true;
+        let settled = Work {
+            is_prepared: true,
+            is_settled: true,
+            at: place("w:a", &[[1, -2], [3, 4]]),
+            goal: goal(&[[5, 6]]),
+            ..begun.clone()
         };
-        let text = work.write().unwrap();
-        assert_eq!(Work::read(&text).unwrap(), work, "{text}");
+        for work in [begun, kept, prepared, settled] {
+            let text = work.write().unwrap();
+            assert_eq!(Work::read(&text).unwrap(), work, "{text}");
+        }
     }
-    assert!(Work::read(r#"{"area":"a","order":"dig","lots":{}}"#).is_err());
+    for wrong in ["dig", "copy"] {
+        let text = format!(r#"{{"area":"a","order":"{wrong}","lots":{{}}}}"#);
+        assert!(Work::read(&text).is_err());
+    }
+}
+
+/// A plot as it lies in the world: each block with its biome and data, from its first corner on, and
+/// its beings.
+type Look = (Vec<(StateId, u16, Option<EncodedCompound>)>, Vec<Being>);
+/// Where it stands, and its data.
+type Being = ([i64; 3], EncodedCompound);
+
+/// Content that takes over biomes as well.
+fn with_biomes(y: i32) -> SectionContent {
+    let mut content = SectionContent::keep(y);
+    content.biomes_mut();
+    content
+}
+
+/// Names the first difference; a whole plot would be too much to read.
+fn assert_same(one: &Look, two: &Look, what: &str) {
+    let mut blocks = one.0.iter().zip(&two.0).enumerate();
+    let other = blocks.find(|(_, (one, two))| one != two);
+    assert!(other.is_none(), "{what}: {other:?}");
+    assert_eq!(one.1, two.1, "{what}");
+}
+
+impl Ground {
+    fn look(&mut self, ids: &[PlotId]) -> Look {
+        let grid = *self.blank.grid();
+        let first = grid.plot(ids[0]).min;
+        let mut blocks = Vec::new();
+        let mut beings = Vec::new();
+        let all = self.world.all_entities().clone();
+        for plan in ids.iter().map(|&id| grid.plot(id)) {
+            for y in 0..32 {
+                for (x, z) in (plan.min[0]..=plan.max[0])
+                    .flat_map(|x| (plan.min[1]..=plan.max[1]).map(move |z| (x, z)))
+                {
+                    let at = BlockPos::new(x, y, z);
+                    let old = souledit_core::world::OldWorld::section(&self.world, at.section());
+                    let old = old.unwrap();
+                    let data = old.block_entities.iter().find(|e| e.block == at.index());
+                    blocks.push((
+                        old.blocks.get(at.index()),
+                        old.biomes.as_ref().unwrap().get(at.index()).get(),
+                        data.map(|e| e.data.clone()),
+                    ));
+                }
+            }
+            for being in &all {
+                let at = being.block();
+                let is_in = (plan.min[0]..=plan.max[0]).contains(&at.x)
+                    && (plan.min[1]..=plan.max[1]).contains(&at.z);
+                if is_in {
+                    let from = [first[0], 0, first[1]];
+                    let pos = [0, 1, 2].map(|axis| {
+                        #[allow(clippy::cast_possible_truncation, reason = "a small world")]
+                        let pos = (being.pos[axis] * 4.0) as i64;
+                        pos - 4 * i64::from(from[axis])
+                    });
+                    beings.push((pos, being.data.clone()));
+                }
+            }
+        }
+        beings.sort_by(|one, two| (one.0, one.1.as_bytes()).cmp(&(two.0, two.1.as_bytes())));
+        (blocks, beings)
+    }
+
+    /// The walls and the sign of a plot that was claimed.
+    fn frame(&mut self, plot: PlotId, random: &mut Rng) {
+        let work = self.view.frame(self.area, &[plot], None).unwrap();
+        self.finish_any(work, random);
+    }
+
+    /// Things of all kinds on a plot: blocks, some with data, another biome, and beings, one of
+    /// them ridden.
+    fn furnish(&mut self, plot: PlotId, random: &mut Rng) {
+        let plan = self.blank.grid().plot(plot);
+        let size = (plan.max[0] - plan.min[0] + 1).cast_unsigned();
+        let text = |name: &str, value: String| -> Compound {
+            Compound::from_iter([(Box::from(name), Tag::String(value))])
+        };
+        for number in 0..30 {
+            let [x, z] =
+                [0, 1].map(|axis: usize| plan.min[axis] + random.below(size).cast_signed());
+            let at = BlockPos::new(x, random.below(28).cast_signed(), z);
+            self.world.set_biome(at, BiomeId::new(0).unwrap());
+            if number % 3 > 0 {
+                self.build(at, "andesite");
+                continue;
+            }
+            self.build(at, "oak_wall_sign");
+            let data = EncodedCompound::new(&text("holds", format!("{plot} {number}"))).unwrap();
+            let block = at.index();
+            self.world.set_block_entity(at, BlockEntity { block, data });
+        }
+        for number in 0..4 {
+            let uuid = u128::from(random.next_u64()) << 64 | number;
+            let [x, z] = [0, 1].map(|axis: usize| {
+                f64::from(plan.min[axis]) + f64::from(random.below(size * 4)) / 4.0
+            });
+            let mut data = text("id", format!("minecraft:being_{plot}_{number}"));
+            if number == 0 {
+                let mut rider = text("id", "minecraft:rider".to_owned());
+                rider.insert("UUID", Tag::IntArray(vec![1, 2, plot.x, plot.z]));
+                data.insert("Passengers", Tag::List(vec![Tag::Compound(rider)]));
+            }
+            self.world.all_entities().push(Entity {
+                uuid,
+                pos: [x, 11.25, z],
+                data: EncodedCompound::new(&data).unwrap(),
+            });
+        }
+    }
+
+    /// The same without the ids of riders, which are new in each place.
+    fn plain(mut look: Look) -> Look {
+        for (_, data) in &mut look.1 {
+            let limits = souledit_core::common::nbt::Limits::of_bytes(1 << 20);
+            let mut all = data.decode(limits).unwrap();
+            if let Some(Tag::List(riders)) = all.get_mut("Passengers") {
+                for rider in riders {
+                    if let Tag::Compound(rider) = rider {
+                        rider.insert("UUID", Tag::IntArray(Vec::new()));
+                        rider.insert("Pos", Tag::List(Vec::new()));
+                    }
+                }
+            }
+            *data = EncodedCompound::new(&all).unwrap();
+        }
+        look
+    }
+
+    /// Does a work, cut off after each number of chunks, and has each attempt begin with a world of
+    /// which only some chunks were saved.
+    fn crash_often(&mut self, work: WorkNo, random: &mut Rng) {
+        self.prepare(work);
+        let mut most = 0;
+        loop {
+            let before = self.world.clone();
+            if self.go(work, most, random) {
+                break;
+            }
+            if random.below(2) == 0 {
+                self.forget_chunks(&before, random);
+            }
+            most += 1 + most / 2;
+        }
+    }
+
+    /// Some chunks are as they were, together with the beings in them.
+    fn forget_chunks(&mut self, before: &SimWorld, random: &mut Rng) {
+        let [low, high] = edges(self.blank.grid()).map(|at| at >> 4);
+        let mut before = before.clone();
+        let old = before.all_entities().clone();
+        for (x, z) in (low..=high).flat_map(|x| (low..=high).map(move |z| (x, z))) {
+            if random.below(2) == 0 {
+                continue;
+            }
+            let chunk = ChunkPos::new(x, z);
+            let mut content: Vec<_> = SECTIONS.map(with_biomes).collect();
+            before.read(chunk, &mut content).unwrap();
+            self.world.write(chunk, &content).unwrap();
+            let is_here = |being: &Entity| being.chunk() == chunk;
+            let all = self.world.all_entities();
+            all.retain(|being| !is_here(being));
+            for being in old.iter().filter(|being| is_here(being)) {
+                // The server keeps only one with the same id.
+                if all.iter().all(|other| other.uuid != being.uuid) {
+                    all.push(being.clone());
+                }
+            }
+        }
+    }
+}
+
+const ASKED: Asked = Asked {
+    by: Some(9),
+    now_ms: 1_766_500_000_000,
+};
+
+#[test]
+fn plots_go_elsewhere_with_all_that_is_on_them() {
+    let mut random = Rng::new(124);
+    for (size, road) in [(4, 0), (5, 7), (16, 0), (19, 3), (30, 2)] {
+        for order in 0..3 {
+            let mut ground = Ground::new(size, road);
+            let area = ground.area;
+            let (from, to) = (id(0, 1), id(2, 0));
+            let untouched = ground.look(&[to]);
+            let mut own = Plot::new(from, 7, 0);
+            own.set_alias(Some("castle")).unwrap();
+            own.members.put(9, crate::plot::Role::Added).unwrap();
+            let place = ground.view.area_mut(area).unwrap();
+            let one = place.plots.insert(own).unwrap();
+            ground.frame(from, &mut random);
+            ground.furnish(from, &mut random);
+            let was = Ground::plain(ground.look(&[from]));
+            assert_eq!(was.1.len(), 4);
+            let work = match order {
+                0 => ground.view.copy_plot((area, one), (area, to), ASKED),
+                1 => {
+                    // A being nobody owns is in the way.
+                    let plan = ground.blank.grid().plot(to);
+                    let mut being = ground.world.all_entities()[0].clone();
+                    being.uuid = 5;
+                    being.pos = [f64::from(plan.min[0]), 11.0, f64::from(plan.min[1])];
+                    ground.world.all_entities().push(being);
+                    ground.view.move_plot((area, one), (area, to), ASKED)
+                }
+                _ => {
+                    let place = ground.view.area_mut(area).unwrap();
+                    let two = place.plots.insert(Plot::new(to, 8, 0)).unwrap();
+                    ground.frame(to, &mut random);
+                    ground.furnish(to, &mut random);
+                    ground.view.swap_plots((area, one), (area, two), ASKED)
+                }
+            };
+            let other = Ground::plain(ground.look(&[to]));
+            let work = work.unwrap();
+            assert_eq!(
+                ground
+                    .view
+                    .clone()
+                    .clear(area, ground.plots().at(to).unwrap(), None),
+                Err(WorkError::Busy(work))
+            );
+            ground.crash_often(work, &mut random);
+            let now = [from, to].map(|id| Ground::plain(ground.look(&[id])));
+            let source = match order {
+                0 => &was,
+                1 => &untouched,
+                _ => &other,
+            };
+            assert!(now[1] == was, "{size} {road} {order}: not all has come");
+            assert!(
+                now[0] == *source,
+                "{size} {road} {order}: wrong ground is left"
+            );
+
+            // Roads, walls and signs belong to the plots as they are now.
+            let grid = *ground.blank.grid();
+            let shift = |at: BlockPos, from, to| {
+                let [from, to] = [from, to].map(|id| grid.plot(id).min);
+                at.offset([to[0] - from[0], 0, to[1] - from[1]])
+            };
+            let is_on =
+                |at: BlockPos, plot| grid.find(at.x, at.z) == Some((plot, crate::grid::Part::Plot));
+            let mut built = HashMap::new();
+            for (at, state) in std::mem::take(&mut ground.built) {
+                if is_on(at, from) {
+                    built.insert(shift(at, from, to), state);
+                }
+                if order == 0 {
+                    built.insert(at, state);
+                } else if is_on(at, to) {
+                    built.insert(shift(at, to, from), state);
+                }
+            }
+            ground.built = built;
+            ground.view.end_work(work).unwrap();
+            ground.check();
+
+            // What does not lie on the ground.
+            let show = |id| {
+                ground
+                    .plots()
+                    .at(id)
+                    .and_then(|plot| ground.plots().get(plot))
+            };
+            let goal = show(to).unwrap();
+            assert!(goal.is_owner(if order == 0 { 9 } else { 7 }));
+            assert_eq!(goal.alias().is_some(), order > 0);
+            assert_eq!(goal.members.is_empty(), order == 0);
+            assert_eq!(show(from).is_some_and(|plot| plot.is_owner(7)), order == 0);
+        }
+    }
+}
+
+#[test]
+fn merged_plots_can_be_copied_only() {
+    let mut random = Rng::new(6);
+    let mut ground = Ground::new(6, 3);
+    let area = ground.area;
+    for x in 0..2 {
+        let plots = &mut ground.view.area_mut(area).unwrap().plots;
+        plots.insert(Plot::new(id(x, 0), 7, 0)).unwrap();
+    }
+    let joins = [(id(0, 0), Side::East)];
+    let work = ground.view.merge(area, &joins, true, None).unwrap();
+    ground.finish_any(work, &mut random);
+    for x in 0..2 {
+        ground.furnish(id(x, 0), &mut random);
+    }
+    let between = ground.blank.grid().plot(id(0, 0)).max[0] + 2;
+    let z = ground.blank.grid().plot(id(0, 0)).min[1];
+    ground.build(BlockPos::new(between, FLOOR + 1, z), "andesite");
+    let plot = ground.plots().at(id(0, 0)).unwrap();
+    let mut other = ground.view.clone();
+    assert_eq!(
+        other.move_plot((area, plot), (area, id(0, 2)), ASKED),
+        Err(WorkError::Merged)
+    );
+    let onto_itself = other.copy_plot((area, plot), (area, id(1, 0)), ASKED);
+    let taken = crate::set::ChangeError::Taken(id(1, 0));
+    assert_eq!(onto_itself, Err(WorkError::Change(taken)));
+
+    let work = ground.view.copy_plot((area, plot), (area, id(1, 2)), ASKED);
+    let was = Ground::plain(ground.look(&[id(0, 0), id(1, 0)]));
+    ground.crash_often(work.unwrap(), &mut random);
+    let now = Ground::plain(ground.look(&[id(1, 2), id(2, 2)]));
+    assert_same(&now, &was, "the copy");
+    let road = ground.blank.grid().plot(id(1, 2));
+    let at = BlockPos::new(road.max[0] + 2, FLOOR + 1, road.min[1]);
+    assert_eq!(ground.name(at), "andesite", "the former road as well");
+}
+
+#[test]
+fn a_backup_brings_everything_back() {
+    let mut random = Rng::new(7);
+    let mut ground = Ground::new(19, 7);
+    let area = ground.area;
+    let plots = &mut ground.view.area_mut(area).unwrap().plots;
+    let plot = plots.insert(Plot::new(id(1, 1), 7, 0)).unwrap();
+    let untouched = ground.look(&[id(1, 1)]);
+    let file = |ground: &Ground| Keeper::path(&ground.kept(Which::Here));
+
+    // Of untouched ground.
+    let work = ground.view.save_plot(area, plot, None).unwrap();
+    assert!(ground.go(work, usize::MAX, &mut random));
+    ground.view.end_work(work);
+    let empty = std::fs::read(file(&ground)).unwrap();
+    assert!(empty.len() < 1000, "{}", empty.len());
+
+    ground.furnish(id(1, 1), &mut random);
+    let was = Ground::plain(ground.look(&[id(1, 1)]));
+    let work = ground.view.clear(area, plot, None).unwrap();
+    ground.view.keep_backup(work);
+    ground.crash_often(work, &mut random);
+    ground.view.end_work(work);
+    assert_same(&ground.look(&[id(1, 1)]), &untouched, "cleared");
+    let full = std::fs::read(file(&ground)).unwrap();
+
+    ground.furnish(id(1, 1), &mut random);
+    for (content, expected) in [(full, was), (empty, untouched)] {
+        let load = ground.view.load_plot(area, id(1, 1), "x", ASKED).unwrap();
+        ground.view.prepared_work(load);
+        std::fs::write(file(&ground), content).unwrap();
+        for round in 0.. {
+            if ground.go(load, round, &mut random) {
+                break;
+            }
+        }
+        ground.view.end_work(load);
+        let now = Ground::plain(ground.look(&[id(1, 1)]));
+        assert_same(&now, &expected, "brought back");
+    }
+}
+
+#[test]
+fn what_was_saved_of_a_moved_plot_is_not_brought_again() {
+    let mut random = Rng::new(8);
+    let mut ground = Ground::new(40, 7);
+    let area = ground.area;
+    let plots = &mut ground.view.area_mut(area).unwrap().plots;
+    let plot = plots.insert(Plot::new(id(0, 0), 7, 0)).unwrap();
+    ground.furnish(id(0, 0), &mut random);
+    let was = Ground::plain(ground.look(&[id(0, 0)]));
+    let before = ground.world.clone();
+    let work = ground.view.move_plot((area, plot), (area, id(1, 1)), ASKED);
+    let work = work.unwrap();
+    assert!(ground.go(work, usize::MAX, &mut random));
+
+    // Half of the goal is saved, with a being that has gone since. Then the server crashes.
+    let plan = ground.blank.grid().plot(id(1, 1));
+    let chunks = |min: [i32; 2], max: [i32; 2]| {
+        (min[0] >> 4..=max[0] >> 4)
+            .flat_map(move |x| (min[1] >> 4..=max[1] >> 4).map(move |z| [x, z]))
+    };
+    let own = ground.blank.grid().plot(id(0, 0));
+    let middle = (plan.min[0] + 20) >> 4;
+    let is_saved = |chunk: &[i32; 2]| chunk[0] <= middle;
+    let goal: std::collections::BTreeSet<_> = chunks(plan.min, plan.max).collect();
+    let is_there = |being: &Entity| goal.contains(&[being.chunk().x, being.chunk().z]);
+    let mut left = ground.world.all_entities().clone();
+    let gone = left
+        .iter()
+        .position(|being| is_there(being) && is_saved(&[being.chunk().x, being.chunk().z]));
+    left.remove(gone.expect("one of the beings is in the saved half"));
+    let mut after = ground.world.clone();
+    ground.world = before.clone();
+    for &[x, z] in goal.iter().filter(|chunk| is_saved(chunk)) {
+        let mut content: Vec<_> = SECTIONS.map(with_biomes).collect();
+        after.read(ChunkPos::new(x, z), &mut content).unwrap();
+        ground.world.write(ChunkPos::new(x, z), &content).unwrap();
+    }
+    let all = ground.world.all_entities();
+    all.extend(
+        left.into_iter()
+            .filter(|being| is_there(being) && is_saved(&[being.chunk().x, being.chunk().z])),
+    );
+    let unsaved = |chunks: Vec<[i32; 2]>| Left {
+        unsaved: chunks.into_iter().collect(),
+        ..Left::default()
+    };
+    let rest = goal.iter().copied().filter(|chunk| !is_saved(chunk));
+    let settled = [
+        unsaved(chunks(own.min.map(|at| at - 1), own.max.map(|at| at + 1)).collect()),
+        unsaved(rest.collect()),
+    ];
+    ground.view.settle_work(work, settled);
+    assert!(ground.view.area(area).unwrap().locks.is_empty());
+    assert!(ground.go(work, usize::MAX, &mut random));
+    let now = Ground::plain(ground.look(&[id(1, 1)]));
+    assert_eq!(now.1.len(), was.1.len() - 1);
+    assert_eq!(ground.world.all_entities().len(), now.1.len());
+    assert_same(&(now.0, Vec::new()), &(was.0, Vec::new()), "moved");
 }
 
 #[test]
@@ -633,7 +1211,7 @@ fn what_unlinking_destroys_is_counted() {
         let plot = place.plots.at(id(0, 0)).unwrap();
         let (losses, count) = Losses::new(place, place.plots.get(plot).unwrap(), &with);
         for chunk in losses.chunks().unwrap() {
-            let mut new: Vec<_> = SECTIONS.map(SectionContent::keep).collect();
+            let mut new: Vec<_> = SECTIONS.map(with_biomes).collect();
             losses.compute(chunk, &ground.world, &mut new);
         }
         let count = count.load(std::sync::atomic::Ordering::Relaxed);
