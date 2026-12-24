@@ -8,7 +8,7 @@ use soulkit_protect_server::movement::{Step, Way};
 use soulkit_server::sdk::{
     Concurrent, ConcurrentPlugin, Ctx, Load, Owner, Result, error, scheduler,
 };
-use soulplots_core::outside::{self, ASK, CROSSED, GROUND, Lines, PLOT};
+use soulplots_core::outside::{self, ASK, CLUSTER, CROSSED, GROUND, Lines, PLOT};
 use soulplots_core::view::View;
 use soulplots_core::work::Work;
 
@@ -21,6 +21,7 @@ const TOLD: usize = 100;
 pub struct Events {
     ask: u32,
     plot: u32,
+    cluster: u32,
     ground: u32,
     crossed: u32,
 }
@@ -31,6 +32,7 @@ impl Events {
         Ok(Self {
             ask: load.event_kind(ASK)?,
             plot: load.event_kind(PLOT)?,
+            cluster: load.event_kind(CLUSTER)?,
             ground: load.event_kind(GROUND)?,
             crossed: load.event_kind(CROSSED)?,
         })
@@ -46,9 +48,10 @@ impl Events {
         })
     }
 
-    /// Tells what is different in the plots, a moment later.
+    /// Tells what is different in the plots and clusters, a moment later.
     pub fn changed(self, old: &View, new: &View) {
         Self::tell(self.plot, outside::changes(old, new, TOLD));
+        Self::tell(self.cluster, outside::cluster_changes(old, new));
     }
 
     /// Tells that a work on the ground is done, a moment later.

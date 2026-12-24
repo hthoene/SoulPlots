@@ -17,6 +17,7 @@ mod begin;
     reason = "the command has the name of its section"
 )]
 mod claim;
+mod cluster;
 pub mod file;
 mod find;
 mod flag;
@@ -201,6 +202,7 @@ pub const COMMANDS: command::Commands<SoulPlots> = &[
     social::COMMANDS,
     road::COMMANDS,
     setup::COMMANDS,
+    cluster::COMMANDS,
     admin::COMMANDS,
 ];
 
@@ -283,6 +285,10 @@ mod tests {
             "region",
             "regenallroads",
             "stop",
+            "cluster",
+            "create",
+            "resize",
+            "helpers",
         ];
         check_random_lines(COMMANDS, &anna, &words);
     }

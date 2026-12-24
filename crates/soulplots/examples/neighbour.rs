@@ -19,7 +19,12 @@ use soulkit_server::sdk::{
 /// What SoulPlots asks before it does something.
 const ASK: &str = "soulplots:ask";
 /// What it only tells.
-const TOLD: [&str; 3] = ["soulplots:plot", "soulplots:ground", "soulplots:crossed"];
+const TOLD: [&str; 4] = [
+    "soulplots:plot",
+    "soulplots:cluster",
+    "soulplots:ground",
+    "soulplots:crossed",
+];
 
 /// The plugin.
 struct Neighbour {

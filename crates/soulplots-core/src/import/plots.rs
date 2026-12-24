@@ -428,10 +428,7 @@ impl<R: Read + Seek> Tables<'_, R> {
                     lost.say(&name, Message::new("import.cluster.no-area"));
                     return;
                 };
-                let limits = Limits {
-                    min: PlotId::new(ax.min(bx), az.min(bz)),
-                    max: PlotId::new(ax.max(bx), az.max(bz)),
-                };
+                let limits = Limits::between(PlotId::new(ax, az), PlotId::new(bx, bz));
                 let cluster = Cluster::new(&number.to_string(), owner, limits);
                 found.insert(number, (area, cluster));
             },
@@ -445,12 +442,16 @@ impl<R: Read + Seek> Tables<'_, R> {
                 if let Some(alias) = alias.text().filter(|alias| !alias.is_empty()) {
                     cluster.name = alias.into();
                 }
-                if position
-                    .text()
-                    .is_some_and(|text| !text.eq_ignore_ascii_case("default"))
-                {
-                    let what = Message::new("import.cluster.home").arg(&*cluster.name);
-                    lost.say(name(view, *area), what);
+                let position = position.text().unwrap_or_default().trim();
+                let is_set = !position.is_empty() && !position.eq_ignore_ascii_case("default");
+                let grid = view.area(*area).map(|area| area.plots.grid());
+                if let Some(grid) = grid.filter(|_| is_set) {
+                    let home = home(position).filter(|home| cluster.has_inside(home, grid));
+                    if home.is_none() {
+                        let what = Message::new("import.cluster.home").arg(&*cluster.name);
+                        lost.say(name(view, *area), what.arg(position));
+                    }
+                    cluster.home = home;
                 }
             })?;
         for (which, is_helper) in [("_helpers", true), ("_invited", false)] {

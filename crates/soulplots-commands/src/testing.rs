@@ -48,9 +48,9 @@ const WORLD: WorldKey = WorldKey {
     generation: 1,
 };
 /// Permissions with a number behind them.
-const NUMBERED: [&str; 5] = ["plot", "merge", "trust", "add", "deny"];
+const NUMBERED: [&str; 6] = ["plot", "merge", "trust", "add", "deny", "cluster"];
 /// What only admins have.
-const ADMIN: [&str; 42] = [
+const ADMIN: [&str; 52] = [
     "soulplots.admin.components.other",
     "soulplots.admin.music.other",
     "soulplots.admin",
@@ -93,6 +93,16 @@ const ADMIN: [&str; 42] = [
     "soulplots.admin.caps.other",
     "soulplots.grant.add",
     "soulplots.worldedit.bypass",
+    "soulplots.cluster.create.other",
+    "soulplots.cluster.delete.other",
+    "soulplots.cluster.resize.other",
+    "soulplots.cluster.resize.expand",
+    "soulplots.cluster.resize.shrink",
+    "soulplots.cluster.invite.other",
+    "soulplots.cluster.kick.other",
+    "soulplots.cluster.helpers.other",
+    "soulplots.cluster.tp.other",
+    "soulplots.cluster.sethome.other",
 ];
 
 /// The texts as players see them.

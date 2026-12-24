@@ -52,7 +52,6 @@ What you and your players have built stays as it is. Only chunks nobody has visi
 | Areas of the types `PARTIAL` and `AUGMENTED`, which lie in ordinary worlds | not there yet; their plots are left out and named |
 | `components.yml` | not taken over: describe your blocks in `components.toml` |
 | `templates/` | not there yet |
-| The home of a cluster | clusters have none here |
 | Rules of `auto-clear` with a `threshold` | SoulPlots cannot tell how much was built. Without that condition the rule would clear all old plots, so it is left out |
 | Language files | the texts are SoulPlots' own |
 | `user_cache.db` | names come from the server |
@@ -72,6 +71,7 @@ Flags SoulPlots does not know, such as those other plugins have added, are kept 
 | `clear`, `copy`, `move`, `swap`, `merge`, `unlink`, `confirm` | the same |
 | `rate`, `like`, `dislike`, `comment`, `inbox` | the same |
 | `schematic`, `backup`, `createroadschematic`, `debugroadregen` | the same |
+| `cluster` | the same commands; plots stay their owners', also of players who are kicked from the cluster |
 | `regenallroads` | the same, and `regenallroads stop` |
 | `download` | writes a file into a folder of your server and uploads nothing |
 | `setup`, `area create`, `list`, `info`, `tp`, `regen` | the same, without a restart |
@@ -80,7 +80,7 @@ Flags SoulPlots does not know, such as those other plugins have added, are kept 
 | none | `import`, `import areas`, `import agree`: [step by step](#step-by-step) |
 | `debug` | also shows works and what is awake |
 | `database` | `export`, `backup` and `check` instead of `sqlite` and `mysql` |
-| `area single`, `target`, `cluster`, `condense`, `trim`, `template`, `uuidconvert` | [not there yet](#not-there-yet) |
+| `area single`, `target`, `condense`, `trim`, `template`, `uuidconvert` | [not there yet](#not-there-yet) |
 | `save`, `load`, `debugexec`, `debugpaste` and other tools of its developers | [left out](#left-out-for-good) |
 
 ## Flags
@@ -203,7 +203,6 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 | What | State |
 |---|---|
 | Single plots from a selection (`/plot area single`) | right after the first release |
-| Managing clusters | their rule about who may claim is there |
 | `condense`, `template`, `download world`, `uuidconvert`, taking over PlotSquared's backups, limits for each chunk (`chunk-processor`), analysis of plots (`threshold`) | later |
 | The settings `worldedit-restrictions`, `per-user-locale` and `default-locale` in `enabled-components`, `always-show-explosions` and `scientific` in `general`, `creature-spawn`, `spawner-spawn` and `cancel-chunk-spawn` in `paper-components` | later. Until then everybody reads the language of their client where there is a file for it |
 | `soulplots.permpack.*` | wait for Soulshale: a permission that is denied cannot be told from one nobody has set |
