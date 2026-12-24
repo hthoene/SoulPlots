@@ -690,6 +690,8 @@ Makes the ground of the area you are in anew, if it lies inside of another world
 
 - Also: `/plot world regen`
 - Permission: `soulplots.area.regen`
+- Only for players in the game
+
 ## Clusters
 
 Rectangles of plots in which only their owner, helpers and invited players claim. How many a player can have, a permission such as `soulplots.cluster.2` says.
