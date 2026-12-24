@@ -63,9 +63,7 @@ pub(super) fn judge(
     }
     match at.place {
         Place::Road => road(rule, case, &area.rules)?,
-        Place::Unowned(_) if rule.way != Way::Rights(Guests::Everybody) => {
-            return Err(Why::Unowned);
-        }
+        Place::Unowned(_) if !may_unowned(rule.way, &area.rules) => return Err(Why::Unowned),
         // Without an owner only the area's own flags are there.
         Place::Unowned(_) => switches(rule, &area.rules, &flag::Flags::default())?,
         Place::Plot(number) => {
@@ -81,6 +79,16 @@ pub(super) fn judge(
         return Err(Why::Crosses);
     }
     Ok(())
+}
+
+/// Whether anybody may do it on a plot without an owner.
+#[inline]
+fn may_unowned(way: Way, rules: &Rules) -> bool {
+    match way {
+        Way::Rights(Guests::Everybody) => true,
+        Way::Rights(Guests::Placing) => rules.has_things_unowned,
+        _ => false,
+    }
 }
 
 /// What has to be on or off for everybody.
@@ -122,6 +130,11 @@ fn owned(
     let Way::Rights(guests) = rule.way else {
         return Ok(());
     };
+    if let (Some(flag), Subject::Place(_) | Subject::Unknown) = (rule.needs_by_itself, case.subject)
+        && !rules.flags.is_on(&plot.flags, flag)
+    {
+        return Err(Why::Flag(flag));
+    }
     if rule.is_building && rules.done_restricts_building && plot.flags.has(flag::DONE) {
         return Err(Why::Done(number));
     }

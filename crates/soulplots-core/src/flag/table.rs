@@ -224,6 +224,11 @@ impl Defaults {
     pub fn has_block(&self, own: &Flags, flag: Flag, block: BlockState) -> bool {
         matches!(self.value(own, flag), Some(Value::Blocks(list)) if list.has(block))
     }
+
+    /// The same for a block of which only the name is known, without `minecraft:`.
+    pub fn names_block(&self, own: &Flags, flag: Flag, block: &str) -> bool {
+        matches!(self.value(own, flag), Some(Value::Blocks(list)) if list.names(block))
+    }
 }
 
 #[cfg(test)]

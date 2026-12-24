@@ -5,9 +5,9 @@ use std::sync::Arc;
 use souledit_core::common::state::{
     DataVersion, StateId, StateInfo, StateTable, StateTableBuilder,
 };
-use soulkit::pos::BlockPos;
+use soulkit::pos::{BlockBox, BlockPos};
 use soulkit::testing::Rng;
-use soulkit_protect::catalog::Kind;
+use soulkit_protect::catalog::{Harm, Kind};
 use soulkit_protect::{
     Action, Being, Blast, BlockState, Case, Ground, Origin, Spot, Subject, What, ask,
 };
@@ -34,9 +34,19 @@ const GUEST: u128 = 6;
 const STONE: What = What::Block(BlockState(0));
 const LEVER: What = What::Block(BlockState(1));
 
+const fn being(kind: Kind, harm: Harm) -> Being {
+    Being {
+        kind,
+        harm,
+        is_tame: false,
+        number: 0,
+        id: 0,
+    }
+}
+
 fn blocks() -> StateTable {
     let mut table = StateTableBuilder::new(DataVersion(1));
-    for (number, name) in (0..).zip(["minecraft:stone", "minecraft:lever"]) {
+    for (number, name) in (0..).zip(["minecraft:stone", "minecraft:lever", "minecraft:fire"]) {
         let id = StateId::new(number).unwrap();
         let info = StateInfo {
             text: name.to_owned(),
@@ -198,15 +208,104 @@ fn flags_let_strangers_do_what_they_name() {
     town.flag(flag::DROP_PROTECTION, "true");
     assert!(town.ask(GUEST, Action::PickUp, What::Nothing).is_err());
     assert_eq!(town.ask(TRUSTED, Action::PickUp, What::Nothing), Ok(()));
+}
 
-    let boat = What::Being(Being {
-        kind: Kind::Boat,
-        number: 0,
-        id: 0,
-    });
-    assert!(town.ask(GUEST, Action::Mount, boat).is_err());
-    town.flag(flag::VEHICLE_USE, "true");
-    assert_eq!(town.ask(GUEST, Action::Mount, boat), Ok(()));
+/// The same click needs another flag for each kind of being, and so does the same action.
+#[test]
+fn beings_and_things_have_flags_of_their_own() {
+    let animal = being(Kind::Other, Harm::Animal);
+    let tame = animal.tamed(true);
+    let monster = being(Kind::Other, Harm::Monster);
+    let horse = being(Kind::Steed, Harm::Animal);
+    let cube = being(Kind::SulfurCube, Harm::Monster);
+    let boat = being(Kind::ChestBoat, Harm::Vehicle);
+    let cushion = being(Kind::Cushion, Harm::Cushion);
+    let frame = being(Kind::Hanging, Harm::Frame);
+    let table = [
+        (Action::UseBeing, animal, flag::ANIMAL_INTERACT),
+        (Action::UseBeing, tame, flag::ANIMAL_INTERACT),
+        (Action::UseBeing, tame, flag::TAMED_INTERACT),
+        (Action::UseBeing, monster, flag::HOSTILE_INTERACT),
+        (Action::Mount, horse, flag::ANIMAL_INTERACT),
+        (
+            Action::OpenContainer,
+            horse.tamed(true),
+            flag::TAMED_INTERACT,
+        ),
+        (Action::LightTnt, cube, flag::HOSTILE_INTERACT),
+        (Action::Mount, boat, flag::VEHICLE_USE),
+        (Action::OpenContainer, boat, flag::VEHICLE_USE),
+        (Action::PlaceThing, cushion, flag::MISC_PLACE),
+        (Action::PlaceThing, frame, flag::HANGING_PLACE),
+        (Action::BreakHanging, cushion, flag::MISC_BREAK),
+        (Action::BreakHanging, frame, flag::HANGING_BREAK),
+    ];
+    for (action, being, wanted) in table {
+        for (_, _, flag) in table {
+            let mut town = Town::new(4);
+            town.flag(flag, "true");
+            let is_ok = town.ask(GUEST, action, What::Being(being)).is_ok();
+            // Animals' flag covers tame ones, too.
+            let is_wider = being.is_tame && flag == flag::ANIMAL_INTERACT;
+            let is_wanted = is_wider || table.contains(&(action, being, flag));
+            assert_eq!(is_ok, is_wanted, "{action:?} {wanted:?} {flag:?}");
+        }
+    }
+    let mut town = Town::new(4);
+    town.flag(flag::USE, "lever");
+    assert_eq!(town.ask(GUEST, Action::OpenContainer, LEVER), Ok(()));
+    assert!(town.ask(GUEST, Action::PlaceThing, LEVER).is_err());
+    town.flag(flag::MISC_PLACE, "true");
+    assert_eq!(town.ask(GUEST, Action::PlaceThing, LEVER), Ok(()));
+    let unowned = |town: &Town| {
+        town.ask_at(GUEST, Action::PlaceThing, What::Being(cushion), 33)
+            .is_ok()
+    };
+    assert!(!unowned(&town));
+    town.rules().has_things_unowned = true;
+    assert!(unowned(&town));
+}
+
+#[test]
+fn whoever_lights_something_needs_fire_in_the_list() {
+    let mut town = Town::new(4);
+    let light = |town: &Town| town.ask(GUEST, Action::Light, STONE).is_ok();
+    town.flag(flag::PLACE, "stone");
+    assert!(!light(&town));
+    town.flag(flag::PLACE, "stone,fire");
+    assert!(light(&town));
+    town.flag(flag::BLOCK_IGNITION, "false");
+    assert!(!light(&town));
+}
+
+#[test]
+fn mobs_trample_only_where_they_may_change_blocks() {
+    let mut town = Town::new(4);
+    let refused = Err(Why::Flag(flag::ENTITY_CHANGE_BLOCK));
+    assert_eq!(town.act(Action::Trample, 5, &[5]), refused);
+    assert_eq!(town.ask(ADDED, Action::Trample, STONE), Ok(()));
+    town.flag(flag::ENTITY_CHANGE_BLOCK, "true");
+    assert_eq!(town.act(Action::Trample, 5, &[5]), Ok(()));
+    assert!(town.ask(GUEST, Action::Trample, STONE).is_err());
+}
+
+/// Hoppers in the middle of a plot are not even asked, whoever moves the item.
+#[test]
+fn inside_one_plot_items_move_unasked() {
+    let mut town = Town::new(4);
+    let is_asked = |town: &Town, x| {
+        let ground = Protection::new(&town.view, KEY, &|_| true).unwrap();
+        let around = BlockBox::new(at(x), at(x)).grown(1);
+        ground.spot(Action::MoveItem, around).is_some()
+    };
+    // Block 11 is the last one of the plot; the road follows, then plot 2;1 from 16 on.
+    assert!(!is_asked(&town, 10) && !is_asked(&town, 17));
+    assert!(is_asked(&town, 11) && is_asked(&town, 13) && is_asked(&town, 32));
+    town.area()
+        .locks
+        .lock([PlotId::new(1, 1)], WorkNo(9))
+        .unwrap();
+    assert!(is_asked(&town, 10));
 }
 
 #[test]
@@ -485,7 +584,7 @@ fn a_row_of_blocks_is_judged_like_each_block() {
         let row: Vec<_> = (0..8)
             .map(|step| start.offset([step * 2, 0, step]))
             .collect();
-        let near = ground.spot(case.action, soulkit::pos::BlockBox::new(start, row[7]));
+        let near = ground.spot(case.action, BlockBox::new(start, row[7]));
         let Some(near) = near else { continue };
         let single: Vec<_> = row.iter().map(|&at| near.may(&case, &[at])).collect();
         let first = single.iter().find(|answer| answer.is_err());

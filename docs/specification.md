@@ -278,10 +278,10 @@ The catalogue of actions (what is a door, a container, a vehicle, an animal; who
 | walk through a tripwire | always permitted **[O4]** |
 | set off a sculk sensor | `sculk-sensor-interact` [RN 7.0.0]; refused silently |
 | fill or empty a cauldron, put food on a campfire, put out a candle, light TNT, shear a pumpkin, bone meal on a crop | `use` with this block **[O4]** |
-| change a block with what one holds: tools on earth, grass and logs, bone meal on earth, wax on copper, an ender eye into its frame, lighting a candle or campfire | *not* by `use`; needs building rights **[O4]** |
+| change a block with what one holds: tools on earth, grass and logs, bone meal on earth, wax on copper, an ender eye into its frame, lighting a candle or campfire | *not* by `use`; needs building rights **[O4]**. A campfire is lit like a fire, so `place` with `fire` permits it, too **[A]** |
 | edit or colour a sign | `edit-sign`; `use` with the sign is not enough [RN 7.2.1] |
 | take a book from a lectern | `use` with the lectern, but not if `lectern-read-book` is true |
-| light a fire | `place` with fire **[A]**; `block-ignition` false stops everybody |
+| light a fire | `place` with `fire` in its list, whatever block is clicked **[A]**; `block-ignition` false stops everybody |
 
 `use '#signs'` lets strangers use shops made of signs, the original's own advice [CS].
 
@@ -329,12 +329,12 @@ The rule behind all rows: a thing belongs to the plot it is in; the road, walls 
 | Pistons placed over the edge by an edit | Stopped the same way. In the original only with `redstone.detect-invalid-edge-pistons` [S]; for us it costs nothing extra, because every piston is asked anyway. |
 | **Water and lava** | Flow only inside their plot, never over the wall, on the road or into a neighbour **[O6]**. `liquid-flow` disabled stops them inside, too; enabled lets them flow where the area forbids it. On the road they stand still; also as wall or border, for which `/plot set border water` may choose them [IS 4925]. Flowing water carries no being out of the plot past a cap **[A]**. Below the lowest and above the highest height to build at, the same holds [IS 3582]. |
 | **Dispenser** | May place, light or empty only inside its plot, whatever the item is: buckets, boats, armour stands, spawn eggs (only with `event.spawn.egg`), TNT, and items whose data (`dispense_behavior`, since 26.4) makes the dispenser do something. Arrows from it carry its plot. |
-| **Hopper** | Pulls and pushes only inside its plot; on refusal nothing moves, and nothing breaks **[A]**. |
+| **Hopper** | Pulls and pushes only inside its plot; on refusal nothing moves, and nothing breaks **[A]**. A minecart with a hopper takes items as long as it and the container are well inside one plot, whoever pushed it there **[A]**. |
 | **Explosion** | Destroys blocks only with `explosion` true, and only in the (merged) plot where it started: the road, the wall and other plots stay, even if `explosion` is on there, too. Beings and players are hurt only with `pve` true, the owner as well, and only in this plot **[O6]**. TNT, a minecart or a sulfur cube with TNT that moved into another plot after it was lit or put down breaks nothing there **[A]**; a wither breaks no wall [IS 4049]. With `general.always-show-explosions` the effect is seen even if nothing breaks [S]. |
 | **Falling sand, anvils, dripstone, sulfur spikes, icicles** | Fall inside their plot, over a merged plot's former road too. Over the wall, the road or another plot they disappear, without an item **[O6]**; also when they come through a portal. |
 | **Trees, huge mushrooms** | Only the blocks inside the plot grow. *Until Soulshale names the blocks of a growing tree, one that would cross the border does not grow at all.* |
 | **Bone meal, grass, vines, mycelium, sculk, fire** | Spread only inside the plot, each with its own flag (7.3). |
-| **Arrow, potion, trident** | The shooter counts at the place of the hit. A cloud harms only beings in the plot where it lies **[A]**. |
+| **Arrow, potion, trident** | The shooter counts at the place of the hit; a cloud belongs to whoever threw it, so it harms nobody whom they may not hurt there **[A]**. |
 | **Mob that walks out** | With `paper-components.entity-pathing` (on by default) mobs plan no way out of their plot [S]. That holds most animals and monsters, not those that fly or drift freely, such as ghasts, bats and squids, nor endermen (tried, section 13.1 of the plan). A mob that gets out in spite of that is removed on the road only if the area says so (17.7). |
 | **Copper golem, jukebox under a chest** | As a hopper. *Waits for events of Soulshale;* until then only `entity-pathing` keeps golems in their plot. |
 | **Boat, minecart** | May not leave the plot with nobody in it **[A]** [IS 1633]. Guests can push them by walking into them, as in the original [IS 3552]; `strict.pushing-vehicles` closes that (20.4). With a rider: the rider's rights at the new place count. |
@@ -391,7 +391,7 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 | `keep-inventory` | no | nothing is lost on dying |
 | `explosion` | no | explosions break blocks |
 | `block-burn`, `block-ignition` | no, yes | fire destroys blocks; fire can be lit |
-| `mob-break`, `mob-place`, `entity-change-block` | no | beings break, place or change blocks |
+| `mob-break`, `mob-place`, `entity-change-block` | no | beings break, place or change blocks; trampling farmland is a change **[A]** |
 | `projectile-change-block` | no | projectiles change blocks (light TNT, break pots) [RN 7.3.0] |
 | `tile-drop` | yes | broken blocks drop items [RN 7.3.7] |
 | `item-drop` | yes | players may drop items |

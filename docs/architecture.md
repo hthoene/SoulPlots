@@ -118,7 +118,7 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 
 | From | What | State | Package |
 |---|---|---|---|
-| **SoulKit** `soulkit`, `soulkit-server` | commands, settings, messages, the palette of colours, files, `Kit`, `Soon`, background work | there, version 0.1.18 | |
+| **SoulKit** `soulkit`, `soulkit-server` | commands, settings, messages, the palette of colours, files, `Kit`, `Soon`, background work | there, version 0.2.0 | |
 | | an argument before the subcommand, names of two words, several players in one argument, confirming, sections with free names, writing one setting back | there: `command::Before`, `command::players::SomePlayers`, `Call::confirm`, `config::Named`, `Current::change` | **K3** |
 | | data per player (8.4) | there: `PlayerData`, `soulkit::records` | **K4** |
 | | `soulkit-protect`, `soulkit-protect-server` | there, moved from SoulGuard with version 0.1.17 | **P1** |

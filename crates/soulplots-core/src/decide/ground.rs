@@ -62,6 +62,27 @@ impl<'a> Protection<'a> {
     }
 }
 
+impl Protection<'_> {
+    /// Whether a box of at least three blocks each way lies inside one plot that has an owner and
+    /// on which no work runs. A smaller one does not tell what stands beside the place: the
+    /// machine can be next door.
+    fn is_in_one_plot(&self, within: &BlockBox) -> bool {
+        let (from, to) = (within.min(), within.max());
+        if to.x - from.x < 2 || to.z - from.z < 2 {
+            return false;
+        }
+        let [low, high] = [from, to].map(|corner| self.find(corner));
+        let Some((_, area)) = low.area else {
+            return false;
+        };
+        matches!(low.place, Place::Plot(_))
+            && low.id == high.id
+            && low.is_same(&high)
+            && area.is_open
+            && area.locks.by(low.id).is_none()
+    }
+}
+
 impl Ground for Protection<'_> {
     type Why = Why;
     type Spot<'a>
@@ -81,7 +102,14 @@ impl Ground for Protection<'_> {
                 rule.is_used(&area.rules) && area.plots.grid().cells(&within).is_some()
             })
         };
-        self.areas.iter().any(touches).then_some(Near {
+        if !self.areas.iter().any(touches) {
+            return None;
+        }
+        // Hoppers ask far more often than anybody else, and nearly always inside one plot.
+        if action == Action::MoveItem && self.is_in_one_plot(&within) {
+            return None;
+        }
+        Some(Near {
             protection: *self,
             rule,
         })
