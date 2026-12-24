@@ -7,8 +7,8 @@ usage: server.py run [--wasm]                     starts it with its console; `s
        server.py measure [--wasm] <command>...    tick time and peak memory after each command
 
 Builds the packages first; SKIP_BUILD=1 uses those in dist/. For `test` they have to be built with
-SOULPLOTS_TRIAL_AREA=1: such a package is for nothing else. By starting the server you accept
-Minecraft's EULA (https://aka.ms/MinecraftEULA). `measure` needs Linux.
+SOULPLOTS_TRIAL=1: such a package gives permissions away and is for nothing else. By starting the
+server you accept Minecraft's EULA (https://aka.ms/MinecraftEULA). `measure` needs Linux.
 """
 
 import hashlib
@@ -181,7 +181,7 @@ def test():
 
     def rights(wasm):
         build = "WASM" if wasm else "native"
-        start = lambda name, config: Server(wasm, trial=f"-{name}", files={"config.toml": config})
+        start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
         test_players(start, player, lambda ok, what: report(ok, build, what))
 
     def one(trial, wasm):
@@ -191,7 +191,7 @@ def test():
             failed.append(end)
             report("FAILED", "WASM:" if wasm else "native:", end)
 
-    trials = [(trial, wasm) for trial in (test_build, rights) for wasm in (False, True)]
+    trials = [(trial, wasm) for trial in (test_build, test_files, rights) for wasm in (False, True)]
     threads = [threading.Thread(target=one, args=trial) for trial in trials]
     for thread in threads:
         thread.start()
@@ -291,6 +291,42 @@ def test_build(wasm):
     report("ok ", build, "stopped")
 
 
+def test_files(wasm):
+    """Files with mistakes, mended and read again while the server runs."""
+    build = "WASM" if wasm else "native"
+    owner = '{"owner":"00000000-0000-0000-0000-00000000000%d"}'
+    good = '{"plots":{"world;1;1":%s}}\n{"plots":{"world;2;1":%s}}\n' % (owner % 1, owner % 2)
+    bad = good.replace('"world;2;1"', '"world;2"')
+    area = "[worlds.world]\nflags = { pvp = true }\n"
+    server = Server(wasm, trial="-files", files={"worlds.toml": area, "plots.log": bad})
+    folder = next((server.folder / "plugins").rglob("plots.log")).parent
+
+    def says(command, *patterns):
+        start = len(server.lines)
+        report("ok ", build, server.ask(command, patterns[0]))
+        for pattern in patterns[1:]:
+            report("ok ", build, server.wait_for(pattern, 10, start))
+
+    report("ok ", build, server.wait_for(r"plots\.log:2: world;2: .*no name of a plot", 10, 0))
+    report("ok ", build, server.wait_for("All areas are closed", 10, 0))
+    says("plot reload", "Settings and texts are up to date", r"plots\.log:2: ", "All areas are closed")
+    if (folder / "plots.log").read_text() != bad:
+        sys.exit("a damaged plots.log was written to")
+    # What shapes the ground was written into the section.
+    settings = (folder / "worlds.toml").read_text()
+    if "size = 42" not in settings or "flags = { pvp = true }" not in settings:
+        sys.exit(f"worlds.toml lacks its ground:\n{settings}")
+    (folder / "plots.log").write_text(good)
+    (folder / "worlds.toml").write_text(settings.replace("pvp = true", 'pvp = "maybe"'))
+    says("plot rl", "the old ones stay in force", r"worlds\.toml:\d+: worlds\.world\.flags\.pvp")
+    (folder / "worlds.toml").write_text(settings.replace("size = 42", "size = 43"))
+    says("plot reload", "Settings and texts are up to date", "ground stays as it is until the next start")
+    server.stop()
+    server.start()
+    report("ok ", build, server.wait_for("2 plots in 1 areas", 10, 0))
+    server.stop()
+
+
 def measure(wasm, commands):
     server = Server(wasm)
     for command in commands:
@@ -318,8 +354,8 @@ def main():
             sys.exit(__doc__)
     if not os.environ.get("SKIP_BUILD"):
         only = [] if mode == "test" else ["--wasm" if wasm else "--native"]
-        area = {"SOULPLOTS_TRIAL_AREA": "1"} if mode == "test" else {}
-        subprocess.run([ROOT / "scripts/package.sh", *only], check=True, env={**os.environ, **area})
+        trial = {"SOULPLOTS_TRIAL": "1"} if mode == "test" else {}
+        subprocess.run([ROOT / "scripts/package.sh", *only], check=True, env={**os.environ, **trial})
     if mode == "run":
         Server(wasm, console=True).process.wait()
     elif mode == "test":

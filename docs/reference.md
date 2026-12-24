@@ -210,6 +210,17 @@ Shows what a flag does and what it says on this plot.
 - `flag` – the name of a flag
 - Permission: `soulplots.flag.info`
 
+## Administration
+
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+
+### `/plot reload`
+
+Reads settings, areas and texts again. If one of the files has a mistake, all settings stay as they are.
+
+- Also: `/plot rl`
+- Permission: `soulplots.admin.command.reload`
+
 ## Permissions
 
 As shipped nobody has any of them by themselves. "operators" holds only with
@@ -228,6 +239,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.command.add` | operators | Adding players to other people's plots |
 | `soulplots.admin.command.deny` | operators | Denying players on other people's plots |
 | `soulplots.admin.command.kick` | operators | Bringing players off other people's plots |
+| `soulplots.admin.command.reload` | operators | `/plot reload` |
 | `soulplots.admin.command.remove` | operators | Taking players off the lists of other people's plots |
 | `soulplots.admin.command.trust` | operators | Trusting players on other people's plots |
 | `soulplots.admin.destroy.groundlevel` | operators | Breaking the lowest layer |
@@ -439,6 +451,7 @@ How the time is written at which a plot was claimed.
 
 | Setting | Default | What it does |
 |---|---|---|
+| `prefix` | `"Plots"` | The name in brackets in front of answers to players, or a whole prefix with colours, such as "\<dark_gray>[\</dark_gray>\<gold>Plots\</gold>\<dark_gray>]\</dark_gray>". "": none. |
 | `repeat-after-ms` | `5000` | After how many thousandths of a second a player who is refused something reads the same text again at the earliest. Another text comes at once. 0: every time. Takes effect after a restart. |
 
 ### `[colors]`
@@ -457,11 +470,116 @@ The colours of messages: black, dark_blue, dark_green, dark_aqua, dark_red, dark
 | `heading` | `"gold"` | Titles of lists. |
 | `frame` | `"dark_gray"` | Lines, dashes and brackets of lists and help. "none" leaves out the lines beside a title. |
 
+### `[done]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `restrict-building` | `false` | Whether nobody can build any more on plots that are marked as done. |
+
+### `[storage]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `daily-copies` | `7` | How many daily copies of plots.log are kept in the folder copies. 0: none are made. |
+
+### `[area-defaults]`
+
+What shapes the ground (plot, wall, road, and the heights of generation) cannot change any more once the world exists: new chunks would not fit the old ones. Therefore it is written into the section of each area when its world is made. Everything else can change at any time.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `natural_mob_spawning` | `false` | Whether animals and monsters appear by themselves. |
+| `mob_spawner_spawning` | `false` | Whether spawners make beings. |
+| `misc_spawn_unowned` | `false` | Whether item frames, armour stands and the like can be put up on plots nobody owns. |
+| `flags` | `{}` | Flags for all plots that do not say otherwise, such as { pvp = true, use = "stone_button" }. |
+
+### `[area-defaults.plot]`
+
+Blocks are given as one, as several in equal parts ("stone,andesite"), or by weight ("stone:50,andesite:30"). Which one comes where depends only on the place. Chests, signs and other blocks with data stay without it in new chunks, so that a chest cannot be opened.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `size` | `42` | Blocks along each side of a plot. |
+| `height` | `62` | The height of the floor. |
+| `filling` | `"minecraft:stone"` | The blocks below the floor. |
+| `floor` | `"minecraft:grass_block"` | The blocks of the floor. |
+| `bedrock` | `true` | Whether the lowest layer of the whole area is bedrock. |
+| `biome` | `"minecraft:forest"` | The biome of the whole area. |
+| `create_signs` | `true` | Whether a sign at the corner of each claimed plot names its owner. |
+| `sign_material` | `"minecraft:oak_wall_sign"` | The block of that sign, one that hangs on a wall. |
+
+### `[area-defaults.wall]`
+
+The outermost line of the road around each plot.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `filling` | `"minecraft:stone"` | The blocks from the bottom up to the height. |
+| `height` | `62` | Up to where the wall is filled. |
+| `block` | `"minecraft:stone_slab"` | The blocks on top of it while nobody owns the plot. |
+| `block_claimed` | `"minecraft:sandstone_slab"` | The same as soon as somebody owns it. |
+| `place_top_block` | `true` | Whether there is anything on top of it. |
+
+### `[area-defaults.road]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `block` | `"minecraft:quartz_block"` | The blocks from the bottom up to the height. |
+| `height` | `62` | The height of its surface. |
+| `width` | `7` | Blocks from one plot to the next, walls included. 0: no roads and no walls. |
+| `flags` | `{}` | Flags for the roads. Without them nothing is permitted there. |
+
+### `[area-defaults.world]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `min_gen_height` | `-64` | The lowest layer that is generated. |
+| `max_gen_height` | `319` | The highest layer that may be generated. |
+| `min_height` | `-63` | The lowest layer where players may build. |
+| `max_height` | `320` | The highest layer where players may build. |
+
+### `[area-defaults.home]`
+
+Where one arrives at a plot without a home of its own: "side" for the road in front of it, "center" for its middle, or a place such as "5,5" or "5,63,5". That is x and z from its corner in the north-west, and the height between them. Without a height it is the highest block.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `default` | `"side"` | For its owner and members. |
+| `nonmembers` | `"side"` | For everybody else. |
+
+### `[area-defaults.event.spawn]`
+
+Which other beings may appear.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `egg` | `false` | From spawn eggs, also out of dispensers. |
+| `breeding` | `false` | By breeding. |
+| `custom` | `true` | Made by plugins. |
+
+### `[area-defaults.strict]`
+
+Switches that close gaps PlotSquared has as well.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `pushing-vehicles` | `false` | Whether walking into a boat or minecart moves it only if one may use it (vehicle-use). |
+| `double-chests` | `false` | Whether placing a chest beside one of another plot, and breaking one half of a double chest, are asked at the other half, too. Matters only without a road between the plots. |
+
 ## Settings of plot worlds
 
 They are in `plugins/soulplots/worlds.toml`, below the name of the world: `[worlds.plotworld]`, then
 `plot.size = 42`, or `[worlds.plotworld.plot]`, then `size = 42`. A world with a mistake in its
 settings is not loaded.
+
+What shapes the ground (plot, wall, road, and the heights of generation) cannot change any more once the world exists: new chunks would not fit the old ones. Therefore it is written into the section of each area when its world is made. Everything else can change at any time.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `natural_mob_spawning` | `false` | Whether animals and monsters appear by themselves. |
+| `mob_spawner_spawning` | `false` | Whether spawners make beings. |
+| `misc_spawn_unowned` | `false` | Whether item frames, armour stands and the like can be put up on plots nobody owns. |
+| `flags` | `{}` | Flags for all plots that do not say otherwise, such as { pvp = true, use = "stone_button" }. |
 
 ### `[plot]`
 
@@ -475,6 +593,8 @@ Blocks are given as one, as several in equal parts ("stone,andesite"), or by wei
 | `floor` | `"minecraft:grass_block"` | The blocks of the floor. |
 | `bedrock` | `true` | Whether the lowest layer of the whole area is bedrock. |
 | `biome` | `"minecraft:forest"` | The biome of the whole area. |
+| `create_signs` | `true` | Whether a sign at the corner of each claimed plot names its owner. |
+| `sign_material` | `"minecraft:oak_wall_sign"` | The block of that sign, one that hangs on a wall. |
 
 ### `[wall]`
 
@@ -485,7 +605,8 @@ The outermost line of the road around each plot.
 | `filling` | `"minecraft:stone"` | The blocks from the bottom up to the height. |
 | `height` | `62` | Up to where the wall is filled. |
 | `block` | `"minecraft:stone_slab"` | The blocks on top of it while nobody owns the plot. |
-| `place-top-block` | `true` | Whether there is anything on top of it. |
+| `block_claimed` | `"minecraft:sandstone_slab"` | The same as soon as somebody owns it. |
+| `place_top_block` | `true` | Whether there is anything on top of it. |
 
 ### `[road]`
 
@@ -494,13 +615,44 @@ The outermost line of the road around each plot.
 | `block` | `"minecraft:quartz_block"` | The blocks from the bottom up to the height. |
 | `height` | `62` | The height of its surface. |
 | `width` | `7` | Blocks from one plot to the next, walls included. 0: no roads and no walls. |
+| `flags` | `{}` | Flags for the roads. Without them nothing is permitted there. |
 
 ### `[world]`
 
 | Setting | Default | What it does |
 |---|---|---|
-| `min-gen-height` | `-64` | The lowest layer that is generated. |
-| `max-gen-height` | `319` | The highest layer that may be generated. |
+| `min_gen_height` | `-64` | The lowest layer that is generated. |
+| `max_gen_height` | `319` | The highest layer that may be generated. |
+| `min_height` | `-63` | The lowest layer where players may build. |
+| `max_height` | `320` | The highest layer where players may build. |
+
+### `[home]`
+
+Where one arrives at a plot without a home of its own: "side" for the road in front of it, "center" for its middle, or a place such as "5,5" or "5,63,5". That is x and z from its corner in the north-west, and the height between them. Without a height it is the highest block.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `default` | `"side"` | For its owner and members. |
+| `nonmembers` | `"side"` | For everybody else. |
+
+### `[event.spawn]`
+
+Which other beings may appear.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `egg` | `false` | From spawn eggs, also out of dispensers. |
+| `breeding` | `false` | By breeding. |
+| `custom` | `true` | Made by plugins. |
+
+### `[strict]`
+
+Switches that close gaps PlotSquared has as well.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `pushing-vehicles` | `false` | Whether walking into a boat or minecart moves it only if one may use it (vehicle-use). |
+| `double-chests` | `false` | Whether placing a chest beside one of another plot, and breaking one half of a double chest, are asked at the other half, too. Matters only without a road between the plots. |
 
 ---
 

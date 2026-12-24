@@ -3,13 +3,13 @@
 use soulkit::testing::Reference;
 use soulplots_core::decide::Pass;
 use soulplots_core::flag::{Concerns, Flag, Kind};
-use soulplots_core::settings::{GroundSettings, Settings};
+use soulplots_core::settings::{AreaSettings, Settings};
 
 use crate::testing::english;
-use crate::{COMMANDS, Command, claim, find, flag, member};
+use crate::{COMMANDS, Command, admin, claim, find, flag, member};
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 4] = [
+const AREAS: [(&str, &str, &[&Command]); 5] = [
     (
         "Getting plots",
         "How many plots a player can have, a permission such as `soulplots.plot.5` says.",
@@ -26,6 +26,7 @@ const AREAS: [(&str, &str, &[&Command]); 4] = [
         "What flags there are, is [below](#flags).",
         flag::COMMANDS,
     ),
+    ("Administration", "", admin::COMMANDS),
 ];
 
 const ABOUT: &str = "\
@@ -267,7 +268,7 @@ fn the_reference_is_up_to_date() {
     page.section("Settings", SETTINGS);
     page.settings::<Settings>();
     page.section("Settings of plot worlds", AREAS_OF_WORLDS);
-    page.settings::<GroundSettings>();
+    page.settings::<AreaSettings>();
     page.check(format!("{root}/docs/reference.md"));
 }
 

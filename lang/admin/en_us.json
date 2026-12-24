@@ -1,0 +1,3 @@
+{
+  "soulplots.admin.reload.help": "Reads settings, areas and texts again. If one of the files has a mistake, all settings stay as they are."
+}

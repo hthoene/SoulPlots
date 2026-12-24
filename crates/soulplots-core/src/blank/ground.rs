@@ -14,7 +14,7 @@ use soulkit::pos::{BlockBox, BlockIndex, BlockPos, ChunkPos, SectionPos};
 
 use super::{BlankError, bucket};
 use crate::grid::Grid;
-use crate::settings::GroundSettings;
+use crate::settings::AreaSettings;
 
 /// Blocks of a layer of a chunk or section.
 const LAYER: usize = 16 * 16;
@@ -85,12 +85,13 @@ impl Cover {
 impl Blank {
     /// The ground of the area with this name. The name decides which block of a mixture comes
     /// where.
-    pub fn new(name: &str, settings: &GroundSettings, tables: &Tables) -> Result<Self, BlankError> {
-        let GroundSettings {
+    pub fn new(name: &str, settings: &AreaSettings, tables: &Tables) -> Result<Self, BlankError> {
+        let AreaSettings {
             plot,
             wall,
             road,
             world,
+            ..
         } = settings;
         let grid = Grid::new(plot.size, road.width, None).map_err(BlankError::Grid)?;
         let biome = tables.biomes.find(&plot.biome);
@@ -99,7 +100,7 @@ impl Blank {
         let (low, high) = (world.min_gen_height, world.max_gen_height);
         let above = i32::from(wall.place_top_block);
         for (key, height, max) in [
-            ("world.max-gen-height", high, i32::MAX),
+            ("world.max_gen_height", high, i32::MAX),
             ("plot.height", plot.height, high),
             ("wall.height", wall.height, high - above),
             ("road.height", road.height, high),
@@ -399,7 +400,7 @@ mod tests {
     #[test]
     fn the_defaults_look_as_observed() {
         let tables = tables();
-        let blank = Blank::new("plotworld", &GroundSettings::default(), &tables).unwrap();
+        let blank = Blank::new("plotworld", &AreaSettings::default(), &tables).unwrap();
         let column =
             |x, z| [-65, -64, -63, 61, 62, 63, 64].map(|y| block(&blank, &tables, [x, y, z]));
         let plot = [
@@ -450,7 +451,7 @@ mod tests {
         let tables = tables();
         let mut random = Rng::new(116);
         for round in 0..60 {
-            let mut settings = GroundSettings::default();
+            let mut settings = AreaSettings::default();
             let mut below = |end: u32| random.below(end);
             settings.plot.size = 1 + below(50);
             settings.road.width = below(9);
@@ -499,7 +500,7 @@ mod tests {
     #[test]
     fn columns_can_count_as_something_else() {
         let tables = tables();
-        let blank = Blank::new("a", &GroundSettings::default(), &tables).unwrap();
+        let blank = Blank::new("a", &AreaSettings::default(), &tables).unwrap();
         let road = BlockPos::new(0, 62, 20);
         let mut new = SectionContent::keep(3);
         blank.fill_as(Cover::Plot, road.section(), &BlockSet::FULL, &mut new);
@@ -510,7 +511,7 @@ mod tests {
     fn mixtures_have_their_shares_wherever_they_are_written() {
         let tables = tables();
         let share = |text: &str| {
-            let mut settings = GroundSettings::default();
+            let mut settings = AreaSettings::default();
             text.clone_into(&mut settings.plot.filling);
             settings.plot.size = 1000;
             let blank = Blank::new("a", &settings, &tables).unwrap();
@@ -536,8 +537,8 @@ mod tests {
     #[test]
     fn mistakes_name_their_setting() {
         let tables = tables();
-        let error = |change: fn(&mut GroundSettings)| {
-            let mut settings = GroundSettings::default();
+        let error = |change: fn(&mut AreaSettings)| {
+            let mut settings = AreaSettings::default();
             change(&mut settings);
             Blank::new("a", &settings, &tables).unwrap_err()
         };
@@ -548,7 +549,7 @@ mod tests {
             ("hand", "hand"),
             ("stone,^andesite", "^andesite"),
         ] {
-            let mut settings = GroundSettings::default();
+            let mut settings = AreaSettings::default();
             text.clone_into(&mut settings.wall.block);
             let from = from.to_owned();
             let key = "wall.block";

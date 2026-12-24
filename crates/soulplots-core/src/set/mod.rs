@@ -5,6 +5,7 @@
 //! |---|---|
 //! | `plots` | [`Plots`]: finding plots, by block, id, owner and name; the next free one |
 //! | `changes` | claiming, changing, joining, unlinking, giving up |
+//! | `diff` | what differs between two moments, for whoever writes it down |
 //! | `cells` | the table from an id to its plot and the road around it |
 //! | `index` | plots by owner and by name |
 //! | `free` | which places in the order of `/plot auto` are taken |
@@ -31,10 +32,12 @@
 mod cells;
 mod changes;
 mod counts;
+mod diff;
 mod free;
 mod index;
 mod plots;
 mod tree;
 
 pub use changes::{ChangeError, Joined};
+pub use diff::Changed;
 pub use plots::{Place, PlotNo, Plots};

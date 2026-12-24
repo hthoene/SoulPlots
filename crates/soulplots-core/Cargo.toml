@@ -9,6 +9,9 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+crc32fast.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 souledit-core.workspace = true
 soulkit = { workspace = true, features = ["config"] }
 soulkit-protect.workspace = true
@@ -16,11 +19,15 @@ soulkit-protect.workspace = true
 [dev-dependencies]
 alloc-counter.workspace = true
 criterion.workspace = true
-soulkit = { workspace = true, features = ["testing"] }
+soulkit = { workspace = true, features = ["commands", "testing"] }
 soulkit-protect = { workspace = true, features = ["testing"] }
 
 [[bench]]
 name = "decide"
+harness = false
+
+[[bench]]
+name = "store"
 harness = false
 
 [lints]

@@ -1,11 +1,14 @@
 """What players may do on plots, tried by players on a real server. Part of `server.py test`.
 
-The area is that of crates/soulplots/src/trial.rs: plots of 20 blocks, roads of 7, on the flat world.
+The area has plots of 20 blocks and roads of 7, on the flat world.
 """
 
+import hashlib
+import json
 import subprocess
 import threading
 import time
+import uuid
 
 from trial_commands import commands
 
@@ -15,6 +18,19 @@ REV = "88cddd55d3e95714d92af0d49c977377d0f27c6d"
 Y = -60
 SECONDS = 20
 
+# On a server without accounts the UUID comes from the name.
+OLGA, ALAN, TINA, DORA, GREG = (
+    str(uuid.UUID(bytes=hashlib.md5(f"OfflinePlayer:{name}".encode()).digest(), version=3))
+    for name in ("Olga", "Alan", "Tina", "Dora", "Greg")
+)
+PLOTS = {
+    "world;1;1": {"owner": OLGA, "added": [ALAN], "trusted": [TINA], "denied": [DORA]},
+    "world;1;2": {"lots": {"1;2": {"owner": OLGA, "joins": "e"}, "2;2": {"owner": OLGA, "joins": "w"}}},
+    "world;1;0": {"owner": GREG},
+}
+FILES = {"worlds.toml": "[worlds.world]\nplot.size = 20\n", "plots.log": json.dumps({"plots": PLOTS})}
+
+PREFIX = "[Plots] "
 ROAD = "This is a road."
 OTHER = "This is somebody else's plot."
 NODES = {"use": "interact", "place": "build", "break": "destroy"}
@@ -64,7 +80,12 @@ class Player:
             self.wait_for("done", start)
         # What the player is told can come a moment later.
         time.sleep(0.1)
-        return [l[5:] for l in self.heard[start:] if l.startswith("chat ") and "chat.type.admin" not in l]
+        return self.told(start)
+
+    def told(self, start):
+        """What the player has read since `start`, without the name in front."""
+        lines = [l[5:] for l in self.heard[start:] if l.startswith("chat ") and "chat.type.admin" not in l]
+        return [line.removeprefix(PREFIX) for line in lines]
 
     def go(self, x, z):
         start = len(self.heard)
@@ -198,7 +219,7 @@ class Trial:
 
 
 def test_players(new_server, program, report):
-    """`new_server` starts one with this name and this config.toml."""
+    """`new_server` starts one with this name and these files of the plugin."""
 
     def check(is_right, what):
         if not is_right:
@@ -209,7 +230,7 @@ def test_players(new_server, program, report):
 
     def one(name, config, act):
         try:
-            server = new_server(name, config)
+            server = new_server(name, {**FILES, "config.toml": config})
             act(Trial(server, program, check))
             server.stop()
         except (SystemExit, Exception) as end:

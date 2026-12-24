@@ -2,82 +2,88 @@
 
 use std::sync::Arc;
 
-use soulkit_protect::State;
-use soulkit_server::sdk::{Result, World, WorldHandle, scheduler};
-use soulplots_commands::Saved;
+use soulkit_server::sdk::{Result, World, WorldHandle};
+use soulplots_commands::Renewed;
+use soulplots_core::store::Closed;
 use soulplots_core::view::View;
 
+use crate::files::Files;
 use crate::needs::Handlers;
 use crate::rights::key;
 
-/// The state of all areas. Whoever claims, sets a flag or reads files changes it here, and the
-/// handlers follow. Copies share it.
+/// All areas. Whoever claims, sets a flag or reads files changes them here: the handlers follow,
+/// and the change is written down. Copies share it.
 #[derive(Clone, Debug)]
 pub struct Areas {
-    state: Arc<State<View>>,
+    files: Files,
     handlers: Arc<Handlers>,
 }
 
 impl Areas {
-    /// The handlers follow this state from now on.
-    pub fn new(state: Arc<State<View>>, handlers: Handlers) -> Self {
+    /// The handlers follow the state of these files from now on.
+    pub fn new(files: Files, handlers: Handlers) -> Self {
         Self {
-            state,
+            files,
             handlers: Arc::new(handlers),
         }
     }
 
-    /// Changes a copy of the newest state, which then counts. An error changes nothing. `edit` must
-    /// not call the server. A new area in a loaded world counts from [`Self::loaded`] on.
-    pub fn change<R, E>(
+    /// Settings and files.
+    pub const fn files(&self) -> &Files {
+        &self.files
+    }
+
+    /// Changes a copy of the newest state, which then counts and is on the disk within a second.
+    /// An error changes nothing, and so does a change of plots in a closed area. `edit` must not
+    /// call the server. A new area in a loaded world counts from [`Self::loaded`] on.
+    pub fn change<R, E: From<Closed>>(
         &self,
         edit: impl FnOnce(&mut View) -> std::result::Result<R, E>,
     ) -> std::result::Result<R, E> {
-        self.state.change(&*self.handlers, |view| {
-            let mut next = view.clone();
-            let result = edit(&mut next)?;
-            Ok((next, result))
-        })
+        self.files.change(&*self.handlers, edit)
     }
 
-    /// Runs something off the tick with the newest state once all changes up to now are saved.
-    pub fn saved(&self, then: Saved) {
-        let state = Arc::clone(&self.state);
-        // Fails only while the plugin ends.
-        let _ = scheduler::run_async(move || then(&state.get()));
-    }
-
-    /// Finds the areas of all worlds that are loaded. Belongs into `enable`, when the areas are
-    /// known.
+    /// Reads the plots, and finds the areas of all worlds that are loaded. Belongs into `enable`.
     pub fn enable(&self) -> Result<()> {
+        self.files.enable(&*self.handlers);
         for world in World::all()? {
             self.loaded(world.0);
         }
         Ok(())
     }
 
+    /// Reads settings and areas again; see [`Files::reload`].
+    pub fn reload(&self) -> Renewed {
+        self.files.reload(&*self.handlers)
+    }
+
+    /// Adds an area with the default settings; see [`Files::set_up`].
+    pub fn set_up(&self, name: &str) {
+        self.files.set_up(&*self.handlers, name);
+    }
+
     /// The areas of this world count from now on.
     pub fn loaded(&self, world: WorldHandle) {
-        let view = self.state.get();
+        let view = self.files.plots();
         let is_it =
             |name: &&Arc<str>| World::find(name).is_ok_and(|found| key(found.0) == key(world));
         let Some(name) = view.areas().map(|(_, area)| &area.world).find(is_it) else {
             return;
         };
-        let Ok(()) = self.change(|view| {
+        let _: std::result::Result<(), Closed> = self.change(|view| {
             view.load(key(world), name);
-            Ok::<_, std::convert::Infallible>(())
+            Ok(())
         });
     }
 
     /// The world is not loaded any more, its areas stay.
     pub fn unloaded(&self, world: WorldHandle) {
-        if self.state.read().world(key(world)).is_none() {
+        if self.files.plots().world(key(world)).is_none() {
             return;
         }
-        let Ok(()) = self.change(|view| {
+        let _: std::result::Result<(), Closed> = self.change(|view| {
             view.unload(world.index);
-            Ok::<_, std::convert::Infallible>(())
+            Ok(())
         });
     }
 }

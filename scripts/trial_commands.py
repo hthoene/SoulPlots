@@ -1,5 +1,5 @@
 """The commands of plots, typed by an owner, a member, a stranger and an admin on a real server. Part of
-`server.py test`. The area is that of crates/soulplots/src/trial.rs, and so are the permissions."""
+`server.py test`. The permissions are those of crates/soulplots/src/trial.rs."""
 
 import re
 
@@ -18,10 +18,9 @@ class Commands:
         """Types a command. `wanted` are patterns, one for each line of the answer."""
         start = len(player.heard)
         player.do(f"/plot {line}")
-        chat = lambda: [l[5:] for l in player.heard[start:] if l.startswith("chat ") and "chat.type.admin" not in l]
         with player.news:
-            player.news.wait_for(lambda: len(chat()) >= len(wanted), SECONDS)
-        told = chat()
+            player.news.wait_for(lambda: len(player.told(start)) >= len(wanted), SECONDS)
+        told = player.told(start)
         is_right = len(told) == len(wanted) and all(map(re.fullmatch, wanted, told))
         self.check(is_right, f"{player.name}: /plot {line}: {told}")
 
@@ -95,7 +94,7 @@ class Commands:
         self.go(greg, 18, 18)
         start = len(greg.heard)
         self.types(olga, "deny Greg", "Denied: Greg on plot 1;1")
-        greg.wait_for("chat You are denied on plot 1;1 now.", start)
+        greg.wait_for("chat [Plots] You are denied on plot 1;1 now.", start)
         self.is_at(greg, 13, 2)
         self.types(greg, "visit 1;1", "You are denied on plot 1;1.")
         self.types(greg, "1;1 leave", "You are neither added nor trusted here.")

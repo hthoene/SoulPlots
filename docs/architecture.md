@@ -477,12 +477,20 @@ plugins/soulplots/
 
 ### 8.2 `plots.log`
 
-- **One line per change:** a checksum and the new content of all plots and works it touches, as JSON. The last line that names a plot counts. A merge, a sale and a swap change several plots in **one** line: all of it is there or nothing.
-- **Written in the background,** all lines of the last half second together, then flushed. No tick waits. After a crash at most this moment is missing.
-- **Reading:** a torn last line is cut off and named on the console. A damaged line in the middle means that something is wrong with the file: the areas concerned are closed, nothing is written over, the console names the line and the newest whole copy.
-- **Tidying up:** when more than half of the lines are out of date, the present state is written into a new file and swapped; changes meanwhile go to the end of the new one.
-- **Daily copies** are such tidied files.
-- **Size:** about 300 bytes per plot, 100,000 plots 30 MB **[A]**.
+```text
+5f0c1a2b {"plots":{"plotworld;1;1":{"owner":"…","claimed":1766540000000,"flags":{"pvp":"true"}},"plotworld;2;1":null}}
+```
+
+- **One line for all changes of a moment:** a checksum and the new content of everything they touch, as JSON; `null` takes away. The last line that names a plot counts. A merge, a sale and a swap change several plots in **one** line: all of it is there or nothing. Besides `plots` there are the kinds `format` (the version) and `areas` (size, road and limits), and room for more, such as works.
+- **Nobody says what has changed.** The storage keeps the state it has written last and compares it with the present one. Both share what is the same, so that this is quick, and nothing can be forgotten.
+- **Written in the background** half a second after the first change, then flushed. No tick waits. After a crash at most this moment is missing. If the disk is full or fails, the console says so and it is tried again; nothing is lost meanwhile.
+- **Reading:** a torn last line, which nobody was told is saved, is cut off, kept in `plots.log.torn` and named on the console. **Anything else that is wrong closes all areas**, not only those that stand in the damaged line: a line that cannot be read may be about any plot, and what players do meanwhile would be lost when an admin puts the mended file back. The file is not touched, the console names each line with its reason and the newest whole copy, and `/plot reload` reads the mended file without a restart. If the file is gone while there are copies, that counts as damage, too.
+- **By hand:** a line without a checksum is accepted. Whoever changes a line deletes the checksum in front. A file that somebody changes while the server runs is kept as `plots.log.changed-1`; the plots in memory count.
+- **What is not known stays:** fields, flags and kinds of a later version, plots of areas that are no longer in `worlds.toml`, and those outside the limits of their area.
+- **Tidying up:** when more than half of the entries are out of date, the present state is written into a new file piece by piece and swapped; changes meanwhile stand in both.
+- **Daily copies** are such files with the state before the first change of the day (UTC). The setting `storage.daily-copies` says how many are kept.
+- **Size:** 277 bytes per plot with three members and three flags, 100,000 plots 28 MB **[M]**.
+- **The path of a change:** `Areas::change` in the plugin is the only place that changes plots. The new state counts at once, the handlers follow, and the store is asked to save. Plots of a closed area cannot be changed; the store itself refuses that.
 - `/plot database check` reads the file and compares it with the state in memory; `export` writes one readable file.
 
 | Alternative | Why not |
@@ -500,7 +508,9 @@ plugins/soulplots/
 - **Guides on the web show `worlds.yml`.** Whoever has such a file puts it into the folder and types `/plot import areas <file>`: only its areas are taken over.
 - *If the answer is YAML for `worlds`:* K3 and PL5 get a second reader and a writer that keeps comments, both for that one file, and a wrong indentation can change what an area means without being an error.
 
-An area is a section with a free name, `[worlds.plotworld]`. `/plot reload` swaps the rules of an area at once; values that shape the ground are compared and, if changed, named and ignored until the next start.
+An area is a section with a free name, `[worlds.plotworld]`. `/plot reload` reads all files first and changes nothing if one has a mistake. Then the rules of an area count at once; values that shape the ground are compared and, if changed, named and ignored until the next start, as are new and removed areas.
+
+**A mistake closes the area it is in,** and one in `[area-defaults]` those that take the value from there. If it concerns the ground, or a key nobody knows and that may be a mistyped one of the ground, the world is not even loaded.
 
 **What an operator might want different is a setting,** with the original's value as default. Everything in this plan that is a number or a choice and not a matter of correctness belongs there, too:
 
@@ -513,7 +523,7 @@ An area is a section with a free name, `[worlds.plotworld]`. `/plot reload` swap
 | Flags: plot | what an owner may decide | owner |
 | `lang/`: texts | every text, in every language, with its own colours if wanted | admin |
 
-- **Setting up an area writes all values that shape its ground into the area,** also those equal to the defaults. A default changed later therefore never changes the ground of a world that exists.
+- **Setting up an area writes all values that shape its ground into the area,** also those equal to the defaults; for a section written by hand this happens at the next start, and for a world that names the generator without having a section, when it is made. A default changed later therefore never changes the ground of a world that exists.
 - **Switching off:** ratings, comments, plot chat, menus, backups, downloads, expiry, economy, titles, border and each group of nature flags can be switched off. Its commands then are not offered, its handlers rest.
 - **One place per setting:** an entry of `settings!` with comment, name, type, bounds and default. From it come the typed field, the line in the written file, the check with file, line and key, the reference, and the import if the original has the same name. An entry in the area's section is at the same time one in `[area-defaults]`.
 - **No cost on hot paths:** settings are worked into the state when they are read. An area's rules are finished values; a decision reads a field, never a table of settings. What is switched off is not awake. T1 to T5 hold with every setting, and the benchmark runs with defaults and with all flags in use.
@@ -648,7 +658,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL2** Trial, *done (13.1)* | throwaway plugin: speed of a generator (T6), contents and beings on generation, switching that on later; a world made at run time; taking over a world with a foreign generator by its settings; refusing paths; which event a beacon's effect on a player is; order of the two protection providers | nothing |
 | **PL3** Plots and decision, *done (13.2)* | `grid`, `plot`, `flag`, `set`, `view`, `decide`. **The types land first and alone**; PL5 to PL7 build on them | PL1 |
 | **PL4** Blank ground and generator, *done (13.3)* | `blank`, `generator`; a plot world from the settings of `worlds.toml`; without schematics | PL1; PL2 helps |
-| **PL5** Storage and settings | `store`, `settings` with server, area defaults and areas (8.3), prefix and colours, daily copies, closed areas, `reload` | types of PL3, K3 |
+| **PL5** Storage and settings, *done* | `store`, `settings` with server, area defaults and areas (8.3), prefix and colours, daily copies, closed areas, `reload` | types of PL3, K3 |
 | **PL6** Commands 1, *done* | `access`; `claim`, `auto`, `info`, `list`, `visit`, `home`, `middle`, `trust`, `add`, `deny`, `remove`, `kick`, `leave`, `flag` | types of PL3, K3 |
 | **PL7** Connection to the protection, *done (13.4)* | `protects`, `needs`, bypass, texts of refusals; breaking, placing and using as proof | PL3, P1 |
 

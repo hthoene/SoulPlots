@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod access;
+mod admin;
 pub mod arrive;
 #[allow(
     clippy::module_inception,
@@ -29,7 +30,7 @@ use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 
 use arrive::Trip;
-pub use seen::{Edit, Saved, Seen, Server};
+pub use seen::{Edit, Renewed, Saved, Seen, Server};
 
 /// The plugin, as its commands and their argument types see it.
 #[derive(Clone, Copy, Debug)]
@@ -107,6 +108,7 @@ pub const COMMANDS: command::Commands<SoulPlots> = &[
     member::COMMANDS,
     find::COMMANDS,
     flag::COMMANDS,
+    admin::COMMANDS,
 ];
 
 #[cfg(test)]
@@ -144,6 +146,7 @@ mod tests {
             "mine",
             "fuzzy",
             "home",
+            "reload",
         ];
         check_random_lines(COMMANDS, &anna, &words);
     }
