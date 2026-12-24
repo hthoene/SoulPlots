@@ -4,6 +4,7 @@ use std::fmt;
 use std::io;
 use std::mem;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -13,9 +14,11 @@ use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
 use soulkit_protect::{Follow, State};
 use soulkit_server::sdk::{Result, error, scheduler};
-use soulkit_server::{Soon, Texts, Wait};
+use soulkit_server::{PlayerData, Soon, Texts, Wait};
 use soulplots_commands::{Renewed, Saved};
 use soulplots_core::flag::{Reading, StateTable};
+use soulplots_core::import::{self, Staged};
+use soulplots_core::profile::Profile;
 use soulplots_core::settings::{self, Areas, Settings};
 use soulplots_core::store::{Checked, Closed, Plan, Planned, Store};
 use soulplots_core::view::View;
@@ -25,6 +28,9 @@ const WAIT: Wait = Wait {
     quiet: Duration::from_millis(500),
     most: Duration::from_millis(500),
 };
+
+/// What an import could not take over.
+const REPORT: &str = "import-report.txt";
 
 /// See the module. Copies share it.
 #[derive(Clone)]
@@ -54,6 +60,8 @@ struct Shared {
     texts: OnceLock<Arc<Texts>>,
     /// One reads files at a time.
     reading: Mutex<()>,
+    /// Whether the plots of an import have come in since the start.
+    is_import_in: AtomicBool,
 }
 
 impl Files {
@@ -84,6 +92,7 @@ impl Files {
                 tables: OnceLock::new(),
                 texts: OnceLock::new(),
                 reading: Mutex::default(),
+                is_import_in: AtomicBool::new(false),
             }
         });
         let saved = Arc::clone(&shared);
@@ -159,6 +168,9 @@ impl Files {
         let areas = self.areas();
         let (plan, mut problems) = self.plan(&settings, &areas);
         problems.extend(self.load(follow, &plan, areas.is_whole()));
+        if shared.store.is_read() {
+            problems.extend(self.bring_import(follow, &plan));
+        }
         let view = shared.store.get();
         if shared.store.is_read() && view.areas().next().is_some() {
             let plots: usize = view.areas().map(|(_, area)| area.plots.len()).sum();
@@ -198,6 +210,63 @@ impl Files {
         if let Some(texts) = self.shared.texts.get() {
             texts.send(Sender::Console, vec![line]);
         }
+    }
+
+    /// Puts the plots of an import into the areas, and notes which of those nobody has looked at yet.
+    fn bring_import(&self, follow: &impl Follow<View>, areas: &[Planned]) -> Vec<Problem> {
+        let folder = &self.shared.folder;
+        let staged = Staged::of(folder);
+        let unchecked = import::unchecked(folder);
+        let mut problems = Vec::new();
+        let mut new = None;
+        if staged.is_ready() {
+            let states = self.tables().ok().map(|tables| &*tables.states);
+            let now_ms = now_ms();
+            match staged.plots(areas, &Reading { states, now_ms }) {
+                Ok(view) => new = Some(view),
+                Err(wrong) => problems = wrong,
+            }
+        }
+        if new.is_none() && unchecked.is_empty() {
+            return problems;
+        }
+        let changed: std::result::Result<_, Closed> = self.change(follow, |view| {
+            let count = new.as_ref().map(|new| import::merge(view, new));
+            for name in &unchecked {
+                if let Some((area, _)) = view.find(name)
+                    && let Some(area) = view.area_mut(area)
+                {
+                    area.is_unsure = true;
+                }
+            }
+            Ok(count)
+        });
+        if let Ok(Some(count)) = changed {
+            let what = Message::new("import.done").arg(count.to_string());
+            problems.push(Problem::of("plots.log", what.tone(Tone::Quiet)));
+            self.shared.is_import_in.store(true, Ordering::Release);
+        }
+        problems
+    }
+
+    /// As soon as the plots of an import are on the disk, brings over what it has of players. Then
+    /// the import is over. Belongs into `enable`, after [`Self::enable`].
+    pub fn take_import(&self, players: &PlayerData<Profile>) {
+        if !self.shared.is_import_in.swap(false, Ordering::AcqRel) {
+            return;
+        }
+        let (staged, players) = (Staged::of(&self.shared.folder), players.clone());
+        self.saved(Box::new(move |_| {
+            let bring = || {
+                for (player, old) in staged.players()? {
+                    players.change_any(player, |own| own.take_over(&old))?;
+                }
+                staged.discard()
+            };
+            if let Err(e) = bring() {
+                error!("the import is not over and goes on at the next start: {e}");
+            }
+        }));
     }
 
     /// Changes plots and areas; see [`Store::change`]. It is on the disk within a second.
@@ -241,6 +310,20 @@ impl Files {
             self.saving.ask();
         }
         shared.log(&problems);
+    }
+
+    /// Writes these lines into a file; see
+    /// [`Server::write_report`](soulplots_commands::Server::write_report).
+    pub fn write_report(&self, lines: &[Message]) -> std::result::Result<String, Message> {
+        let shared = &self.shared;
+        let texts = shared.texts.get();
+        let lines = lines
+            .iter()
+            .filter_map(|line| Some(texts?.plain(line) + "\n"));
+        let text: String = lines.collect();
+        let written = soulkit::files::write(&shared.folder.join(REPORT), text.as_bytes());
+        written.map_err(|error| Problem::failed(REPORT, &error).message())?;
+        Ok(REPORT.to_owned())
     }
 
     /// Reads everything again, for `/plot reload`. A mistake in the settings changes nothing.

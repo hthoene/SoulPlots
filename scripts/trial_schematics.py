@@ -238,6 +238,7 @@ class Schematics(Works):
 
     def killed(self):
         """While all roads are made anew. Afterwards that goes on by itself."""
+        self.load(FAR, FAR + CELL)
         for command in (f"setblock 0 {TOP} 0 glowstone", "save-all flush"):
             self.ask(command, "Changed the block|Saved")
         folder = self.server.folder / "plugins/soulplots/schematics"

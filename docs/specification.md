@@ -979,11 +979,11 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 
 ### 21.2 What is taken over
 
-> **`/plot import [folder] [-n]`** · `soulplots.admin` · common · console
+> **`/plot import [-n] [-f] [folder]`** · `soulplots.admin` · common · any
 
 | From | To | Notes |
 |---|---|---|
-| `config/worlds.yml` | `worlds.toml` | all kinds of areas; kinds of *later* are kept and named |
+| `config/worlds.yml` | `worlds.toml` | worlds of plots; the types `PARTIAL` and `AUGMENTED` are named and left out with their plots, until such areas can be taken over |
 | `config/settings.yml`, `components.yml` | ours | 20.2; the rest is listed |
 | `storage.db` (SQLite, with or without a prefix for its tables [ST]) | our storage | plots, owners, added, trusted, denied, flags, names, homes, merged directions, ratings, comments, clusters, grants, time of claiming; read as described below **[O15]** |
 | `schematics/` | the same folder | including `GEN_ROAD_SCHEMATIC` |
@@ -993,8 +993,11 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 | Permissions | table in the documentation | `plots.` becomes `soulplots.`, one command in most permission plugins |
 
 - `/plot import areas <file>` takes over only the areas of a `worlds.yml`, for files from guides.
+- **It counts from the next start on.** The command writes everything into the folder `import/`, and a file there says that it is complete. The next start puts settings, areas, schematics, plots and what is kept of players into their places and deletes the folder last. A server that is killed at any moment has the old state or the whole new one. Another import before the start replaces the first.
 - `-n` only shows what would happen. The old folder is never changed. The import refuses if plots exist already, unless `-f`, which adds missing ones and never replaces any.
-- At the end it lists: plots per area, unknown flags (kept), values it could not read, settings without a counterpart, areas without a world, owners without a name.
+- It lists: plots per area, three plots with the members of each list, unknown flags (kept), values it could not read, settings without a counterpart. The answer has the first 15 things that are lost, `import-report.txt` all of them.
+- A setting somebody has changed here already stays and is listed with the old value.
+- Rules of `auto-clear` with a `threshold` are left out: without that condition they would clear what they were meant to spare.
 - **Entries that contradict each other** (merged directions known by one side only, two plots with one id, members in two lists) are repaired by fixed rules and listed.
 
 **How `storage.db` is to be read [O15]** (structure seen in a file the original wrote):
@@ -1018,7 +1021,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 ### 21.3 Worlds
 
 - **Blocks need no conversion:** the world is an ordinary Minecraft world. What matters is the ground that will be generated from now on: chunks never visited, clearing, unlinking. It has to continue the old grid to the block (3.2) and use the same road schematics in the same way (16.3).
-- **Check before the first change:** the import compares some saved chunks with what SoulPlots would generate there (roads of unmerged plots, heights) and warns if they do not fit. It then starts the area closed for clearing and unlinking until an admin agrees.
+- **Check before the first change:** after the start, up to 64 saved chunks of each new area are compared with what SoulPlots would generate there, the two highest layers of each column of road and of wall, and whether it was higher. An area fits if at most 5 % of the columns of road differ (50 % of the walls where the road has nothing else, as players change these). Until that is known, and as long as it does not fit, clearing, giving up, joining, unlinking and moving plots and making roads is refused there. `/plot import agree <area>` ends that.
 - **The world's generator:** worlds moved from Paper carry the name of the original as their generator. Soulshale refuses to start a world whose generator is missing, which is right. A world straight from Paper has no generator stored in Soulshale's way, and SoulPlots takes it over by loading it. Where another one is stored, the admin must allow the change in Soulshale's settings (`generation.switch`) for each world; the import prints the command to click, a restart is not needed except for the main world. Our proposal to Soulshale lets the plugin do it.
 - Until SoulPlots answers for such a world, nobody can get in; there is no moment without protection.
 

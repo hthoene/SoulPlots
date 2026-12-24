@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use souledit_core::common::biome::BiomeTable;
@@ -20,7 +21,7 @@ use soulplots_core::plot::{Plot, Role};
 use soulplots_core::profile::Profile;
 use soulplots_core::schematic::Name;
 use soulplots_core::set::Plots;
-use soulplots_core::settings::Settings;
+use soulplots_core::settings::{AreaSettings, Areas, Settings};
 use soulplots_core::store::Checked;
 use soulplots_core::view::{Area, AreaNo, Rules, View, WorkNo, WorldKey};
 use soulplots_core::work::{Order, Tables};
@@ -123,6 +124,10 @@ struct State {
     /// Those of every plot.
     backups: Vec<Backup>,
     schematics: Vec<Found>,
+    /// That of the plugin.
+    folder: PathBuf,
+    /// The last one that was written.
+    report: Vec<Message>,
 }
 
 impl Town {
@@ -152,6 +157,8 @@ impl Town {
             is_unsafe: false,
             backups: Vec::new(),
             schematics: Vec::new(),
+            folder: PathBuf::new(),
+            report: Vec::new(),
         })));
         town.stand(ANNA, 1, 1);
         town
@@ -281,6 +288,16 @@ impl Town {
     /// These files lie in the folder.
     pub fn schematics(&self, schematics: Vec<Found>) {
         self.state().schematics = schematics;
+    }
+
+    /// The plugin has this folder.
+    pub fn lies_in(&self, folder: &Path) {
+        self.state().folder = folder.to_owned();
+    }
+
+    /// How many lines the last report had.
+    pub fn report(&self) -> usize {
+        self.state().report.len()
     }
 
     /// The state as it is.
@@ -474,6 +491,10 @@ impl Server for Town {
         })
     }
 
+    fn read_tables(&self) -> Option<Tables> {
+        self.tables()
+    }
+
     fn lost_blocks(&self, _: Spot) -> Option<u64> {
         Some(12)
     }
@@ -538,6 +559,19 @@ impl Server for Town {
 
     fn now_ms(&self) -> i64 {
         1_000_000
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.state().folder.clone()
+    }
+
+    fn areas(&self) -> Arc<Areas> {
+        Arc::new(Areas::read(&self.folder(), &AreaSettings::default(), &[]))
+    }
+
+    fn write_report(&self, lines: &[Message]) -> Result<String, Message> {
+        self.state().report = lines.to_vec();
+        Ok("import-report.txt".to_owned())
     }
 
     fn reload(&self) -> Renewed {

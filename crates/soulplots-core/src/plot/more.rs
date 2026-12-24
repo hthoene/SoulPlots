@@ -80,6 +80,19 @@ pub enum NameError {
     Reserved,
 }
 
+impl Home {
+    /// The same place, counted from another block than before.
+    #[must_use]
+    pub(crate) fn moved(self, from: [i32; 2], to: [i32; 2]) -> Self {
+        let [x, y, z] = self.at;
+        let way = |at: usize| f64::from(from[at]) - f64::from(to[at]);
+        Self {
+            at: [x + way(0), y, z + way(1)],
+            ..self
+        }
+    }
+}
+
 impl More {
     /// Whether there is nothing in it.
     pub fn is_empty(&self) -> bool {
@@ -116,7 +129,7 @@ impl More {
     }
 
     /// Takes in what another plot has: ratings, comments, and a name or home where there is none.
-    pub(super) fn join(&mut self, other: &Self, home: Option<Home>) {
+    pub(crate) fn join(&mut self, other: &Self, home: Option<Home>) {
         if self.alias.is_none() {
             self.alias.clone_from(&other.alias);
         }
