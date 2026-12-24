@@ -68,16 +68,17 @@ impl ConcurrentPlugin for SoulPlots {
         handler::register(load, &mut wake)?;
         visit::register(load, &mut wake)?;
         let walks = Walks::new(load, folder.join("modes"))?;
+        let players = PlayerData::new("soulplots", folder.join("players"), players::WAIT);
         let rights = Rights {
             state: Arc::new(State::new(View::default())),
             kept: Arc::new(Kept::default()),
+            players: players.clone(),
         };
         let events = Events::new(load)?;
         let handlers = Handlers::new(wake, rights.clone(), events);
         let state = Arc::clone(&rights.state);
         let (temp, shelf) = (folder.join("temp"), Shelf::new(&folder));
         let till = Arc::new(Till::open(&folder));
-        let players = PlayerData::new("soulplots", folder.join("players"), players::WAIT);
         players.load(load)?;
         let borders = Borders::default();
         Borders::follow(load)?;
@@ -137,7 +138,6 @@ impl ConcurrentPlugin for SoulPlots {
         let visits = Visits {
             rights: rights.clone(),
             files: areas.files().clone(),
-            players: players.clone(),
             travel,
             walks,
             expiry,
@@ -186,7 +186,6 @@ impl ConcurrentPlugin for SoulPlots {
     }
 
     fn enable(&self, _: &Ctx<'_>) -> Result<()> {
-        self.kit.enable()?;
         self.kit.send(Sender::Console, self.till.left_open());
         self.rights.kept.enable()?;
         self.players.enable()?;

@@ -531,7 +531,7 @@ Has you write only to players in the same plot, or to everybody again.
 
 ### `/plot wea`
 
-Lets you edit with SoulEdit outside of your plots, too, or no longer.
+Lets you edit with SoulEdit wherever you may build by hand, too, or no longer.
 
 - Permission: `soulplots.toggle`
 - Only for players in the game
@@ -1272,7 +1272,6 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 | `kill-named-road-mobs` | `false` | Whether that includes mobs with a name of their own. |
 | `kill-road-interval-ticks` | `10` | Ticks between two such looks at the roads. |
 | `external-placeholders` | `true` | Whether placeholders are filled in: those of SoulPlots, such as %soulplots_currentplot_owner%, in the texts of other plugins, and those of other plugins in greetings, farewells and titles of plots. |
-| `plot-crossing-events` | `false` | Whether other plugins hear who comes to plots and leaves them, by the event soulplots:crossed. It is off because the server tells no plugin whether anybody listens. |
 
 ### `[paper-components]`
 

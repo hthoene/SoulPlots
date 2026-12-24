@@ -21,7 +21,7 @@ pub(super) fn speak(visits: &Visits, ctx: &Ctx<'_>, event: &mut PlayerTextEvent<
         return;
     };
     let view = visits.view();
-    let wants = visits.is_on(player, Personal::Chat);
+    let wants = visits.rights.is_on(player, Personal::Chat);
     let is_free = || nodes::may(player, FREE_CHAT);
     let Some((here, plot)) = visit::room(&view, at, wants, is_free) else {
         return;
@@ -40,7 +40,7 @@ pub(super) fn speak(visits: &Visits, ctx: &Ctx<'_>, event: &mut PlayerTextEvent<
     for (&to, _) in to.iter().zip(hears).filter(|(_, hears)| *hears) {
         let line = if is_in(&view, to, here) {
             &said
-        } else if visits.is_on(to.to_u128(), Personal::ChatSpy) {
+        } else if visits.rights.is_on(to.to_u128(), Personal::ChatSpy) {
             &spied
         } else {
             continue;

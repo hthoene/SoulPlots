@@ -1064,7 +1064,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 | Question | Answer |
 |---|---|
 | `may` BREAK, PLACE, INTERACT, DAMAGE, ENTER | the decision of section 4 at this place |
-| `may_area` (in Soulshale's next release) | for a box: allowed, denied or mixed with one bit per block. **Counts as editing with a tool:** added players are refused, `no-worldedit` refuses all (23.2) |
+| `may_area` | for a box: allowed, denied or mixed with one bit per block. **Counts as editing with a tool:** added players are refused, `no-worldedit` refuses all (23.2) |
 
 - Soulshale asks providers one after the other until one says allowed or denied. **SoulPlots therefore only ever answers "denied" or "no opinion"** and asks to be placed first. So a region of SoulGuard inside a plot world is still heard, and one refusal of either is enough, as with the originals.
 - Answers come from any thread, from one consistent state, without waiting.
@@ -1088,7 +1088,7 @@ Before and after, where a plugin may refuse the first: claim, automatic claim (a
 - There are five of them, `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and `soulplots:crossed`, with lines `key=value` as in SoulGuard: [For developers](for-developers.md).
 - Others are asked last, when all rules of SoulPlots are met, and before any payment. Kicking, the name and the home of a plot are not asked.
 - What happened afterwards is told by comparing the plots before and after, so no change can be forgotten, whoever made it.
-- As long as Soulshale does not say whether anybody listens, entering and leaving is told only with the setting `enabled-components.plot-crossing-events` (off), as in SoulGuard.
+- Entering and leaving is told only while another plugin has a handler for it, which Soulshale knows.
 
 ### 22.4 Service, *later*
 
@@ -1133,8 +1133,8 @@ Storage, plots, menus and reading SQLite stay in SoulPlots until a second plugin
 **As a plugin on the same server**
 
 - Edits reach only plots the player may edit: owner and trusted, in unowned plots and on roads only with `soulplots.admin.build.unowned`, `.road` [WE]. SoulEdit asks the protection contract and leaves out what is refused.
-- **Added players may build by hand but not edit** [M]. `may` cannot tell the two apart, `may_area` can, because only tools ask it. Until it exists, an added player with an owner online can use SoulEdit in this plot. This is a stopgap, not intended.
-- `soulplots.worldedit.bypass` with `/plot toggle worldedit` lifts the limits for oneself [WE]. `enabled-components.worldedit-restrictions` false lifts them for all.
+- **Added players may build by hand but not edit** [M]. `may` cannot tell the two apart, `may_area` can, because only tools ask it.
+- `soulplots.worldedit.bypass` with `/plot toggle worldedit` lifts the limits for oneself [WE], as far as they hold only for tools: being added, and `no-worldedit`. The original lets such players edit everywhere; Soulshale's contract forbids an answer to tools that is more lenient than by hand, so plots of others need `soulplots.admin.build.other` as well. `enabled-components.worldedit-restrictions` false lifts them for all.
 - The original also forbids some WorldEdit commands and limits iterations and volume (50 million) for players without bypass [WE]. SoulEdit has limits of its own for this, so SoulPlots adds none.
 - `/plot area single` and the corners of partial areas read SoulEdit's selection.
 - `//wea` in SoulEdit shows the area one may edit; SoulPlots answers with the plot.
@@ -1233,6 +1233,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | `regenallroads` asks first, goes region file by region file and survives a restart | loss of data; ticks and memory |
 | Forbidden blocks for components are shipped as tags | the same effect, also for new versions of Minecraft |
 | WorldEdit is not needed | Soulshale; patterns and schematics come from SoulEdit's core |
+| `soulplots.worldedit.bypass` does not open plots of others, unowned ones and roads (23.2) | Soulshale: tools may not be permitted more than hands |
 | No commands or iterations of WorldEdit forbidden | SoulEdit's own limits do it |
 | `/plot setup` can take all defaults at once | addition, changes nothing else |
 | `/plot setup` does not ask for a generator | there is only one |

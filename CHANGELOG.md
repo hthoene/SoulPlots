@@ -4,10 +4,9 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 
 ## 0.1.0
 
-The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands, flags and settings PlotSquared's users know. [Installation and first steps](README.md), [reference](docs/reference.md), [changing over from PlotSquared](docs/from-plotsquared.md), [for server operators](docs/for-operators.md).
+The first version: plots for the first Soulshale after 0.1.0-beta.38, or newer, with the commands, flags and settings PlotSquared's users know. [Installation and first steps](README.md), [reference](docs/reference.md), [changing over from PlotSquared](docs/from-plotsquared.md), [for server operators](docs/for-operators.md).
 
 - **Native only.** WASM plugins cannot make worlds yet, so there is no `soulplots.wasm`.
-- **Read the [known limits on beta.38](docs/for-operators.md#known-limits-on-soulshale-beta38):** players who are added to a plot can use SoulEdit there while an owner is online, and the flag `no-worldedit` does not hold for SoulEdit.
 - **[Not there yet](docs/from-plotsquared.md#not-there-yet):** some rare commands. Java plugins that need PlotSquared do not find it with SoulPlots.
 
 ### Plot worlds
@@ -47,7 +46,7 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 - Denied players get into a plot by no way, and are brought to the road if they are there already. `deny-exit`, `deny-teleport`, `deny-portal-travel`, `blocked-cmds` and `forcefield` work.
 - Whoever comes to a plot reads its name and owner (`titles.*`), its `greeting` and on leaving its `farewell`; owners hear of visitors with `notify-enter` and `notify-leave`.
 - `gamemode`, `guest-gamemode`, `fly`, `time`, `weather`, `music`, `feed` and `heal` hold as long as a player is on the plot. Game mode and flight are as before afterwards, also after a crash and with SoulGuard beside it, whose `fly` and `game-mode` hold where a region was entered last.
-- An edit with SoulEdit over several plots changes only one's own.
+- An edit with SoulEdit over several plots changes only one's own. Added players build by hand but do not edit, and with the flag `no-worldedit` nobody edits a plot. Whoever has `soulplots.worldedit.bypass` lifts both for themselves with `/plot toggle worldedit`.
 
 ### Changing plots
 
@@ -84,4 +83,4 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 ### Other plugins
 
 - Placeholders for chat, tab list and scoreboard: those of PlotSquared behind `%soulplots_…%`, and behind `%plotsquared_…%` so that old texts go on working. `enabled-components.external-placeholders` turns them off.
-- SoulEdit and other plugins that ask the server learn where plots refuse something. They can refuse what happens to a plot and hear what has changed, with five events that [For developers](docs/for-developers.md) describes. Entering and leaving is told only with `enabled-components.plot-crossing-events`.
+- SoulEdit and other plugins that ask the server learn where plots refuse something. They can refuse what happens to a plot and hear what has changed, with five events that [For developers](docs/for-developers.md) describes.

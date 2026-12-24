@@ -90,7 +90,6 @@ All flags have the same names, values and defaults: [the list](reference.md#flag
 | Flag | Here |
 |---|---|
 | `use`, `break`, `place` | `*` is refused with a hint. PlotSquared stores it as `air`, which does nothing |
-| `no-worldedit` | does [not hold for SoulEdit yet](for-operators.md#known-limits-on-soulshale-beta38) |
 | `blocked-cmds` | knows all names of `/plot`, but of other plugins' commands only the one you write |
 | `hanging-interact`, `sleep`, `fire-spread` | do not exist; PlotSquared has removed them, too |
 
@@ -144,7 +143,7 @@ The import takes these files over. A setting that differs from the default and h
 | `arkitektonika` | downloads stay on your server: `downloads.address` |
 | `chat.click-event-actions-to-remove` | clicks in texts of players never work |
 
-New here are `op-permissions`, `commands`, `messages`, `colors`, `comments`, `storage`, `paths.downloads`, `downloads`, `forcefield`, `backup.keep-deleted-hours`, `schematics.max-megabytes`, `enabled-components.kill-road-interval-ticks`, `enabled-components.plot-crossing-events`, and `road.offset` and `strict` of an area: [reference](reference.md#settings).
+New here are `op-permissions`, `commands`, `messages`, `colors`, `comments`, `storage`, `paths.downloads`, `downloads`, `forcefield`, `backup.keep-deleted-hours`, `schematics.max-megabytes`, `enabled-components.kill-road-interval-ticks`, and `road.offset` and `strict` of an area: [reference](reference.md#settings).
 
 ## What is different
 
@@ -177,7 +176,6 @@ Everything else is meant to work as you know it. If something does not, please [
 | Beings are counted for a cap when something new wants to appear, and the count holds for up to 30 seconds | beings that walk in can take a plot over its cap for that time |
 | Mixtures of blocks depend on the place, not on chance | a chunk that is made anew looks the same |
 | `regenallroads` asks first, goes region by region and survives a restart | |
-| Other plugins hear who enters and leaves plots only with `enabled-components.plot-crossing-events` | the server does not tell whether anybody listens |
 
 **Other reasons**
 
@@ -189,6 +187,7 @@ Everything else is meant to work as you know it. If something does not, please [
 | Downloads are files on your server | the web service belongs to the makers of PlotSquared, and builds do not leave your server unasked |
 | `auto` with several plots takes no schematic | none has their size |
 | At most 100 comments in a box | anybody could fill the disk; `comments.max-per-box` |
+| `soulplots.worldedit.bypass` lifts only what holds for SoulEdit and not by hand: being added, and `no-worldedit`. For plots of others and roads one needs `soulplots.admin.build.other`, `.road` and so on as well | Soulshale's contract lets no plugin permit tools more than hands |
 | No WorldEdit command is forbidden, and no edit limited | SoulEdit has limits of its own |
 | `%plotsquared_server_plot_count%` instead of `%server_plot_count%` | a name in front belongs to one plugin, and `server` would be taken from all others. All other placeholders keep their names |
 | `deny-exit` does not hold back commands and other plugins | staff could not help otherwise |
@@ -210,7 +209,7 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 | Plots laid over a world of another generator (`augmented`), terrain `road` and `ore` | wait for Soulshale: the untouched ground of such a world |
 | A WASM package | waits for Soulshale: such plugins cannot make worlds |
 
-What works only in part on the present Soulshale: [known limits](for-operators.md#known-limits-on-soulshale-beta38).
+What works only in part on the present Soulshale: [known limits](for-operators.md#known-limits).
 
 ## Left out for good
 

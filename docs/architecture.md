@@ -208,7 +208,7 @@ In the order of section 4.2 of the specification:
 - **Machines and nature** compare places: same (merged) plot or not, then the flag. Nothing about a player is asked.
 - **No answers are cached,** for the reason given in SoulGuard's plan (3.4).
 - **`/plot auto`** starts at the remembered lowest free place in the order of **[O5]**. A claim moves it on, giving up a plot moves it back.
-- **`may_area`:** the box is cut along the grid, one decision for each piece (`Protection::reach` in `decide/area.rs`). It is ready and tested; Soulshale asks for it from the release after beta.38 on.
+- **`may_area`:** the box is cut along the grid, one decision for each piece (`Protection::reach` in `decide/area.rs`). Before an answer for a tool the player's switch `worldedit` is looked up in memory, and the permission for it only if it is on.
 
 ### 3.4 Memory
 
@@ -665,8 +665,6 @@ The numbers are the order in which they should be reported to Soulshale: first w
 
 | | Package | Until then |
 |---|---|---|
-| *In the next release:* `may_area` | PL17 | `may` per block; added players with an owner online can use tools |
-| *In the next release:* whether anybody listens to an event (`has_handlers`) | PL17 | entering and leaving is told only with the setting `plot-crossing-events` |
 | A biome that can be read from any thread | PL17 | the placeholder looks it up in the background |
 | Vanilla's ground apart from the world | later | no augmented worlds, no terrain `road`, `ore` |
 | Blocks of a growing tree, of bone meal | PL9 | a tree that could cross the border does not grow |

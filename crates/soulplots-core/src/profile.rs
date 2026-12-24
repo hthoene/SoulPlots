@@ -44,7 +44,7 @@ pub enum Personal {
     Time,
     /// They see a title when they enter a plot.
     Titles,
-    /// They edit everywhere with `SoulEdit`.
+    /// They edit with `SoulEdit` wherever they may build by hand.
     WorldEdit,
 }
 

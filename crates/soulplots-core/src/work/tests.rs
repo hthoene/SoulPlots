@@ -74,6 +74,12 @@ fn edges(grid: &Grid) -> [i32; 2] {
     ]
 }
 
+fn added(world: &mut SimWorld, beings: &[Entity]) {
+    for is_added in world.add_entities(beings) {
+        is_added.unwrap();
+    }
+}
+
 impl Ground {
     fn new(size: u32, road: u32) -> Self {
         let tables = tables();
@@ -291,8 +297,9 @@ impl Ground {
     fn go_job(&mut self, job: &mut Job, most: usize, random: &mut Rng) -> Option<usize> {
         if let Some(beings) = &mut job.beings {
             beings.found(self.world.all_entities().clone());
-            for being in beings.removed().unwrap() {
-                self.world.remove_entity(&being).unwrap();
+            let removed = self.world.remove_entities(&beings.removed().unwrap());
+            for was in removed {
+                was.unwrap();
             }
         }
         let bounds = job.blocks.bounds();
@@ -313,9 +320,7 @@ impl Ground {
         }
         let left = most.checked_sub(count)?;
         if let Some(beings) = &mut job.beings {
-            for being in beings.added().unwrap() {
-                self.world.add_entity(&being).unwrap();
-            }
+            added(&mut self.world, &beings.added().unwrap());
         }
         Some(left)
     }

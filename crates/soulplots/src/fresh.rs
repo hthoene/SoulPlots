@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use souledit_core::common::section::BlockEntity;
 use souledit_core::common::state::{Fact, StateId};
-use souledit_core::world::WorldAccess as _;
+use souledit_core::world::{WorldAccess as _, WorldError};
 use souledit_world::{Arrivals, Buffers, LiveWorld};
 use soulkit::pos::{BlockPos, ChunkPos};
 use soulkit_protect_server::{Handlers, Wake};
@@ -70,11 +70,11 @@ fn fill(
     }
     let (mut buffers, arrivals) = (Buffers::default(), Arc::new(Arrivals::default()));
     let mut live = LiveWorld::new(ctx, world, with_data, &mut buffers, &arrivals)?;
-    for being in &beings {
-        live.add_entity(being)
-            .map_err(|e| Error::msg(e.to_string()))?;
-    }
-    Ok(())
+    let mut added = live.add_entities(&beings).into_iter();
+    added.try_for_each(|is_added| {
+        let failed = |e: WorldError| Error::msg(e.to_string());
+        is_added.map(drop).map_err(failed)
+    })
 }
 
 /// Block by block: the server takes no whole sections in this event.

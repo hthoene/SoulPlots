@@ -31,8 +31,8 @@ const PARTS: [Part; 9] = [
 /// Who edits with a tool, and how.
 #[derive(Clone, Copy, Debug)]
 pub struct Tool {
-    /// The player.
-    pub player: u128,
+    /// The player; `None` for nobody that is known.
+    pub player: Option<u128>,
     /// [`Action::Break`] or [`Action::Place`].
     pub action: Action,
     /// What tools may less than hands does not hold: added players may edit, and so may all on a
@@ -65,7 +65,7 @@ impl Protection<'_> {
         mut refuse: Option<&mut dyn FnMut(BlockBox)>,
     ) -> Reach {
         let mut case = Case::new(tool.action, What::Nothing);
-        case.subject = Subject::Player(tool.player);
+        case.subject = tool.player.map_or(Subject::Unknown, Subject::Player);
         let rule = rule::of(tool.action);
         let total = volume(within);
         let (mut seen, mut refused) = (0_u128, 0_u128);
@@ -139,11 +139,8 @@ impl Protection<'_> {
         let (Place::Plot(number), Some((_, area))) = (at.place, at.area) else {
             return Ok(());
         };
-        match area
-            .plots
-            .get(number)
-            .map(|plot| plot.standing(tool.player))
-        {
+        let standing = area.plots.get(number).zip(tool.player);
+        match standing.map(|(plot, player)| plot.standing(player)) {
             Some(Standing::Added) if !tool.is_unbound => Err(Why::OwnerAway(number)),
             _ => Ok(()),
         }

@@ -22,7 +22,6 @@ mod roads;
 mod runner;
 mod shelf;
 
-use soulkit::pos::ChunkPos;
 use soulkit_protect_server::{Handlers, Wake};
 use soulkit_server::sdk::Concurrent;
 use soulkit_server::sdk::prelude::*;
@@ -34,8 +33,6 @@ pub use shelf::Shelf;
 /// What the works hear of, each only as long as they need it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Topic {
-    /// The entities of a chunk have come. The engine waits for them.
-    Entities,
     /// Chunks are saved. A work that has changed them waits for that.
     Saved,
 }
@@ -44,10 +41,6 @@ pub enum Topic {
 pub fn register(load: &mut Load<SoulPlots, Concurrent>) -> Result<Wake<Topic>> {
     let mut wake = Wake::default();
     let mut handlers = Handlers::new(load, &mut wake);
-    handlers.add::<event::EntitiesLoad>(Topic::Entities, |plugin, _, event| {
-        let chunk = ChunkPos::new(event.x(), event.z());
-        plugin.works.entities_came(event.world(), chunk);
-    })?;
     handlers.add::<event::ChunksSaved>(Topic::Saved, |plugin, _, event| {
         let chunks = event.chunks().iter().map(|chunk| unpack(*chunk));
         plugin.works.saved(event.world(), chunks);
