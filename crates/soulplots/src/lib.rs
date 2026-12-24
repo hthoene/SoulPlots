@@ -2,6 +2,7 @@
 
 #![deny(unsafe_code)]
 
+mod generator;
 mod nodes;
 mod plugin;
 

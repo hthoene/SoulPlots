@@ -2,7 +2,7 @@
 
 use soulkit::testing::Reference;
 use soulplots_core::flag::{Concerns, Flag, Kind};
-use soulplots_core::settings::Settings;
+use soulplots_core::settings::{GroundSettings, Settings};
 
 use crate::tests::english;
 use crate::{COMMANDS, Command, find};
@@ -103,6 +103,11 @@ plot nor its area says anything.";
 
 const SETTINGS: &str = "They are in `plugins/soulplots/config.toml`.";
 
+const AREAS_OF_WORLDS: &str = "\
+They are in `plugins/soulplots/worlds.toml`, below the name of the world: `[worlds.plotworld]`, then
+`plot.size = 42`, or `[worlds.plotworld.plot]`, then `size = 42`. A world with a mistake in its
+settings is not loaded.";
+
 #[test]
 fn the_reference_is_up_to_date() {
     let listed: usize = AREAS.iter().map(|(_, _, commands)| commands.len()).sum();
@@ -141,6 +146,8 @@ fn the_reference_is_up_to_date() {
 
     page.section("Settings", SETTINGS);
     page.settings::<Settings>();
+    page.section("Settings of plot worlds", AREAS_OF_WORLDS);
+    page.settings::<GroundSettings>();
     page.check(format!("{root}/docs/reference.md"));
 }
 

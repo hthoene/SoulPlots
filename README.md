@@ -2,7 +2,17 @@
 
 Plots for [Soulshale](https://soulshale.org) servers, as a native plugin written in Rust. It is meant to replace PlotSquared with the commands, flags and settings its users know; it is not connected to PlotSquared or IntellectualSites.
 
-**State:** begun. The plugin loads and answers `/plot plugin`; there are no plots yet.
+**State:** begun. The plugin makes plot worlds and answers `/plot plugin`; plots cannot be claimed yet, and nothing is protected.
+
+## Try a plot world
+
+Write into `plugins/soulplots/worlds.toml`, start the server, and go there with `/execute in minecraft:plotworld run tp @s 0 64 0`:
+
+```toml
+[worlds.plotworld]
+plot.size = 42
+road.width = 7
+```
 
 ## Build
 

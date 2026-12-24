@@ -185,6 +185,51 @@ The colours of messages: black, dark_blue, dark_green, dark_aqua, dark_red, dark
 | `heading` | `"gold"` | Titles of lists. |
 | `frame` | `"dark_gray"` | Lines, dashes and brackets of lists and help. "none" leaves out the lines beside a title. |
 
+## Settings of plot worlds
+
+They are in `plugins/soulplots/worlds.toml`, below the name of the world: `[worlds.plotworld]`, then
+`plot.size = 42`, or `[worlds.plotworld.plot]`, then `size = 42`. A world with a mistake in its
+settings is not loaded.
+
+### `[plot]`
+
+Blocks are given as one, as several in equal parts ("stone,andesite"), or by weight ("stone:50,andesite:30"). Which one comes where depends only on the place. Chests, signs and other blocks with data stay without it in new chunks, so that a chest cannot be opened.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `size` | `42` | Blocks along each side of a plot. |
+| `height` | `62` | The height of the floor. |
+| `filling` | `"minecraft:stone"` | The blocks below the floor. |
+| `floor` | `"minecraft:grass_block"` | The blocks of the floor. |
+| `bedrock` | `true` | Whether the lowest layer of the whole area is bedrock. |
+| `biome` | `"minecraft:forest"` | The biome of the whole area. |
+
+### `[wall]`
+
+The outermost line of the road around each plot.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `filling` | `"minecraft:stone"` | The blocks from the bottom up to the height. |
+| `height` | `62` | Up to where the wall is filled. |
+| `block` | `"minecraft:stone_slab"` | The blocks on top of it while nobody owns the plot. |
+| `place-top-block` | `true` | Whether there is anything on top of it. |
+
+### `[road]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `block` | `"minecraft:quartz_block"` | The blocks from the bottom up to the height. |
+| `height` | `62` | The height of its surface. |
+| `width` | `7` | Blocks from one plot to the next, walls included. 0: no roads and no walls. |
+
+### `[world]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `min-gen-height` | `-64` | The lowest layer that is generated. |
+| `max-gen-height` | `319` | The highest layer that may be generated. |
+
 ---
 
 Written with `UPDATE_REFERENCE=1 cargo test --package=soulplots-commands reference`.
