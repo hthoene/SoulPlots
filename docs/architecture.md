@@ -686,7 +686,8 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | Copper golems and jukeboxes moving items (26.4) | PL9 | mobs plan no way out of their plot; a jukebox reaches only the chest straight above |
 | Snowballs, eggs and charges from a dispenser fire no event when they start | PL9 | asked where they hit |
 | Updates of blocks in one batch, for typed handlers | PL9 | one event per block while a plot has `disable-physics` |
-| *In the next release:* what a sticky piston pulls; where grass, vines, sculk and fire spread from; updates of torches, plants and other shapes | PL9 | on beta.38 a pulled block can cross the border, whatever spreads can cross a road narrower than its reach, and torches fall off in spite of `disable-physics` |
+| Where a melon or pumpkin grows from | PL9 | without a road the fruit can grow onto the plot beside it |
+| Which of two hoppers moves an item (`pushed`, known to Soulshale since events 1.72, not yet to the WASM layer) | PL9 | refused only if neither may move it |
 | `may` tells containers, doors, animals apart | PL17 | answered as the stricter case |
 | Players' input side by side while a plugin listens to joining, leaving, breaking or clicking | PL18 | 1.2 ms of every tick with 100 players, for any plugin that listens (13.8) |
 | Light per section, beings in bulk, time left in the tick | PL8, PL12 | slower or less exact |
