@@ -359,7 +359,7 @@ class Works:
             self.until(f"{part} is changed", f"unless block 250 {GROUND if part == 'floor' else -60} 250 {'grass_block' if part == 'floor' else 'stone'}", LARGE)
             self.idle(LARGE, "1;1")
         self.ask(f"setblock 250 {TOP} 250 chest{{Items:[{{Slot:0b,id:\"diamond\",count:64}}]}}", "Changed", LARGE)
-        self.ask("save-all flush", "Saved")
+        self.ask("save-all flush", "Saved", seconds=30)
         self.server.ask(f"plot {LARGE};1;1 clear", "plot confirm")
         self.server.ask("plot confirm", "is being cleared")
         self.until("the first blocks are cleared", f"if block 10 {GROUND} 10 grass_block", LARGE)
@@ -395,7 +395,7 @@ class Works:
         self.idle(LARGE, "1;1")
         count = self.furnish("1;1", **here)
         one, two, three = (self.corner(id, cell) for id in ("1;1", "2;1", "1;2"))
-        self.ask("save-all flush", "Saved")
+        self.ask("save-all flush", "Saved", seconds=30)
 
         def cut(line, goal, kind):
             """Kills it when the ground of the goal has begun to change."""
@@ -416,7 +416,7 @@ class Works:
         self.has_all("copied after a crash", ("1;1", "2;1"), count, **here)
         # Soulshale calls chunks saved before they are on the disk (architecture, section 11). What
         # is over has to be there, or the next kill would take it away.
-        self.ask("save-all flush", "Saved")
+        self.ask("save-all flush", "Saved", seconds=30)
 
         self.server.ask(f"plot {LARGE};1;1 move 1;2", "is being moved")
         self.is_written("move")
@@ -436,7 +436,7 @@ class Works:
 
         self.server.ask(f"plot {LARGE};1;2 setowner Olga", "1;2 belongs to Olga now")
         self.idle(LARGE, "1;2")
-        self.ask("save-all flush", "Saved")
+        self.ask("save-all flush", "Saved", seconds=30)
         cut("1;2 swap 2;1", three, "unless block")
         for id in ("2;1", "1;2"):
             self.idle(LARGE, id)
@@ -445,7 +445,7 @@ class Works:
         self.has_all("swapped after a crash", ("1;1", "1;2"), count, **here)
         # The works are over when the server has saved what they have changed.
         folder, end = self.server.folder / "plugins/soulplots/works", time.time() + SECONDS
-        self.ask("save-all flush", "Saved")
+        self.ask("save-all flush", "Saved", seconds=30)
         while any(folder.iterdir()) and time.time() < end:
             time.sleep(0.1)
         self.check(not any(folder.iterdir()), f"no files of works are left: {list(folder.iterdir())}")

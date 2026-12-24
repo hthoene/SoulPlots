@@ -13,6 +13,7 @@ Minecraft's EULA (https://aka.ms/MinecraftEULA). `measure` needs Linux.
 """
 
 import atexit
+import concurrent.futures
 import hashlib
 import os
 import pathlib
@@ -56,6 +57,9 @@ pause-when-empty-seconds=-1
 CACHE = pathlib.Path(os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache") / "soulshale-plugin-tools"
 START_SECONDS = 120
 STOP_SECONDS = 60
+# So many trials run side by side, some of them with several servers. With more, one waits for the other
+# until the limits of the trials are over.
+AT_ONCE = 5
 
 
 def server_program():
@@ -270,16 +274,14 @@ def test():
             failed.append(end)
             report("FAILED", "WASM:" if wasm else "native:", end)
 
-    trials = [(trial, wasm) for trial in (test_build, test_files, rights, visits, admins) for wasm in (False, True)]
-    # Only the native build has plot worlds.
-    trials += [(works, False), (schematics, False), (purge, False)]
+    # The longest first. Only the native build has plot worlds.
+    trials = [(works, False), (schematics, False), (purge, False)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
-    threads = [threading.Thread(target=one, args=trial) for trial in trials]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
+    trials += [(trial, wasm) for trial in (visits, rights, admins, test_build, test_files) for wasm in (False, True)]
+    with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
+        for trial in trials:
+            pool.submit(one, *trial)
     if failed:
         sys.exit(1)
 

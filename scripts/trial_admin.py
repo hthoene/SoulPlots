@@ -236,7 +236,7 @@ def killed(server, program, check):
     works.load(0, 6 * CELL, GROUNDS)
     for x, z in corners:
         works.ask(f"fill {x + 90} {TOP} {z} {x + 99} {TOP + 9} {z + 99} gold_block", "filled", GROUNDS)
-    server.ask("save-all flush", "Saved")
+    server.ask("save-all flush", "Saved", seconds=30)
     server.ask("plot purge clear:true unknown:true", "Really delete 9 plots for good, with everything on them")
     server.ask("plot confirm", "9 plots have no owner any more. Their ground is put back")
     at = lambda corner: f"block {corner[0] + 95} {TOP} {corner[1] + 95} gold_block"
