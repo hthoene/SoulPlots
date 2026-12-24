@@ -125,9 +125,7 @@ impl View {
             && work.order.locks()
         {
             for &(id, _) in &work.lots {
-                // Two works on a plot can only come from a file somebody has edited. The one
-                // that has it keeps it.
-                let _ = area.locks.lock([id], number);
+                area.locks.take(id, number);
             }
         }
         self.works.put(number, work);

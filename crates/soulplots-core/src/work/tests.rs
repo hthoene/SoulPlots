@@ -568,6 +568,32 @@ fn a_done_work_is_noted_until_its_chunks_are_saved() {
 }
 
 #[test]
+fn after_a_crash_a_plot_stays_locked_until_all_its_works_are_done() {
+    let mut ground = Ground::new(40, 7);
+    let area = ground.area;
+    let plots = &mut ground.view.area_mut(area).unwrap().plots;
+    plots.insert(Plot::new(id(0, 0), 7, 0)).unwrap();
+    let plot = ground.plots().at(id(0, 0)).unwrap();
+    // The first is done but not saved, the second had begun.
+    let first = ground.view.clear(area, plot, None).unwrap();
+    ground.view.settle_work(first, [[0, 0]].into());
+    let second = ground.view.clear(area, plot, None).unwrap();
+    let works = [first, second].map(|number| {
+        let work = ground.view.works().get(number).unwrap();
+        (number, Work::clone(work))
+    });
+    for (number, work) in works {
+        ground.view.end_work(number);
+        ground.view.restore_work(number, work).unwrap();
+    }
+    let holder = |ground: &Ground| ground.view.area(area).unwrap().locks.by(id(0, 0));
+    ground.view.settle_work(first, [[0, 0]].into());
+    assert_eq!(holder(&ground), Some(second));
+    ground.view.settle_work(second, [[0, 0]].into());
+    assert_eq!(holder(&ground), None);
+}
+
+#[test]
 fn records_keep_every_order() {
     for order in [
         Order::Clear,

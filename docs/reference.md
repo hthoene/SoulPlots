@@ -773,12 +773,13 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 | `disable-beacon-effect-overflow` | `true` | Whether a beacon acts only on players in its own plot. |
 | `comment-notifier` | `true` | Whether owners hear on entering their plot how many new comments there are, if they have the permission soulplots.comments.notifications.enabled. |
 | `plot-expiry` | `false` | Whether plots of players who stay away expire: [auto-clear-defaults]. |
-| `ban-deleter` | `false` | Whether staff are asked about the plots of banned players on entering them, as about expired ones. A plot of several owners counts when all of them are banned. |
-| `kill-road-mobs` | `false` | Whether animals, villagers and monsters on roads are removed. Looked at is what is near players, twice a second. Whoever carries a player stays. |
+| `ban-deleter` | `false` | Whether staff are asked about the plots of banned players on entering them, as about expired ones. A plot of several owners counts when all of them are banned. The WebAssembly package has to be allowed to read the list: /wasm grant soulplots server.lists. |
+| `kill-road-mobs` | `false` | Whether animals, villagers and monsters on roads are removed. Looked at is what is near players. Whoever carries a player stays. |
 | `kill-road-items` | `false` | The same for items lying around. |
-| `kill-road-vehicles` | `false` | The same for boats and minecarts without a player. |
+| `kill-road-vehicles` | `false` | The same for boats and minecarts without a player. What lies in their chests goes with them. |
 | `kill-owned-road-mobs` | `false` | Whether that includes tamed and leashed mobs. |
 | `kill-named-road-mobs` | `false` | Whether that includes mobs with a name of their own. |
+| `kill-road-interval-ticks` | `10` | Ticks between two such looks at the roads. |
 
 ### `[paper-components]`
 

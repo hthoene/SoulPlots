@@ -59,6 +59,17 @@ impl Locks {
         Ok(())
     }
 
+    /// Locks a cell for a work, also one that an older work has. After a crash there can be both: one
+    /// that was done but not saved, and one that had begun since. They go one after the other, so
+    /// the cell is free once the newer one is done.
+    pub fn take(&mut self, id: PlotId, work: WorkNo) {
+        let all = Arc::make_mut(self.0.get_or_insert_default());
+        match all.binary_search_by_key(&id, |entry| entry.0) {
+            Ok(at) => all[at].1 = all[at].1.max(work),
+            Err(at) => all.insert(at, (id, work)),
+        }
+    }
+
     /// The work is done: gives its cells back.
     pub fn unlock(&mut self, work: WorkNo) {
         let Some(all) = &mut self.0 else {
