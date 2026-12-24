@@ -7,9 +7,11 @@ use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulkit_server::sdk::{self, Key, OfflinePlayer, Owner, Player, Uuid, World, scheduler};
 use soulkit_server::{Reply, worlds};
+use soulplots_commands::access::Spot;
 use soulplots_commands::{BiomeAnswer, Edit, Renewed, Saved, Server};
 use soulplots_core::flag::StateTable;
 use soulplots_core::view::WorldKey;
+use soulplots_core::work::Tables;
 
 use crate::areas::Areas;
 use crate::rights::key;
@@ -67,6 +69,14 @@ impl Server for Around {
 
     fn states(&self) -> Option<Arc<StateTable>> {
         self.areas.files().states()
+    }
+
+    fn tables(&self) -> Option<Tables> {
+        self.areas.files().known_tables().cloned()
+    }
+
+    fn lost_blocks(&self, spot: Spot) -> Option<u64> {
+        self.areas.works()?.lost_blocks(spot)
     }
 
     fn has_item(&self, name: &str) -> bool {

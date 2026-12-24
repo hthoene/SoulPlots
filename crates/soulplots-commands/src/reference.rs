@@ -6,14 +6,24 @@ use soulplots_core::flag::{Concerns, Flag, Kind};
 use soulplots_core::settings::{AreaSettings, Settings};
 
 use crate::testing::english;
-use crate::{COMMANDS, Command, admin, claim, find, flag, member};
+use crate::{COMMANDS, Command, admin, claim, find, flag, ground, member, merge};
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 5] = [
+const AREAS: [(&str, &str, &[&Command]); 7] = [
     (
-        "Getting plots",
+        "Getting and giving up plots",
         "How many plots a player can have, a permission such as `soulplots.plot.5` says.",
         claim::COMMANDS,
+    ),
+    (
+        "The ground of a plot",
+        "Commands that destroy something ask first.",
+        ground::COMMANDS,
+    ),
+    (
+        "Merging",
+        "How many plots a merged one can have, a permission such as `soulplots.merge.4` says.",
+        merge::COMMANDS,
     ),
     (
         "Members",
@@ -54,6 +64,30 @@ const EXTRA: &[(&str, &str)] = &[
     (
         "soulplots.plot.<number>",
         "How many plots one can have, each part of a merged one counted; `*` for no limit",
+    ),
+    (
+        "soulplots.merge.<number>",
+        "How many plots a merged one can have; `*` for no limit",
+    ),
+    (
+        "soulplots.merge.all",
+        "Joining a plot with all neighbours at once by `all`",
+    ),
+    (
+        "soulplots.merge.keeproad",
+        "Joining plots without removing the road",
+    ),
+    (
+        "soulplots.merge.other",
+        "Joining with other people's plots, if they agree",
+    ),
+    (
+        "soulplots.confirm.bypass",
+        "Never being asked before something is destroyed",
+    ),
+    (
+        "soulplots.set.<component>",
+        "Changing this part of a plot, such as `soulplots.set.floor`",
     ),
     (
         "soulplots.trust.<number>",
@@ -121,6 +155,38 @@ const EXTRA: &[(&str, &str)] = &[
     (
         "soulplots.admin.command.kick",
         "Bringing players off other people's plots",
+    ),
+    (
+        "soulplots.admin.command.clear",
+        "Clearing other people's plots",
+    ),
+    (
+        "soulplots.admin.command.delete",
+        "Giving up other people's plots",
+    ),
+    (
+        "soulplots.admin.command.set",
+        "Changing the blocks of other people's plots",
+    ),
+    (
+        "soulplots.admin.command.setbiome",
+        "Changing the biome of other people's plots",
+    ),
+    (
+        "soulplots.admin.command.merge",
+        "Joining other people's plots",
+    ),
+    (
+        "soulplots.admin.command.merge.other.offline",
+        "Joining with other people's plots while they are not there",
+    ),
+    (
+        "soulplots.admin.command.unlink",
+        "Unlinking other people's plots",
+    ),
+    (
+        "soulplots.admin.unsafe",
+        "Using the blocks of `general.invalid-blocks`",
     ),
     (
         "soulplots.admin.entry.denied",

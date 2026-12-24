@@ -7,10 +7,10 @@ use soulplots_core::grid::PlotId;
 use soulplots_core::view::AreaNo;
 
 use crate::access::{self, Spot};
-use crate::{SoulPlots, look};
+use crate::{Asker, SoulPlots, look};
 use soulkit::command::caller::Sender;
 
-/// How many of one's own plots are suggested.
+/// How many of one's own plots, or blocks, are suggested.
 const OFFERED: usize = 50;
 
 /// A plot by its id, with the name of its area in front if it is not the one the sender is in:
@@ -114,6 +114,25 @@ pub fn area_names(caller: &dyn Caller<SoulPlots>) -> Message {
         return Message::new("access.none");
     }
     look::list(names)
+}
+
+/// The blocks and tags that begin like the last entry of the list; tags have
+/// `before_tag` in front of them.
+pub fn offer_blocks(caller: Asker<'_>, offers: &mut Offers<'_>, before_tag: &str) {
+    let Some(states) = caller.own().server.states() else {
+        return;
+    };
+    let start = offers.typed.rfind(',').map_or(0, |comma| comma + 1);
+    let typed = offers.typed.get(start..).unwrap_or_default();
+    let typed = typed.to_ascii_lowercase();
+    offers.from(start);
+    let short = |name: &str| name.strip_prefix("minecraft:").unwrap_or(name).to_owned();
+    let names = states.blocks().iter().map(|block| short(block.name()));
+    let tags = states
+        .tags()
+        .map(|tag| format!("{before_tag}{}", short(tag)));
+    let fitting = names.chain(tags).filter(|name| name.starts_with(&typed));
+    fitting.take(OFFERED).for_each(|name| offers.add(&name));
 }
 
 /// Which of several plots, the oldest being the first.

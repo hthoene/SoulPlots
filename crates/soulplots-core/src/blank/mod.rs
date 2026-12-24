@@ -13,6 +13,7 @@
 //! |---|---|
 //! | makes a chunk | [`Blank::write`] |
 //! | puts back what was there | [`Blank::fill`] |
+//! | builds a wall anew | [`Blank::fill_wall`], [`Blank::fill_top`] |
 //! | changes which plots are joined | [`Blank::fill_as`]: a road between joined plots is [`Cover::Plot`] |
 
 mod bucket;
@@ -21,7 +22,11 @@ mod ground;
 use soulkit::files::Problem;
 use soulkit::message::Message;
 
-pub use ground::{Blank, Cover};
+pub(crate) use bucket::parse as parse_blocks;
+#[cfg(test)]
+pub(crate) use ground::tests::tables;
+pub use ground::{Blank, Cover, Levels};
+pub(crate) use ground::{columns, layers};
 
 use crate::grid::{GridError, MAX_SIZE};
 use crate::settings::Areas;

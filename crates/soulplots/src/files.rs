@@ -120,6 +120,11 @@ impl Files {
         Ok(self.shared.tables.get_or_init(|| tables))
     }
 
+    /// The same if they are read; never waits.
+    pub fn known_tables(&self) -> Option<&Tables> {
+        self.shared.tables.get()
+    }
+
     /// Reads the blocks of the server in the background if no area has needed them yet: too long
     /// for a command, and WASM plugins are stopped for it. Belongs into `enable`.
     pub fn read_blocks(&self) -> Result<()> {
@@ -136,8 +141,7 @@ impl Files {
 
     /// The blocks of the server; `None` while they are not read. Never waits.
     pub fn states(&self) -> Option<Arc<StateTable>> {
-        let tables = self.shared.tables.get()?;
-        Some(Arc::clone(&tables.states))
+        Some(Arc::clone(&self.known_tables()?.states))
     }
 
     /// Reads the plots. Belongs into `enable`; until then all areas are closed.
@@ -174,7 +178,11 @@ impl Files {
     /// that fails. It gets the state that is there. Not at all if the plugin ends before.
     pub fn saved(&self, then: Saved) {
         lock(&self.shared.waiting).push(then);
+        // For what fails now, and what is left to do.
         self.saving.ask();
+        let shared = Arc::clone(&self.shared);
+        // Somebody waits, so it is written at once. Fails only while the plugin ends.
+        let _ = scheduler::run_async(move || drop(shared.save()));
     }
 
     /// Adds an area with the default settings for a world that asks for its ground without being

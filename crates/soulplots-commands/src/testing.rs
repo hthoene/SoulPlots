@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use souledit_core::common::biome::BiomeTable;
 use souledit_core::common::state::{DataVersion, StateId, StateInfo, StateTableBuilder};
 use soulkit::command::caller::Sender;
 use soulkit::message::Message;
@@ -14,7 +15,9 @@ use soulplots_core::plot::{Plot, Role};
 use soulplots_core::set::Plots;
 use soulplots_core::settings::Settings;
 use soulplots_core::view::{Area, AreaNo, Rules, View, WorldKey};
+use soulplots_core::work::{Order, Tables};
 
+use crate::access::Spot;
 use crate::arrive::Trip;
 use crate::{COMMANDS, Edit, Effect, Renewed, Saved, Seen, Server, SoulPlots};
 
@@ -30,10 +33,20 @@ const WORLD: WorldKey = WorldKey {
     generation: 1,
 };
 /// Permissions with a number behind them.
-const NUMBERED: [&str; 4] = ["plot", "trust", "add", "deny"];
+const NUMBERED: [&str; 5] = ["plot", "merge", "trust", "add", "deny"];
 /// What only admins have.
-const ADMIN: [&str; 9] = [
+const ADMIN: [&str; 19] = [
     "soulplots.admin",
+    "soulplots.confirm.bypass",
+    "soulplots.admin.command.clear",
+    "soulplots.admin.command.delete",
+    "soulplots.admin.command.set",
+    "soulplots.admin.command.setbiome",
+    "soulplots.admin.command.setowner",
+    "soulplots.admin.command.merge",
+    "soulplots.admin.command.merge.other.offline",
+    "soulplots.admin.command.unlink",
+    "soulplots.admin.unsafe",
     "soulplots.admin.command.trust",
     "soulplots.admin.command.add",
     "soulplots.admin.command.deny",
@@ -142,6 +155,21 @@ impl Town {
         self.state().view.clone()
     }
 
+    /// What is to be done on the ground, the oldest first, and ends it.
+    pub fn done(&self) -> Vec<Order> {
+        let mut state = self.state();
+        let works: Vec<_> = state
+            .view
+            .works()
+            .iter()
+            .map(|(number, _)| number)
+            .collect();
+        let done = works
+            .into_iter()
+            .filter_map(|work| state.view.end_work(work));
+        done.map(|work| work.order.clone()).collect()
+    }
+
     /// The plot with this id.
     pub fn show(&self, x: i32, z: i32) -> Option<Plot> {
         let view = self.view();
@@ -235,6 +263,18 @@ impl Server for Town {
         Some(Arc::new(builder.finish().unwrap()))
     }
 
+    fn tables(&self) -> Option<Tables> {
+        Some(Tables {
+            states: self.states()?,
+            biomes: Arc::new(BiomeTable::new(["minecraft:plains", "minecraft:desert"])),
+            entity_types: Arc::new([]),
+        })
+    }
+
+    fn lost_blocks(&self, _: Spot) -> Option<u64> {
+        Some(12)
+    }
+
     fn has_item(&self, name: &str) -> bool {
         name == "music_disc_cat"
     }
@@ -254,10 +294,24 @@ pub fn lines(line: &str, who: &Somebody<SoulPlots>) -> Vec<String> {
     let typed = type_line(COMMANDS, line, who, &english);
     let lines = match typed.effect {
         Some(Effect::Travel { lines, .. }) => lines,
+        Some(Effect::Tell { lines, others }) => {
+            let told = others.into_iter();
+            let told = told.map(|(player, line)| {
+                Message::join([Message::text(format!("To {player}: ")), line])
+            });
+            lines.into_iter().chain(told).collect()
+        }
         Some(Effect::Biome { answer, .. }) => answer(Some("minecraft:plains".to_owned())),
         None => return typed.lines,
     };
     lines.iter().map(|line| english.text(line)).collect()
+}
+
+/// What a line and the answer `/plot confirm` lead to, with the question before.
+pub fn confirmed(line: &str, who: &Somebody<SoulPlots>) -> Vec<String> {
+    let mut all = lines(line, who);
+    all.extend(lines("/plot confirm", who));
+    all
 }
 
 /// Who goes where because of a line.

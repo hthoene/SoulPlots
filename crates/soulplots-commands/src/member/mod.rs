@@ -1,7 +1,7 @@
 //! Who may build on a plot, and who has to stay outside.
 
 mod listing;
-mod out;
+pub mod out;
 
 use crate::Command;
 

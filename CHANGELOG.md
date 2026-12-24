@@ -16,6 +16,9 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - `/plot trust`, `add`, `deny`, `remove`, `kick` and `leave` decide who may build on a plot and who stays outside. How long the lists can be, permissions such as `soulplots.trust.5` say.
 - `/plot flag list`, `info`, `set`, `add` and `remove` show and change what holds on a plot. Each flag and each value can have its own permission.
 - Nobody waits for a chunk: the plot is one's own at once, and whoever goes to a plot stays where they are until its ground is there. `teleport.delay` lets players stand still before.
+- `/plot clear`, `delete`, `set`, `setbiome`, `merge`, `unlink` and `setowner` change plots and their ground. The ground follows in the background, at most `queue.max-iteration-time` of a tick; meanwhile the plot is locked for everybody and everything. After a crash the work goes on by itself.
+- `clear`, `delete`, `unlink` and `setowner` ask first, `/plot confirm` agrees. `unlink` says how many blocks on the former road will be lost.
+- A claimed plot gets another wall top and a sign with its owner.
 - SoulEdit and other plugins that ask the server learn where plots refuse something.
 - Plots are kept in `plots.log`, where every change is within a second and without the server waiting for it. A crash loses nothing older than that. A damaged file is not touched: all areas are closed, the console names line, reason and the newest copy, and `/plot reload` goes on once it is mended. The last seven daily copies stay in `copies/` (`storage.daily-copies`).
 - Areas have PlotSquared's rules as settings in `worlds.toml`: which beings appear, default flags for plots and roads, building heights, and more. `[area-defaults]` in `config.toml` holds for all areas that do not say otherwise. What shapes the ground is written into the section of an area, so that a changed default never changes a world that exists.

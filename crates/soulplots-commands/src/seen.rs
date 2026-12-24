@@ -11,6 +11,7 @@ use soulplots_core::flag::StateTable;
 use soulplots_core::plot::Plot;
 use soulplots_core::settings::Settings;
 use soulplots_core::view::{View, WorldKey};
+use soulplots_core::work::Tables;
 
 use crate::access::{self, Right, Spot};
 
@@ -42,6 +43,13 @@ pub trait Server: Send + Sync {
 
     /// The blocks of the server; `None` while they are not read.
     fn states(&self) -> Option<Arc<StateTable>>;
+
+    /// The same with the biomes.
+    fn tables(&self) -> Option<Tables>;
+
+    /// How many blocks would be lost if a merged plot was unlinked. Waits for the world, so only off
+    /// the tick; `None` if that takes too long or the world is not loaded.
+    fn lost_blocks(&self, spot: Spot) -> Option<u64>;
 
     /// Whether there is an item with this name.
     fn has_item(&self, name: &str) -> bool;
