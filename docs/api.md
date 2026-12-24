@@ -283,7 +283,7 @@ Answer:
 What changes the ground takes longer than a call. It is an **order**: the call answers at once, and the event `soulplots:done` tells the end.
 
 - **The plugin that orders makes up the id,** a random UUID, and notes it if the end matters to it. The same id again begins nothing: the answer has `end` if the order is over, otherwise the event follows. So whoever does not know whether a call has arrived makes it once more.
-- **The server may stop or crash at any time.** The work goes on after the start, nothing is there twice and nothing is lost, and the end is told once. A plugin that was not there when it was told asks `work.get` at its own start.
+- **The server may stop or crash at any time.** The work goes on after the start, nothing is there twice and nothing is lost, and the end is told once. A plugin that was not there when it was told asks `work.get` at its own start. If that answers `not-found`, the crash came before the order was on the disk, within about a second, and nothing has changed: order it once more with the same id.
 - **How many orders of a plugin can be open** says `api.max-open-orders`; one more is refused with `limit`.
 
 ### `plot.work`
@@ -423,7 +423,7 @@ Words of `end.work`; later versions may have more:
 
 ### `soulplots:done`
 
-An order of a plugin is over, and that is on the disk: nothing of it is done again, whatever happens. Works of players do not appear here; `soulplots:ground` tells of all works.
+An order of a plugin is over, and that is on the disk: it is told once, and the same id begins nothing any more. After a crash the plot can be in work again for a moment, for chunks the world had not saved. Works of players do not appear here; `soulplots:ground` tells of all works.
 
 Fields:
 

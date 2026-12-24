@@ -382,8 +382,9 @@ pub const PROGRESS: Function<Order, Progress> = Function::restricted(
 /// An order is over.
 pub const DONE: Event<Done> = Event::new(
     "soulplots:done",
-    "An order of a plugin is over, and that is on the disk: nothing of it is done again, whatever \
-     happens. Works of players do not appear here; `soulplots:ground` tells of all works.",
+    "An order of a plugin is over, and that is on the disk: it is told once, and the same id begins \
+     nothing any more. After a crash the plot can be in work again for a moment, for chunks the world had \
+     not saved. Works of players do not appear here; `soulplots:ground` tells of all works.",
 );
 
 /// The orders of this plugin. `WORKS.listen(load)?` in `load` hears their ends.

@@ -159,7 +159,8 @@ event `soulplots:done` tells the end.
   So whoever does not know whether a call has arrived makes it once more.
 - **The server may stop or crash at any time.** The work goes on after the start, nothing is there \
   twice and nothing is lost, and the end is told once. A plugin that was not there when it was told asks \
-  `work.get` at its own start.
+  `work.get` at its own start. If that answers `not-found`, the crash came before the order was on the \
+  disk, within about a second, and nothing has changed: order it once more with the same id.
 - **How many orders of a plugin can be open** says `api.max-open-orders`; one more is refused with \
   `limit`.";
 

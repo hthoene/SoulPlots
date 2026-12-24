@@ -6,7 +6,7 @@ What a plugin on a Soulshale server can use of SoulPlots. Everything here goes t
 - [Asking whether something may be](#asking-whether-something-may-be)
 - [Placeholders](#placeholders)
 - [Events](#events)
-- [Reading, claiming and changing plots](#reading-claiming-and-changing-plots)
+- [Reading, claiming, changing and working on plots](#reading-claiming-changing-and-working-on-plots)
 - [The WASM build](#the-wasm-build)
 
 ## What plots protect by themselves
@@ -183,9 +183,9 @@ A player has come to another plot, or to none. SoulPlots makes this event only w
 
 Joining and leaving the server is no crossing. Read `%soulplots_currentplot_xy%` for a player who joins. To keep somebody out, deny them on the plot.
 
-## Reading, claiming and changing plots
+## Reading, claiming, changing and working on plots
 
-SoulPlots answers functions that other plugins call: which plot is at a place, everything a plot has, all plots of a player, how many somebody may still claim. Plugins can claim plots for players, with limit and price or without, and change flags, members, name, home and owner. The [reference for authors](api.md) lists them all.
+SoulPlots answers functions that other plugins call: which plot is at a place, everything a plot has, all plots of a player, how many somebody may still claim. Plugins can claim plots for players, with limit and price or without, and change flags, members, name, home and owner. They can order the works on the ground that commands do: `clear`, `delete`, `merge`, `unlink`, `copy`, `move`, `swap`, `paste`, `set` and `biome`. The [reference for authors](api.md) lists them all.
 
 ```rust
 let world = "minecraft:plotworld";
@@ -195,7 +195,24 @@ if let Some(place) = soulplots_api::plot_at(ctx, world, pos)? {
 }
 ```
 
-This is Rust with the crate `soulplots-api` of this repository, which has the events above as types, too. `examples/market` is a whole plugin that uses it. Clearing, joining and the other works on the ground follow later.
+This is Rust with the crate `soulplots-api` of this repository, which has the events above as types, too. `examples/market` is a whole plugin that uses it.
+
+A work on the ground answers at once and ends later:
+
+```rust
+// Once, in `load`: hears how orders end.
+soulplots_api::WORKS.listen(load)?;
+
+let id = Work::clear("plotworld", "3;-2").start(ctx, |ctx, outcome| match outcome {
+    Outcome::Ended(done) => open_again(ctx, &done),
+    // SoulPlots was switched off. The work goes on when it is back: `progress(ctx, id)` tells how far.
+    Outcome::Lost => Ok(()),
+})?;
+```
+
+- **Keep the id** if the end matters after a restart. `progress` answers for orders that are open and for the last 1,024 of your plugin that are over.
+- **A work that cannot write its files goes on trying,** as one of a player does. `progress` calls it `failing`, with the reason and the time of the next try.
+- **Nothing has to be undone:** what `failed` has changed nothing.
 
 ## The WASM build
 

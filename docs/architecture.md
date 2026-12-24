@@ -434,7 +434,7 @@ A work is written down as an order ("clear plot 12"), not as a list of what is d
 - **Saved is not yet on the disk:** `CHUNKS_SAVED` comes when Soulshale hands chunks to its storage. They are on the disk only a moment later: in a trial a server killed about a second after the event had lost half a copied plot, and our line was gone already. So a crash while the server saves the ground of a finished work can cost part of that ground. Waiting for some seconds would be no answer: whatever was saved with what players built or took out since would be written over, and items doubled. It needs word from Soulshale (section 11).
 - **Several works on one plot after a crash:** if a finished one was not saved yet when the next one began, both stand there after the start. They go on in their order, and the plot stays locked from the first to the last.
 - **When the plugin ends** in order, finished works are forgotten, because the server saves its worlds after that. Unfinished ones go on at the next start.
-- **Daily copies hold no works:** whoever goes back to one would have the ground of that day changed again.
+- **Daily copies hold no works and no ends of orders:** whoever goes back to one would have the ground of that day changed again.
 - **Data and ground:** the change of the data (owner gone, plots joined) stands in the same line as the work. From this moment the data are right and the ground follows. A deleted plot is therefore free at once, but locked until it is cleared.
 
 ### 7.3 Locks, and why no item is doubled or lost
@@ -526,7 +526,7 @@ plugins/soulplots/
 5f0c1a2b {"plots":{"plotworld;1;1":{"owner":"…","claimed":1766540000000,"flags":{"pvp":"true"}},"plotworld;2;1":null}}
 ```
 
-- **One line for all changes of a moment:** a checksum and the new content of everything they touch, as JSON; `null` takes away. The last line that names a plot counts. A merge, a sale and a swap change several plots in **one** line: all of it is there or nothing. Besides `plots` there are the kinds `format` (the version), `areas` (size, road and limits) and `clusters` (`<area>;<name>` with owner, corners, helpers and invited players), and room for more, such as works.
+- **One line for all changes of a moment:** a checksum and the new content of everything they touch, as JSON; `null` takes away. The last line that names a plot counts. A merge, a sale and a swap change several plots in **one** line: all of it is there or nothing. Besides `plots` there are the kinds `format` (the version), `areas` (size, road and limits) and `clusters` (`<area>;<name>` with owner, corners, helpers and invited players), `works` (7.2) and `orders`, how works of other plugins have ended (16.5).
 - **Nobody says what has changed.** The storage keeps the state it has written last and compares it with the present one. Both share what is the same, so that this is quick, and nothing can be forgotten.
 - **Written in the background** half a second after the first change, then flushed. No tick waits. After a crash at most this moment is missing. If the disk is full or fails, the console says so and it is tried again; nothing is lost meanwhile.
 - **Reading:** a torn last line, which nobody was told is saved, is cut off, kept in `plots.log.torn` and named on the console. **Anything else that is wrong closes all areas**, not only those that stand in the damaged line: a line that cannot be read may be about any plot, and what players do meanwhile would be lost when an admin puts the mended file back. The file is not touched, the console names each line with its reason and the newest whole copy, and `/plot reload` reads the mended file without a restart. If the file is gone while there are copies, that counts as damage, too.
@@ -764,7 +764,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL22** `condense`, limits per chunk, analysis of plots, `download world`, import of backups and templates, *done*; `uuidconvert` is left out | M3; each on its own |
 | **PL23** `trim`, `auto-trim` | gaps 5 and 6 |
 | **PL24** Augmented worlds, terrain `road` and `ore` | Vanilla's ground apart from the world, gap 7 |
-| **PL25** Functions and flags for other plugins: section 16, packages SP1 to SP6, of which SP1 to SP3 are built | the next beta of Soulshale |
+| **PL25** Functions and flags for other plugins: section 16, packages SP1 to SP6, of which SP1 to SP4 are built | the next beta of Soulshale |
 | **PL26** WASM package | gap 8 |
 | **PL27** Each plot a world of its own: plan in section 15, packages OW1 to OW8 | the decision to build it; gap 15 before a release |
 
@@ -1245,7 +1245,7 @@ flowchart LR
 
 ## 16. The interface for other plugins (PL25)
 
-*State: 2026-12-24. SP1, SP2 and SP3 of 16.6 are built: other plugins can read, claim and change plots. The [reference for authors](api.md) is written from the code and says what there is; works, flags of other plugins and the key `by` are a plan.* Names, versions, encoding, refusals, orders, extensions, crates and settings are the same for all plugins of this project: [SoulKit, section 13](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md#13-interfaces-for-other-plugins). Here is what SoulPlots offers with them.
+*State: 2026-12-24. SP1 to SP4 of 16.6 are built: other plugins can read, claim and change plots and work on their ground. The [reference for authors](api.md) is written from the code and says what there is; describing flags and the key `by` are a plan.* Names, versions, encoding, refusals, orders, extensions, crates and settings are the same for all plugins of this project: [SoulKit, section 13](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md#13-interfaces-for-other-plugins). Here is what SoulPlots offers with them.
 
 ### 16.1 What plugins use of the original
 
@@ -1279,15 +1279,15 @@ API `soulplots`, version 1.0. A plot is named by `area` and `plot` (`3;-2`); any
 | `player.limit` | `player`, `area` | how many plots the player has and may have, and grants; `offline` if they are not in the game |
 | **`plot.change`** | `area`, `plot`; `flags` (text or `null`), `trust`, `add`, `deny`, `remove`, `alias`, `home`, `owner` | what has changed, or a refusal |
 | **`plot.claim`** | `player`, `area`; `plot`, or `auto` with `x` and `z`; `free` | `plot`, `paying`; or `exists`, `limit`, `no-money`, `refused-by-plugin` |
-| **`plot.work`** (order) | `id`, `area`, `plot`, `work` | `taken` |
-| `work.get` | `id` | `state`: `waiting`, `running`, `ended`, `failing` with the time of the next try |
+| **`plot.work`** (order) | `id`, `area`, `plot`, `work` and what it needs | `end` if the order is over already |
+| `work.get` | `id` | `state`: `waiting`, `running`, `failing` with the reason and the time of the next try, `ended` with the end |
 
 **Works:** `clear`, `delete`, `merge` (`way`), `unlink`, `copy`, `move`, `swap` (`to`), `paste` (`schematic`), `set` (`component`, `blocks`), `biome`. They are exactly those of section 7, with their locks, backups and repetition after a crash.
 
 - **A claim follows the rules of `/plot claim`:** limit, price, one plot after the other. `free = true` leaves limit and price away.
 - **Money:** `plot.claim` pays through the same ledger as the command (7.6), after the answer: "As built (SP3)" in 16.5. No function pays anything back.
 - **Everything goes the one way changes go already:** first `soulplots:ask`, which other plugins can refuse, then the change, then `soulplots:plot`. Both get a key `by` with the id of the calling plugin, and `player` stays empty unless the call names one. The calling plugin itself does not hear the question it has caused.
-- **The end of an order** is the event `soulplots:done` with `id`, `plugin`, `end`. `soulplots:ground` stays what it is, the news of every work for everybody.
+- **The end of an order** is the event `soulplots:done` with `id`, `plugin`, `end`, `text`, `work`, `area` and `plot`. `soulplots:ground` stays what it is, the news of every work for everybody.
 - **The id of an order is written down with the work,** so that `work.get` still knows it after a crash. A work that cannot write its files goes on trying (7.2); it is `failing`, not ended.
 - **A plot in work** answers changes of its data as for a command.
 
@@ -1322,11 +1322,12 @@ As built (SP1):
 
 | Part | Holds |
 |---|---|
-| `crates/soulplots-api` | requests, answers, `Plot`, the events, a function for each call. Its test writes `docs/api.md`. `Work`, `Flag<T>` and the extension follow |
+| `crates/soulplots-api` | requests, answers, `Plot`, the events, a function for each call. Its test writes `docs/api.md`. `Flag<T>` and the extension follow |
 | `soulplots-commands/src/foreign/` | without a server: what a call may do, through the same functions as the commands |
 | `soulplots-core/src/flag/foreign.rs` | the table of foreign flags; values in `More` |
 | `soulplots-core/src/work/record.rs` | the id of the order in the line of a work |
-| `soulplots/src/foreign/` | `mod`: the functions and what they are offered with. `here`: a place. `list`: areas and plots. `change`: claiming and changing. `caller`: the server as the functions of the commands see it. Orders and the extension follow |
+| `soulplots-core/src/work/ended.rs` | how orders have ended |
+| `soulplots/src/foreign/` | `mod`: the functions and what they are offered with. `here`: a place. `list`: areas and plots. `change`: claiming and changing. `caller`: the server as the functions of the commands see it. `orders`: works and their ends. The extension follows |
 
 As built (SP2), `soulplots_commands::foreign` has `claim`, `change` and `work`:
 
@@ -1334,7 +1335,7 @@ As built (SP2), `soulplots_commands::foreign` has `claim`, `change` and `work`:
 - **`Reply::Later`** holds what waits for a file, a payment or a schematic. It must run off the tick.
 - **A refusal has a word** beside the text a command would say; one table assigns them (`foreign/reply.rs`). Besides those of SoulKit there are `busy`, `changed`, `no-money`, `not-invited`, `no-room`, `not-ready`, `unfit` and `failed`.
 - **A change is one step.** Others are asked once for each thing that would be different: `flag`, `owner`, `remove`, `trust`, `add`, `deny`; not about name, home and hidden flags.
-- **An order gets its number in the step that begins its work.** The same one again is answered with that work as long as it is noted. Ended ones are for SP4 to remember.
+- **An order gets its number in the step that begins its work.** The same one again is answered with that work or its end.
 - **Giving a plot to nobody** is no change, but the work `delete`. `merge` joins only plots of the same owners.
 
 As built (SP3), with the reasons where it differs from what was planned:
@@ -1346,6 +1347,17 @@ As built (SP3), with the reasons where it differs from what was planned:
 - **`boxes` are the parts of a plot** without heights and without the former road between them. Heights are the same in a whole area.
 - **Functions that change nothing may be called from a handler of `soulplots:ask`,** those that change something answer `BUSY` there: the change that asks is not over yet. In the WASM build all of them answer `BUSY`, because Soulshale lets nobody into a sandbox twice.
 
+As built (SP4), with the reasons where it differs from what was planned:
+
+- **The plots are the list of orders.** An order is open as long as its work is noted, and the step that settles or gives up the work writes its end: one line, so a crash leaves either the open work or the end. The list SoulKit has for orders lives in memory and would be a second truth here; only its way of telling an end is used.
+- **Ends are the kind `orders` in `plots.log`** (8.2), the last 1,024 of each plugin. So `work.get` and the same id again are answered after a restart as before it.
+- **`soulplots:done` is told when the end is on the disk,** not when the ground is done: what has been told cannot be taken back by a crash. If the server ends between the two, nobody is told, and the plugin asks `work.get` at its start.
+- **A work that is over can run once more** after a crash, for chunks the world had not saved (7.2). That belongs to the work and tells nothing again.
+- **Ends are `done` and `failed`.** There is none for a server that stops, as with SoulEdit's edits: works go on after the start. `failed` has changed nothing.
+- **`paste` fails later than the others,** because its file is read after the answer. Until then the order is only in memory. A crash forgets it before anything has changed, as it forgets everything of the last half second.
+- **`api.max-open-orders` counts works that are noted and files being read.** Calls at the same moment from several threads can go one over it.
+- **A copy a plugin orders** belongs to the owners of the original, as there is no player who could be the owner.
+
 ### 16.6 Work packages
 
 | Package | Holds | Needs |
@@ -1353,7 +1365,7 @@ As built (SP3), with the reasons where it differs from what was planned:
 | **SP1** Foreign flags, *done* | table, values, files, hidden ones, merging | nothing, works on beta.38 |
 | **SP2** Changes without a sender, *done* | claiming, changing and works for a plugin instead of a player; the id in the line | nothing, works on beta.38 |
 | **SP3** Reading and changing, *done* | the crate, all of 16.2 but `plot.work` | AP3 of SoulKit, SP2 |
-| **SP4** Works | `plot.work`, `work.get`, `soulplots:done` | SP3 |
+| **SP4** Works, *done* | `plot.work`, `work.get`, `soulplots:done` | SP3 |
 | **SP5** Extension | `describe` | SP1, SP3 |
 | **SP6** Events | `crossed` as soon as somebody listens (done; `plot-crossing-events` is gone, and a file that still has it gets a note), `events.publish`, key `by` | the next beta only |
 
