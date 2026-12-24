@@ -712,7 +712,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 ### 15.3 Backups
 
-> **`/plot backup <save | list | load <#>>`** · `[plot]` · `soulplots.backup`, `.save`, `.list`, `.load`; `soulplots.admin.backup.other` · common · plot
+> **`/plot backup <save | list | load <#> [missing]>`** · `[plot]` · `soulplots.backup`, `.save`, `.list`, `.load`; `soulplots.admin.backup.other` · common · plot
 
 - Blocks with contents, biomes and beings of a plot; not flags or members [BK]. At most `backup.backup-limit` (3) per plot, the oldest goes. With `automatic-backups` (on [S]) one is made before clearing, deleting, unlinking and before `/plot set <component>`.
 - The list has the newest one first, with time, reason, player and size; its number is the one for `load`. `load` asks first, because what is on the plot now is lost; whoever wants to keep it types `backup save` before. **[A]**
@@ -720,6 +720,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 - The original cannot do this for merged plots [BK]. Ours can: stored is the whole with its shape. It can be brought back as long as the plot has the same shape (difference, section 25).
 - Unchanged parts are left out, so the backup of an untouched plot is almost empty.
 - `delete-on-unclaim` (on) deletes them with the plot; for the 24 hours of grace (`keep-deleted-hours`) see section 9. During this time admins with `soulplots.admin.backup.other` find them in the list of the plot, whether somebody owns it again or not, and can bring them back; on a plot without an owner only the ground returns.
+- **As it came** (difference, section 25): what `copy`, `move`, `swap` and `backup load` bring to a plot stays as a backup for `keep-arrived-hours` (24), the newest of each plot, all of them together at most `arrived-megabytes` (1024). It does not count for `backup-limit` and goes when the plot is cleared, given up or gets other ground. After a crash of the server it is compared with the plot, and the console names missing beings and chunks. `load <#> missing` brings back only the beings that are not there and asks nothing; it needs a backup of this kind.
 
 ## 16. Plot worlds: setting up and generating
 
@@ -1295,6 +1296,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | Daily copies of the storage | loss of data |
 | Clearing, merging and moving go on after a restart | loss of data: half a plot, half a swap |
 | Backups for merged plots | loss of data |
+| What has come to a plot is kept for a day and compared after a crash | loss of data: the server can lose beings it has called saved |
 | Deleted plots can be brought back by admins for 24 hours | loss of data |
 | `unlink` names the blocks that will be lost and makes a backup | loss of data |
 | Expiry leaves out plots whose owner's last visit is unknown | loss of data: after moving over, every plot would be affected |

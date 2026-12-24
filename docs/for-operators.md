@@ -11,6 +11,7 @@
 - [Other plugins that use plots](#other-plugins-that-use-plots)
 - [Stricter than PlotSquared](#stricter-than-plotsquared)
 - [Known limits](#known-limits)
+- [After a crash](#after-a-crash)
 - [When work on a plot fails](#when-work-on-a-plot-fails)
 - [Switching things off, keeping an eye on it](#switching-things-off-keeping-an-eye-on-it)
 
@@ -159,7 +160,8 @@ Everything is in `plugins/soulplots/`:
 | `config.toml`, `worlds.toml`, `lang/` | settings, areas, your own texts | never by itself |
 | `plots.log` | all plots with members, flags, ratings, comments, works that are still to do, and how the last 1,024 works each other plugin has ordered have ended | never |
 | `copies/` | `plots.log` as it was at the beginning of a day | the oldest after `storage.daily-copies` (7) of them |
-| `backups/` | the ground of plots | more than `backup.backup-limit` (3) for a plot, and older than `backup.most-days` (0: never) |
+| `backups/` | the ground of plots | more than `backup.backup-limit` (3) for a plot, and older than `backup.most-days` (0: never); [as it came](#after-a-crash) after `backup.keep-arrived-hours` (24), or the oldest when all of that takes more than `backup.arrived-megabytes` (1024) |
+| `arrived-since` | since when ground has come to plots that a crash could still take | when the server stops as it should |
 | `originals/` | the ground single plots had before they were plots | when an area with the same name is made after its section was taken away |
 | `works/`, `temp/` | what running works need | with the work |
 | `players/` | switches of `/plot toggle`, granted plots, which comments somebody has read | never |
@@ -274,8 +276,17 @@ These lie in the server or wait for something in it.
 
 | Limit | What you can do |
 |---|---|
-| **A crash of the whole server while it saves can lose part of a plot that has just been copied, moved, swapped or brought back.** SoulPlots repeats a work after a crash until the server says that its chunks are saved. In the seconds in which they are on their way to the disk, that word comes too early | type `/plot backup save` before you copy, move or swap something valuable, as no backup is made by itself then. Look at such plots after a crash |
+| **A crash of the whole server can take part of a plot that was copied, moved, swapped or brought back not long before.** SoulPlots repeats a work after a crash until the server says that its chunks are saved. That word can come too early, and for beings, such as minecarts with chests, it is now and then wrong | nothing is lost for good: SoulPlots keeps what came and says what is missing, [after a crash](#after-a-crash) |
 | **Who rides a horse onto a plot that denies them** is brought back only once they get off | |
+
+## After a crash
+
+Works that were cut off go on by themselves. For plots that had got their ground within the last 24 hours before the crash, by `copy`, `move`, `swap` or `backup load`, SoulPlots keeps that ground as it came (`backup.keep-arrived-hours`). After the crash it compares them, once their world is loaded, and names on the console what is missing, with the command that brings it back:
+
+- **Beings are missing:** `/plot world;3;-2 backup load 1 missing` brings back those that are not there, and changes nothing else. SoulPlots does not do this by itself, because it cannot tell a being the crash has taken from one that somebody has taken away or killed since. That one would come back, with what it carried. Items that lay around, arrows and lit TNT are left out.
+- **Chunks look as if nothing had come:** `/plot world;3;-2 backup load 1` brings back the whole plot as it came. What has been built there since is lost by that, so look at the plot first. In worlds with ground of their own and on single plots this cannot be told from what stood there before, and is not looked for.
+
+These backups stand in `/plot backup list` as "as it came here" and do not count for `backup.backup-limit`. They go when the plot is cleared, given up or gets other ground. After a proper stop nothing is compared.
 
 ## When work on a plot fails
 

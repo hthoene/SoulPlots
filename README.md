@@ -12,13 +12,13 @@ Plots for [Soulshale](https://soulshale.org) servers, as a native plugin written
 - **Schematics, ratings, comments, plot chat, prices** and plots that expire when their owners stay away.
 - **Nothing is protected by halves:** pistons, water, explosions, hoppers, mobs and players' edits with SoulEdit end at the edge of the plot.
 
-**State:** getting ready for the first release, 0.1.0; there is none yet. [What is not there yet](docs/from-plotsquared.md#not-there-yet)
+**State:** 0.1.0 is the first version. [What is not there yet](docs/from-plotsquared.md#not-there-yet)
 
 **Java plugins that need PlotSquared** do not find it with SoulPlots. More in [changing over from PlotSquared](docs/from-plotsquared.md).
 
 ## Install
 
-This state of SoulPlots needs a build of [Soulshale's `dev` branch](https://github.com/hthoene/soulshale/tree/dev) from commit `7a8447e8f` (2026-12-24) on, until the next beta is out. **It does not start on 0.1.0-beta.38.** Of the [dev builds](https://github.com/hthoene/soulshale/releases) take one that is newer than `dev-20261224-0000`. It runs on Linux and macOS (x86_64 and ARM64) and on Windows (x86_64).
+SoulPlots needs [Soulshale 0.1.0-beta.39](https://github.com/hthoene/soulshale/releases) or newer; it does not start on beta.38. It runs on Linux and macOS (x86_64 and ARM64) and on Windows (x86_64).
 
 Copy `soulplots.soul` into `plugins/` and restart the server.
 

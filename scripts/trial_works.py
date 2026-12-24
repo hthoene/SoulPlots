@@ -476,8 +476,8 @@ class Works:
         self.check(not any(folder.iterdir()), f"no files of works are left: {list(folder.iterdir())}")
 
     def killed_later(self):
-        """After a work is over and `save-all flush` has said that all is saved. That it was not is rare
-        (issue R96 of Soulshale), so here the files are put back by hand: the beings of the world first,
+        """After a work is over and `save-all flush` has said that all is saved. That it was not is
+        rare, so here the files are put back by hand: the beings of the world first,
         then its blocks."""
         self.ready(WORLD)
         self.load(0, 3 * CELL)
