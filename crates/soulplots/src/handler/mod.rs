@@ -1,6 +1,7 @@
 //! The events only SoulPlots needs, one file per topic: event in, question to the core, answer out.
 //! Those it shares with other plugins are in `soulkit-protect-server`.
 
+mod bursts;
 pub mod caps;
 mod chunks;
 mod drops;
@@ -54,6 +55,8 @@ pub enum Topic {
     HitInteraction,
     /// Portals that fire lights.
     Portal,
+    /// What explodes in another plot than it was lit in.
+    Burst,
 }
 
 /// Subscribes to all of them. They rest until something needs them. One that rests is called all the
@@ -67,6 +70,7 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>, wake: &mut Wake<Need>) -
 /// All of them; [`register`] takes them in.
 pub fn add_all(handlers: &mut Handlers<'_>) -> Result<()> {
     machines::register(handlers)?;
+    bursts::register(handlers)?;
     drops::register(handlers)?;
     players::register(handlers)?;
     caps::register(handlers)?;
@@ -97,6 +101,7 @@ impl Topic {
                 Self::Caps => Caps::is_set(&needs.flags),
                 Self::Chunks => view.acting.chunks.is_some(),
                 Self::Paths => view.acting.keeps_mobs,
+                Self::Burst => has(flag::EXPLOSION),
                 Self::Throw | Self::ClickPlayer | Self::HitInteraction | Self::Portal => true,
             }
     }

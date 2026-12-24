@@ -14,6 +14,16 @@ FILES = {
     "worlds.toml": "[worlds.world]\nplot.size = 20\n",
     "plots.log": json.dumps({"plots": PLOTS}) + "\n",
 }
+# An area of four plots inside of the world: 2;1 begins at 16.
+INSIDE = {
+    **FILES,
+    "worlds.toml": """[worlds."world:yard"]
+plot.size = 10
+road.width = 4
+generator = { type = "partial", min = "1;1", max = "2;2" }
+""",
+    "plots.log": json.dumps({"plots": {"world:yard;1;1": {"owner": GREG}}}) + "\n",
+}
 
 
 class Clusters:
@@ -107,6 +117,32 @@ class Clusters:
         self.types(olga, "cluster tp market", "There is no cluster market.")
         olga.leave()
 
+    def inside(self):
+        """In an area inside of a world, which has an end."""
+        self.server.ask("forceload add 0 0 40 40", "force loaded")
+        olga, tina = (Player(self.program, self.server, name) for name in ("Olga", "Tina"))
+        for name in ("Olga", "Tina"):
+            self.server.ask(f"op {name}", "operator")
+        self.stands(olga, 5, 5)
+        self.types(olga, "cluster create market 1;1 3;1", "There is no plot 3;1 here.", ".* ← here", "Usage: .*")
+        self.types(olga, "cluster create market 1;1 2;1", "The cluster market is made of 2 plots. .*")
+        self.stands(tina, 20, 5)
+        self.types(tina, "claim", "Plot 2;1 lies in the cluster market, and only invited .*")
+        self.types(olga, "cluster resize 1;1 2;3", "There is no plot 2;3 here.", ".* ← here", "Usage: .*")
+        self.types(olga, "cluster resize 1;1 2;2", "The cluster market goes from 1;1 to 2;2 now.")
+        for player in (olga, tina):
+            player.leave()
+        # Every change is on the disk within a second.
+        time.sleep(2)
+        self.server.kill()
+        self.server.start()
+        self.server.ask("plot world:yard;2;2 cluster info", "Plots: 1;1 to 2;2, 1 of 4 have an owner")
+        self.check(True, "a cluster inside of a world is there after a crash")
+        olga = Player(self.program, self.server, "Olga")
+        self.types(olga, "cluster tp market", "You are at the cluster market.")
+        self.types(olga, "cluster delete market", "There is no cluster market any more. .*")
+        olga.leave()
+
 
 def test_clusters(new_server, program, report):
     """`new_server` starts one with these files, and with the example `neighbour` beside it."""
@@ -118,4 +154,7 @@ def test_clusters(new_server, program, report):
 
     server = new_server(FILES)
     Clusters(server, program, check).run()
+    server.stop()
+    server = new_server(INSIDE)
+    Clusters(server, program, check).inside()
     server.stop()

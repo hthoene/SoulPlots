@@ -2,7 +2,7 @@
 
 This document says **what** SoulPlots does, not how; that is in the [architecture plan](architecture.md). SoulPlots replaces PlotSquared ("the original") on Soulshale servers. Command names, flags, defaults and effects follow what its users know; every description, algorithm and text here is our own. SoulPlots deviates only for a compelling reason: licence, Soulshale, clearly better speed, or loss of data. Section 25 lists every such difference with its reason.
 
-State of the original: version 7.6.1 of 2026-11-21. Only public documentation, release notes, API documentation and issue descriptions were read, never its source. On 2026-12-23 the original ran on a test server and was watched from outside with scripted players; section 26.2 lists what was seen.
+State of the original: version 7.6.1 of 2026-11-21. Only public documentation, release notes, API documentation and issue descriptions were read, never its source. On 2026-12-23 and 24 the original ran on a test server and was watched from outside with scripted players; section 26.2 lists what was seen.
 
 ## Contents
 
@@ -148,7 +148,7 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 | `partial` | a rectangle of plots inside an ordinary world, or several of them | yes, with terrain `none` and `all` |
 | `augmented` | a whole world of another generator, with plots laid over it | *later* |
 | single plot | one box in an ordinary world is one plot, made from a selection (`type = "single"`) | yes |
-| worlds as plots | each plot is a world of its own | *later* |
+| worlds as plots | each plot is a world of its own (16.6) | *later* |
 
 The first three names are the original's area types [JD]. Its **terrain** says what lies inside: `none` (only what the settings say), `ore` (the same with Vanilla's ores), `road` (Vanilla's landscape with roads through it), `all` (Vanilla's landscape, plots are only borders) [JD].
 
@@ -821,6 +821,60 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 - `import` sets up a new area with these settings and schematics, as `/plot area create` does: a world of its own, or for a template of an area inside of a world `<world>:<name>`, at the same coordinates and after the same question.
 - The form of the original's packages is not documented, so they cannot be read, and what else is in them is not known **[A]**. Entries of `/plot components` belong to the whole server and do not go along. A single plot is nothing but its place and cannot be exported.
 
+### 16.6 Each plot a world of its own
+
+*Later; not decided yet whether it is built. How: section 15 of the plan.*
+
+The original can let players claim whole worlds: `enabled-components.worlds`, off by default [S]. That sentence is all its documentation says about it. What follows was observed **[O17]** or comes from descriptions of issues.
+
+**In the original**
+
+- With the setting on there is an area with the name `*`, without anybody setting it up. Its section `'*'` in `worlds.yml` has the rules of 16.4, `plot.biome`, `plot.create_signs` (false), `plot.auto_merge` and one key of its own, `void` (false); no size, wall, road or heights **[O17]**. The setup offers it as a generator, `PlotSquared:single` **[O17]** [IS 3903].
+- `/plot auto` takes the next free id in the order of section 9 and makes a world for it, called `X_Z`, such as `0_0` or `-1_1`; versions of 2021 wrote `X.Z` [IS 3046]. The world has no end and no road: every place in it is the plot. Its ground is flat, bedrock at 0, two layers of dirt, grass at 3, biome plains; with `void` there is only bedrock under the place where one arrives **[O17]**.
+- Such worlds are not loaded at the start, but when somebody goes there, and unloaded about 15 seconds after the last player has left **[O17]**.
+- Limits, prices, members and flags are those of all other plots. The name of a plot is `*;0;0`.
+
+**What does not work there in 7.6.1 [O17]**
+
+| | Seen |
+|---|---|
+| `schematic save`; a backup, and so `clear` with the default settings | the whole server ends with an error, because it looks for the corners of a plot without end |
+| `merge` | says it is done; after that `/plot info` answers with an error |
+| `copy`, `swap`, `move`; `setbiome` | an error, or nothing happens |
+| `kick`, `deny` for somebody inside | with nothing else set up, the player is thrown off the server; earlier versions did nothing [IS 3057] |
+| Whoever leaves the game in a plot, once its world is unloaded | comes back in the main world at the same coordinates, there inside the ground |
+| `setowner` for a world copied into place, the way admins bring worlds in [IS 3046] | an error |
+
+**In SoulPlots**
+
+| | |
+|---|---|
+| **Setup** | `enabled-components.worlds` as in the original. The area `*` then stands in `worlds.toml` as `[worlds."*"]`. `/plot setup` offers it as a kind of area and switches the setting on. |
+| **Ground** | as observed, and changeable: `void`, `plot.biome` (here `plains`), and as elsewhere `plot.filling` (`dirt`), `plot.floor`, `plot.height` (here 3), `plot.bedrock` (at 0). `schematic.on_claim` works. |
+| **End of the world** | `plot.size`, here 0: none, as in the original. A number is the side of a square around the middle, with a world border; nobody builds beyond it. |
+| **Loading** | when somebody goes there, or when a command has work in it. The player waits where they are, as for a chunk. |
+| **Unloading** | `own-worlds.unload-after` (15 seconds) after the last player, never while work runs in it or an edit of SoulEdit. |
+| **Bounds** | `own-worlds.most-loaded` (0: no limit) worlds at once. Beyond it the longest empty one goes first; if there are players in all of them, the one who wants to come reads that and stays. `own-worlds.view-distance` (0: that of the server) keeps small what a player alone in a world costs. |
+| **Joining the game** | in the plot one has left. The world is loaded before the player appears, for which the login waits at most `own-worlds.wait-on-join` (5) seconds; otherwise at the spawn of the main world. Never at the coordinates of another world. |
+| **Sent out** (`kick`, `deny`, `clear`, `delete`) | to the spawn of the main world; `own-worlds.send-out = "kick"` does as the original does. |
+| **Worlds brought in** | a folder with the name `X_Z` among the server's worlds, then `/plot *;X;Z setowner <player>`. The world keeps its ground; `clear` says before that it will be replaced by ours. |
+
+**Commands**
+
+| | |
+|---|---|
+| **The same as everywhere** | `auto`, `home`, `visit`, `middle`, `info`, `list`, `near`, `caps`, `trust`, `add`, `deny`, `remove`, `kick`, `leave`, `flag`, `music`, `alias`, `desc`, `sethome`, `done`, `continue`, `rate`, `like`, `comment`, `inbox`, `toggle`, `grant`, `buy`, `setowner`, `confirm`, `purge`, `database`, `reload`; expiry; placeholders and events |
+| **The same for the player, done with the folder of the world** | `clear`, `delete`, `copy`, `move`, `swap`, `backup`. Quick however much was built, because nothing is read or written block by block. The backup is the old folder itself. |
+| **Only with an id** | `claim`: `/plot *;8;8 claim`. One cannot stand in a world that does not exist. `auto 2,2` claims four plots without joining them, as in the original **[O17]**. |
+| **Only with `plot.size`** | `schematic save` and `saveall`, `download`: they need a box. Without one the answer says so. `schematic paste` goes to the middle. |
+| **Whole world or a box** | `setbiome` changes the chunks that exist and what is made later. |
+| **Refused, with the reason** | `merge`, `unlink`, `set wall`, `set border`, `components` for these parts, the commands for roads, `cluster`, `area regen`, `condense`, `target` |
+
+- **`set floor`, `main`, `all`** and the other parts that exist need a `plot.size` too.
+- **Limits:** `limit.global` false counts per area, so here all plots of `*` together, not per world.
+- **`/plot list world`** and `visit` with a world mean the area `*`.
+- **Import (21):** plots of the area `*` come over like others, with their settings; the worlds stay where they are if the server's folder moves over as a whole. Folders called `X.Z` are found, too, and renamed.
+
 ## 17. Administration
 
 ### 17.1 Purging
@@ -951,6 +1005,7 @@ Needs a plugin that answers Soulshale's economy contract. Off by default (`enabl
 |---|---|
 | `redstone` | `disable-unoccupied`, `disable-offline`, `detect-invalid-edge-pistons` (always on) |
 | `enabled-components` | `rating-cache`*, `worldedit-restrictions` (true), `economy`, `plot-expiry`, `chunk-processor`, `kill-…` (17.7), `comment-notifier` (true), `ban-deleter`, `external-placeholders` (true), `component-presets` (true), `per-user-locale`, `default-locale`, `disable-beacon-effect-overflow` (true), `persistent-meta`* |
+| *later:* `enabled-components.worlds` (false); ours: `own-worlds.unload-after` (15), `most-loaded` (0), `view-distance` (0), `wait-on-join` (5), `send-out` (`spawn`) | 16.6 |
 | `auto-clear` | 17.2 |
 | `done`, `ratings`, `teleport`, `claim`, `limit`, `titles`, `confirmation`, `backup`, `chat`, `schematics`, `paths` | as in the sections above |
 | `timeformat` | form and time zone of the time of claiming |
@@ -988,6 +1043,7 @@ By default SoulPlots lets through what the original lets through, also where tha
 | flag `block-ignition` false, `redstone` false | fire, machines |
 | flags `entity-cap`, `mob-cap` and the other caps; `enabled-components.chunk-processor` (17.5) | plots that slow the server down |
 | `redstone.disable-offline`, `redstone.disable-unoccupied` | machines running while no one is there |
+| `plot.size` in `[worlds."*"]`, `own-worlds.most-loaded` (16.6) | *later:* a player who makes chunks without end in a world of their own; more worlds than the memory holds |
 | `soulplots.projectile.other`, `.unowned` not given | shooting on other people's plots |
 | `kill-road-mobs`, `kill-road-vehicles` (17.7) | beings and vehicles left on the road |
 
@@ -1278,6 +1334,10 @@ All of them are measured on a prepared world, together with a number that shows 
 | `%soulplots_server_plot_count%` instead of `%server_plot_count%` | Soulshale: a prefix belongs to one plugin, and `server` would be taken from all others |
 | Plugins hear of entering and leaving only with a setting | speed, until Soulshale says whether anybody listens |
 | Claiming never waits for a chunk | clearly better speed: the original can hold up the server for seconds |
+| *Later,* worlds as plots (16.6): `merge` is refused; `schematic save` and `download` need `plot.size` | the original's `merge` leaves a plot whose `info` fails, its `schematic save` ends the server **[O17]** |
+| *Later:* players sent out of such a world come to the spawn of the main world | the original throws them off the server **[O17]**; a setting brings that back |
+| *Later:* whoever left the game in such a world comes back there, or at the spawn, not at the same coordinates of the main world | loss of items: the original puts them into the ground **[O17]** |
+| *Later:* such a world that is cleared or deleted is kept as a backup | loss of data; the original's backup ends the server |
 
 ## 26. Where the public documentation is silent or contradicts itself
 
@@ -1302,7 +1362,7 @@ All of them are measured on a prepared world, together with a number that shows 
 
 ### 26.2 Observed on the original
 
-On 2026-12-23, from outside, with scripted players and by reading files the original wrote. PlotSquared 7.6.1 (the makers' published binaries), Paper 26.1.2, WorldEdit 7.4.6, LuckPerms, for prices Vault and EssentialsX. Areas with plot size 20 and roads of 0, 1, 2, 3 and 6 blocks, and with 42 and 7.
+On 2026-12-23 (O17: 2026-12-24), from outside, with scripted players and by reading files the original wrote. PlotSquared 7.6.1 (the makers' published binaries), Paper 26.1.2, WorldEdit 7.4.6, LuckPerms, for prices Vault and EssentialsX. Areas with plot size 20 and roads of 0, 1, 2, 3 and 6 blocks, and with 42 and 7.
 
 | | Question | Seen | Section |
 |---|---|---|---|
@@ -1322,6 +1382,7 @@ On 2026-12-23, from outside, with scripted players and by reading files the orig
 | **O14** | Components, road schematics | west road and north-west crossing, turned counterclockwise for north and south | 12.2, 16.3 |
 | **O15** | `storage.db`, backups | complete; two tables have swapped names | 21.2 |
 | **O16** | Names of the main command | seven, without `plot2`, `plotz`, `ap` | 2.1 |
+| **O17** | Worlds as plots, on 2026-12-24 | area `*`, a world `X_Z` for each plot, unloaded after 13 to 16 seconds; several commands fail, two end the server | 16.6 |
 
 **Not seen** and still assumptions: everything marked **[A]**, the commands for the console in 2.5, sculk sensors, and buckets of strangers.
 
@@ -1341,7 +1402,7 @@ Each has its place already and needs no rebuild:
 |---|---|
 | Limits per chunk for edits with SoulEdit | SoulEdit has to ask about the block, not only the place |
 | Service and own flags for other plugins | nobody can use it yet |
-| Each plot a world of its own | rare, a project of its own |
+| Each plot a world of its own (16.6) | rare; planned, not decided. With many plots it also waits for Soulshale: at most 1,024 different worlds between two starts |
 
 **Waits for Soulshale**
 

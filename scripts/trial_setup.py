@@ -2,9 +2,6 @@
 how they come back after a stop and a crash, and the menus for blocks and music. Part of
 `server.py test`. The WASM build has everything but worlds of its own."""
 
-import time
-
-from trial_commands import Commands
 from trial_players import Player
 from trial_works import Works
 
@@ -23,10 +20,6 @@ NATIVE = "Plot worlds need the native package of SoulPlots."
 
 
 class Setup(Works):
-    def types(self, player, line, *wanted, **more):
-        Commands.paces(self, player)
-        return super().types(player, line, *wanted, **more)
-
     def run(self, wasm):
         # Grass that dies below a block would look like a change.
         self.ask("gamerule random_tick_speed 0", "random_tick_speed", WORLD)
