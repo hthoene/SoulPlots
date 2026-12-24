@@ -1,6 +1,6 @@
 # SoulPlots: architecture plan
 
-Basis: the [behaviour specification](specification.md) ("the specification") with the original as observed in its section 26.2, SoulGuard's [architecture plan](https://github.com/hthoene/SoulGuard/blob/main/docs/architecture.md) with the shared protection (its 2.4 to 2.8), SoulKit's [design](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md), and SoulEdit's code. State: 2026-12-23; Soulshale `dev` at `4bfd22bbe`, SoulKit at `123a259`, SoulGuard at `0afddb1`, SoulEdit at `77a5d54`. Code and documentation were read; nothing of SoulPlots was built. What Soulshale does with plot worlds was tried with a throwaway plugin on Soulshale beta.38 (13.1).
+Basis: the [behaviour specification](specification.md) ("the specification") with the original as observed in its section 26.2, SoulKit's [design](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md) with the shared protection (its section 12), SoulGuard's [architecture plan](https://github.com/hthoene/SoulGuard/blob/main/docs/architecture.md), and SoulEdit's code. State of the plan: 2026-12-23; Soulshale `dev` at `4bfd22bbe`, SoulKit at `123a259`, SoulGuard at `0afddb1`, SoulEdit at `77a5d54`. Code and documentation were read. The three crates stand since PL1 (12.2). What Soulshale does with plot worlds was tried with a throwaway plugin on Soulshale beta.38 (13.1).
 
 **Marks**
 
@@ -118,12 +118,12 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 
 | From | What | State | Package |
 |---|---|---|---|
-| **SoulKit** `soulkit`, `soulkit-server` | commands, settings, messages, files, `Kit`, `Soon`, background work | there, version 0.1.2; the palette of colours is in work | |
-| | an argument before the subcommand, names of two words, several players in one argument, confirming, sections with free names, writing one setting back | named in its design (7.2), not built | **K3** |
-| | data per player (8.4) | named in its design, not built | **K4** |
-| **SoulGuard**, later SoulKit | `soulkit-protect`, `soulkit-protect-server` | interface, `ask` and `State` are there; catalog, players and most handlers come with SoulGuard's packages G6 to G10 | **P1** |
-| **SoulEdit** `souledit-core` | engine, sections, block states, patterns, schematics, compressed files, expressions | there, except schematics and large copies on disk, both in work | |
-| `souledit-world` | the engine on a real server | today inside the plugin crate `souledit` | **E2** |
+| **SoulKit** `soulkit`, `soulkit-server` | commands, settings, messages, the palette of colours, files, `Kit`, `Soon`, background work | there, version 0.1.18 | |
+| | an argument before the subcommand, names of two words, several players in one argument, confirming, sections with free names, writing one setting back | there: `command::Before`, `command::players::SomePlayers`, `Call::confirm`, `config::Named`, `Current::change` | **K3** |
+| | data per player (8.4) | there: `PlayerData`, `soulkit::records` | **K4** |
+| | `soulkit-protect`, `soulkit-protect-server` | there, moved from SoulGuard with version 0.1.17 | **P1** |
+| **SoulEdit** `souledit-core` | engine, sections, block states, patterns, schematics, compressed files, expressions | there | |
+| `souledit-world` | the engine on a real server | there | **E2** |
 
 ### 2.2 Which part of SoulEdit, and how
 
@@ -144,7 +144,7 @@ SoulPlots needs to write up to 100 million blocks without holding up ticks. Soul
 
 **What SoulPlots does not take:** sessions, limits, masks, history of players, commands.
 
-**One version of SoulKit:** SoulEdit's tag names a SoulKit commit; SoulPlots has to name the same one, or `BlockPos` exists twice and nothing compiles. `scripts/lint.py` compares them and says which one to raise. If SoulPlots needs a newer SoulKit, SoulEdit gets a tag with it first.
+**One version of SoulKit:** SoulEdit's tag names a SoulKit commit; SoulPlots has to name the same one, or `BlockPos` exists twice and nothing compiles. Until SoulEdit's first release has a tag, `Cargo.toml` names a commit of its main branch. `scripts/lint.py` compares them and says which one to raise. If SoulPlots needs a newer SoulKit, SoulEdit gets a tag with it first.
 
 **Two budgets.** Engine settings are per plugin: SoulEdit spends at most 8 ms of a tick, SoulPlots 10. Both shrink as soon as a tick takes longer than 40 ms, so together they stay within what a tick has, as the specification asks (23.2). Exact sharing comes with "time left in the tick", which Soulshale knows about.
 
@@ -648,7 +648,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 
 | Package | Goal | Needs |
 |---|---|---|
-| **PL1** Foundation | repository as SoulGuard's: conventions, scripts, native package; three crates; versions of SoulKit and SoulEdit compared by the lint; the plugin loads and answers `/plot plugin`; `cargo check` for WASM stays green | P1, E2, K3 |
+| **PL1** Foundation, *done* | repository as SoulGuard's: conventions, scripts, native package; three crates; versions of SoulKit and SoulEdit compared by the lint; the plugin loads and answers `/plot plugin`; `cargo check` for WASM stays green | P1, E2, K3 |
 | **PL2** Trial, *done (13.1)* | throwaway plugin: speed of a generator (T6), contents and beings on generation, switching that on later; a world made at run time; taking over a world with a foreign generator by its settings; refusing paths; which event a beacon's effect on a player is; order of the two protection providers | nothing |
 | **PL3** Plots and decision | `grid`, `plot`, `flag`, `set`, `view`, `decide`. **The types land first and alone**; PL5 to PL7 build on them | PL1 |
 | **PL4** Blank ground and generator | `blank`, `generator`; a plot world from the settings of `worlds.toml`; without schematics | PL1; PL2 helps |

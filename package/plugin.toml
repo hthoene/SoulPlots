@@ -1,0 +1,9 @@
+# The package description of the native build. `scripts/package.sh` fills in the version.
+id = "soulplots"
+name = "SoulPlots"
+version = "@version@"
+api = "1.0"
+library = "soulplots"
+threading = "concurrent"
+description = "Plots for your players to build on."
+website = "https://github.com/hthoene/SoulPlots"

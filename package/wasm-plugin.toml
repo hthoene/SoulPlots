@@ -1,0 +1,7 @@
+# The manifest of the WASM build, which the checks keep working. It is not released before WASM
+# plugins can describe worlds. `scripts/package.sh` fills in the version.
+id = "soulplots"
+name = "SoulPlots"
+version = "@version@"
+description = "Plots for your players to build on."
+website = "https://github.com/hthoene/SoulPlots"

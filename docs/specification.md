@@ -101,7 +101,7 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 ### 2.6 Permissions and operators
 
 - All permissions start with `soulplots.`; behind it stands the original's name: `plots.claim` is `soulplots.claim` (difference, section 25; decision 1).
-- **Being an operator gives nothing.** So it is in the original since version 6 [CL]; its idea is a permission plugin. `soulplots.*` gives everything, `soulplots.admin` all admin permissions [BP]. An operator who types an admin command without the permission is told exactly this, because "my commands do not work" often means just that.
+- **Being an operator gives nothing,** unless the setting `op-permissions` (false) says so. So it is in the original since version 6 [CL]; its idea is a permission plugin. `soulplots.*` gives everything, `soulplots.admin` all admin permissions [BP]. An operator who types an admin command without the permission is told exactly this, because "my commands do not work" often means just that.
 - **Numbered permissions** (`soulplots.plot.5`): the highest number a player has counts. Asked are the numbers up to `limit.max-plots` (127) [S]. **Without any number the limit is 0**, for plots, members and merging alike **[O10]**. `soulplots.plot.*` and `soulplots.admin` mean without limit [PH].
 - **Packs** [PP]: `soulplots.permpack.basic`, `.basicflags` and `.basicinbox` contain the same permissions as in the original.
 
@@ -1068,7 +1068,7 @@ Storage, plots, menus and reading SQLite stay in SoulPlots until a second plugin
 
 Both protect, with different rules: SoulGuard asks regions with priorities, parents and groups; SoulPlots asks one plot with tiers. **The decision stays separate; everything before it is the same** and must be built once:
 
-| Shared | Today in SoulGuard's plan |
+| Shared | Was planned in SoulGuard as |
 |---|---|
 | which block, item or being belongs to which class (door, container, vehicle, animal …) | `core::catalog` |
 | who acts: arrow → shooter, TNT → who lit it, piston → its place | `core::decide`, handlers |
@@ -1076,7 +1076,7 @@ Both protect, with different rules: SoulGuard asks regions with priorities, pare
 | handlers that rest until something needs them | `wake` |
 | following players from block to block; game mode and flight given back, also after a crash | `players`, `effects` |
 
-- **Decided** (decision 4): SoulGuard is built first and keeps these parts in two crates of their own that know no regions, `soulkit-protect` and `soulkit-protect-server`. They ask "may this subject do this kind of action here?" and get an answer. Before SoulPlots' first code they move into SoulKit's repository. What is shared and what SoulPlots has to provide stands in [SoulGuard's plan, sections 2.4 to 2.8](https://github.com/hthoene/SoulGuard/blob/main/docs/architecture.md#24-protection-what-soulplots-shares).
+- **Decided** (decision 4): SoulGuard is built first and keeps these parts in two crates of their own that know no regions, `soulkit-protect` and `soulkit-protect-server`. They ask "may this subject do this kind of action here?" and get an answer. They are in SoulKit's repository now. What is shared and what SoulPlots has to provide stands in [SoulKit's design, section 12](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md#12-protecting-places).
 - **Together on one server:** each decides for itself, one refusal is enough. SoulGuard's regions inside plot worlds go on working, for example for a spawn. In a world where only SoulPlots protects, SoulGuard rests.
 - SoulPlots needs neither SoulGuard nor SoulEdit.
 

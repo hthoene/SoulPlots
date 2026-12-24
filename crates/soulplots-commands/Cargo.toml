@@ -1,0 +1,19 @@
+[package]
+name = "soulplots-commands"
+description = "SoulPlots' commands, independent of the server."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+soulkit = { workspace = true, features = ["commands"] }
+soulplots-core.workspace = true
+
+[dev-dependencies]
+soulkit = { workspace = true, features = ["config", "testing"] }
+
+[lints]
+workspace = true

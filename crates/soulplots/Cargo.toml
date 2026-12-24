@@ -1,0 +1,23 @@
+[package]
+name = "soulplots"
+description = "The SoulPlots plugin: connects commands, rules and ground to a Soulshale server."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+souledit-world.workspace = true
+soulkit = { workspace = true, features = ["commands", "config"] }
+soulkit-protect-server.workspace = true
+soulkit-server.workspace = true
+soulplots-commands.workspace = true
+soulplots-core.workspace = true
+
+[lints]
+workspace = true
