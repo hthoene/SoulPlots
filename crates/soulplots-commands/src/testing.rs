@@ -1,0 +1,275 @@
+//! A small server for the tests of the commands: one world with plots, and Anna who types.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use souledit_core::common::state::{DataVersion, StateId, StateInfo, StateTableBuilder};
+use soulkit::command::caller::Sender;
+use soulkit::message::Message;
+use soulkit::pos::BlockPos;
+use soulkit::testing::{English, Somebody, type_line};
+use soulplots_core::flag::StateTable;
+use soulplots_core::grid::{Grid, PlotId};
+use soulplots_core::plot::{Plot, Role};
+use soulplots_core::set::Plots;
+use soulplots_core::settings::Settings;
+use soulplots_core::view::{Area, AreaNo, Rules, View, WorldKey};
+
+use crate::arrive::Trip;
+use crate::{COMMANDS, Edit, Effect, Saved, Seen, Server, SoulPlots};
+
+/// Who types.
+pub const ANNA: u128 = 1;
+/// Is in the game, too.
+pub const BEN: u128 = 2;
+/// Is not in the game.
+pub const CLEO: u128 = 3;
+
+const WORLD: WorldKey = WorldKey {
+    index: 0,
+    generation: 1,
+};
+/// Permissions with a number behind them.
+const NUMBERED: [&str; 4] = ["plot", "trust", "add", "deny"];
+/// What only admins have.
+const ADMIN: [&str; 9] = [
+    "admin",
+    "admin.command.trust",
+    "admin.command.add",
+    "admin.command.deny",
+    "admin.command.remove",
+    "admin.command.kick",
+    "admin.entry.denied",
+    "admin.visit.untrusted",
+    "set.flag.other",
+];
+
+/// The texts as players see them.
+pub fn english() -> English {
+    English::read(
+        "soulplots",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../../lang"),
+    )
+}
+
+/// The world `world` with plots of 10 blocks and roads of 4. Copies are the same server.
+#[derive(Clone)]
+pub struct Town(Arc<Mutex<State>>);
+
+struct State {
+    view: View,
+    settings: Settings,
+    at: BTreeMap<u128, BlockPos>,
+    /// Has all permissions besides Anna.
+    admin: Option<u128>,
+}
+
+impl Town {
+    /// Anna stands on 1;1, Ben on the road. Nobody owns anything.
+    pub fn new() -> Self {
+        let mut view = View::default();
+        let plots = Plots::new(Grid::new(10, 4, None).unwrap());
+        view.insert(Area::new("world", "world", plots)).unwrap();
+        view.load(WORLD, "world");
+        let town = Self(Arc::new(Mutex::new(State {
+            view,
+            settings: Settings::default(),
+            at: BTreeMap::from([(BEN, BlockPos::new(0, 64, 0))]),
+            admin: None,
+        })));
+        town.stand(ANNA, 1, 1);
+        town
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.0.lock().unwrap()
+    }
+
+    pub fn area(&self) -> AreaNo {
+        self.state().view.find("world").unwrap().0
+    }
+
+    /// Puts a player into the middle of a plot.
+    pub fn stand(&self, player: u128, x: i32, z: i32) {
+        let grid = Grid::new(10, 4, None).unwrap();
+        let [x, z] = grid.middle(PlotId::new(x, z));
+        self.state().at.insert(player, BlockPos::new(x, 64, z));
+    }
+
+    /// Gives somebody a plot. Those given earlier are older.
+    pub fn plot(&self, x: i32, z: i32, owner: u128) {
+        self.edit(|area| {
+            let age = i64::try_from(area.plots.len()).unwrap();
+            let plot = Plot::new(PlotId::new(x, z), owner, age);
+            area.plots.insert(plot).unwrap();
+        });
+    }
+
+    /// Changes a plot that has an owner.
+    pub fn change(&self, x: i32, z: i32, change: impl FnOnce(&mut Plot)) {
+        self.edit(|area| {
+            let number = area.plots.at(PlotId::new(x, z)).unwrap();
+            area.plots.change(number, change).unwrap();
+        });
+    }
+
+    pub fn edit(&self, change: impl FnOnce(&mut Area)) {
+        let area = self.area();
+        change(self.state().view.area_mut(area).unwrap());
+    }
+
+    pub fn rules(&self, change: impl FnOnce(&mut Rules)) {
+        self.edit(|area| change(Arc::make_mut(&mut area.rules)));
+    }
+
+    pub fn settings(&self, change: impl FnOnce(&mut Settings)) {
+        change(&mut self.state().settings);
+    }
+
+    pub fn make_admin(&self, player: u128) {
+        self.state().admin = Some(player);
+    }
+
+    /// The state as it is.
+    pub fn view(&self) -> View {
+        self.state().view.clone()
+    }
+
+    /// The plot with this id.
+    pub fn show(&self, x: i32, z: i32) -> Option<Plot> {
+        let view = self.view();
+        let plots = &view.area(self.area())?.plots;
+        plots.get(plots.at(PlotId::new(x, z))?).cloned()
+    }
+
+    /// Who stands in one of the lists of a plot by name.
+    pub fn list(&self, x: i32, z: i32, role: Role) -> Vec<u128> {
+        self.show(x, z).unwrap().members.list(role).collect()
+    }
+
+    /// Anna with all permissions.
+    pub fn anna(&self) -> Somebody<SoulPlots> {
+        let state = self.state();
+        let mut anna = Somebody::player(Seen {
+            view: Arc::new(state.view.clone()),
+            settings: Arc::new(state.settings.clone()),
+            server: Arc::new(self.clone()),
+        });
+        if let Some((_, view)) = anna.body {
+            anna.body = state.at.get(&ANNA).map(|at| (*at, view));
+        }
+        anna
+    }
+
+    /// Anna as an ordinary player, who can have so many plots and entries in each list.
+    pub fn ordinary(&self, number: usize) -> Somebody<SoulPlots> {
+        let mut anna = self.anna();
+        for node in ADMIN {
+            anna = anna.without(&format!("soulplots.{node}"));
+        }
+        for node in NUMBERED {
+            anna = anna.without(&format!("soulplots.{node}.*"));
+            for number in number + 1..=127 {
+                anna = anna.without(&format!("soulplots.{node}.{number}"));
+            }
+        }
+        anna
+    }
+
+    pub fn console(&self) -> Somebody<SoulPlots> {
+        let own = self.anna().own;
+        Somebody::console(own)
+    }
+}
+
+impl Server for Town {
+    fn change(&self, edit: Edit<'_>) -> Result<(), Message> {
+        let mut state = self.state();
+        let mut next = state.view.clone();
+        edit(&mut next)?;
+        state.view = next;
+        Ok(())
+    }
+
+    fn saved(&self, then: Saved) {
+        then(&Arc::new(self.view()));
+    }
+
+    fn world(&self, id: &str) -> Option<WorldKey> {
+        (id == "minecraft:overworld").then_some(WORLD)
+    }
+
+    fn position(&self, player: u128) -> Option<(WorldKey, BlockPos)> {
+        Some((WORLD, *self.state().at.get(&player)?))
+    }
+
+    fn last_seen(&self, player: u128) -> Option<i64> {
+        (player == CLEO).then_some(86_400_000)
+    }
+
+    fn may(&self, player: u128, _: &str) -> bool {
+        self.state().admin == Some(player)
+    }
+
+    fn know(&self, _: &str) {}
+
+    fn states(&self) -> Option<Arc<StateTable>> {
+        let mut builder = StateTableBuilder::new(DataVersion(1));
+        for (number, name) in (0..).zip(["air", "stone", "dirt", "oak_sign"]) {
+            let name = format!("minecraft:{name}");
+            let id = StateId::new(number).unwrap();
+            let info = StateInfo {
+                text: name.clone(),
+                ..StateInfo::default()
+            };
+            builder.add_block(&name, id, id, [info]).unwrap();
+        }
+        builder.add_tag("minecraft:signs", ["oak_sign"]).unwrap();
+        Some(Arc::new(builder.finish().unwrap()))
+    }
+
+    fn has_item(&self, name: &str) -> bool {
+        name == "music_disc_cat"
+    }
+
+    fn now_ms(&self) -> i64 {
+        1_000_000
+    }
+}
+
+/// The answer to a line, with where it leads somebody.
+pub fn lines(line: &str, who: &Somebody<SoulPlots>) -> Vec<String> {
+    let english = english();
+    let typed = type_line(COMMANDS, line, who, &english);
+    let lines = match typed.effect {
+        Some(Effect::Travel { lines, .. }) => lines,
+        Some(Effect::Biome { answer, .. }) => answer(Some("minecraft:plains".to_owned())),
+        None => return typed.lines,
+    };
+    lines.iter().map(|line| english.text(line)).collect()
+}
+
+/// Who goes where because of a line.
+pub fn trips(line: &str, who: &Somebody<SoulPlots>) -> Vec<Trip> {
+    match type_line(COMMANDS, line, who, &english()).effect {
+        Some(Effect::Travel { trips, .. }) => trips,
+        _ => Vec::new(),
+    }
+}
+
+/// The plot a line leads the sender to; `None` if to none.
+pub fn goes_to(town: &Town, line: &str, who: &Somebody<SoulPlots>) -> Option<String> {
+    let trips = trips(line, who);
+    let [trip] = &*trips else {
+        return None;
+    };
+    assert_eq!(who.sender, Sender::Player(trip.player));
+    let view = town.view();
+    let area = view.area(town.area())?;
+    let limits = -3..=9;
+    let mut ids = limits
+        .clone()
+        .flat_map(|x| limits.clone().map(move |z| PlotId::new(x, z)));
+    let is_there = |id: &PlotId| crate::arrive::home(area, *id, trip.player) == trip.to;
+    ids.find(is_there).map(|id| id.to_string())
+}

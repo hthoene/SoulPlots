@@ -1,7 +1,8 @@
 //! Permissions of players, and whether operators have all of ours by themselves.
 
 use soulkit::command::spec::all;
-use soulkit_server::sdk::{Concurrent, Load, PermissionDefault, Player, Result, Uuid};
+use soulkit_server::sdk::abi::commands::permission_default;
+use soulkit_server::sdk::{Concurrent, Load, PermissionDefault, Player, Result, Uuid, raw};
 use soulplots_commands::COMMANDS;
 use soulplots_core::decide::Pass;
 use soulplots_core::settings::Settings;
@@ -24,6 +25,12 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>, settings: &Settings) -> 
         load.permission(node, PermissionDefault::False)?;
     }
     Ok(())
+}
+
+/// Lets the server know a permission right before it is asked for, or operators would have it.
+pub fn know(node: &str) {
+    // Fails only in a sandbox that has named thousands of them already.
+    let _ = raw::commands::register_permission(node, permission_default::FALSE);
 }
 
 /// Whether a player has a permission, alone or with [`ADMIN`].

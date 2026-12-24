@@ -649,7 +649,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL3** Plots and decision, *done (13.2)* | `grid`, `plot`, `flag`, `set`, `view`, `decide`. **The types land first and alone**; PL5 to PL7 build on them | PL1 |
 | **PL4** Blank ground and generator, *done (13.3)* | `blank`, `generator`; a plot world from the settings of `worlds.toml`; without schematics | PL1; PL2 helps |
 | **PL5** Storage and settings | `store`, `settings` with server, area defaults and areas (8.3), prefix and colours, daily copies, closed areas, `reload` | types of PL3, K3 |
-| **PL6** Commands 1 | `access`; `claim`, `auto`, `info`, `list`, `visit`, `home`, `middle`, `trust`, `add`, `deny`, `remove`, `kick`, `leave`, `flag` | types of PL3, K3 |
+| **PL6** Commands 1, *done* | `access`; `claim`, `auto`, `info`, `list`, `visit`, `home`, `middle`, `trust`, `add`, `deny`, `remove`, `kick`, `leave`, `flag` | types of PL3, K3 |
 | **PL7** Connection to the protection, *done (13.4)* | `protects`, `needs`, bypass, texts of refusals; breaking, placing and using as proof | PL3, P1 |
 
 **M1:** a new plot world, `/plot auto`, a stranger can neither build nor open anything, a friend can, a restart keeps everything. T1, T3, T4, T6, T12 and T13 measured.

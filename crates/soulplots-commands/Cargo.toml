@@ -13,6 +13,7 @@ soulkit = { workspace = true, features = ["commands"] }
 soulplots-core.workspace = true
 
 [dev-dependencies]
+souledit-core.workspace = true
 soulkit = { workspace = true, features = ["config", "testing"] }
 
 [lints]

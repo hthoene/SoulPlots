@@ -603,6 +603,7 @@ dependencies = [
 name = "soulplots-commands"
 version = "0.1.0"
 dependencies = [
+ "souledit-core",
  "soulkit",
  "soulplots-core",
 ]

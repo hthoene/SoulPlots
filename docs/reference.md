@@ -8,9 +8,141 @@ Every command, permission and setting of SoulPlots. How they work together is in
 `<name>` has to be typed, `[name]` can be left out, `[name=2]` counts as 2 then, and of `[name…]`
 there can be several.
 
+## Getting plots
+
+How many plots a player can have, a permission such as `soulplots.plot.5` says.
+
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+
+### `/plot [plot] claim`
+
+Claims the plot you are on, if nobody owns it.
+
+- Also: `/plot c`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.claim`
+- Only for players in the game
+
+### `/plot auto`
+
+Claims the next plot nobody owns.
+
+- Also: `/plot a`
+- Permission: `soulplots.auto`
+- Only for players in the game
+
+## Members
+
+How long each list can be, a permission such as `soulplots.trust.5` says.
+
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+
+### `/plot [plot] trust <players>`
+
+Lets players build on the plot at any time.
+
+- Also: `/plot t`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `players` – players by name or UUID, several with commas: Kim,Lee; \* is everybody
+- Permission: `soulplots.trust`
+
+### `/plot [plot] add <players>`
+
+Lets players build on the plot while one of its owners is online.
+
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `players` – players by name or UUID, several with commas: Kim,Lee; \* is everybody
+- Permission: `soulplots.add`
+
+### `/plot [plot] deny <players>`
+
+Keeps players off the plot, and brings out those who are there.
+
+- Also: `/plot d`, `/plot ban`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `players` – players by name or UUID, several with commas: Kim,Lee; \* is everybody
+- Permission: `soulplots.deny`
+
+### `/plot [plot] remove <players>`
+
+Takes players off all lists of the plot: added, trusted and denied.
+
+- Also: `/plot r`, `/plot untrust`, `/plot ut`, `/plot undeny`, `/plot ud`, `/plot unban`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `players` – players by name or UUID, several with commas: Kim,Lee; \* is everybody
+- Permission: `soulplots.remove`
+
+### `/plot [plot] kick <players>`
+
+Brings players off the plot. They can come back.
+
+- Also: `/plot k`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `players` – players by name or UUID, several with commas: Kim,Lee; \* is everybody
+- Permission: `soulplots.kick`
+
+### `/plot [plot] leave`
+
+Takes you off somebody else's plot you were added to.
+
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.leave`
+- Only for players in the game
+
 ## Finding and visiting
 
 `/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+
+### `/plot [plot] info [category] [id] [-f]`
+
+Shows whose a plot is and what holds there. With a word behind it only that part.
+
+- Also: `/plot i`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `category` – one of: id, alias, owner, biome, size, seen, flags, trusted, members, denied, rating
+- `id` – a plot such as 3;-2 or plotworld;3;-2
+- `-f` – Also what the owner hides.
+- Permission: `soulplots.info`
+
+### `/plot list [filter] [text] [page]`
+
+Shows plots: your own, those of a player or a world, and many others.
+
+- Also: `/plot l`, `/plot find`, `/plot search`
+- `filter` – mine, shared, world, area, all, top, forsale, unowned, unknown, done, fuzzy, a world, or a player
+- `text` – part of a name or id
+- `page` – a whole number from 1 to 100000
+- Permission: `soulplots.list`
+
+### `/plot visit <plot> [area] [number]`
+
+Takes you to a plot: by its id or name, or to one of a player.
+
+- Also: `/plot v`, `/plot tp`, `/plot teleport`, `/plot goto`, `/plot warp`
+- `plot` – a player, or the id or name of a plot
+- `area` – the name of an area or of its world
+- `number` – which one: 1 is the oldest, last the newest
+- Permission: `soulplots.visit`
+- Only for players in the game
+
+### `/plot home [area] [plot]`
+
+Takes you to your plot.
+
+- Also: `/plot h`
+- `area` – the name of an area or of its world
+- `plot` – the number, id or name of one of your plots
+- Permission: `soulplots.home`
+- Only for players in the game
+
+### `/plot [plot] middle`
+
+Takes you to the middle of the plot.
+
+- Also: `/plot center`, `/plot centre`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.middle`
+- Only for players in the game
 
 ### `/plot plugin`
 
@@ -19,6 +151,65 @@ Shows version and origin of SoulPlots.
 - Also: `/plot version`
 - Permission: `soulplots.use`
 
+## Flags of a plot
+
+What flags there are, is [below](#flags).
+
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+
+### `/plot flag`
+
+Shows which commands for flags there are.
+
+- Also: `/plot setflag`, `/plot f`
+- Permission: `soulplots.flag`
+
+### `/plot [plot] flag set <flag> <value>`
+
+Gives a flag a value.
+
+- Also: `/plot setflag set`, `/plot f set`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `flag` – the name of a flag
+- `value` – a value that fits the flag
+- Permission: `soulplots.set.flag`
+
+### `/plot [plot] flag add <flag> <value>`
+
+Adds entries to the list of a flag. For all other flags it is the same as set.
+
+- Also: `/plot setflag add`, `/plot f add`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `flag` – the name of a flag
+- `value` – a value that fits the flag
+- Permission: `soulplots.flag.add`
+
+### `/plot [plot] flag remove <flag> [value]`
+
+Takes a flag off the plot, or entries out of its list. What the area says holds again then.
+
+- Also: `/plot setflag remove`, `/plot f remove`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `flag` – the name of a flag
+- `value` – entries of the list, separated by commas
+- Permission: `soulplots.flag.remove`
+
+### `/plot flag list`
+
+Shows all flags.
+
+- Also: `/plot setflag list`, `/plot f list`
+- Permission: `soulplots.flag.list`
+
+### `/plot [plot] flag info <flag>`
+
+Shows what a flag does and what it says on this plot.
+
+- Also: `/plot setflag info`, `/plot f info`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `flag` – the name of a flag
+- Permission: `soulplots.flag.info`
+
 ## Permissions
 
 As shipped nobody has any of them by themselves. "operators" holds only with
@@ -26,15 +217,25 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 
 | Permission | Default | Allows |
 |---|---|---|
+| `soulplots.add` | operators | `/plot add` |
+| `soulplots.add.<number>` | operators | How many players one can add to a plot; `*` for no limit |
+| `soulplots.add.everyone` | operators | Adding `*`, which is everybody |
 | `soulplots.admin` | operators | All permissions that begin with soulplots.admin |
 | `soulplots.admin.build.heightlimit` | operators | Building above and below the heights of the area |
 | `soulplots.admin.build.other` | operators | Building on other people's plots |
 | `soulplots.admin.build.road` | operators | Building on roads |
 | `soulplots.admin.build.unowned` | operators | Building on plots without an owner |
+| `soulplots.admin.command.add` | operators | Adding players to other people's plots |
+| `soulplots.admin.command.deny` | operators | Denying players on other people's plots |
+| `soulplots.admin.command.kick` | operators | Bringing players off other people's plots |
+| `soulplots.admin.command.remove` | operators | Taking players off the lists of other people's plots |
+| `soulplots.admin.command.trust` | operators | Trusting players on other people's plots |
 | `soulplots.admin.destroy.groundlevel` | operators | Breaking the lowest layer |
 | `soulplots.admin.destroy.other` | operators | Breaking on other people's plots |
 | `soulplots.admin.destroy.road` | operators | Breaking on roads |
 | `soulplots.admin.destroy.unowned` | operators | Breaking on plots without an owner |
+| `soulplots.admin.entry.denied` | operators | Entering plots although denied there, and not being brought out |
+| `soulplots.admin.info.force` | operators | Reading with -f what an owner hides |
 | `soulplots.admin.interact.other` | operators | Using blocks, beings and things on other people's plots |
 | `soulplots.admin.interact.road` | operators | Using blocks, beings and things on roads |
 | `soulplots.admin.interact.unowned` | operators | Using blocks, beings and things on plots without an owner |
@@ -48,7 +249,43 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.vehicle.break.other` | operators | Breaking boats and minecarts on other people's plots |
 | `soulplots.admin.vehicle.break.road` | operators | Breaking boats and minecarts on roads |
 | `soulplots.admin.vehicle.break.unowned` | operators | Breaking boats and minecarts on plots without an owner |
+| `soulplots.admin.visit.untrusted` | operators | Visiting plots that take no strangers |
+| `soulplots.auto` | operators | `/plot auto` |
+| `soulplots.claim` | operators | `/plot claim` |
+| `soulplots.deny` | operators | `/plot deny` |
+| `soulplots.deny.<number>` | operators | How many players one can deny on a plot; `*` for no limit |
+| `soulplots.deny.everyone` | operators | Denying `*`, which is everybody |
+| `soulplots.flag` | operators | `/plot flag` |
+| `soulplots.flag.add` | operators | `/plot flag add` |
+| `soulplots.flag.info` | operators | `/plot flag info` |
+| `soulplots.flag.list` | operators | `/plot flag list` |
+| `soulplots.flag.remove` | operators | `/plot flag remove` |
+| `soulplots.home` | operators | `/plot home` |
+| `soulplots.info` | operators | `/plot info` |
+| `soulplots.kick` | operators | `/plot kick` |
+| `soulplots.leave` | operators | `/plot leave` |
+| `soulplots.list` | operators | `/plot list` |
+| `soulplots.list.<filter>` | operators | Each list by its own name, such as `soulplots.list.mine` |
+| `soulplots.list.player` | operators | The plots of a player by name |
+| `soulplots.list.world.<world>` | operators | The plots of a world by name |
+| `soulplots.middle` | operators | `/plot middle` |
+| `soulplots.plot` | operators | Nothing by itself: with a number behind it, how many plots one can have |
+| `soulplots.plot.<number>` | operators | How many plots one can have, each part of a merged one counted; `*` for no limit |
+| `soulplots.remove` | operators | `/plot remove` |
+| `soulplots.set.flag` | operators | `/plot flag set` |
+| `soulplots.set.flag.<flag>` | operators | Changing this flag |
+| `soulplots.set.flag.<flag>.<value>` | operators | Giving it this value, a number up to this one, or this entry of a list; `*` for every value |
+| `soulplots.set.flag.other` | operators | Changing flags on other people's plots |
+| `soulplots.teleport.delay.bypass` | operators | Not having to stand still before going to a plot |
+| `soulplots.trust` | operators | `/plot trust` |
+| `soulplots.trust.<number>` | operators | How many players one can trust on a plot; `*` for no limit |
+| `soulplots.trust.everyone` | operators | Trusting `*`, which is everybody |
 | `soulplots.use` | operators | `/plot plugin` |
+| `soulplots.visit` | operators | `/plot visit` |
+| `soulplots.visit.other` | operators | Going to other people's plots |
+| `soulplots.visit.owned` | operators | Going to one's own plots |
+| `soulplots.visit.shared` | operators | Going to plots one is added to or trusted on |
+| `soulplots.visit.unowned` | operators | Going to plots without an owner |
 
 ## Flags
 
@@ -169,6 +406,34 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 | Setting | Default | What it does |
 |---|---|---|
 | `familiar-names` | `true` | Whether /plot also answers to the other names players know from elsewhere: /plots, /p, /plotsquared, /p2, /ps, /2 and /plotme. A name another plugin has already taken stays with it. Takes effect after a restart. |
+
+### `[limit]`
+
+Permissions such as soulplots.plot.5 say how many plots a player can have, and soulplots.trust.5, soulplots.add.5 and soulplots.deny.5 how long the lists of a plot can be. Without any number it is 0.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `global` | `false` | Whether the plots of all areas count together. false: each area by itself. |
+| `max-plots` | `127` | The highest number that is looked for in such a permission. More is only possible without a limit, with \* instead of the number. |
+
+### `[teleport]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `on-claim` | `true` | Whether /plot claim takes the player to the plot. |
+| `on-auto` | `true` | The same for /plot auto. |
+| `delay` | `0` | Seconds one has to stand still before a command takes one to a plot. Not for players with the permission soulplots.teleport.delay.bypass. |
+| `per-world-visit` | `false` | Whether plots of several worlds are counted world by world instead of by age alone, as in /plot home 2. |
+| `visit-merged-owners` | `true` | Whether a merged plot is found by the names of all of its owners. false: only by that of the owner of its lowest id. |
+
+### `[timeformat]`
+
+How the time is written at which a plot was claimed.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `time-format` | `"MM/dd/yyyy HH:mm"` | yyyy, MM and dd stand for the date, HH, mm and ss for the time. |
+| `time-zone` | `"GMT"` | GMT, or how far a zone is ahead of it, such as GMT+2 or GMT-3:30. |
 
 ### `[messages]`
 

@@ -1,0 +1,12 @@
+{
+  "soulplots.claim.auto.help": "Claims the next plot nobody owns.",
+  "soulplots.claim.claim.help": "Claims the plot you are on, if nobody owns it.",
+  "soulplots.claim.done": "Plot %s is yours now.",
+  "soulplots.claim.no-number": "You cannot have any plots.",
+  "soulplots.claim.none-left": "All plots of this area have an owner.",
+  "soulplots.claim.of-server": "Plot %s belongs to the server.",
+  "soulplots.claim.taken": "Plot %s belongs to %s.",
+  "soulplots.claim.too-many": "You have %s of %s possible plots.",
+  "soulplots.claim.which-area": "There are several areas. Please go to one of them first: %s",
+  "soulplots.claim.yours": "Plot %s is yours already."
+}

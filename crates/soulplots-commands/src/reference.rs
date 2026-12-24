@@ -5,11 +5,28 @@ use soulplots_core::decide::Pass;
 use soulplots_core::flag::{Concerns, Flag, Kind};
 use soulplots_core::settings::{GroundSettings, Settings};
 
-use crate::tests::english;
-use crate::{COMMANDS, Command, find};
+use crate::testing::english;
+use crate::{COMMANDS, Command, claim, find, flag, member};
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 1] = [("Finding and visiting", "", find::COMMANDS)];
+const AREAS: [(&str, &str, &[&Command]); 4] = [
+    (
+        "Getting plots",
+        "How many plots a player can have, a permission such as `soulplots.plot.5` says.",
+        claim::COMMANDS,
+    ),
+    (
+        "Members",
+        "How long each list can be, a permission such as `soulplots.trust.5` says.",
+        member::COMMANDS,
+    ),
+    ("Finding and visiting", "", find::COMMANDS),
+    (
+        "Flags of a plot",
+        "What flags there are, is [below](#flags).",
+        flag::COMMANDS,
+    ),
+];
 
 const ABOUT: &str = "\
 Every command, permission and setting of SoulPlots. How they work together is in the
@@ -22,11 +39,99 @@ const PERMISSIONS: &str = "\
 As shipped nobody has any of them by themselves. \"operators\" holds only with
 `op-permissions = true`.";
 
-/// Permissions no command asks for: they get past a refusal.
+/// Permissions besides those of the commands themselves: what they ask for while they run, and what
+/// gets past a refusal.
 const EXTRA: &[(&str, &str)] = &[
     (
         "soulplots.admin",
         "All permissions that begin with soulplots.admin",
+    ),
+    (
+        "soulplots.plot",
+        "Nothing by itself: with a number behind it, how many plots one can have",
+    ),
+    (
+        "soulplots.plot.<number>",
+        "How many plots one can have, each part of a merged one counted; `*` for no limit",
+    ),
+    (
+        "soulplots.trust.<number>",
+        "How many players one can trust on a plot; `*` for no limit",
+    ),
+    (
+        "soulplots.add.<number>",
+        "How many players one can add to a plot; `*` for no limit",
+    ),
+    (
+        "soulplots.deny.<number>",
+        "How many players one can deny on a plot; `*` for no limit",
+    ),
+    (
+        "soulplots.trust.everyone",
+        "Trusting `*`, which is everybody",
+    ),
+    ("soulplots.add.everyone", "Adding `*`, which is everybody"),
+    ("soulplots.deny.everyone", "Denying `*`, which is everybody"),
+    ("soulplots.visit.owned", "Going to one's own plots"),
+    (
+        "soulplots.visit.shared",
+        "Going to plots one is added to or trusted on",
+    ),
+    ("soulplots.visit.other", "Going to other people's plots"),
+    ("soulplots.visit.unowned", "Going to plots without an owner"),
+    (
+        "soulplots.list.<filter>",
+        "Each list by its own name, such as `soulplots.list.mine`",
+    ),
+    ("soulplots.list.player", "The plots of a player by name"),
+    (
+        "soulplots.list.world.<world>",
+        "The plots of a world by name",
+    ),
+    ("soulplots.set.flag.<flag>", "Changing this flag"),
+    (
+        "soulplots.set.flag.<flag>.<value>",
+        "Giving it this value, a number up to this one, or this entry of a list; `*` for every value",
+    ),
+    (
+        "soulplots.set.flag.other",
+        "Changing flags on other people's plots",
+    ),
+    (
+        "soulplots.teleport.delay.bypass",
+        "Not having to stand still before going to a plot",
+    ),
+    (
+        "soulplots.admin.command.trust",
+        "Trusting players on other people's plots",
+    ),
+    (
+        "soulplots.admin.command.add",
+        "Adding players to other people's plots",
+    ),
+    (
+        "soulplots.admin.command.deny",
+        "Denying players on other people's plots",
+    ),
+    (
+        "soulplots.admin.command.remove",
+        "Taking players off the lists of other people's plots",
+    ),
+    (
+        "soulplots.admin.command.kick",
+        "Bringing players off other people's plots",
+    ),
+    (
+        "soulplots.admin.entry.denied",
+        "Entering plots although denied there, and not being brought out",
+    ),
+    (
+        "soulplots.admin.info.force",
+        "Reading with -f what an owner hides",
+    ),
+    (
+        "soulplots.admin.visit.untrusted",
+        "Visiting plots that take no strangers",
     ),
     ("soulplots.admin.build.road", "Building on roads"),
     (
