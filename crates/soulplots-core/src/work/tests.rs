@@ -1,6 +1,7 @@
 //! Works in a simulated world, against the ground as the plots and what players have built say it
 //! has to be.
 
+mod measuring;
 mod schematics;
 mod single;
 
@@ -1403,6 +1404,22 @@ fn what_unlinking_destroys_is_counted() {
         }
         let count = count.load(std::sync::atomic::Ordering::Relaxed);
         assert_eq!(count, 3, "a road of {road}");
+    }
+}
+
+#[test]
+fn only_chunks_within_an_area_inside_of_a_world_are_compared() {
+    let mut ground = Ground::partial(20, 3);
+    let area = ground.area;
+    let plots = &mut ground.view.area_mut(area).unwrap().plots;
+    plots.insert(Plot::new(id(0, 0), 7, 0)).unwrap();
+    let Plan { min, max } = ground.plots().grid().extent().unwrap();
+    let likeness = Likeness::new(ground.view.area(area).unwrap(), Arc::clone(&ground.blank));
+    assert_ne!(likeness.chunks(), []);
+    for chunk in likeness.chunks() {
+        let chunk = chunk.section(0).bounds();
+        let (first, last) = (chunk.min(), chunk.max());
+        assert!(min[0] <= first.x && min[1] <= first.z && last.x <= max[0] && last.z <= max[1]);
     }
 }
 

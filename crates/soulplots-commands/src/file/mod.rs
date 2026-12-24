@@ -45,6 +45,8 @@ pub enum Export {
     Schematic(Spot, Name),
     /// A plot becomes a file to download.
     Download(Spot),
+    /// A plot becomes a world of its own to download.
+    World(Spot),
     /// The road west of a plot and the crossing beside it become those of its area.
     Roads(Spot),
 }
@@ -221,7 +223,9 @@ mod tests {
             told[1],
             "Plot 1;1 is ready: https://example.org/p/plot-1.schem"
         );
-        let told = lines("/plot download world", &town.anna());
-        assert_eq!(told, ["Plots can only be downloaded as schematics yet."]);
+        let [Export::World(spot)] = &exports("/plot download world", &town.anna())[..] else {
+            panic!()
+        };
+        assert_eq!(spot.id, soulplots_core::grid::PlotId::new(1, 1));
     }
 }

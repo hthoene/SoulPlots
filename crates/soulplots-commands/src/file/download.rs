@@ -36,9 +36,9 @@ arguments! {
 pub const COMMAND: Command =
     Command::new(&["download", "dl"], "soulplots.download", |given, call| {
         let (input, caller) = (Input::read(given)?, call.caller());
-        if input.form == Some(Form::World) {
+        let form = input.form.unwrap_or(Form::Schematic);
+        if form == Form::World {
             access::needs(caller, "soulplots.download.world")?;
-            return Err(Message::new("file.download.no-world").into());
         }
         let spot = access::spot(caller, input.plot)?;
         let right = access::manage(caller, spot, OTHER)?;
@@ -51,7 +51,10 @@ pub const COMMAND: Command =
         }
         let address = seen.settings.downloads.address.clone();
         let line = Message::new("file.download.begun").arg(id.clone());
-        let file = Export::Download(spot);
+        let file = match form {
+            Form::Schematic => Export::Download(spot),
+            Form::World => Export::World(spot),
+        };
         Ok(Outcome::Own(Exports::one(line, file, move |file| {
             let line = if address.is_empty() {
                 let line = Message::new("file.download.file");

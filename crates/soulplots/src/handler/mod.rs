@@ -2,6 +2,7 @@
 //! Those it shares with other plugins are in `soulkit-protect-server`.
 
 pub mod caps;
+mod chunks;
 mod drops;
 mod lately;
 mod machines;
@@ -41,6 +42,8 @@ pub enum Topic {
     KeepInventory,
     /// Beings beyond what a plot may hold.
     Caps,
+    /// What a chunk may hold.
+    Chunks,
     /// The paths mobs plan.
     Paths,
     /// Players who shoot and throw.
@@ -67,6 +70,7 @@ pub fn add_all(handlers: &mut Handlers<'_>) -> Result<()> {
     drops::register(handlers)?;
     players::register(handlers)?;
     caps::register(handlers)?;
+    chunks::register(handlers)?;
     mobs::register(handlers)?;
     throwing::register(handlers)
 }
@@ -84,13 +88,14 @@ impl Topic {
                 Self::Redstone => {
                     has(flag::REDSTONE) || view.acting.needs_member || view.acting.needs_visitor
                 }
-                Self::Physics => has(flag::DISABLE_PHYSICS),
+                Self::Physics => view.acting.is_still() || has(flag::DISABLE_PHYSICS),
                 Self::Beacon => view.acting.keeps_beacons || has(flag::BEACON_EFFECTS),
                 Self::Drops => has(flag::TILE_DROP),
                 Self::InstaBreak => has(flag::INSTABREAK),
                 Self::Invincible => has(flag::INVINCIBLE),
                 Self::KeepInventory => has(flag::KEEP_INVENTORY),
                 Self::Caps => Caps::is_set(&needs.flags),
+                Self::Chunks => view.acting.chunks.is_some(),
                 Self::Paths => view.acting.keeps_mobs,
                 Self::Throw | Self::ClickPlayer | Self::HitInteraction | Self::Portal => true,
             }
@@ -101,9 +106,11 @@ impl Topic {
 #[derive(Debug)]
 pub struct Memory {
     /// How many beings are on a plot.
-    beings: Lately<Beings>,
+    beings: Lately<Here, Beings>,
     /// Whether a player is on a plot.
-    visited: Lately<bool>,
+    visited: Lately<Here, bool>,
+    /// How much is in a chunk.
+    chunks: chunks::Counts,
     numbers: Numbers,
 }
 
@@ -124,6 +131,7 @@ impl Memory {
         Self {
             beings: Lately::default(),
             visited: Lately::default(),
+            chunks: chunks::Counts::default(),
             numbers: Numbers {
                 eye_of_ender: number("minecraft:eye_of_ender"),
                 wind_charge: number("minecraft:wind_charge"),

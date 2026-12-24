@@ -707,7 +707,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 - The original uploads the plot to a web service of its makers and gives the player two links, to download and to delete [S]. That service is theirs, and a build leaves the server without the admin having chosen it.
 - The same command writes the file to the folder `paths.downloads` on the server, under a name nobody can guess (decision 5). `downloads.address` is where a web server offers that folder; the answer is then address and name, else the name alone. Files older than `downloads.keep-days` (30) are deleted. The original's protocol for uploads is not spoken: nothing leaves the server, and any web server can offer a folder.
-- `world` packs the plot as a small world. *Later.*
+- `world` packs the plot as a small world for the game at home, a `.zip` to unpack into the folder `saves`: creative mode, commands allowed, void around the plot. All blocks keep their coordinates, and one arrives on the highest block in the middle **[A]**. It is written for the version of Minecraft the server runs. A plot with blocks above 319 or below -64, where the game's overworld ends, is refused **[A]**.
 - `/plot save` and `/plot load` belonged to a web interface that the original has given up; not taken over (section 27). 
 
 ### 15.3 Backups
@@ -815,9 +815,11 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 
 ### 16.5 Templates
 
-> **`/plot template export <area>`, `import <world> <template>`** · `soulplots.admin` · rare · any · *later*
+> **`/plot template export <area>`, `import <area> <template>`** · `soulplots.admin` · rare · any
 
-- A package with an area's settings and schematics, to set up the same world elsewhere. The original's packages may hold more; format **[A]**.
+- `export` writes a folder below `paths.templates` that is called like the area: its settings as `worlds.toml`, and the schematics of its roads and plots. It replaces an earlier one. The folder can be copied to other servers.
+- `import` sets up a new area with these settings and schematics, as `/plot area create` does: a world of its own, or for a template of an area inside of a world `<world>:<name>`, at the same coordinates and after the same question.
+- The form of the original's packages is not documented, so they cannot be read, and what else is in them is not known **[A]**. Entries of `/plot components` belong to the whole server and do not go along. A single plot is nothing but its place and cannot be exported.
 
 ## 17. Administration
 
@@ -843,22 +845,37 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 - **Never on unsure ground:** if the last time online is unknown (data of players lost, first start after moving over), the plot is not expired; the console counts such cases. The same goes for data that cannot be read. `delete-if-owner-is-unknown` concerns only owners of whom the server has neither data nor a name. Difference, section 25.
 - `ban-deleter` (off): banning a player deletes the player's plots. We ask staff first, whatever `confirmation` says **[A]**, in the same way as about an expired plot. All owners have to be banned; once a ban is lifted, nobody asks any more. The list of bans is read once a minute.
 
-### 17.3 Analysing plots, *later*
+### 17.3 Analysing plots
 
-- Ten values per plot from its columns: number of changes against the generated ground, variety of blocks, visible faces, block states, air, each as mean and spread [AN]. Weighted with `calibration`, their sum is the plot's complexity; expired plots below `threshold` are deleted. `/plot debugexec calibrate-analysis <percent>` finds the weights from ratings.
-- *Later*, because the exact formula is documented only roughly and `threshold -1` (delete all expired) is the default. The first version refuses a task with another threshold instead of ignoring it, because ignoring would delete too much.
+> **`/plot debugexec <analyze | calibrate-analysis <percent>>`** (`exec`, `$`) · `soulplots.admin` · rare · any. The scripts of the original's command are left out (27.3).
+
+- Five things are counted in each column of a plot [AN]: `changes`, blocks that untouched ground does not have there; `faces`, sides of blocks that air touches; `data`, different states of blocks; `variety`, different blocks; `air`. Of each, a hundred times the mean over all columns counts, and with `-sd` a hundred times the standard deviation: seven changed blocks in each column are 700. Only the changes are documented that exactly; the others follow them **[A]**. Sides at the border of a chunk are left out **[A]**.
+- The ten values with the weights in `calibration` (only `changes-sd`, 1) add up to the plot's complexity. Expired plots **below** `threshold` go; with -1, the default, all go and nothing is ever measured.
+- Measured are only plots that are due otherwise, at most eight at a time and behind everything else; the values count for a day. Right before a plot is deleted it is measured once more. If that is not possible, it stays.
+- `analyze` shows the values of the plot one is in, or of the one in front of the command, and what each rule makes of them. `/plot debugexec remove-flag analysis` has no counterpart: the values are not kept with the plot, so they never get old.
+- `calibrate-analysis` measures plots with ratings, at least 10 and at most 500, and answers with weights and a threshold below which about so many percent of them lie. A value weighs the more, the better it goes along with the ratings **[A]**. The original writes them into its settings; we show them to be copied (difference, section 25).
 
 ### 17.4 Condensing and trimming
 
-> **`/plot condense <area> <info | start | stop> [radius]`** · `soulplots.admin` · rare · any · *later*: moves plots from outside the radius to free places inside [WR].
+> **`/plot condense <area> <info | start | stop> [radius]`** · `soulplots.admin` · rare · any: moves plots from outside the radius to free places inside [WR].
 >
 > **`/plot trim <world> [regenerate]`** · `soulplots.admin` · rare · any · *waits for Soulshale* (deleting chosen chunks of a plugin's world): removes chunks without claimed plots from the disk; they are generated again when needed [WR].
 
+- The radius counts ids from 0;0 on both axes: 2 means `-2;-2` to `2;2` **[A]**. `info` says how many plots lie outside and what the smallest radius is, which is where all plots that can move have a place; `start` with a smaller one is refused. Before it begins it asks, as each plot gets another id.
+- The largest plots go first, then those nearest to the middle; each takes the first place in the order of `/plot auto` that has its shape. Merged plots move, too, with their former roads: they would otherwise keep the world as large as it was. `/plot move` leaves them alone, as in the original. What finds no place of its shape stays, and the last message counts it.
+- Plots in clusters stay, and nothing moves into a cluster **[A]**: both belong to its owner. The same for areas on the world's own ground: there the command is refused, like `/plot move`.
+- Four plots move at a time, as works, so everything belongs to them afterwards as after `/plot move`. After a crash it goes on by itself. After `stop` those on their way still arrive. Other plugins are not asked about each plot; they hear the changes.
+- With `world.border` the world ends nearer to the middle from the next start on.
 - `chunk-processor.auto-trim` (chunks without claims are not saved) waits for the same. It is worth having: it keeps files of plot worlds small from the start.
 
 ### 17.5 Limits per chunk
 
-- `enabled-components.chunk-processor` (off), `max-tiles` (4096), `max-entities` (512): beyond these numbers players cannot place further blocks with contents, SoulEdit's edits leave them out, and beings do not appear [CH]. The original also deletes surplus ones when a chunk is saved or loaded. We delete **beings only**, never blocks with contents: chests would be lost (difference, section 25). *Later.*
+- `enabled-components.chunk-processor` (off), `max-tiles` (4096), `max-entities` (512): beyond these numbers players cannot place further blocks with contents or data, and beings do not appear [CH]. That holds in plots and on roads of every area; nobody is exempt **[A]**.
+- `/plot set` takes no such blocks while it is on [CH], except from somebody with `soulplots.admin.unsafe`.
+- Beings are what `entity-cap` counts (7.3): neither players nor what lies around **[A]**.
+- The original also deletes surplus ones when a chunk is saved or loaded. We do so on loading only, and with **animals, villagers, monsters and shots only**: those without a name that are neither tame nor on a leash and carry nobody. Blocks with contents, vehicles, stands, frames and paintings stay: what players put up or into them would be lost (difference, section 25).
+- `disable-physics` (off): no block in an area is updated by its neighbours, as with the flag of that name everywhere.
+- **Edits with SoulEdit** are not held back. SoulEdit asks whether a player may change a place, not with which block; its own `max-block-entities` limits each edit. *Later.*
 
 ### 17.6 The rest
 
@@ -877,7 +894,7 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 
 ## 18. Clusters
 
-A cluster is a rectangle of plots with an owner of its own, helpers and invited players; only they may claim inside. It exists in areas of any kind. In partial areas it also shapes the ground; that part is *later*.
+A cluster is a rectangle of plots with an owner of its own, helpers and invited players; only they may claim inside. It exists in areas of any kind, and the ground is what the area says. An old page of the original's says that a cluster made in an ordinary world brings an area of its own [API]; today's command takes plot ids, which only an area gives, so that is `/plot area create` (16.1) **[A]**.
 
 > **`[plot] /plot cluster <list [area] | info [name] | create <name> <X;Z> <X;Z> | delete [name] | resize <X;Z> <X;Z> | invite <player> | kick <player> | leave [name] | helpers <add | remove> <player> | tp [name] | sethome [none]>`** (`clusters`) · `soulplots.cluster.<command>`, others' clusters `.other` · rare · any; `create`, `leave`, `tp` and `sethome` player
 
@@ -1001,11 +1018,12 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 
 | From | To | Notes |
 |---|---|---|
-| `config/worlds.yml` | `worlds.toml` | worlds of plots; the types `PARTIAL` and `AUGMENTED` are named and left out with their plots, until such areas can be taken over |
-| `config/settings.yml`, `components.yml` | ours | 20.2; the rest is listed |
+| `config/worlds.yml` | `worlds.toml` | worlds of plots, and areas of the type `PARTIAL` with the terrain `NONE` or `ALL`: below `areas` of their world, each is called `<name>-<lowest plot>-<highest plot>` and has what the world says where it says nothing itself **[O15]**. `AUGMENTED` and the terrains `ORE` and `ROAD` are named and left out with their plots, until such areas can be made. So is an area where another one lies already |
+| `config/settings.yml` | ours | 20.2; the rest is listed |
+| `config/components.yml` | `components.toml` | the list `presets`. Ours have names, made from those in the menu, with a number in front if the order would change. They take the place of our example; entries somebody has made here stay. One whose component or blocks do not exist here is left out and named |
 | `storage.db` (SQLite, with or without a prefix for its tables [ST]) | our storage | plots, owners, added, trusted, denied, flags, names, homes, merged directions, ratings, comments, clusters, grants, time of claiming; read as described below **[O15]** |
 | `schematics/` | the same folder | including `GEN_ROAD_SCHEMATIC` |
-| Backups | *not in the first version* | layout: `backups/<area>/<X>-<Z>/<owner's UUID>/<area>-<X>;<Z>-<milliseconds>.schem` **[O15]**. Reading them is little work now and can follow at any time |
+| Backups | ours, in the list of the plot | those of plots that come over and still belong to whoever made them. They stay schematics and are put on the plot by `backup load`; one that cannot be read changes nothing. `backup.backup-limit` counts them as well. Layout: `backups/<area>/<X>-<Z>/<owner's UUID>/<area>-<X>;<Z>-<milliseconds>.schem` **[O15]** |
 | `user_data.db` | not needed | names come from the server |
 | Language files | not taken | our texts are ours |
 | Permissions | table in the documentation | `plots.` becomes `soulplots.`, one command in most permission plugins |
@@ -1015,7 +1033,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 - `-n` only shows what would happen. The old folder is never changed. The import refuses if plots exist already, unless `-f`, which adds missing ones and never replaces any.
 - It lists: plots per area, three plots with the members of each list, unknown flags (kept), values it could not read, settings without a counterpart. The answer has the first 15 things that are lost, `import-report.txt` all of them.
 - A setting somebody has changed here already stays and is listed with the old value.
-- Rules of `auto-clear` with a `threshold` are left out: without that condition they would clear what they were meant to spare.
+- Rules of `auto-clear` with a `threshold` keep it with their weights, but staff are asked about each plot, whatever `confirmation` said: what is measured is not exactly the same.
 - **Entries that contradict each other** (merged directions known by one side only, two plots with one id, members in two lists) are repaired by fixed rules and listed.
 
 **How `storage.db` is to be read [O15]** (structure seen in a file the original wrote):
@@ -1039,7 +1057,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 ### 21.3 Worlds
 
 - **Blocks need no conversion:** the world is an ordinary Minecraft world. What matters is the ground that will be generated from now on: chunks never visited, clearing, unlinking. It has to continue the old grid to the block (3.2) and use the same road schematics in the same way (16.3).
-- **Check before the first change:** after the start, up to 64 saved chunks of each new area are compared with what SoulPlots would generate there, the two highest layers of each column of road and of wall, and whether it was higher. An area fits if at most 5 % of the columns of road differ (50 % of the walls where the road has nothing else, as players change these). Until that is known, and as long as it does not fit, clearing, giving up, joining, unlinking and moving plots and making roads is refused there. `/plot import agree <area>` ends that.
+- **Check before the first change:** after the start, up to 64 saved chunks of each new area are compared with what SoulPlots would generate there, the two highest layers of each column of road and of wall, and whether it was higher. An area fits if at most 5 % of the columns of road differ (50 % of the walls where the road has nothing else, as players change these). Until that is known, and as long as it does not fit, clearing, giving up, joining, unlinking and moving plots and making roads is refused there. `/plot import agree <area>` ends that. Of an area inside of a world only chunks that lie in it as a whole are compared: the original has left some at its edge as they were **[O15]**. With the terrain `ALL` there is nothing to compare.
 - **The world's generator:** worlds moved from Paper carry the name of the original as their generator. Soulshale refuses to start a world whose generator is missing, which is right. A world straight from Paper has no generator stored in Soulshale's way, and SoulPlots takes it over by loading it. Where another one is stored, the admin must allow the change in Soulshale's settings (`generation.switch`) for each world; the import prints the command to click, a restart is not needed except for the main world. Our proposal to Soulshale lets the plugin do it.
 - Until SoulPlots answers for such a world, nobody can get in; there is no moment without protection.
 
@@ -1056,7 +1074,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
   - `check` reads the file again, compares it with the plots in memory, and reads all copies to their end. It names the first ten differences and changes nothing.
   - *Left out:* `sqlite`, `mysql` and `import` of the original. There is no database server to convert to or from (21.1), and reading the original's data is `/plot import`.
 
-- `/plot uuidconvert <online | offline>`: *later*, only for servers that change their mode.
+- `/plot uuidconvert` is left out (27.3).
 
 ## 22. What SoulPlots offers other plugins
 
@@ -1219,11 +1237,12 @@ All of them are measured on a prepared world, together with a number that shows 
 | Deleted plots can be brought back by admins for 24 hours | loss of data |
 | `unlink` names the blocks that will be lost and makes a backup | loss of data |
 | Expiry leaves out plots whose owner's last visit is unknown | loss of data: after moving over, every plot would be affected |
-| A mistake in `auto-clear` switches expiry off, and a `threshold` other than -1 is refused | loss of data: plots would go that were meant to stay |
+| A mistake in `auto-clear` switches expiry off | loss of data: plots would go that were meant to stay |
+| `calibrate-analysis` shows weights and threshold instead of writing them into the settings; an imported rule with a threshold asks staff about each plot | loss of data: they decide what is deleted, and the original's exact formula is not documented |
 | `ban-deleter` asks staff on entering instead of deleting at once | loss of data: a ban can be a mistake and is often lifted |
 | `purge` asks also with `soulplots.confirm.bypass`, and leaves merged plots that belong to somebody else as well | loss of data: many plots of others at once |
 | `database` has `export`, `backup` and `check` instead of `sqlite` and `mysql` | no database server; own storage |
-| Surplus blocks with contents in a chunk are never deleted, only prevented | loss of data |
+| Surplus blocks with contents, vehicles, stands and frames in a chunk are never deleted, only prevented; of beings those stay that have a name or belong to somebody | loss of data |
 | `build.other` and `destroy.other` work without `interact.other` | the original's documentation names it as a trap; nobody can rely on the opposite |
 | Settings files are TOML instead of YAML, with the same names (*Proposal*, decision 9) | as in SoulEdit and SoulGuard; single values can be written back without losing an admin's comments, and mistakes are found with their line |
 | Budget per tick 10 ms instead of 30 | speed: a tick has 50 ms for everything |
@@ -1320,12 +1339,7 @@ Each has its place already and needs no rebuild:
 
 | What | Why not at once |
 |---|---|
-| Clusters that shape the ground of partial areas | needs partial areas |
-| Condense | rare |
-| Templates, `download world` | rare; the format is not documented |
-| Analysis of plots, `threshold`, calibration | the formula is not documented exactly; off by default |
-| Limits per chunk | off by default; caps per plot are there at once |
-| Import of backups; `uuidconvert` | need observing; rare |
+| Limits per chunk for edits with SoulEdit | SoulEdit has to ask about the block, not only the place |
 | Service and own flags for other plugins | nobody can use it yet |
 | Each plot a world of its own | rare, a project of its own |
 
@@ -1347,12 +1361,13 @@ Each has its place already and needs no rebuild:
 |---|---|
 | MySQL | section 25 |
 | `/plot save`, `/plot load`, `web.*` | belong to a web interface the original has given up itself |
-| `/plot debugexec` with scripts, `allcmd`, `addcmd` | runs JavaScript inside the plugin; what is useful of it has its own command (17.3) |
+| `/plot debugexec` with scripts, `allcmd`, `addcmd`, `remove-flag` | runs JavaScript inside the plugin; what is useful of it has its own command (17.3) |
 | `/plot debugpaste` | sends settings to a foreign server |
 | `debugsavetest`, `debugloadtest`, `debugimportworlds`, `relight`, `toggle debug` | tools of the original's developers |
 | Update checker | Soulshale's matter |
 | Settings of section 20.3 | reasons there |
 | Import from PlotMe | the original has dropped it, too; servers go by way of an old version |
+| `/plot uuidconvert` | no longer among the commands of the original's documentation. Players are kept by the id the server gives them; for the ids of another mode each name would have to be asked for at a foreign service, and names nobody knows would lose their plots **[A]** |
 
 ## 28. Licence
 
@@ -1435,7 +1450,9 @@ Open:
 | debugroadregen | | | debugroadregen | |
 | regenallroads | rgar | | regenallroads | |
 | purge, debug, import | | | | admin |
-| condense, trim, template *(later)* | | | | admin |
+| condense | | | | admin |
+| trim *(later)* | | | | admin |
+| template export, import | | yes | | admin |
 | cluster | clusters | yes | cluster, cluster.<command>, cluster.<n>, cluster.resize.expand, .shrink | cluster.<command>.other |
 | database | convert | | database | |
 | reload | rl | | | admin.command.reload |

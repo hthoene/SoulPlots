@@ -74,6 +74,14 @@ impl Limits {
             && other.min.z <= self.max.z
     }
 
+    /// Those of the ids both have; `None` if there are none.
+    pub fn common(&self, other: &Self) -> Option<Self> {
+        self.meets(other).then(|| Self {
+            min: PlotId::new(self.min.x.max(other.min.x), self.min.z.max(other.min.z)),
+            max: PlotId::new(self.max.x.min(other.max.x), self.max.z.min(other.max.z)),
+        })
+    }
+
     /// How many ids lie between them.
     pub fn count(&self) -> u64 {
         let along = |from: i32, to: i32| u64::from(to.abs_diff(from)) + 1;

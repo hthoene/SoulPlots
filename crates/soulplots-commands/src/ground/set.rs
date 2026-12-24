@@ -5,7 +5,7 @@ use soulkit::command::kind::{Choice, Kind, Rest};
 use soulkit::command::{Before, Caller, Fault, Offers, Required};
 use soulkit::message::Message;
 use soulplots_core::view::Area;
-use soulplots_core::work::{Component, UnusableBlocks, parse_blocks, states_of};
+use soulplots_core::work::{Component, UnusableBlocks, parse_blocks, states_of, states_with_data};
 
 use crate::access::{self, Spot};
 use crate::kind::{OnePlot, offer_blocks};
@@ -101,8 +101,17 @@ fn check(caller: Asker<'_>, text: &str, seed: u64) -> Result<(), Message> {
         Ok(_) => {
             let names = seen.settings.general.invalid_blocks.iter();
             let forbidden = states_of(names.map(String::as_str), &tables.states);
-            let Err(UnusableBlocks(from)) = parse_blocks(text, seed, &tables, Some(&forbidden))
-            else {
+            let settings = &seen.settings;
+            let usable = parse_blocks(text, seed, &tables, Some(&forbidden));
+            // A layer of chests is what the limits per chunk are there for.
+            let usable = match usable {
+                Ok(_) if settings.enabled_components.chunk_processor => {
+                    let with_data = states_with_data(&tables.states);
+                    parse_blocks(text, seed, &tables, Some(with_data))
+                }
+                usable => usable,
+            };
+            let Err(UnusableBlocks(from)) = usable else {
                 return Ok(());
             };
             let why = Message::new("ground.set.forbidden").arg(look::value(from));

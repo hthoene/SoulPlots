@@ -271,7 +271,7 @@ pub fn busy(view: &View, work: WorkNo, id: PlotId) -> Message {
         Order::Ground => "access.work.ground",
         Order::Set { .. } | Order::Frame | Order::Signs => "access.work.set",
         Order::Copy { .. } => "access.work.copy",
-        Order::Move { .. } => "access.work.move",
+        Order::Move { .. } | Order::Condense { .. } => "access.work.move",
         Order::Swap { .. } => "access.work.swap",
         Order::Save => "access.work.save",
         Order::Note => "access.work.note",

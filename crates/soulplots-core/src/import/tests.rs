@@ -10,13 +10,15 @@ use soulkit::testing::folder;
 use soulkit_protect::State;
 
 use super::*;
+use crate::backup::{Backups, Why};
 use crate::blank;
 use crate::flag::Reading;
 use crate::grid::PlotId;
 use crate::plot::{Plot, Role, Standing};
-use crate::settings::{self, Areas, Settings};
+use crate::settings::{self, Areas, Presets, Settings};
 use crate::store::{Closed, Plan as StorePlan, Store};
 use crate::view::View;
+use crate::work::shape_at;
 
 const FILE: &[u8] = include_bytes!("tests/original.db");
 const WORLDS: &str = "\
@@ -30,10 +32,23 @@ worlds:
   p6: {plot: {size: 20, height: 62}, road: {width: 6}, economy: {use: true, prices: {claim: 30}}}
   pw: {plot: {size: 42}, road: {width: 7}}
   old: {generator: {type: AUGMENTED}}
+  world:
+    generator: {plugin: PlotSquared, type: PARTIAL, terrain: NONE}
+    plot: {size: 16, floor: andesite}
+    road: {width: 5, offset: {x: 997, z: 997}}
+    areas:
+      yard-1;1-6;6: {road: {offset: {x: 997, z: 997}}, flags: {pvp: true}}
+      wild--3;-3-0;0: {generator: {terrain: ALL}, plot: {size: 10}, road: {width: 0, offset: {x: 0, z: 0}}}
+      ores-1;1-2;2: {generator: {terrain: ORE}, road: {offset: {x: 5000, z: 0}}}
+      more-2;2-3;3: {}
+      odd: {}
 ";
+/// Whose plot world:yard;3;3 is.
+const YARD: &str = "9d4bc358-e610-3d2f-8fb8-fa0add02c149";
+const COMPONENTS: &str = "presets:\n- {component: floor, pattern: 'andesite', name: <red>Disco}\n";
 const SETTINGS: &str = "\
 auto-clear:
-  task1: {threshold: 1, days: 7}
+  task1: {threshold: 1, days: 7, confirmation: false, calibration: {air: 3}}
 done: {restrict-building: true}
 enabled-components: {plot-expiry: true}
 limit: {max-plots: 5}
@@ -51,7 +66,19 @@ fn plugins(name: &str) -> (PathBuf, PathBuf) {
     fs::write(old.join("storage.db"), FILE).unwrap();
     fs::write(old.join("config/worlds.yml"), WORLDS).unwrap();
     fs::write(old.join("config/settings.yml"), SETTINGS).unwrap();
+    fs::write(old.join("config/components.yml"), COMPONENTS).unwrap();
     fs::write(old.join("schematics/sub/hut.schem"), b"hut").unwrap();
+    let backups = old.join("backups/world;yard/3-3");
+    // The second one is of somebody who had the plot before.
+    let other = "00000000-0000-0000-0000-000000000001";
+    for (owner, name) in [
+        (YARD, "world;yard-3;3-1700000000000.schem"),
+        (YARD, "notes.txt"),
+        (other, "world;yard-3;3-1600000000000.schem"),
+    ] {
+        fs::create_dir_all(backups.join(owner)).unwrap();
+        fs::write(backups.join(owner).join(name), b"kept").unwrap();
+    }
     (old, own)
 }
 
@@ -60,6 +87,7 @@ fn plan(old: &Path, own: &Path, view: &View) -> Plan {
     let now = Now {
         settings: &settings,
         areas: &Areas::load(own, &settings.area_defaults, &[]),
+        presets: &Presets::load(own).0,
         view,
         tables: &blank::tables(),
         now_ms: 0,
@@ -123,15 +151,26 @@ fn everything_waits_for_the_next_start_and_is_there_then() {
             "nonsense",
             "auto-clear.task1",
             "worlds.p2.flags.explosion",
-            "worlds.old"
+            "worlds.old",
+            "worlds.world.areas.ores-1;1-2;2",
+            "worlds.world.areas.odd",
+            "worlds.world:more",
         ]
     );
     assert_eq!(new.settings["limit.max-plots"], "5");
-    // The only rule it would have is left out.
-    assert!(!new.settings.contains_key("enabled-components.plot-expiry"));
+    // Staff decide where a rule measures plots.
+    let rule = |key: &str| {
+        new.settings
+            .get(&format!("auto-clear.task1.{key}"))
+            .cloned()
+    };
+    let value = |text: &str| Some(text.to_owned());
+    assert_eq!(rule("threshold"), value("1"));
+    assert_eq!(rule("calibration.air"), value("3"));
+    assert_ne!(rule("confirmation"), value("false"));
     assert_eq!(new.schematics.len(), 1);
-    let all = ["p1", "p2", "p6", "pw"];
-    assert_eq!(all.map(|name| count(&new.view, name)), [16, 14, 104, 1]);
+    let all = ["p1", "p2", "p6", "pw", "world:yard"];
+    assert_eq!(all.map(|name| count(&new.view, name)), [16, 14, 104, 1, 1]);
     assert!(!new.meets_plots() && !new.is_empty());
     assert_eq!(fs::read(old.join("storage.db")).unwrap(), FILE);
 
@@ -146,16 +185,69 @@ fn everything_waits_for_the_next_start_and_is_there_then() {
         let (store, settings) = started(&own);
         assert_eq!(settings.limit.max_plots, 5);
         let view = store.get();
-        assert_eq!(all.map(|name| count(&view, name)), [16, 14, 104, 1]);
+        assert_eq!(all.map(|name| count(&view, name)), [16, 14, 104, 1, 1]);
+        // The example has given way, and nothing is there twice.
+        let presets = Presets::load(&own).0;
+        assert_eq!(
+            presets.iter().map(|(name, _)| name).collect::<Vec<_>>(),
+            ["disco"]
+        );
         let joined = plot(&view, "p6", 8, 42);
         assert!(joined.is_merged());
         assert_eq!(joined, plot(&new.view, "p6", 8, 42));
-        assert!(unchecked(&own).contains("p6"));
+        // Where the ground is the world's own there is nothing to compare.
+        let unchecked = unchecked(&own);
+        assert!(unchecked.contains("p6") && unchecked.contains("world:yard"));
+        assert!(!unchecked.contains("world:wild"));
         let hut = own.join(&settings.paths.schematics).join("sub/hut.schem");
         assert_eq!(fs::read(hut).unwrap(), b"hut");
+        let backups = Backups::new(own.join("backups"));
+        let id = PlotId::new(3, 3);
+        let list = backups.list("world:yard", id).unwrap();
+        let [backup] = &list[..] else {
+            panic!("{list:?}");
+        };
+        let (_, yard) = view.find("world:yard").unwrap();
+        assert_eq!(backup.shape, shape_at(yard, id));
+        assert_eq!(
+            (backup.why, backup.made_ms),
+            (Why::Imported, 1_700_000_000_000)
+        );
+        let file = backups.path("world:yard", id, &backup.file);
+        assert_eq!(fs::read(file).unwrap(), b"kept");
     }
     staged.discard().unwrap();
     assert_eq!(count(&started(&own).0.get(), "p6"), 104);
+}
+
+#[test]
+fn areas_inside_of_a_world_lie_where_they_were() {
+    let (old, own) = plugins("import-partial");
+    Staged::of(&own)
+        .write(&plan(&old, &own, &View::default()), 0)
+        .unwrap();
+    let view = started(&own).0.get();
+    let (_, yard) = view.find("world:yard").unwrap();
+    assert_eq!(&*yard.world, "world");
+    let grid = yard.plots.grid();
+    assert_eq!(grid.plot(PlotId::new(1, 1)).min, [1000, 1000]);
+    assert_eq!(grid.limits().max, PlotId::new(6, 6));
+    assert!(yard.plots.at(PlotId::new(3, 3)).is_some());
+    let areas = Areas::load(&own, &Settings::default().area_defaults, &[]);
+    let [yard, wild] = ["world:yard", "world:wild"].map(|name| areas.get(name).unwrap());
+    assert_eq!((yard.plot.size, &*yard.plot.floor), (16, "andesite"));
+    assert_eq!(yard.flags["pvp"], "true");
+    assert!(wild.is_wild() && wild.flags.is_empty());
+    assert_eq!(wild.generator.min, PlotId::new(-3, -3));
+
+    // What is here already is not laid over.
+    let text =
+        "[worlds.\"world:town\".generator]\ntype = \"partial\"\nmin = \"15;15\"\nmax = \"25;25\"\n";
+    let (old, own) = plugins("import-partial-taken");
+    fs::write(own.join("worlds.toml"), text).unwrap();
+    let new = plan(&old, &own, &View::default());
+    assert!(keys(&new.problems).contains(&"worlds.world:yard"));
+    assert!(new.view.find("world:yard").is_none() && new.view.find("world:wild").is_some());
 }
 
 #[test]
@@ -215,6 +307,7 @@ fn what_is_here_stays() {
     assert!(again.meets_plots());
     assert!(again.areas.iter().all(|area| area.settings.is_none()));
     assert_eq!(again.settings.len(), 0);
+    assert_eq!(again.presets, Presets::default());
     let all = ["p1", "p2", "p6", "pw"];
     assert_eq!(all.map(|name| count(&again.view, name)), [0, 0, 0, 1]);
 
@@ -234,6 +327,7 @@ fn a_database_in_use_changes_nothing() {
     let now = Now {
         settings: &settings,
         areas: &Areas::read(&own, &settings.area_defaults, &[]),
+        presets: &Presets::default(),
         view: &View::default(),
         tables: &blank::tables(),
         now_ms: 0,

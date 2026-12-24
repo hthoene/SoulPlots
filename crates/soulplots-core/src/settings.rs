@@ -21,13 +21,14 @@ use soulkit::settings;
 
 use crate::backup::Limits;
 use crate::blank::Base;
-pub use acting::{EnabledComponents, PaperComponents, Redstone};
-pub use expiry::Expiry;
+pub use acting::{ChunkProcessor, EnabledComponents, PaperComponents, Redstone};
+pub use expiry::{Calibration, Expiry};
 pub use presets::{Preset, Presets};
 pub use social::{AreaEconomy, AreaPrices, Claim, Comments, Done, Ratings, SinglePlots};
 pub use time::{TimeFormat, Zone};
 pub use visit::{Chat, Forcefield, Titles};
 pub use ways::{Limit, Teleport};
+pub(crate) use worlds::overlap;
 pub use worlds::{
     AreaChat, AreaKind, AreaSettings, Areas, ClaimSettings, Common, Events, FlagText, Generation,
     HomeSettings, Names, PlotGround, RoadGround, RoadOffset, SpawnEvents, StrictSettings, TERRAIN,
@@ -45,6 +46,7 @@ settings! {
         op_permissions: bool = false => Switch,
         commands: Commands,
         enabled_components: EnabledComponents,
+        chunk_processor: ChunkProcessor,
         paper_components: PaperComponents,
         redstone: Redstone,
         limit: Limit,
@@ -124,6 +126,8 @@ settings! {
     pub struct Paths {
         /// Schematics, also those of roads in GEN_ROAD_SCHEMATIC.
         schematics: String = "schematics".to_owned() => Text,
+        /// What /plot template writes and reads.
+        templates: String = "templates".to_owned() => Text,
         /// What /plot download writes.
         downloads: String = "downloads".to_owned() => Text,
     }
@@ -487,7 +491,8 @@ mod tests {
         for wrong in [
             "[auto-clear.a]\ndays = \"many\"",
             "[auto-clear.a]\nday = 400",
-            "[auto-clear-defaults]\nthreshold = 100",
+            "[auto-clear-defaults]\nthreshold = -2",
+            "[auto-clear-defaults]\ncalibration = 5",
             "auto-clear = 5",
             "[auto-clear.a",
         ] {

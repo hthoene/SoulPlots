@@ -35,6 +35,8 @@ pub enum Why {
     Flag(Flag),
     /// The plot holds as many beings as this flag permits.
     Full(Flag),
+    /// The chunk holds as many of these as this setting permits.
+    ChunkFull(&'static str),
     /// A rule of the area forbids it to everybody.
     Area,
     /// It is beyond the border of the world.
@@ -105,6 +107,7 @@ impl Why {
             Self::Flag(_) if matches!(deed, Some(Deed::Pvp)) => Whose::Other,
             Self::Flag(_)
             | Self::Full(_)
+            | Self::ChunkFull(_)
             | Self::Closed
             | Self::Working(_)
             | Self::Crosses

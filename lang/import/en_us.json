@@ -2,7 +2,10 @@
   "soulplots.import.area.flag": "\"%s\" is no value of this flag here; the area does without it",
   "soulplots.import.area.grid": "plots of this size do not fit into a world, so the area is left out",
   "soulplots.import.area.kind": "areas of the kind %s do not exist here; this one is left out with its plots",
+  "soulplots.import.area.name": "the name of an area inside of a world has its lowest and its highest plot at the end, such as yard-1;1-6;6; this one is left out with its plots",
+  "soulplots.import.area.none": "the world has no areas inside of it, so there is nothing to take over",
   "soulplots.import.area.other": "there is an area of this name here whose plots lie in other places. It stays, and the old one is left out",
+  "soulplots.import.area.terrain": "SoulPlots cannot make the ground \"%s\" yet, so the area is left out with its plots",
   "soulplots.import.area.twice": "another area has the same name except for capitals; this one is left out",
   "soulplots.import.cluster.home": "the home of the cluster \"%s\", \"%s\", is no place in it; it has none now",
   "soulplots.import.cluster.member": "an entry for everybody or nobody in the cluster \"%s\" is left out; it has a list of players here",
@@ -39,6 +42,8 @@
   "soulplots.import.plot.taken": "somebody has this plot here already, so it stays as it is",
   "soulplots.import.plot.twice": "is in the database twice; the older entry counts",
   "soulplots.import.plot.unreadable": "an entry has no number, and is left out",
+  "soulplots.import.preset.blocks": "these blocks do not exist here: %s. The entry is left out",
+  "soulplots.import.preset.unusable": "the entry needs a component and a pattern that exist here, so it is left out",
   "soulplots.import.setting.aliases": "other names for /plot are not taken over: %s",
   "soulplots.import.setting.always": "there is nothing to choose here",
   "soulplots.import.setting.blocks": "SoulPlots writes blocks in one way, which is the quick one",
@@ -48,5 +53,5 @@
   "soulplots.import.setting.own": "stays as it is here; PlotSquared has %s",
   "soulplots.import.setting.paper": "concerns Paper or another plugin",
   "soulplots.import.setting.players": "names of players come from the server",
-  "soulplots.import.setting.threshold": "clears only plots on which little was built, which SoulPlots cannot tell. The rule is left out, or it would clear all of them"
+  "soulplots.import.setting.threshold": "clears only plots with little work in them. SoulPlots measures that in its own way, so staff are asked about each plot. /plot debugexec analyze shows the numbers"
 }

@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod analysis;
 pub mod backup;
 pub mod blank;
 pub mod caps;
@@ -20,6 +21,7 @@ pub mod schematic;
 pub mod set;
 pub mod settings;
 pub mod store;
+pub mod template;
 pub mod view;
 pub mod visit;
 pub mod work;

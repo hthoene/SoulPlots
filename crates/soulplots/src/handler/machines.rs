@@ -62,7 +62,7 @@ fn is_visited(plugin: &SoulPlots, view: &View, there: Here) -> bool {
 fn update(plugin: &SoulPlots, _: &Ctx<'_>, event: &mut PhysicsEvent<'_>) {
     let view = plugin.rights.state.read();
     let here = view.here(key(event.world()), block(event.pos()));
-    if here.is_some_and(|here| view.is_on(here, flag::DISABLE_PHYSICS)) {
+    if here.is_some_and(|here| view.acting.is_still() || view.is_on(here, flag::DISABLE_PHYSICS)) {
         event.cancel();
     }
 }

@@ -15,6 +15,7 @@ The first version: plots for the first Soulshale after 0.1.0-beta.38, or newer, 
 - `/plot setup` makes a world of plots, one question after the other, and takes you there without a restart. `/plot area create fields size=30` does it in one line; `/plot area list`, `info` and `tp` find areas.
 - Plots inside of a world that exists: `/plot area create world:town` and two corners, or `selection` for what is selected with SoulEdit. Nothing outside of the area changes. With `terrain=all` the ground stays, and the plots are only borders in it. `/plot area regen` makes the ground anew.
 - `/plot area single shop` makes one plot of a box selected with SoulEdit, with everything that stands there. The ground it had is kept in a file and comes back when the plot is cleared or given up.
+- `/plot template export fields` writes the settings and schematics of an area into a folder; `/plot template import meadows fields` makes another area like it, on any server the folder is copied to.
 - What shapes the ground is written into the section of an area, so that a changed default never changes a world that exists. `road.offset` says where the grid begins.
 - Areas have PlotSquared's rules as settings: which beings appear, default flags for plots and roads, building heights, game mode (`world.gamemode`, creative) and more. `[area-defaults]` in `config.toml` holds for all areas that do not say otherwise.
 - With `world.border` a world has an end that grows with the claims.
@@ -41,7 +42,7 @@ The first version: plots for the first Soulshale after 0.1.0-beta.38, or newer, 
 
 - Whoever breaks, places or uses something needs a right to the plot, a flag that permits it, or a permission such as `soulplots.admin.build.other`. A refusal names the missing permission in the chat.
 - `/plot flag list`, `info`, `set`, `add` and `remove` show and change what holds on a plot. Each flag and each value can have its own permission.
-- All flags for blocks, beings, nature and machines work, among them `use`, `redstone`, `disable-physics`, `tile-drop`, `instabreak`, `invincible`, `keep-inventory`, `beacon-effects` and `deny-portals`. `entity-cap`, `mob-cap`, `animal-cap`, `hostile-cap`, `misc-cap` and `vehicle-cap` limit what a plot holds, a merged plot as one.
+- All flags for blocks, beings, nature and machines work, among them `use`, `redstone`, `disable-physics`, `tile-drop`, `instabreak`, `invincible`, `keep-inventory`, `beacon-effects` and `deny-portals`. `entity-cap`, `mob-cap`, `animal-cap`, `hostile-cap`, `misc-cap` and `vehicle-cap` limit what a plot holds, a merged plot as one. With `enabled-components.chunk-processor` each chunk holds only so many beings, and so many chests, signs and other blocks with data.
 - Mobs plan no way out of their plot (`paper-components.entity-pathing`), beacons act only in theirs (`enabled-components.disable-beacon-effect-overflow`), and `redstone.disable-unoccupied` and `redstone.disable-offline` stop machines while nobody is there.
 - Denied players get into a plot by no way, and are brought to the road if they are there already. `deny-exit`, `deny-teleport`, `deny-portal-travel`, `blocked-cmds` and `forcefield` work.
 - Whoever comes to a plot reads its name and owner (`titles.*`), its `greeting` and on leaving its `farewell`; owners hear of visitors with `notify-enter` and `notify-leave`.
@@ -57,7 +58,7 @@ The first version: plots for the first Soulshale after 0.1.0-beta.38, or newer, 
 - `/plot copy`, `move` and `swap` bring plots elsewhere, with blocks, contents, biomes and beings. Merged plots can only be copied.
 - `/plot backup save`, `list` and `load` keep the ground of a plot and bring it back. Before `clear`, `delete`, `unlink` and `set` a backup is made by itself (`backup.automatic-backups`), three are kept for each plot (`backup.backup-limit`), and those of a deleted plot stay for admins for 24 hours (`backup.keep-deleted-hours`).
 - `/plot schematic save`, `paste`, `list` and `saveall` write plots into `.schem` files and lay such files on plots.
-- `/plot download` writes a plot into a folder of the server under a name nobody can guess. `downloads.address` says where a web server offers that folder.
+- `/plot download` writes a plot into a folder of the server under a name nobody can guess. `downloads.address` says where a web server offers that folder. `/plot download world` makes a world of it that the game opens at home.
 
 ### Chat, comments and ratings
 
@@ -70,15 +71,16 @@ The first version: plots for the first Soulshale after 0.1.0-beta.38, or newer, 
 - As in PlotSquared, operators have no permission by themselves; `op-permissions = true` changes that.
 - Plots are kept in `plots.log`, where every change is within a second and without the server waiting for it. A damaged file is not touched: all areas are closed, the console names line, reason and the newest copy, and `/plot reload` goes on once it is [mended](docs/for-operators.md#when-the-file-is-damaged). The last seven daily copies stay in `copies/` (`storage.daily-copies`).
 - `/plot reload` reads settings, areas and texts again. If one of the files has a mistake, nothing changes.
-- Plots of players who stay away can expire: `enabled-components.plot-expiry` (off) and the sections `auto-clear.<name>`. By default staff are asked on entering such a plot. A plot stays whenever the server does not know when its owners were online last. `ban-deleter` asks in the same way about plots of banned players, and `/plot list expired` shows all of them.
+- Plots of players who stay away can expire: `enabled-components.plot-expiry` (off) and the sections `auto-clear.<name>`. By default staff are asked on entering such a plot. A plot stays whenever the server does not know when its owners were online last. `ban-deleter` asks in the same way about plots of banned players, and `/plot list expired` shows all of them. With a `threshold`, plots people have built much on stay; `/plot debugexec analyze` shows what was measured, `calibrate-analysis` proposes a threshold from the ratings.
 - `/plot purge owner:Kim clear:true` gives up all plots that fulfil some conditions, after a question that names them. After a crash it goes on.
+- `/plot condense <area> start <radius>` moves plots far out to free places near the middle, joined ones as well; `info` says before how many there are, and `stop` ends it.
 - `/plot database export`, `backup` and `check` write all plots into a readable file, make a copy that stays, and compare the file with the plots in memory. `/plot debug` shows areas, works and what is awake, and `/plot debugallowunsafe` opens plots on which work is running.
 - `kill-road-mobs`, `kill-road-items` and `kill-road-vehicles` (off) keep roads clean near players. `strict` closes two gaps PlotSquared leaves open.
 - The colours of messages are PlotSquared's; the section `colors` changes them, `messages.prefix` the name in front. No line repeats itself within five seconds, answers to commands included (`messages.repeat-after-ms`).
 
 ### Changing over from PlotSquared
 
-- `/plot import` takes over areas, plots, members, flags, clusters, settings and schematics from PlotSquared's folder: `-n` only shows them, and a list names what does not come over. It counts from the next start on, and a server killed meanwhile has all of it or nothing. Where old roads look different from the settings, clearing and joining plots waits until an admin has typed `/plot import agree <area>`. [Changing over](docs/from-plotsquared.md) explains each step.
+- `/plot import` takes over areas, also those inside of a world, plots, members, flags, clusters, settings, presets for components, schematics and backups of plots from PlotSquared's folder: `-n` only shows them, and a list names what does not come over. It counts from the next start on, and a server killed meanwhile has all of it or nothing. Where old roads look different from the settings, clearing and joining plots waits until an admin has typed `/plot import agree <area>`. [Changing over](docs/from-plotsquared.md) explains each step.
 
 ### Other plugins
 

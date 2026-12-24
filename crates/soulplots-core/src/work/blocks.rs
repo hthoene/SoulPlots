@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use souledit_core::common::state::StateSet;
+use souledit_core::common::state::{Fact, StateSet};
 use souledit_core::common::tables::Tables;
 use souledit_core::parse::Context;
 use souledit_core::pattern::Pattern;
@@ -33,6 +33,11 @@ pub fn parse_blocks(
         context.forbidden = forbidden.clone();
     }
     blank::parse_blocks(text, &context).map_err(UnusableBlocks)
+}
+
+/// The states of blocks with contents or data of their own, such as chests and signs.
+pub fn states_with_data(table: &StateTable) -> &StateSet {
+    table.with_fact(Fact::BlockEntity)
 }
 
 /// The states of these blocks and tags, such as `tnt` and `#doors`. Those this server does not know

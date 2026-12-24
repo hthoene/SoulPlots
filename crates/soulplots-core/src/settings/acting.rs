@@ -4,7 +4,7 @@ use soulkit::config::{Switch, Whole};
 use soulkit::settings;
 
 use super::Settings;
-use crate::view::{Acting, Litter};
+use crate::view::{Acting, Litter, PerChunk};
 
 settings! {
     pub struct Redstone {
@@ -30,6 +30,8 @@ settings! {
         comment_notifier: bool = true => Switch,
         /// Whether plots of players who stay away expire: [auto-clear-defaults].
         plot_expiry: bool = false => Switch,
+        /// Whether chunks of plot worlds and areas hold only so many blocks and beings: [chunk-processor].
+        chunk_processor: bool = false => Switch,
         /// Whether staff are asked about the plots of banned players on entering them, as about expired
         /// ones. A plot of several owners counts when all of them are banned. The WebAssembly package
         /// has to be allowed to read the list: /wasm grant soulplots server.lists.
@@ -51,6 +53,23 @@ settings! {
         /// the texts of other plugins, and those of other plugins in greetings, farewells and titles of
         /// plots.
         external_placeholders: bool = true => Switch,
+    }
+}
+
+settings! {
+    /// What a single chunk may hold, once enabled-components.chunk-processor is on. Roads count as well.
+    /// The flags for beings, such as entity-cap, limit whole plots and need none of this.
+    pub struct ChunkProcessor {
+        /// Blocks with contents or data of their own, such as chests, signs, heads and hoppers. Players
+        /// cannot place more of them, and /plot set takes none at all. Those there already stay.
+        max_tiles: u32 = 4096 => Whole(0, 1_000_000),
+        /// Animals, monsters, vehicles, armour stands, frames and the like. More do not appear. If a
+        /// chunk with more is loaded, animals, villagers, monsters and shots go until so many are left:
+        /// none with a name, tame or on a leash. Items lying around do not count.
+        max_entities: u32 = 512 => Whole(0, 1_000_000),
+        /// Whether blocks are not updated by their neighbours at all, as with the flag disable-physics on
+        /// every plot and road.
+        disable_physics: bool = false => Switch,
     }
 }
 
@@ -79,6 +98,15 @@ impl Settings {
             needs_member: self.redstone.disable_offline,
             keeps_beacons: components.disable_beacon_effect_overflow,
             keeps_mobs: self.paper_components.entity_pathing,
+            chunks: if components.chunk_processor {
+                Some(PerChunk {
+                    most_blocks: self.chunk_processor.max_tiles,
+                    most_beings: self.chunk_processor.max_entities,
+                    is_still: self.chunk_processor.disable_physics,
+                })
+            } else {
+                None
+            },
         }
     }
 }

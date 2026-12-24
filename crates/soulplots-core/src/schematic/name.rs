@@ -73,6 +73,12 @@ impl Name {
         }
     }
 
+    /// The name of the archive with a world.
+    #[must_use]
+    pub fn packed(&self) -> Self {
+        Self(format!("{}.zip", self.0))
+    }
+
     /// Where it lies.
     pub fn below(&self, folder: &Path) -> PathBuf {
         let mut path = folder.to_owned();

@@ -130,14 +130,25 @@ impl View {
         to: (AreaNo, PlotId),
         asked: Asked,
     ) -> Result<WorkNo, WorkError> {
+        let place = self.open(from.0)?;
+        if !place.is_wild() && get(&place.plots, from.1)?.is_merged() {
+            return Err(WorkError::Merged);
+        }
+        self.bring_plot(from, to, asked)
+    }
+
+    /// The same for any plot. A merged one needs all ids of its shape there.
+    pub(super) fn bring_plot(
+        &mut self,
+        from: (AreaNo, PlotNo),
+        to: (AreaNo, PlotId),
+        asked: Asked,
+    ) -> Result<WorkNo, WorkError> {
         self.check_alike(from.0, to.0)?;
         if self.open(from.0)?.is_wild() {
             return Err(WorkError::Wild);
         }
         let source = self.source(from)?;
-        if source.plot.is_merged() {
-            return Err(WorkError::Merged);
-        }
         if (from.0, source.plot.id()) == to {
             return Err(ChangeError::Taken(to.1).into());
         }

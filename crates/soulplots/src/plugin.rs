@@ -253,6 +253,14 @@ fn commands(
                 around::tell_beings(known, spot, answer, ask.later())?;
                 Ok(Vec::new())
             }
+            Effect::Measure { spots, answer } => {
+                let reply = ask.later();
+                let Some(works) = areas.works() else {
+                    return Ok(answer(Vec::new()));
+                };
+                works.measure_all(spots, move |values| reply.send(answer(values)));
+                Ok(Vec::new())
+            }
             Effect::Export(exports) => {
                 if let Some(archive) = archive.get() {
                     archive.add(exports.files, exports.answer, ask.later())?;

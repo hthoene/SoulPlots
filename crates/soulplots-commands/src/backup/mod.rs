@@ -47,6 +47,7 @@ fn about(caller: Asker<'_>, backup: &Backup) -> Message {
         Why::Delete => "backup.why.delete",
         Why::Unlink => "backup.why.unlink",
         Why::Set => "backup.why.set",
+        Why::Imported => "backup.why.imported",
     });
     let about = Message::new("backup.about");
     about.arg(look::value(made)).arg(why).arg(by)

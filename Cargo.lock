@@ -633,6 +633,7 @@ dependencies = [
  "alloc-counter",
  "crc32fast",
  "criterion",
+ "flate2",
  "serde",
  "serde_json",
  "souledit-core",

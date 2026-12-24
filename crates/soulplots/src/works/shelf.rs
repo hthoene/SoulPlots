@@ -109,7 +109,9 @@ impl Shelf {
     ) -> Result<(), HistoryError> {
         let at = (&*work.at.area, work.at.id());
         let here = Keeper::path(&self.ground(number, Which::Here));
-        if let Order::Load { file, .. } = &work.order {
+        if let Order::Load { file, .. } = &work.order
+            && !work.order.lays_schematic()
+        {
             fs::create_dir_all(self.ground(number, Which::Here))?;
             let backup = self.backups.path(at.0, at.1, file);
             // The backup may have to make room for a newer one, but its content stays.

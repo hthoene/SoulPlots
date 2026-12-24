@@ -147,22 +147,34 @@ fn is_on_road(view: &View, world: WorldHandle, being: &EntityInfo) -> bool {
     })
 }
 
+/// Whether a mob belongs to somebody: it has a name, is tame or on a leash, or carries a player.
+pub fn is_dear(rights: &Rights, ctx: &Ctx<'_>, being: Uuid) -> bool {
+    let spares = Spares {
+        named: true,
+        owned: true,
+    };
+    is_spared(ctx, being, spares) || carries_a_player(rights, ctx, being)
+}
+
 /// Whether it is removed. If the server does not say what saves it, it stays.
 fn goes(rights: &Rights, litter: Litter, thing: Thing, ctx: &Ctx<'_>, being: &EntityInfo) -> bool {
-    let entity = ctx.entity(being.uuid);
-    let is_spared = |spares: Spares| {
-        let is_nameless = || matches!(entity.name(), Err(e) if e.code() == ErrorCode::NotFound);
-        // Of all mobs only some can be tame. The others have no such property.
-        let is_tame = || entity.tamed().unwrap_or(false);
-        let is_led = || entity.nbt().map_or(true, |data| data.contains("leash:"));
-        (spares.named && !is_nameless()) || (spares.owned && (is_tame() || is_led()))
-    };
-    let carries_a_player = || {
-        let passengers = entity.passengers().unwrap_or_default();
-        let players = &rights.kept.players;
-        passengers
-            .iter()
-            .any(|one| players.is_online(one.to_u128()))
-    };
-    litter.takes(thing, is_spared) && (thing == Thing::Item || !carries_a_player())
+    litter.takes(thing, |spares| is_spared(ctx, being.uuid, spares))
+        && (thing == Thing::Item || !carries_a_player(rights, ctx, being.uuid))
+}
+
+fn is_spared(ctx: &Ctx<'_>, being: Uuid, spares: Spares) -> bool {
+    let entity = ctx.entity(being);
+    let is_nameless = || matches!(entity.name(), Err(e) if e.code() == ErrorCode::NotFound);
+    // Of all mobs only some can be tame. The others have no such property.
+    let is_tame = || entity.tamed().unwrap_or(false);
+    let is_led = || entity.nbt().map_or(true, |data| data.contains("leash:"));
+    (spares.named && !is_nameless()) || (spares.owned && (is_tame() || is_led()))
+}
+
+fn carries_a_player(rights: &Rights, ctx: &Ctx<'_>, being: Uuid) -> bool {
+    let passengers = ctx.entity(being).passengers().unwrap_or_default();
+    let players = &rights.kept.players;
+    passengers
+        .iter()
+        .any(|one| players.is_online(one.to_u128()))
 }

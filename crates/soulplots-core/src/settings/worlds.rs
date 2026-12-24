@@ -1017,7 +1017,7 @@ impl Areas {
 }
 
 /// Whether two areas have blocks in common.
-fn overlap(one: (&str, &AreaSettings), two: (&str, &AreaSettings)) -> bool {
+pub(crate) fn overlap(one: (&str, &AreaSettings), two: (&str, &AreaSettings)) -> bool {
     let [world, other] = [one, two].map(|(name, area)| area.world_of(name));
     if !world.eq_ignore_ascii_case(other) {
         return false;

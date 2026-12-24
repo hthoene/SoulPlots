@@ -189,7 +189,7 @@ Saves all plots of an area as schematics.
 
 ### `/plot [plot] download [form]`
 
-Writes a plot into a file to take home.
+Writes a plot into a file to take home: a schematic, or a world for the game.
 
 - Also: `/plot dl`
 - `plot` – a plot such as 3;-2 or plotworld;3;-2
@@ -668,6 +668,21 @@ Makes one plot of what you have selected with SoulEdit. The ground stays as it i
 - Permission: `soulplots.area.single`
 - Only for players in the game
 
+### `/plot template export <area>`
+
+Writes the settings and schematics of an area into a folder, to set up the same one elsewhere.
+
+- `area` – the name of an area or of its world
+- Permission: `soulplots.admin`
+
+### `/plot template import <area> <template>`
+
+Sets up a new area like the one a template was made of.
+
+- `area` – a text; put it in quotes if it contains spaces
+- `template` – a text; put it in quotes if it contains spaces
+- Permission: `soulplots.admin`
+
 ### `/plot area list [page]`
 
 Lists all areas.
@@ -861,6 +876,25 @@ Gives up all plots that fulfil every condition, after a question. With clear:tru
 - `conditions` – a condition such as owner:Kim, one of: world, area, id, owner, shared, unknown, clear
 - Permission: `soulplots.admin`
 
+### `/plot condense <area> <way> [radius]`
+
+Moves plots outside of a radius to free places inside: info says how many there are, start moves them, stop ends it.
+
+- `area` – the name of an area or of its world
+- `way` – one of: info, start, stop
+- `radius` – a whole number from 0 to 30000000
+- Permission: `soulplots.admin`
+
+### `/plot [plot] debugexec <what> [percent]`
+
+analyze measures how much work is in a plot, for the threshold of auto-clear. calibrate-analysis \<percent> finds weights with which about so many percent of the rated plots lie below the threshold.
+
+- Also: `/plot exec`, `/plot $`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `what` – one of: analyze, calibrate-analysis
+- `percent` – a whole number from 0 to 100
+- Permission: `soulplots.admin`
+
 ### `/plot debug`
 
 Shows versions, areas, works, why some of them fail, and which handlers are awake.
@@ -892,7 +926,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.add` | operators | `/plot add` |
 | `soulplots.add.<number>` | operators | How many players one can add to a plot; `*` for no limit |
 | `soulplots.add.everyone` | operators | Adding `*`, which is everybody |
-| `soulplots.admin` | operators | `/plot import`, `/plot import areas`, `/plot import agree`, `/plot purge`, `/plot debug`, All permissions that begin with soulplots.admin |
+| `soulplots.admin` | operators | `/plot template export`, `/plot template import`, `/plot import`, `/plot import areas`, `/plot import agree`, `/plot purge`, `/plot condense`, `/plot debugexec`, `/plot debug`, All permissions that begin with soulplots.admin |
 | `soulplots.admin.alias.remove` | operators | Taking the name of other people's plots away |
 | `soulplots.admin.alias.set` | operators | Naming other people's plots |
 | `soulplots.admin.backup.other` | operators | Backups of other people's plots, and of plots that were given up |
@@ -1264,6 +1298,7 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 | `disable-beacon-effect-overflow` | `true` | Whether a beacon acts only on players in its own plot. |
 | `comment-notifier` | `true` | Whether owners hear on entering their plot how many new comments there are, if they have the permission soulplots.comments.notifications.enabled. |
 | `plot-expiry` | `false` | Whether plots of players who stay away expire: [auto-clear-defaults]. |
+| `chunk-processor` | `false` | Whether chunks of plot worlds and areas hold only so many blocks and beings: [chunk-processor]. |
 | `ban-deleter` | `false` | Whether staff are asked about the plots of banned players on entering them, as about expired ones. A plot of several owners counts when all of them are banned. The WebAssembly package has to be allowed to read the list: /wasm grant soulplots server.lists. |
 | `kill-road-mobs` | `false` | Whether animals, villagers and monsters on roads are removed. Looked at is what is near players. Whoever carries a player stays. |
 | `kill-road-items` | `false` | The same for items lying around. |
@@ -1272,6 +1307,16 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 | `kill-named-road-mobs` | `false` | Whether that includes mobs with a name of their own. |
 | `kill-road-interval-ticks` | `10` | Ticks between two such looks at the roads. |
 | `external-placeholders` | `true` | Whether placeholders are filled in: those of SoulPlots, such as %soulplots_currentplot_owner%, in the texts of other plugins, and those of other plugins in greetings, farewells and titles of plots. |
+
+### `[chunk-processor]`
+
+What a single chunk may hold, once enabled-components.chunk-processor is on. Roads count as well. The flags for beings, such as entity-cap, limit whole plots and need none of this.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `max-tiles` | `4096` | Blocks with contents or data of their own, such as chests, signs, heads and hoppers. Players cannot place more of them, and /plot set takes none at all. Those there already stay. |
+| `max-entities` | `512` | Animals, monsters, vehicles, armour stands, frames and the like. More do not appear. If a chunk with more is loaded, animals, villagers, monsters and shots go until so many are left: none with a name, tame or on a leash. Items lying around do not count. |
+| `disable-physics` | `false` | Whether blocks are not updated by their neighbours at all, as with the flag disable-physics on every plot and road. |
 
 ### `[paper-components]`
 
@@ -1482,6 +1527,7 @@ Folders, below that of SoulPlots or as whole paths.
 | Setting | Default | What it does |
 |---|---|---|
 | `schematics` | `"schematics"` | Schematics, also those of roads in GEN_ROAD_SCHEMATIC. |
+| `templates` | `"templates"` | What /plot template writes and reads. |
 | `downloads` | `"downloads"` | What /plot download writes. |
 
 ### `[downloads]`
@@ -1505,7 +1551,24 @@ Which plots expire, once enabled-components.plot-expiry is on. A plot expires wh
 | `delete-if-owner-is-unknown` | `false` | Whether owners the server knows neither a name nor any data of count as away. Leave this off after moving to another server without the data of the players, or every plot expires. |
 | `required-plots` | `-1` | Plots expire only while an area has more plots than this, the oldest first. -1: always. |
 | `confirmation` | `true` | Whether staff with the permission soulplots.admin.command.autoclear decide about each one on entering it. false: the plots are deleted by themselves, with everything on them. |
-| `threshold` | `-1` | -1: every expired plot goes, whatever is built on it. Plots cannot be judged by their builds yet, so nothing else is accepted. |
+| `threshold` | `-1` | Only expired plots with less work in them than this go: the sum of what is measured with the weights in calibration. /plot debugexec analyze shows it for a plot. -1: every expired plot goes, whatever is built on it, and nothing is measured. |
+
+### `[auto-clear-defaults.calibration]`
+
+How much each value of a plot weighs when a threshold is set. Each is a hundred times what the columns of the plot have on average, or, with -sd, a hundred times the standard deviation. /plot debugexec calibrate-analysis finds weights and a threshold from what players have rated.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `variety` | `0` | Different blocks in a column. |
+| `variety-sd` | `0` | The standard deviation of that. |
+| `changes` | `0` | Blocks that untouched ground does not have there. |
+| `changes-sd` | `1` | The standard deviation of that. |
+| `faces` | `0` | Sides of blocks that air touches. |
+| `faces-sd` | `0` | The standard deviation of that. |
+| `data` | `0` | Different states of blocks in a column. |
+| `data-sd` | `0` | The standard deviation of that. |
+| `air` | `0` | Blocks of air. |
+| `air-sd` | `0` | The standard deviation of that. |
 
 ### `[auto-clear.<name>]`
 

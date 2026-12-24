@@ -31,7 +31,7 @@ use soulplots_core::work::{self, Job, JobError, Keeper, Kept, Materials, SignTex
 
 use super::listener::{Changed, Follow, Over, Run};
 use super::shelf::Shelf;
-use super::{Topic, guests, roads};
+use super::{Topic, condense, guests, roads};
 use crate::areas::Areas;
 use crate::files;
 use crate::generator::Grounds;
@@ -229,7 +229,8 @@ impl Works {
                     known.and_then(|known| known.is_large),
                 )
             };
-            if phase == Some(Phase::Settled) || roads::part(work).is_some() {
+            let is_other = roads::part(work).is_some() || condense::is_one(work);
+            if phase == Some(Phase::Settled) || is_other {
                 continue;
             }
             // Works that touch each other go one after another, also those that lock nothing.
@@ -270,6 +271,7 @@ impl Works {
                 self.start(view, number, work, &mut free);
             }
         }
+        self.condense(view);
     }
 
     /// How many works wait, run, have failed, and are done but not saved with their chunks yet.
@@ -312,13 +314,13 @@ impl Works {
     }
 
     /// Whether a work on plots runs, or could as soon as it is its turn. Making all roads takes hours,
-    /// and nobody waits for that.
+    /// and nobody waits for that. Condensing an area only begins others.
     pub fn is_busy(&self) -> bool {
         let view = self.0.areas.get();
         let state = self.state();
         let mut works = view.works().iter();
         works.any(|(number, work)| {
-            if roads::part(work).is_some() {
+            if roads::part(work).is_some() || condense::is_one(work) {
                 return false;
             }
             let phase = state.known.get(&number).map(|known| known.phase);
@@ -413,7 +415,7 @@ impl Works {
         let tables = self.0.areas.files().tables()?;
         let settings = self.settings().schematics.clone();
         let mut schematic = None;
-        if work.is_prepared && matches!(work.order, work::Order::Paste { .. }) {
+        if work.is_prepared && work.order.lays_schematic() {
             let path = shelf.schematic(number);
             let loaded = schematic::load(&path, tables, settings.most_bytes());
             let loaded = loaded.map_err(|error| wrong(&error))?;
@@ -730,15 +732,31 @@ impl Works {
         }
     }
 
-    /// Takes the file of a schematic along, if the work has one.
+    /// Takes the file of a schematic along, if the work has one. That of a backup may have to make room
+    /// for a newer one.
     fn take_schematic(
         &self,
         run: &Run,
         settings: &settings::Settings,
     ) -> std::result::Result<(), String> {
-        let work::Order::Paste { file, .. } = &run.work.order else {
-            return Ok(());
+        let at = &run.work.at;
+        let (file, backup) = match &run.work.order {
+            work::Order::Paste { file, .. } => (file, None),
+            work::Order::Load { file, .. } if run.work.order.lays_schematic() => {
+                let backups = self.0.shelf.backups();
+                (file, Some(backups.path(&at.area, at.id(), file)))
+            }
+            _ => return Ok(()),
         };
+        if let Some(backup) = backup {
+            // Nobody has looked at it so far, and later the ground has changed already.
+            let tables = self.0.areas.files().tables();
+            let tables = tables.map_err(|error| error.to_string())?;
+            let read = schematic::load(&backup, tables, settings.schematics.most_bytes());
+            read.map_err(|error| format!("{file}: {error}"))?;
+            let taken = self.0.shelf.take(run.number, &backup);
+            return taken.map_err(|error| format!("{file}: {error}"));
+        }
         let name = Name::parse(file).map_err(|_| format!("{file} is no name of a schematic"))?;
         let folder = self.0.areas.files().folder(&settings.paths.schematics);
         let name = name.find(&folder);
@@ -870,7 +888,10 @@ impl Works {
             | work::Order::Note
             | work::Order::Release
             | work::Order::Frame
-            | work::Order::Signs => return,
+            | work::Order::Signs
+            | work::Order::Condense { .. } => {
+                return;
+            }
         };
         self.tell(&run.work, Message::new(key).tone(Tone::Done));
     }
@@ -1003,7 +1024,7 @@ impl Works {
         self.forget(&settled);
     }
 
-    fn forget(&self, over: &[WorkNo]) {
+    pub(super) fn forget(&self, over: &[WorkNo]) {
         if over.is_empty() {
             return;
         }

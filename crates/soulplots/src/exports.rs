@@ -19,7 +19,7 @@ use souledit_world::{Listener, Order, Start, Work};
 use soulkit::command::Sender;
 use soulkit::message::Message;
 use soulkit_server::Reply;
-use soulkit_server::sdk::{Result, WorldHandle, error, scheduler};
+use soulkit_server::sdk::{Result, WorldHandle, error, scheduler, server};
 use soulplots_commands::access::{self, Spot};
 use soulplots_commands::{Export, ExportAnswer};
 use soulplots_core::grid::PlotId;
@@ -156,7 +156,7 @@ impl Archive {
                 continue;
             };
             let started = match &export {
-                Export::Schematic(spot, _) | Export::Download(spot) => {
+                Export::Schematic(spot, _) | Export::Download(spot) | Export::World(spot) => {
                     self.copy(*spot, |spot, _| Part::Plot(spot.id))
                 }
                 Export::Roads(spot) => self.copy(*spot, |spot, low| Part::Sideroad(spot.id, low)),
@@ -289,13 +289,20 @@ impl Archive {
         let clip = clip.map_err(|missing| explain(&FormatError::NoContent(missing)))?;
         let (name, folder) = match (export, part) {
             (Export::Schematic(_, name), _) => (name.clone(), &schematics),
-            (Export::Download(spot), _) => {
+            (Export::Download(spot) | Export::World(spot), _) => {
                 let days = u64::from(settings.downloads.keep_days);
                 if days > 0 {
                     let most = Duration::from_secs(days * DAY);
                     tidy(&downloads, most).map_err(io)?;
                 }
-                (download_name(area, spot.id), &downloads)
+                let name = download_name(area, spot.id);
+                let is_world = matches!(export, Export::World(_));
+                let name = if is_world {
+                    name.packed()
+                } else {
+                    name.written()
+                };
+                (name, &downloads)
             }
             (Export::Roads(_), Part::Crossing(..)) => {
                 (schematic::road_file(area, "intersection"), &schematics)
@@ -306,7 +313,16 @@ impl Archive {
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder).map_err(io)?;
         }
-        let saved = schematic::save(&path, &clip, tables, files::now_ms());
+        let saved = if let Export::World(spot) = export {
+            let game = server::version().map(|version| version.game);
+            let title = schematic::Title {
+                name: &format!("{area} {}_{}", spot.id.x, spot.id.z),
+                game: &game.unwrap_or_default(),
+            };
+            schematic::save_world(&path, &clip, tables, title, files::now_ms())
+        } else {
+            schematic::save(&path, &clip, tables, files::now_ms())
+        };
         saved.map_err(|error| explain(&error))?;
         if matches!(part, Part::Crossing(..)) {
             let renewed = self.0.grounds.renew(area);
@@ -325,19 +341,20 @@ struct Started {
     task: Task,
 }
 
-/// A name that is safe in an address and that nobody can guess.
+/// A name without an ending that is safe in an address and that nobody can guess.
 fn download_name(area: &str, id: PlotId) -> Name {
     let is_plain = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
     let area = area.replace(|c| !is_plain(c), "_");
     // Each state has keys of its own from the system's source of randomness.
     let [high, low] = [0; 2].map(|_: u8| RandomState::new().hash_one(files::now_ms()));
-    Name::of(&format!("{area}-{}_{}-{high:016x}{low:016x}", id.x, id.z)).written()
+    Name::of(&format!("{area}-{}_{}-{high:016x}{low:016x}", id.x, id.z))
 }
 
 /// Whether a file has a name of [`download_name`].
 fn is_download(name: &str) -> bool {
     let token = name
         .strip_suffix(".schem")
+        .or_else(|| name.strip_suffix(".zip"))
         .and_then(|name| name.rsplit_once('-'));
     token.is_some_and(|(_, token)| {
         token.len() == DIGITS && token.bytes().all(|digit| digit.is_ascii_hexdigit())
@@ -373,6 +390,7 @@ mod tests {
         let folder = soulkit::testing::folder("downloads");
         let id = PlotId::new(3, -2);
         let [one, two] = [0; 2].map(|_: u8| download_name("plot world", id));
+        let (one, two) = (one.written(), two.packed());
         assert_ne!(one, two);
         assert!(one.text().starts_with("plot_world-3_-2-"), "{one:?}");
         let mine = ["house.schem", "a-1_1-0123.schem"];

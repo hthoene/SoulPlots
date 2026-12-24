@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use soulkit::command::confirm::Question;
 use soulkit::command::run::Call;
-use soulkit::command::{Failure, Outcome};
+use soulkit::command::{Answer, Failure, Outcome};
 use soulkit::message::Message;
 use soulplots_core::blank::Blank;
 use soulplots_core::grid::{Limits, PlotId};
@@ -14,7 +14,7 @@ use soulplots_core::work::WorkError;
 
 use super::draft::{self, Draft};
 use crate::arrive::{self, Goal, Trip};
-use crate::{Asker, SoulPlots, access, begin, look};
+use crate::{Asker, Seen, SoulPlots, access, begin, look};
 
 /// Letters of a name at most, as Soulshale has it for worlds.
 const LONGEST: usize = 64;
@@ -106,10 +106,12 @@ pub fn sure(
     name: &str,
     settings: &AreaSettings,
 ) -> Result<(), Failure> {
-    let (Some(plan), Some(grid)) = (settings.extent(), settings.grid().ok()) else {
-        // A world of its own destroys nothing.
-        return Ok(());
-    };
+    question(call.own(), name, settings).map_or(Ok(()), |question| call.confirm(question))
+}
+
+/// That question; `None` for a world of its own, which destroys nothing.
+pub fn question(seen: &Seen, name: &str, settings: &AreaSettings) -> Option<Question> {
+    let (plan, grid) = (settings.extent()?, settings.grid().ok()?);
     let limits = grid.limits();
     let key = if settings.is_wild() {
         "setup.sure-wild"
@@ -123,17 +125,17 @@ pub fn sure(
         .arg(look::value(limits.max.to_string()))
         .arg(look::value(place(plan.min)))
         .arg(look::value(place(plan.max)));
-    ask(call, what, &format!("{name} {settings:?}"))
+    Some(asked(seen, what, &format!("{name} {settings:?}")))
 }
 
 /// Asks a question whose answer counts only as long as `stamp` is the same.
 pub fn ask(call: &Call<'_, SoulPlots>, what: Message, stamp: &str) -> Result<(), Failure> {
-    let seconds = call
-        .own()
-        .settings
-        .confirmation
-        .confirmation_timeout_seconds;
-    call.confirm(Question::new(what, stamp).seconds(seconds))
+    call.confirm(asked(call.own(), what, stamp))
+}
+
+fn asked(seen: &Seen, what: Message, stamp: &str) -> Question {
+    let seconds = seen.settings.confirmation.confirmation_timeout_seconds;
+    Question::new(what, stamp).seconds(seconds)
 }
 
 /// A block in x and z.
@@ -153,37 +155,38 @@ pub fn click(name: &str) -> Message {
 
 /// Makes the area and says so, off the tick: files are written, and a world has to come.
 pub fn make(name: String, settings: AreaSettings) -> Outcome<SoulPlots> {
-    Outcome::later(move |caller: Asker<'_>| {
-        let (seen, by) = (caller.own(), begin::who(caller));
-        seen.server.add_area(&name, &settings)?;
-        if let Some(player) = by {
-            draft::change(seen, player, |draft| *draft = Draft::default());
-        }
-        let shown = look::value(&*name);
-        if !settings.is_partial() {
-            let line = look::done(Message::new("setup.made").arg(shown.clone()));
-            let trip = by.map(|player| Trip {
-                player,
-                to: Goal::Spawn {
-                    world: name.as_str().into(),
-                },
-                line: Message::new("setup.arrived").arg(shown),
-                delay: 0,
-            });
-            return Ok(begin::answer(line, trip.into_iter().collect()));
-        }
-        let key = if settings.is_wild() {
-            "setup.made"
-        } else {
-            seen.change(|view| {
-                let (area, _) = view.find(&name).ok_or_else(access::no_area)?;
-                let begun = view.make_ground(area, by);
-                begun.map_err(|why| refused(&why))
-            })?;
-            "setup.made-ground"
-        };
-        Ok(look::done(Message::new(key).arg(click(&name))).into())
-    })
+    Outcome::later(move |caller: Asker<'_>| made(caller, &name, &settings))
+}
+
+/// The same, where it is off the tick already.
+pub fn made(caller: Asker<'_>, name: &str, settings: &AreaSettings) -> Answer<SoulPlots> {
+    let (seen, by) = (caller.own(), begin::who(caller));
+    seen.server.add_area(name, settings)?;
+    if let Some(player) = by {
+        draft::change(seen, player, |draft| *draft = Draft::default());
+    }
+    let shown = look::value(name);
+    if !settings.is_partial() {
+        let line = look::done(Message::new("setup.made").arg(shown.clone()));
+        let trip = by.map(|player| Trip {
+            player,
+            to: Goal::Spawn { world: name.into() },
+            line: Message::new("setup.arrived").arg(shown),
+            delay: 0,
+        });
+        return Ok(begin::answer(line, trip.into_iter().collect()));
+    }
+    let key = if settings.is_wild() {
+        "setup.made"
+    } else {
+        seen.change(|view| {
+            let (area, _) = view.find(name).ok_or_else(access::no_area)?;
+            let begun = view.make_ground(area, by);
+            begun.map_err(|why| refused(&why))
+        })?;
+        "setup.made-ground"
+    };
+    Ok(look::done(Message::new(key).arg(click(name))).into())
 }
 
 /// Why the ground of a whole area cannot be made.

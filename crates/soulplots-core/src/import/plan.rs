@@ -8,16 +8,18 @@ use soulkit::files::Problem;
 use soulkit::foreign::{Value, values};
 use soulkit::message::Message;
 
-use super::{Losses, Old, options, plots};
+use super::folder::OldBackup;
+use super::{Losses, Old, options, plots, presets};
+use crate::backup::{Backup, Why};
 use crate::blank::Blank;
 use crate::flag::Reading;
-use crate::grid::Grid;
+use crate::grid::{Grid, PlotId};
 use crate::profile::Profile;
 use crate::schematic::Name;
 use crate::set::Plots;
-use crate::settings::{AreaSettings, Areas, Settings};
+use crate::settings::{AreaSettings, Areas, Presets, Settings, overlap};
 use crate::view::{Area, View};
-use crate::work::Tables;
+use crate::work::{Tables, shape_at};
 
 /// What there is already.
 #[derive(Clone, Copy, Debug)]
@@ -26,6 +28,8 @@ pub struct Now<'a> {
     pub settings: &'a Settings,
     /// The areas of `worlds.toml`.
     pub areas: &'a Areas,
+    /// The entries of `/plot components`.
+    pub presets: &'a Presets,
     /// The plots.
     pub view: &'a View,
     /// The blocks and biomes of the server.
@@ -49,6 +53,19 @@ pub struct NewArea {
     pub before: usize,
 }
 
+/// A backup that comes over.
+#[derive(Clone, Debug)]
+pub struct NewBackup {
+    /// The file with it.
+    pub from: PathBuf,
+    /// The name of its area.
+    pub area: String,
+    /// Its plot.
+    pub id: PlotId,
+    /// What is known about it.
+    pub backup: Backup,
+}
+
 /// See the module.
 #[derive(Clone, Debug)]
 pub struct Plan {
@@ -56,12 +73,16 @@ pub struct Plan {
     pub settings: BTreeMap<String, String>,
     /// The areas.
     pub areas: Vec<NewArea>,
+    /// Entries for `/plot components`.
+    pub presets: Presets,
     /// How many clusters come over.
     pub clusters: usize,
     /// What is kept of players.
     pub players: BTreeMap<u128, Profile>,
     /// Schematics: where they lie, and what they are called here.
     pub schematics: Vec<(PathBuf, Name)>,
+    /// Backups of plots that come over.
+    pub backups: Vec<NewBackup>,
     /// What cannot be taken over of the settings.
     pub problems: Vec<Problem>,
     /// The same of the plots.
@@ -90,7 +111,8 @@ impl Plan {
         let mut view = View::default();
         let mut areas = Vec::new();
         for area in all {
-            let Ok(grid) = area.settings.grid() else {
+            let is_nowhere = area.settings.is_partial() && area.settings.extent().is_none();
+            let Some(grid) = area.settings.grid().ok().filter(|_| !is_nowhere) else {
                 let what = Message::new("import.area.grid");
                 problems.push(Areas::problem(&area.name, None, what));
                 continue;
@@ -102,13 +124,31 @@ impl Plan {
                 problems.push(Areas::problem(&area.name, None, what));
                 continue;
             }
+            // Two in the same place would both be closed.
+            let mut others = areas.iter().filter_map(|other: &NewArea| {
+                let settings = other.settings.as_ref()?;
+                let one = (&*area.name, &area.settings);
+                let is_other = !one.0.eq_ignore_ascii_case(&other.name);
+                (is_other && overlap(one, (&other.name, settings))).then_some(&other.name)
+            });
+            let refusal = match others.next() {
+                _ if is_there => None,
+                Some(other) => Some(Message::new("setup.overlaps").arg(other.clone())),
+                None => now.areas.refusal(&area.name, &area.settings),
+            };
+            if let Some(what) = refusal {
+                problems.push(Areas::problem(&area.name, None, what));
+                continue;
+            }
             if !is_there && let Err(error) = Blank::new(&area.name, &area.settings, now.tables) {
                 // It stays closed until somebody mends it, with its plots.
                 problems.push(error.problem(&area.name));
             }
-            let (name, world): (Arc<str>, Arc<str>) = match known {
-                Some(known) => (Arc::clone(&known.name), Arc::clone(&known.world)),
-                None => (area.name.as_str().into(), area.name.as_str().into()),
+            let (name, world): (Arc<str>, Arc<str>) = if let Some(known) = known {
+                (Arc::clone(&known.name), Arc::clone(&known.world))
+            } else {
+                let world = area.settings.world_of(&area.name);
+                (area.name.as_str().into(), world.into())
             };
             let mut new = Area::new(Arc::clone(&name), Arc::clone(&world), Plots::new(grid));
             if let Some(known) = known {
@@ -130,6 +170,10 @@ impl Plan {
             });
         }
 
+        let mut presets = presets::read(&old.components, now.tables, &mut problems);
+        let chosen = now.presets.chosen();
+        presets.retain(|(name, _)| chosen.find(name).is_none());
+
         let categories = old.settings.get(&["ratings", "categories"]);
         let categories = match categories {
             Some(Value::List(list)) => list.len(),
@@ -146,9 +190,11 @@ impl Plan {
         Ok(Self {
             settings: changed,
             areas,
+            presets: presets.into_iter().collect(),
             clusters: found.clusters,
             players: found.players,
             schematics: old.schematics.clone(),
+            backups: backups(&old.backups, &view),
             problems,
             lost: found.lost,
             view,
@@ -167,9 +213,31 @@ impl Plan {
                 .areas
                 .iter()
                 .all(|area| area.settings.is_none() && area.plots == 0)
+            && self.presets.iter().next().is_none()
             && self.players.is_empty()
             && self.schematics.is_empty()
+            && self.backups.is_empty()
     }
+}
+
+/// Those of plots that come over and still belong to the same player, as the original has them.
+fn backups(old: &[OldBackup], view: &View) -> Vec<NewBackup> {
+    let new = old.iter().filter_map(|old| {
+        let (_, area) = view.find(&old.area)?;
+        let plot = area.plots.get(area.plots.at(old.id)?)?;
+        plot.is_owner(old.owner).then(|| NewBackup {
+            from: old.path.clone(),
+            area: area.name.to_string(),
+            id: old.id,
+            backup: Backup::of(
+                shape_at(area, old.id),
+                Why::Imported,
+                Some(old.owner),
+                old.made_ms,
+            ),
+        })
+    });
+    new.collect()
 }
 
 /// Whether plots with the same ids lie in the same place.
