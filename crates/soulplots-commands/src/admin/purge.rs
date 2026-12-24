@@ -403,7 +403,7 @@ fn purge(plots: &[One], clears: bool, caller: Asker<'_>) -> Answer<SoulPlots> {
 }
 
 /// Everybody who stands in one of them goes to the road.
-fn guests(plots: &[One], caller: Asker<'_>) -> Result<Vec<Trip>, Failure> {
+fn guests(plots: &[One], caller: Asker<'_>) -> Result<Vec<Trip>, Message> {
     let seen = caller.own();
     let spots: HashSet<_> = plots.iter().map(|one| (one.spot.area, one.spot.id)).collect();
     let spot = |player| {

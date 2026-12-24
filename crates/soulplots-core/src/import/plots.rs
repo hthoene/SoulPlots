@@ -12,7 +12,7 @@ use soulkit::uuid;
 use super::sqlite::Database;
 use super::{Cell, Losses};
 use crate::flag;
-use crate::flag::{Flag, Reading, Unread, Value};
+use crate::flag::{Flag, ForeignFlags, Reading, Unread, Value};
 use crate::grid::{Grid, Limits, PlotId, Side, Sides};
 use crate::plot::{Comment, Home, Inbox, Lot, MAX_COMMENTS, MAX_MEMBERS, More, Plot, Rating, Role};
 use crate::profile::{Personal, Profile};
@@ -66,7 +66,7 @@ struct Old {
     plot: Plot,
     joins: Sides,
     alias: Option<String>,
-    /// What this version cannot read.
+    /// Values this version cannot read.
     unread: Vec<Unread>,
 }
 
@@ -267,32 +267,30 @@ impl<R: Read + Seek> Tables<'_, R> {
             let name = name.text().filter(|name| !name.is_empty())?;
             let number = value.whole().map(|number| number.to_string());
             let text = value.text().or(number.as_deref()).unwrap_or_default();
-            let flag = Flag::find(name);
+            let Some(flag) = Flag::find(name) else {
+                old.plot
+                    .edit_more(|more| more.keep_foreign(name, Some(text)));
+                return Some(Message::new("import.plot.flag").arg(name));
+            };
             if NOTHING
                 .iter()
-                .any(|(own, usual)| Some(*own) == flag && usual.eq_ignore_ascii_case(text))
+                .any(|(own, usual)| *own == flag && usual.eq_ignore_ascii_case(text))
             {
                 return None;
             }
-            let read = flag.and_then(|flag| {
-                let mut read = Value::parse(flag.kind(), text, reading).ok()?;
-                // The original counts seconds here, and milliseconds everywhere else.
-                if let (flag::DONE, Value::Moment(at)) = (flag, &mut read) {
-                    *at = at.saturating_mul(1000);
-                }
-                Some((flag, read))
-            });
-            if read.is_some_and(|(flag, value)| old.plot.flags.set(flag, value)) {
+            let mut read = Value::parse(flag.kind(), text, reading);
+            // The original counts seconds here, and milliseconds everywhere else.
+            if let (flag::DONE, Ok(Value::Moment(at))) = (flag, &mut read) {
+                *at = at.saturating_mul(1000);
+            }
+            if read.is_ok_and(|value| old.plot.flags.set(flag, value)) {
                 return None;
             }
             old.unread.push(Unread {
                 name: name.into(),
                 text: text.into(),
             });
-            Some(match flag {
-                Some(_) => Message::new("import.plot.flag-value").arg(name).arg(text),
-                None => Message::new("import.plot.flag").arg(name),
-            })
+            Some(Message::new("import.plot.flag-value").arg(name).arg(text))
         })?;
         for old in &mut self.plots {
             old.plot.flags.set_unread(std::mem::take(&mut old.unread));
@@ -678,6 +676,8 @@ fn merged(
         plot.edit_more(|own| own.clone_from(more));
     }
     let start = grid.plot(plot.id()).min;
+    // Nobody has described any while plots come in.
+    let foreign = ForeignFlags::default();
     for old in others {
         if old.plot.members != plot.members {
             lost.at(
@@ -686,7 +686,7 @@ fn merged(
                 Message::new("import.plot.members-differ"),
             );
         }
-        if old.plot.flags != plot.flags {
+        if old.plot.flags != plot.flags || old.plot.foreign() != plot.foreign() {
             lost.at(
                 area,
                 old.plot.id(),
@@ -697,7 +697,7 @@ fn merged(
         if let Some(more) = old.plot.more() {
             let from = grid.plot(old.plot.id()).min;
             let home = more.home.map(|home| home.moved(from, start));
-            plot.edit_more(|own: &mut More| own.join(more, home));
+            plot.edit_more(|own: &mut More| own.join(more, home, &foreign));
         }
     }
     (plot, alias)

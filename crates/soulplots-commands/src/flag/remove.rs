@@ -3,10 +3,11 @@
 use soulkit::arguments;
 use soulkit::command::{Before, Optional, Required};
 use soulkit::message::Message;
-use soulplots_core::flag::{Flag, Value};
+use soulplots_core::flag::Value;
+use soulplots_core::plot::AnyFlag;
 
 use super::kind::{EntryOfFlag, OneFlag};
-use super::{OTHER, change, read, right};
+use super::{OTHER, Values, change, read, right};
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
 use crate::{Asker, Command, PLOT, SoulPlots, look};
@@ -14,7 +15,7 @@ use crate::{Asker, Command, PLOT, SoulPlots, look};
 arguments! {
     struct Input for SoulPlots {
         plot: Option<Spot> = Before(OnePlot),
-        flag: Flag = Required(OneFlag),
+        flag: AnyFlag = Required(OneFlag),
         value: Option<String> = Optional(EntryOfFlag),
     }
 }
@@ -24,14 +25,14 @@ pub const COMMAND: Command = Command::new(
     "soulplots.flag.remove",
     |given, call| {
         let input = Input::read(given)?;
-        let (caller, flag) = (call.caller(), input.flag);
+        let (caller, flag) = (call.caller(), &input.flag);
         let spot = access::spot(caller, input.plot)?;
         access::manage(caller, spot, OTHER)?;
         access::needs(caller, &right::node(flag))?;
         let area = access::area(&call.own().view, spot)?;
         let (_, plot) = access::owned(area, spot.id)?;
         let unset = || Message::new("flag.remove.unset").arg(look::value(flag.name()));
-        let own = plot.flags.get(flag).ok_or_else(unset)?;
+        let own = flag.of_plot(plot, &Values::of(caller).reading()).ok_or_else(unset)?;
         let left = match input.value {
             Some(text) => without(caller, flag, &own, &text)?,
             None => None,
@@ -46,7 +47,7 @@ pub const COMMAND: Command = Command::new(
 /// What is left of a value; `None` if that is nothing.
 fn without(
     caller: Asker<'_>,
-    flag: Flag,
+    flag: &AnyFlag,
     own: &Value,
     text: &str,
 ) -> Result<Option<Value>, Message> {

@@ -41,9 +41,9 @@ pub fn register(rights: &Rights, files: &Files, players: &PlayerData<Profile>) -
             if !settings.enabled_components.external_placeholders {
                 return None;
             }
-            let placeholder = Placeholder::find(name)?;
             let place = player.and_then(|uuid| Player::new(uuid).position().ok());
             let view = rights.state.get();
+            let placeholder = Placeholder::find(name, view.foreign())?;
             let server = Known {
                 player: player.map_or(0, Uuid::to_u128),
                 at: place.map(|place| (place.world, worlds::block(place.pos))),

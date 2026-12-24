@@ -41,23 +41,21 @@ pub struct List {
 
 /// What came of the names of a line.
 #[derive(Debug, Default)]
-struct Sorted {
+pub struct Sorted {
     new: Vec<Message>,
     known: Vec<Message>,
     owners: Vec<Message>,
     /// The new ones for other plugins: whether `*` is among them, and who.
-    everybody: bool,
-    ids: Vec<u128>,
+    pub everybody: bool,
+    pub ids: Vec<u128>,
 }
 
-impl List {
-    /// What other plugins are asked.
-    const fn what(self) -> &'static str {
-        match self.role {
-            Role::Trusted => "trust",
-            Role::Added => "add",
-            Role::Denied => "deny",
-        }
+/// What other plugins are asked about somebody who comes into this list.
+pub const fn what(role: Role) -> &'static str {
+    match role {
+        Role::Trusted => "trust",
+        Role::Added => "add",
+        Role::Denied => "deny",
     }
 }
 
@@ -111,7 +109,7 @@ fn change(
     let most = access::limit(caller, list.node);
     let seen = caller.own();
     let put = |plot: &mut Plot| {
-        let sorted = sort(list, players, plot)?;
+        let sorted = sort(list.role, players, plot)?;
         let entries = plot.members.list(list.role).len()
             + usize::from(plot.members.everybody() == Some(list.role));
         if !sorted.new.is_empty() && most.is_some_and(|most| entries > most) {
@@ -121,7 +119,7 @@ fn change(
     };
     let (_, plot) = right.check(access::area(&seen.view, spot)?, spot.id)?;
     let (asked, _) = put(&mut plot.clone())?;
-    tell(caller, list.what(), spot, asked.everybody, asked.ids)?;
+    tell(caller, what(list.role), spot, asked.everybody, asked.ids)?;
     let (sorted, plot) = seen.change_plot(spot, right, put)?;
 
     let id = look::value(look::typed(&seen.view, spot));
@@ -153,14 +151,14 @@ fn change(
 }
 
 /// Puts everybody into the list who can be.
-fn sort(list: List, players: &Players, plot: &mut Plot) -> Result<Sorted, Message> {
+pub fn sort(role: Role, players: &Players, plot: &mut Plot) -> Result<Sorted, Message> {
     let mut sorted = Sorted::default();
     if players.everyone {
         let everybody = Message::text("*");
-        if plot.members.everybody() == Some(list.role) {
+        if plot.members.everybody() == Some(role) {
             sorted.known.push(everybody);
         } else {
-            plot.members.set_everybody(Some(list.role));
+            plot.members.set_everybody(Some(role));
             sorted.new.push(everybody);
             sorted.everybody = true;
         }
@@ -171,7 +169,7 @@ fn sort(list: List, players: &Players, plot: &mut Plot) -> Result<Sorted, Messag
             sorted.owners.push(name);
             continue;
         }
-        let put = plot.members.put(player.id, list.role);
+        let put = plot.members.put(player.id, role);
         let is_new = put.map_err(|TooManyMembers| Message::new("access.too-many-members"))?;
         let names = if is_new {
             sorted.ids.push(player.id);

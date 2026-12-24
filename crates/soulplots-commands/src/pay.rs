@@ -150,7 +150,9 @@ fn payment(caller: Asker<'_>, deal: &Deal) -> Payment {
     }
 }
 
-fn paid<R>(
+/// Pays, changes something for it, and answers with a line about the payment as well. Only off the
+/// tick. If the change fails, the money goes back.
+pub fn paid<R>(
     caller: Asker<'_>,
     deal: &Deal,
     change: impl FnOnce() -> Result<R, Message>,

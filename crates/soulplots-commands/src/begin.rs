@@ -1,13 +1,15 @@
 //! What all commands that work on the ground share: the question before, the change that begins the
 //! work, and bringing players out.
 
+use std::sync::Arc;
+
 use soulkit::command::confirm::{Agreement, Question};
 use soulkit::command::{Failure, Outcome, Sender};
 use soulkit::message::Message;
 use soulplots_core::grid::{PlotId, Sides};
 use soulplots_core::set::PlotNo;
 use soulplots_core::view::{View, WorkNo};
-use soulplots_core::work::{Asked, WorkError};
+use soulplots_core::work::{Asked, Ordered, WorkError};
 
 use crate::access::{self, Right, Spot};
 use crate::arrive::Trip;
@@ -78,16 +80,47 @@ pub fn work(
     (what, more): (&str, ask::More<'_>),
     begin: impl FnOnce(&mut View, PlotNo, Option<u128>) -> Result<WorkNo, WorkError>,
 ) -> Result<(), Message> {
+    ordered(caller, spot, right, (what, more), None, begin).map(drop)
+}
+
+/// The same for the order of another plugin, if there is one, with the work that has begun.
+pub fn ordered(
+    caller: Asker<'_>,
+    spot: Spot,
+    right: Right,
+    (what, more): (&str, ask::More<'_>),
+    order: Option<&Arc<Ordered>>,
+    begin: impl FnOnce(&mut View, PlotNo, Option<u128>) -> Result<WorkNo, WorkError>,
+) -> Result<WorkNo, Message> {
     ask::others(caller, what, spot, more)?;
     let by = who(caller);
     let has_backup = caller.own().settings.backup.automatic_backups;
-    caller.own().change(|view| {
+    change(caller, order, |view| {
         let (plot, _) = right.check(access::area(view, spot)?, spot.id)?;
         let work = begin(view, plot, by).map_err(|why| refused(&why, view, spot))?;
         if has_backup {
             view.keep_backup(work);
         }
-        Ok(())
+        Ok(work)
+    })
+}
+
+/// Changes plots and answers which work follows. That of an order gets its number in the same step,
+/// so that the order is noted together with what it has changed, and only once.
+pub fn change(
+    caller: Asker<'_>,
+    order: Option<&Arc<Ordered>>,
+    edit: impl FnOnce(&mut View) -> Result<WorkNo, Message>,
+) -> Result<WorkNo, Message> {
+    caller.own().change(|view| {
+        if order.is_some_and(|order| view.works().ordered(order).is_some()) {
+            return Err(Message::new("access.changed"));
+        }
+        let work = edit(view)?;
+        if let Some(order) = order {
+            view.order_work(work, order);
+        }
+        Ok(work)
     })
 }
 
@@ -129,7 +162,7 @@ pub fn refused(why: &WorkError, view: &View, spot: Spot) -> Message {
 }
 
 /// Everybody who stands in a plot goes to the road.
-pub fn empty(caller: Asker<'_>, spot: Spot) -> Result<Vec<Trip>, Failure> {
+pub fn empty(caller: Asker<'_>, spot: Spot) -> Result<Vec<Trip>, Message> {
     let players = caller.players().into_iter();
     let players = players.filter(|player| out::is_in(caller, spot, player.id));
     let trip = |id| {

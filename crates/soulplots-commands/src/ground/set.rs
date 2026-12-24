@@ -1,13 +1,15 @@
 //! `/plot set`: gives a part of a plot other blocks.
 
+use std::sync::Arc;
+
 use soulkit::arguments;
 use soulkit::command::kind::{Choice, Kind, Rest};
 use soulkit::command::{Before, Caller, Fault, Offers, Required};
 use soulkit::message::Message;
-use soulplots_core::view::Area;
-use soulplots_core::work::{Component, UnusableBlocks, parse_blocks, states_of, states_with_data};
+use soulplots_core::view::{Area, WorkNo};
+use soulplots_core::work::{Component, Ordered, UnusableBlocks, parse_blocks, states_of, states_with_data};
 
-use crate::access::{self, Spot};
+use crate::access::{self, Right, Spot};
 use crate::kind::{OnePlot, offer_blocks};
 use crate::{Asker, Command, PLOT, SoulPlots, begin, look};
 
@@ -63,23 +65,35 @@ pub const COMMAND: Command = Command::new(&["set", "s"], "soulplots.set", |given
     let spot = access::spot(caller, input.plot)?;
     let right = access::manage(caller, spot, "soulplots.admin.command.set")?;
     access::needs(caller, &format!("soulplots.set.{component}"))?;
-    is_there(access::area(&caller.own().view, spot)?, component)?;
-    // Any number does, as long as the next command gets another one.
-    let seed = call.own().server.now_ms().cast_unsigned();
-    check(caller, &input.blocks, seed)?;
-    let more = [
-        ("component", component.name().to_owned()),
-        ("blocks", input.blocks.clone()),
-    ];
-    begin::work(caller, spot, right, ("component", &more), |view, plot, by| {
-        view.set_component(spot.area, plot, component, (&input.blocks, seed), by)
-    })?;
+    set(caller, spot, right, (component, &input.blocks), None)?;
     let line = Message::new("ground.set.begun").arg(look::value(component.name()));
     Ok(look::done(line.arg(begin::name(caller, spot))).into())
 })
 .within(&PLOT)
 .takes(Input::PARAMS)
 .text("ground.set");
+
+/// Begins it, if the blocks can be used and other plugins allow it.
+pub fn set(
+    caller: Asker<'_>,
+    spot: Spot,
+    right: Right,
+    (component, blocks): (Component, &str),
+    order: Option<&Arc<Ordered>>,
+) -> Result<WorkNo, Message> {
+    is_there(access::area(&caller.own().view, spot)?, component)?;
+    // Any number does, as long as the next command gets another one.
+    let seed = caller.own().server.now_ms().cast_unsigned();
+    check(caller, blocks, seed)?;
+    let more = [
+        ("component", component.name().to_owned()),
+        ("blocks", blocks.to_owned()),
+    ];
+    let what = ("component", &more[..]);
+    begin::ordered(caller, spot, right, what, order, |view, plot, by| {
+        view.set_component(spot.area, plot, component, (blocks, seed), by)
+    })
+}
 
 /// Whether the plots of an area have such a part.
 pub fn is_there(area: &Area, component: Component) -> Result<(), Message> {

@@ -21,6 +21,7 @@ mod cluster;
 pub mod file;
 mod find;
 mod flag;
+pub mod foreign;
 mod ground;
 mod kind;
 mod look;

@@ -3,6 +3,7 @@
 
 use super::cells::MOST;
 use super::{PlotNo, Plots, index};
+use crate::flag::ForeignFlags;
 use crate::grid::{PlotId, Side, number};
 use crate::plot::{Lot, Plot};
 
@@ -83,6 +84,16 @@ impl Plots {
     /// Joins the plot with this id with its neighbour at a side. Both have to have an owner; whose
     /// they are does not matter here.
     pub fn join(&mut self, id: PlotId, side: Side) -> Result<Joined, ChangeError> {
+        self.join_with(id, side, &ForeignFlags::default())
+    }
+
+    /// The same where other plugins have described flags, whose lists become one.
+    pub fn join_with(
+        &mut self,
+        id: PlotId,
+        side: Side,
+        flags: &ForeignFlags,
+    ) -> Result<Joined, ChangeError> {
         let number = |id| self.at(id).ok_or(ChangeError::Unowned(id));
         let (one, two) = (number(id)?, number(id.next(side))?);
         let get = |number| self.get(number).ok_or(ChangeError::Gone);
@@ -92,7 +103,7 @@ impl Plots {
         }
         let other = (one != two).then_some(second);
         let plot = first
-            .joined(id, side, other, self.grid())
+            .joined(id, side, other, self.grid(), flags)
             .map_err(|_| ChangeError::TooManyMembers)?;
         let is_second = other.is_some_and(|other| other.id() == plot.id());
         let (kept, gone) = if is_second { (two, one) } else { (one, two) };

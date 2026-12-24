@@ -4,7 +4,10 @@ use soulkit::command::kind::{Kind as Argument, Rest};
 use soulkit::command::{Caller, Fault, Offers};
 use soulkit::message::Message;
 use soulplots_core::flag::{Flag, Kind};
+use soulplots_core::plot::AnyFlag;
+use soulplots_core::view::View;
 
+use super::Values;
 use crate::kind::offer_blocks;
 use crate::{SoulPlots, access, look};
 
@@ -15,21 +18,30 @@ const SIMILAR: usize = 3;
 #[derive(Debug)]
 pub struct OneFlag;
 
-/// All flags players can set.
-pub fn settable() -> impl Iterator<Item = Flag> {
-    Flag::all().filter(|flag| !flag.is_internal())
+/// All flags players can set, those of other plugins last.
+pub fn settable(view: &View) -> impl Iterator<Item = AnyFlag> {
+    let foreign = view.foreign().visible().cloned().map(AnyFlag::Foreign);
+    let own = Flag::all().filter(|flag| !flag.is_internal());
+    own.map(AnyFlag::Own).chain(foreign)
+}
+
+/// The flag in front of what is typed.
+fn earlier(caller: &dyn Caller<SoulPlots>, offers: &Offers<'_>) -> Option<AnyFlag> {
+    let flag = AnyFlag::find(offers.earlier("flag")?, caller.own().view.foreign())?;
+    (!flag.is_internal()).then_some(flag)
 }
 
 impl Argument<SoulPlots> for OneFlag {
-    type Value = Flag;
+    type Value = AnyFlag;
 
-    fn parse(&self, text: &str, _: &dyn Caller<SoulPlots>) -> Result<Flag, Fault> {
-        let flag = settable().find(|flag| flag.name().eq_ignore_ascii_case(text));
-        flag.ok_or_else(|| Fault::all(text, unknown(text)))
+    fn parse(&self, text: &str, caller: &dyn Caller<SoulPlots>) -> Result<AnyFlag, Fault> {
+        let view = &caller.own().view;
+        let flag = AnyFlag::find(text, view.foreign()).filter(|flag| !flag.is_internal());
+        flag.ok_or_else(|| Fault::all(text, unknown(text, view)))
     }
 
-    fn suggest(&self, _: &dyn Caller<SoulPlots>, offers: &mut Offers<'_>) {
-        settable().for_each(|flag| offers.add(flag.name()));
+    fn suggest(&self, caller: &dyn Caller<SoulPlots>, offers: &mut Offers<'_>) {
+        settable(&caller.own().view).for_each(|flag| offers.add(flag.name()));
     }
 
     fn explain(&self) -> Message {
@@ -38,7 +50,7 @@ impl Argument<SoulPlots> for OneFlag {
 }
 
 /// With up to three names that could have been meant.
-fn unknown(text: &str) -> Message {
+fn unknown(text: &str, view: &View) -> Message {
     let unknown = Message::new("flag.unknown").arg(look::value(text));
     let typed = text.to_ascii_lowercase();
     let most = (typed.len() / 3).max(1);
@@ -49,7 +61,7 @@ fn unknown(text: &str) -> Message {
             distance(typed.as_bytes(), name.as_bytes())
         }
     };
-    let names = settable().map(|flag| (far(flag.name()), flag.name()));
+    let names = settable(view).map(|flag| (far(flag.name()), flag.name().to_owned()));
     let mut names: Vec<_> = names.filter(|(far, _)| *far <= most).collect();
     if names.is_empty() {
         return unknown;
@@ -88,7 +100,7 @@ impl Argument<SoulPlots> for ValueOfFlag {
     }
 
     fn suggest(&self, caller: &dyn Caller<SoulPlots>, offers: &mut Offers<'_>) {
-        let Some(flag) = offers.earlier("flag").and_then(Flag::find) else {
+        let Some(flag) = earlier(caller, offers) else {
             return;
         };
         match flag.kind() {
@@ -121,7 +133,7 @@ impl Argument<SoulPlots> for EntryOfFlag {
     }
 
     fn suggest(&self, caller: &dyn Caller<SoulPlots>, offers: &mut Offers<'_>) {
-        let Some(flag) = offers.earlier("flag").and_then(Flag::find) else {
+        let Some(flag) = earlier(caller, offers) else {
             return;
         };
         let Ok(spot) = access::spot(caller, None) else {
@@ -129,7 +141,9 @@ impl Argument<SoulPlots> for EntryOfFlag {
         };
         let area = caller.own().view.area(spot.area);
         let plot = area.and_then(|area| access::owned(area, spot.id).ok());
-        if let Some(value) = plot.and_then(|(_, plot)| plot.flags.get(flag)) {
+        if let Some(value) =
+            plot.and_then(|(_, plot)| flag.of_plot(plot, &Values::of(caller).reading()))
+        {
             let start = offers.typed.rfind(',').map_or(0, |comma| comma + 1);
             offers.from(start);
             value.entries().iter().for_each(|entry| offers.add(entry));

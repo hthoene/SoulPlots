@@ -109,7 +109,7 @@ impl View {
         self.check_alike(from.0, to.0)?;
         let source = self.source(from)?;
         let mut copy = source.at(to.1);
-        copy.edit_more(|more| *more = More::default());
+        copy.edit_more(More::keep_flags);
         copy.claimed_ms = asked.now_ms;
         if let Some(player) = asked.by {
             copy.set_owner(player);

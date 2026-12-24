@@ -4,7 +4,7 @@ use soulkit::arguments;
 use soulkit::command::kind::{Choice, Word};
 use soulkit::command::{Before, Optional, Outcome};
 use soulkit::message::Message;
-use soulplots_core::plot::NameError;
+use soulplots_core::plot::{NameError, Plot};
 
 use super::change;
 use crate::access::{self, Spot};
@@ -57,14 +57,10 @@ pub const COMMAND: Command = Command::new(
         let Some(name) = input.name else {
             return Err(Message::new("setting.alias.missing").into());
         };
-        // Otherwise /plot visit could mean the plot or the player.
-        if is_player(caller, &name) {
-            let line = Message::new("setting.alias.player").arg(look::value(name));
-            return Err(line.into());
-        }
+        check(caller, &name)?;
         let admin = "soulplots.admin.alias.set";
         let set = change(caller, spot, admin, "setting.alias.done", |plot| {
-            plot.set_alias(Some(&name)).map_err(|why| wrong(why, &name))
+            name_plot(plot, &name)
         })?;
         Ok(match set {
             Outcome::Reply(lines) => {
@@ -82,6 +78,20 @@ pub const COMMAND: Command = Command::new(
 
 fn is_player(caller: Asker<'_>, name: &str) -> bool {
     caller.player(name).is_some() || caller.own().server.knows_name(name)
+}
+
+/// Whether a plot can have this name beside those of players, whom `/plot visit` finds as well.
+pub fn check(caller: Asker<'_>, name: &str) -> Result<(), Message> {
+    if is_player(caller, name) {
+        let line = Message::new("setting.alias.player");
+        return Err(line.arg(look::value(name.to_owned())));
+    }
+    Ok(())
+}
+
+/// Gives a plot a name.
+pub fn name_plot(plot: &mut Plot, name: &str) -> Result<(), Message> {
+    plot.set_alias(Some(name)).map_err(|why| wrong(why, name))
 }
 
 fn wrong(why: NameError, name: &str) -> Message {

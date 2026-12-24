@@ -86,7 +86,7 @@
   "soulplots.setup.no-biome": "There is no biome \"%s\" on this server.",
   "soulplots.setup.no-block": "There is no block \"%s\" on this server.",
   "soulplots.setup.no-expiry": "Switched off as long as something is wrong in auto-clear or auto-clear-defaults, so that no plot goes that was meant to stay.",
-  "soulplots.setup.no-flag": "There is no such flag.",
+  "soulplots.setup.no-flag": "Nobody on this server knows this flag. It is kept, without effect.",
   "soulplots.setup.no-plots": "No plots lie between generator.min and generator.max, or some of them lie beyond the end of the world.",
   "soulplots.setup.no-schematic": "The schematic %s cannot be used: %s",
   "soulplots.setup.no-tables": "The blocks of the server cannot be read: %s",

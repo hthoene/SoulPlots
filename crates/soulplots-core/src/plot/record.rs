@@ -6,7 +6,7 @@ use super::members::{halves, whole};
 use super::more::check_name;
 use super::shape::{self, ShapeError};
 use super::{Home, Members, More, NameError, Online, Role, Standing};
-use crate::flag::{self, Flags};
+use crate::flag::{self, Flags, Unread};
 use crate::grid::{PlotId, Sides};
 
 /// A plot with an owner. A merged one is a single plot with several [`Lot`]s; members, flags and
@@ -214,12 +214,17 @@ impl Plot {
         self.more.as_ref()?.home
     }
 
-    /// Name, home, ratings and comments; `None` if it has none of them.
+    /// Name, home, ratings, comments and flags of other plugins; `None` if it has none of them.
     pub fn more(&self) -> Option<&More> {
         self.more.as_deref()
     }
 
-    /// Changes home, ratings and comments.
+    /// The values of flags this version does not know, most of them those of other plugins.
+    pub fn foreign(&self) -> &[Unread] {
+        self.more().map_or(&[], More::foreign)
+    }
+
+    /// Changes home, ratings, comments and flags of other plugins.
     pub fn edit_more<R>(&mut self, edit: impl FnOnce(&mut More) -> R) -> R {
         let more = Arc::make_mut(self.more.get_or_insert_default());
         let result = edit(more);

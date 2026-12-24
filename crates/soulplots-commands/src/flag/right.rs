@@ -1,18 +1,19 @@
 //! Who may set which flag to which value.
 
 use soulkit::message::Message;
-use soulplots_core::flag::{Flag, Value};
+use soulplots_core::flag::Value;
+use soulplots_core::plot::AnyFlag;
 
 use crate::{Asker, access};
 
 /// The permission to change a flag at all.
-pub fn node(flag: Flag) -> String {
+pub fn node(flag: &AnyFlag) -> String {
     format!("soulplots.set.flag.{}", flag.name())
 }
 
 /// Whether the sender may give a flag this value: every value has its own permission, a number
 /// that of any higher one, and each entry of a list its own.
-pub fn check(caller: Asker<'_>, flag: Flag, value: &Value) -> Result<(), Message> {
+pub fn check(caller: Asker<'_>, flag: &AnyFlag, value: &Value) -> Result<(), Message> {
     let node = node(flag);
     access::needs(caller, &node)?;
     let every = format!("{node}.*");
