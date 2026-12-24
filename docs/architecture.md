@@ -656,8 +656,8 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **2** | Taking over the generator of an existing world: today only a setting per world, `generation.switch`, does it | PL14 | no: worlds straight from Paper need nothing, others one command to click, no restart (section 9) |
 | **3** | **New: a number for a payment.** A withdrawal can name an id; asking later tells whether it was carried out | PL11 | no: after a crash, money and plot may differ by the last second (7.6) |
 | **4** | Beings that entered another block, in one batch | PL9, PL16 | no: caps are counted again now and then; mobs that got out stay unnoticed |
-| **5** | Deleting chosen chunks of a plugin's world | later | `/plot trim` only |
-| **6** | Marking a chunk as not to be saved | later | `auto-trim` only |
+| **5** | Deleting chosen chunks of a plugin's world. The release after beta.38 brings `trim::remove_chosen`, but it, `run_create` and `remove` answer `UNSUPPORTED` in every world with a plugin's generator, also our own; `regions`, `scan_region` and `places` work there. `remove` would be no help: by its rules it deletes claimed plots of plain blocks | PL23 | `/plot trim` only |
+| **6** | Marking a chunk as not to be saved: still no call for it after beta.38 | PL23 | `auto-trim` only |
 | **7** | Populators only for chosen worlds | later | augmented worlds would slow down all others |
 | **8** | A generator that is described instead of called, a grid of ready columns the server repeats; possible for WASM, too | WASM | the WASM package only: native meets T6 with arrays **[PL2]** |
 | **9** | **New, a bug:** chests and signs a generator writes in the terrain steps never get their data; the chest cannot be opened or filled | PL13 | no: we set them when the chunk is loaded (section 6) |
@@ -665,7 +665,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **11** | **New, a bug:** biomes a generator writes in the step for biomes are lost if it writes the terrain, too. In the terrain step they are kept, but each costs 64 single writes: about 0.5 ms per chunk, a quarter of all | PL4 | no: they are written in the terrain step, which is documented |
 | **12** | **New:** `chunks.write` answers `WRONG_OWNER` in the event `CHUNK_LOAD`, where single blocks, their data and beings are allowed | PL13 | no: they are set one by one |
 | **13** | **New:** a plugin's own beings call its handler for `ENTITY_SPAWN`, which the server drops with a warning, once per start. A subscription cannot say that it does not want them | PL13 | no: they are not to be refused anyway |
-| **14** | **New:** no call names the chunks or region files a world has on disk | PL13 | no: we look into the world's folder |
+| **14** | *Closed:* which region files a world has on disk. `trim::regions` names them on beta.38, in both formats (`.vwr`, `.mca`) and in worlds of our generator | PL13 | no: `/plot regenallroads` uses it |
 | **15** | **New:** the server keeps a place for every world it has loaded since the start, 1,024 in all, and never gives one back | PL27 | a release of worlds as plots: after that many different worlds no further one opens until a restart |
 | **16** | **New:** no call deletes a world | PL27 | no: the plugin removes the folder, as documented; whether a crash can bring parts of it back is not known (15.4) |
 | **17** | **New:** opening and unloading a world run on the server's thread; unloading waits for the disk while all other worlds stand still | PL27 | depends on what OW1 measures |

@@ -1,12 +1,10 @@
 //! Which parts of a world exist.
 
 use std::collections::BTreeSet;
-use std::fs;
-use std::io::ErrorKind;
-use std::path::Path;
 use std::sync::mpsc::sync_channel;
 use std::time::Duration;
 
+use soulkit_server::sdk::abi::trim::trim_folder;
 use soulkit_server::sdk::{Error, Owner, Result, World, WorldHandle, raw, scheduler};
 use soulplots_core::grid::Plan;
 
@@ -44,16 +42,9 @@ pub fn of(world: WorldHandle) -> Result<Vec<Plan>> {
     })?;
     let found = waits.recv_timeout(PATIENCE);
     let mut found = found.map_err(|_| Error::msg("the world does not answer"))?;
-    match fs::read_dir(Path::new(&folder(World(world))?).join("region")) {
-        Err(error) if error.kind() == ErrorKind::NotFound => {}
-        entries => {
-            let failed = |error: std::io::Error| Error::msg(error.to_string());
-            for entry in entries.map_err(failed)? {
-                let entry = entry.map_err(failed)?;
-                found.extend(entry.file_name().to_str().and_then(number));
-            }
-        }
-    }
+    raw::trim::regions(world, trim_folder::REGION, &mut |region| {
+        found.insert([region.x, region.z]);
+    })?;
     let part = |[x, z]: [i32; 2]| {
         let min = [x, z].map(|at| at.saturating_mul(BLOCKS));
         Plan {
@@ -62,24 +53,4 @@ pub fn of(world: WorldHandle) -> Result<Vec<Plan>> {
         }
     };
     Ok(found.into_iter().map(part).collect())
-}
-
-/// The place of a file such as `r.-1.0.mca`.
-fn number(name: &str) -> Option<[i32; 2]> {
-    let place = name.strip_prefix("r.")?.strip_suffix(".mca")?;
-    let (x, z) = place.split_once('.')?;
-    Some([x.parse().ok()?, z.parse().ok()?])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn regions_are_read_from_the_names_of_their_files() {
-        assert_eq!(number("r.-1.20.mca"), Some([-1, 20]));
-        for other in ["r.1.mca", "c.1.2.mcc", "r.1.2.mca.bak", "r.a.2.mca"] {
-            assert_eq!(number(other), None);
-        }
-    }
 }

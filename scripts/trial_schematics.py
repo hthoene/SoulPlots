@@ -35,6 +35,7 @@ class Schematics(Works):
         olga.leave()
         self.joined_by_claiming()
         self.killed()
+        self.not_loaded()
 
     # What stands on the road west of plot 1;1 and on the crossing beside it, and where that is
     # beside other plots: `by` blocks further.
@@ -276,6 +277,22 @@ class Schematics(Works):
         self.check(self.block(new + 12, TOP + 9, new + 12, "chest") and self.block(new + 45, GROUND, new + 45, "gold_block"), "new plots have the schematic for plots")
         self.check(self.passes(f"if data block {new + 12} {TOP + 9} {new + 12} Items[0]"), "with the contents of its chest")
         self.check(self.count(f"@e[type=armor_stand,x={new + 14.5},y={TOP + 9},z={new + 14.5},distance=..0.4]") == 1, "and its armor stand")
+
+    def not_loaded(self):
+        """Roads in parts of the world that are only on the disk."""
+        for at in (CELL, FAR):
+            self.ask(f"setblock {at} {TOP} {at} air", "Changed the block")
+        self.ask("forceload remove all", "force loaded")
+        self.server.stop()
+        self.server.start()
+        self.server.wait_for(f"Loaded world {WORLD}", 20)
+        self.check(not self.passes(f"if loaded {FAR} 0 {FAR}"), "after a start the far roads are not loaded")
+        self.server.ask(f"plot regenallroads {WORLD}", "plot confirm")
+        self.server.ask("plot confirm", "are being made anew in")
+        self.server.wait_for("The roads of plotworld are made anew", SECONDS)
+        self.load(CELL, CELL)
+        self.load(FAR, FAR)
+        self.check(all(self.block(at, TOP, at, "glowstone") for at in (CELL, FAR)), "roads that were not loaded are new")
 
 
 def test_schematics(new_server, program, report):
