@@ -9,7 +9,7 @@ Plots for [Soulshale](https://soulshale.org) servers, as a native plugin written
 - **Schematics, ratings, comments, plot chat, prices** and plots that expire when their owners stay away.
 - **Nothing is protected by halves:** pistons, water, explosions, hoppers, mobs and players' edits with SoulEdit end at the edge of the plot.
 
-**State:** getting ready for the first release, 0.1.0; there is none yet. **Not there yet:** a guided setup of plot worlds, plots in a part of an ordinary world, and managing clusters. [The whole list](docs/from-plotsquared.md#not-there-yet)
+**State:** getting ready for the first release, 0.1.0; there is none yet. **Not there yet:** a guided setup of plot worlds, and plots in a part of an ordinary world. [The whole list](docs/from-plotsquared.md#not-there-yet)
 
 **Java plugins that need PlotSquared** do not find it with SoulPlots. More in [changing over from PlotSquared](docs/from-plotsquared.md).
 

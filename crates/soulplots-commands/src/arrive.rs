@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use soulkit::message::Message;
 use soulplots_core::grid::{Grid, PlotId};
-use soulplots_core::plot::{Plot, Standing};
+use soulplots_core::plot::{Home, Plot, Standing};
 use soulplots_core::settings::Settings;
-use soulplots_core::view::{Area, Arrival, View};
+use soulplots_core::view::{Area, Arrival, Cluster, View};
 
 use crate::access::Spot;
 use crate::find::own;
@@ -94,14 +94,7 @@ pub fn home(area: &Area, id: PlotId, player: u128) -> Goal {
     let plot = area.plots.at(id).and_then(|plot| area.plots.get(plot));
     let first = area.plots.grid().plot(id).min.map(f64::from);
     if let Some(home) = plot.and_then(Plot::home) {
-        let [x, y, z] = home.at;
-        return Goal::Column {
-            world: Arc::clone(&area.world),
-            at: [first[0] + x, first[1] + z],
-            height: Some(y),
-            yaw: home.yaw,
-            pitch: home.pitch,
-        };
+        return at_home(area, first, home);
     }
     let standing = plot.map_or(Standing::Guest, |plot| plot.standing(player));
     let is_guest = matches!(standing, Standing::Guest | Standing::Denied);
@@ -111,7 +104,7 @@ pub fn home(area: &Area, id: PlotId, player: u128) -> Goal {
     } else {
         rules.home
     } {
-        Arrival::Side => side(area, id).unwrap_or_else(|| middle(area, id)),
+        Arrival::Side => before(area, id),
         Arrival::Middle => middle(area, id),
         Arrival::At { x, y, z } => Goal::Column {
             world: Arc::clone(&area.world),
@@ -158,6 +151,34 @@ pub fn outside(area: &Area, id: PlotId) -> Goal {
     side(area, id).unwrap_or(Goal::Spawn { world })
 }
 
+/// Before a plot, or in its middle if there is no road.
+pub fn before(area: &Area, id: PlotId) -> Goal {
+    side(area, id).unwrap_or_else(|| middle(area, id))
+}
+
+/// Where a player arrives at a cluster: at its home, or else before the plot in its middle.
+pub fn cluster(area: &Area, cluster: &Cluster) -> Goal {
+    let Some(home) = cluster.home else {
+        let id = cluster.middle();
+        let plot = area.plots.at(id).and_then(|plot| area.plots.get(plot));
+        return before(area, plot.map_or(id, Plot::id));
+    };
+    let first = cluster.plan(area.plots.grid()).min.map(f64::from);
+    at_home(area, first, home)
+}
+
+/// At a home that is counted from this block.
+fn at_home(area: &Area, first: [f64; 2], home: Home) -> Goal {
+    let [x, y, z] = home.at;
+    Goal::Column {
+        world: Arc::clone(&area.world),
+        at: [first[0] + x, first[1] + z],
+        height: Some(y),
+        yaw: home.yaw,
+        pitch: home.pitch,
+    }
+}
+
 /// The road to the north of a plot, looking at it. Of a merged plot too this is road, because
 /// nothing of it lies to the north of its lowest id.
 fn side(area: &Area, id: PlotId) -> Option<Goal> {
@@ -168,10 +189,10 @@ fn side(area: &Area, id: PlotId) -> Option<Goal> {
         1 | 2 => 1,
         _ => 2,
     };
-    Some(column(area, before(grid, id, away)))
+    Some(column(area, road_before(grid, id, away)))
 }
 
-fn before(grid: &Grid, id: PlotId, away: i32) -> [i32; 2] {
+fn road_before(grid: &Grid, id: PlotId, away: i32) -> [i32; 2] {
     let [x, _] = grid.middle(id);
     [x, grid.plot(id).min[1].saturating_sub(away)]
 }
@@ -190,7 +211,6 @@ fn column(area: &Area, at: [i32; 2]) -> Goal {
 #[cfg(test)]
 mod tests {
     use soulplots_core::grid::Side;
-    use soulplots_core::plot::Home;
     use soulplots_core::set::Plots;
 
     use super::*;

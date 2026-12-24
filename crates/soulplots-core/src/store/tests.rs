@@ -555,7 +555,9 @@ const OWNER: &str = "00000000-0000-0000-0000-000000000007";
 #[test]
 fn clusters_stay_with_their_area_and_what_is_written_about_them() {
     let folder = folder("store-clusters");
-    let market = format!(r#"{{"owner":"{OWNER}","from":[5,1],"to":[1,4],"home":"x"}}"#);
+    let market = format!(
+        r#"{{"owner":"{OWNER}","from":[5,1],"to":[1,4],"home":{{"x":3,"y":64,"z":-1}},"colour":"x"}}"#
+    );
     let other = format!(r#"{{"owner":"{OWNER}","from":[0,0],"to":[1,1],"invited":["{OWNER}"]}}"#);
     let text = format!(r#"{{"clusters":{{"a;market":{market},"c;old;town":{other}}}}}"#);
     fs::write(file(&folder), text).unwrap();
@@ -582,7 +584,8 @@ fn clusters_stay_with_their_area_and_what_is_written_about_them() {
         (&*named("c")[0].name, named("c")[0].invited.len()),
         ("old;town", 1)
     );
-    assert_eq!(named("a")[0].more["home"], "x");
+    assert_eq!(named("a")[0].more["colour"], "x");
+    assert_eq!(named("a")[0].home.unwrap().at, [3.0, 64.0, -1.0]);
     let changed = trial.store.change(&(), |view| {
         let (number, _) = view.find("a").ok_or(Closed)?;
         view.area_mut(number).ok_or(Closed)?.clusters = Arc::default();

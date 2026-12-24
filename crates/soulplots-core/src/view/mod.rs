@@ -47,7 +47,7 @@ mod rules;
 pub use acting::{Acting, Litter, Spares, Thing};
 pub use areas::{Area, AreaNo, Here, NameTaken, View, WorldKey};
 pub use arrival::Arrival;
-pub use cluster::Cluster;
+pub use cluster::{Cluster, ClusterError};
 pub use locks::{Locked, Locks, WorkNo};
 pub use needs::Needs;
 pub use rules::{Chat, OnClaim, Origins, Rules, Strict};

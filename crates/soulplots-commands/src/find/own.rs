@@ -111,11 +111,15 @@ pub fn travel(
     to: arrive::Goal,
     spot: Spot,
 ) -> Result<Outcome<SoulPlots>, Message> {
-    let trip = arrive::go(caller, player, to, spot, "command")?;
+    Ok(sets_out(arrive::go(caller, player, to, spot, "command")?))
+}
+
+/// Takes the sender somewhere, and says so if that needs time.
+pub fn sets_out(trip: arrive::Trip) -> Outcome<SoulPlots> {
     let mut lines = Vec::new();
     if trip.delay > 0 {
         lines.push(Message::new("find.stand-still").arg(look::value(trip.delay.to_string())));
     }
     let trips = vec![trip];
-    Ok(Outcome::Own(Effect::Travel { lines, trips }))
+    Outcome::Own(Effect::Travel { lines, trips })
 }
