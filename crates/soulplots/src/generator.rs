@@ -1,26 +1,31 @@
 //! The generator of plot worlds: [`Blank`] as Soulshale asks for it.
 //!
 //! Worlds name it `plugin:soulplots:<area>`; the area is in `worlds.toml`, and its world has the
-//! same name. Blocks with data, such as chests and signs, stay without it: the server does not
-//! make it for blocks of a generator.
+//! same name. Blocks with data, such as chests and signs, are left out: the server does not
+//! make it for blocks of a generator. [`fresh`](crate::fresh) puts them in.
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::pos::ChunkPos;
+use soulkit_protect::State;
+use soulkit_protect_server::Wake;
 use soulkit_server::sdk::abi::slots::{GenStepMask, gen_step};
 use soulkit_server::sdk::abi::worlds::{WorldCreate, environment, world_create_flag as flag};
 use soulkit_server::sdk::slots::{self, ChunkGenerator, GenChunkView, GenWorldView};
-use soulkit_server::sdk::{self, Error, Result, Vec3, World, raw};
+use soulkit_server::sdk::{self, Error, Result, Vec3, World, WorldHandle, raw};
 use soulkit_server::{Texts, by_target};
 use soulplots_core::blank::Blank;
+use soulplots_core::schematic;
 use soulplots_core::settings::{self, AreaSettings};
 
 use crate::areas::Areas;
 use crate::files::Files;
+use crate::fresh::NewChunks;
+use crate::rights::key;
 
 /// What worlds call the generator.
 const NAME: &str = "soulplots";
@@ -32,7 +37,9 @@ pub struct Grounds {
     areas: Areas,
     texts: Arc<Texts>,
     /// By the names of their areas in lower case.
-    blanks: Mutex<BTreeMap<String, Arc<Blank>>>,
+    blanks: Mutex<BTreeMap<String, Arc<State<Blank>>>>,
+    /// Hears of new chunks if schematics have something for them.
+    new_chunks: Wake<NewChunks>,
 }
 
 impl fmt::Debug for Grounds {
@@ -45,11 +52,16 @@ impl fmt::Debug for Grounds {
 
 impl Grounds {
     /// Registers the generator. Belongs into `load`.
-    pub fn load(areas: &Areas, texts: &Arc<Texts>) -> Result<Arc<Self>> {
+    pub fn load(
+        areas: &Areas,
+        texts: &Arc<Texts>,
+        new_chunks: Wake<NewChunks>,
+    ) -> Result<Arc<Self>> {
         let grounds = Arc::new(Self {
             areas: areas.clone(),
             texts: Arc::clone(texts),
             blanks: Mutex::default(),
+            new_chunks,
         });
         if IS_POSSIBLE {
             let asked = Arc::clone(&grounds);
@@ -108,22 +120,89 @@ impl Grounds {
         let areas = self.files().areas();
         let settings = areas.get(area).filter(|_| areas.is_ground_known(area));
         let settings = settings.ok_or_else(|| Error::msg(format!("no usable area {area}")))?;
-        self.make(area, settings)
+        Ok(self.make(area, settings)?.get())
     }
 
-    fn make(&self, area: &str, settings: &AreaSettings) -> Result<Arc<Blank>> {
-        let mut blanks = self.blanks.lock().unwrap_or_else(PoisonError::into_inner);
+    /// The ground of the first area of a world, if that is in use.
+    pub fn of_world(&self, world: WorldHandle) -> Option<Arc<Blank>> {
+        let view = self.areas.get();
+        let area = view.area(*view.world(key(world))?.first()?)?;
+        Some(self.blanks().get(&area.name.to_ascii_lowercase())?.get())
+    }
+
+    /// Reads the schematics of an area again. New chunks have them from now on, and roads that are
+    /// made anew. Touches files.
+    pub fn renew(&self, area: &str) -> Result<()> {
+        let areas = self.files().areas();
+        let gone = || Error::msg(format!("no usable area {area}"));
+        let settings = areas.get(area).filter(|_| areas.is_ground_known(area));
+        let settings = settings.ok_or_else(gone)?;
+        let state = self.make(area, settings)?;
+        let next = self.build(area, settings)?;
+        if next.has_contents() {
+            self.new_chunks.wake(|_| true);
+        }
+        let set = |_: &Blank| Ok::<_, std::convert::Infallible>((next, ()));
+        let Ok(()) = state.change(&(), set);
+        Ok(())
+    }
+
+    fn blanks(&self) -> MutexGuard<'_, BTreeMap<String, Arc<State<Blank>>>> {
+        self.blanks.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn make(&self, area: &str, settings: &AreaSettings) -> Result<Arc<State<Blank>>> {
+        let mut blanks = self.blanks();
         let name = area.to_ascii_lowercase();
         if let Some(blank) = blanks.get(&name) {
             return Ok(Arc::clone(blank));
         }
-        let blank = Blank::new(area, settings, self.files().tables()?);
-        let blank = Arc::new(blank.map_err(|error| {
-            self.log(error.problem(area));
-            Error::msg(format!("the settings of area {area} are wrong"))
-        })?);
+        let blank = self.build(area, settings)?;
+        if blank.has_contents() {
+            self.new_chunks.wake(|_| true);
+        }
+        let blank = Arc::new(State::new(blank));
         blanks.insert(name, Arc::clone(&blank));
         Ok(blank)
+    }
+
+    /// The ground with its schematics. One that cannot be used is an error: without it wrong chunks
+    /// would be made.
+    fn build(&self, area: &str, settings: &AreaSettings) -> Result<Blank> {
+        let files = self.files();
+        let (tables, common) = (files.tables()?, files.settings());
+        let blank = Blank::new(area, settings, tables).map_err(|error| {
+            self.log(error.problem(area));
+            Error::msg(format!("the settings of area {area} are wrong"))
+        })?;
+        let refuse = |what: Message| {
+            self.log(settings::Areas::problem(area, None, what));
+            Error::msg(format!("a schematic of area {area} cannot be used"))
+        };
+        let folder = files.folder(&common.paths.schematics);
+        let most = common.schematics.most_bytes();
+        let designs = schematic::designs(&folder, area, tables, most);
+        let (mut designs, unknown) = designs.map_err(|(file, error)| {
+            let what = Message::new("setup.no-schematic").arg(file);
+            refuse(what.arg(schematic::explain(&error)))
+        })?;
+        if unknown > 0 {
+            let what = Message::new("setup.unknown-blocks").arg(unknown.to_string());
+            self.log(settings::Areas::problem(area, None, what));
+        }
+        designs.roads_from = common.schematics.roads_from();
+        designs.plots_from = common.schematics.plots_from();
+        blank
+            .with_designs(area, &designs, tables)
+            .map_err(|misfit| {
+                let [x, z] = misfit.size;
+                let [wide, long] = misfit.wanted;
+                let what = Message::new("setup.misfit").arg(misfit.name);
+                refuse(
+                    what.arg(format!("{x} x {z}"))
+                        .arg(format!("{wide} x {long}")),
+                )
+            })
     }
 
     /// The generator of a world. An error keeps the world from being loaded, so that no wrong
@@ -153,7 +232,8 @@ impl Grounds {
                 what.arg(world.name().to_owned()).arg(area.to_owned()),
             ));
         };
-        let blank = self.make(area, settings)?;
+        let state = self.make(area, settings)?;
+        let blank = state.get();
         let (lowest, height) = (world.min_y(), world.height().cast_signed());
         let highest = lowest + height - 1;
         if blank.heights()[0] < lowest || blank.heights()[1] > highest {
@@ -161,7 +241,7 @@ impl Grounds {
             let what = what.arg(world.name().to_owned()).arg(lowest).arg(highest);
             return Err(refuse(what));
         }
-        Ok(Box::new(Ground(blank)))
+        Ok(Box::new(Ground(state)))
     }
 
     const fn files(&self) -> &Files {
@@ -174,7 +254,7 @@ impl Grounds {
 }
 
 /// The ground of one world.
-struct Ground(Arc<Blank>);
+struct Ground(Arc<State<Blank>>);
 
 impl ChunkGenerator for Ground {
     fn steps(&self) -> GenStepMask {
@@ -188,11 +268,12 @@ impl ChunkGenerator for Ground {
     }
 
     fn step(&self, _: u32, chunks: &mut [GenChunkView<'_>]) -> Result<()> {
+        let blank = self.0.get();
         for chunk in chunks {
             let (at, lowest) = (ChunkPos::new(chunk.x(), chunk.z()), chunk.min_y());
             let (blocks, biomes) = chunk.parts();
-            self.0.write(at, lowest, blocks);
-            biomes.fill(self.0.biome().get().into());
+            blank.write(at, lowest, blocks);
+            biomes.fill(blank.biome().get().into());
         }
         Ok(())
     }

@@ -65,6 +65,20 @@ impl Shelf {
         Ok(())
     }
 
+    /// The schematic a work puts on its plots.
+    pub fn schematic(&self, number: WorkNo) -> PathBuf {
+        self.folder(number).join("schematic")
+    }
+
+    /// Copies a schematic for a work, which then does not mind what happens to the file.
+    pub fn take(&self, number: WorkNo, from: &Path) -> io::Result<()> {
+        let to = self.schematic(number);
+        fs::create_dir_all(self.folder(number))?;
+        fs::copy(from, &to)?;
+        // Not the rights of the other file: one that is read-only could not be synced.
+        File::open(to)?.sync_all()
+    }
+
     /// The ground of a place.
     pub fn open(
         &self,

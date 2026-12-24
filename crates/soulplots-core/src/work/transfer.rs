@@ -62,7 +62,7 @@ pub fn shape_at(area: &Area, id: PlotId) -> u64 {
 
 impl View {
     /// What the ids of beings are made of. No two works have the same.
-    fn seed(&self, asked: Asked) -> u64 {
+    pub(super) fn seed(&self, asked: Asked) -> u64 {
         asked.now_ms.cast_unsigned() ^ u64::from(self.next_work().0).rotate_right(20)
     }
 

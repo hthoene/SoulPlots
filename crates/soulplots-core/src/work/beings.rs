@@ -8,10 +8,13 @@ use souledit_core::op::{EntityOperation, Within};
 use souledit_core::world::Entity;
 use soulkit::pos::BlockBox;
 
-use super::repaint::Repaint;
-use super::site::{Columns, Scope, Site};
+use super::repaint::{HEIGHTS, Repaint};
+use super::site::{Columns, Scope, Site, around};
+use crate::blank::{Blank, is_from_design};
+use crate::grid::Plan;
 
-/// Removes all beings but players from the columns that are written as a whole.
+/// Removes all beings but players from the columns that are written as a whole, and puts those of
+/// schematics there.
 #[derive(Debug)]
 pub(super) struct Leaving {
     site: Arc<Site>,
@@ -19,21 +22,40 @@ pub(super) struct Leaving {
     within: BlockBox,
     /// Only in these chunks; `None` for all.
     chunks: Option<BTreeSet<[i32; 2]>>,
+    /// Only those from schematics go: the ground becomes part of a plot.
+    keeps_others: bool,
+    coming: Vec<Entity>,
     found: Vec<Entity>,
 }
 
 impl Leaving {
-    pub const fn new(
+    pub fn new(
         site: Arc<Site>,
+        blank: &Blank,
         scope: Scope,
-        within: BlockBox,
         chunks: Option<BTreeSet<[i32; 2]>>,
+        keeps_others: bool,
     ) -> Self {
+        let within = around(&site.chunks(scope), HEIGHTS[0], HEIGHTS[1]);
+        let near = Plan {
+            min: [within.min().x, within.min().z],
+            max: [within.max().x, within.max().z],
+        };
+        let coming = blank.beings(&near, |at| {
+            let chunk = at.section().chunk();
+            let is_asked = |only: &BTreeSet<_>| only.contains(&[chunk.x, chunk.z]);
+            let column = site.column(at.x, at.z);
+            chunks.as_ref().is_none_or(is_asked)
+                && Repaint::is_whole(scope, column)
+                && blank.cover(at.x, at.z) == column.now
+        });
         Self {
             site,
             scope,
             within,
             chunks,
+            keeps_others,
+            coming,
             found: Vec::new(),
         }
     }
@@ -60,11 +82,12 @@ impl EntityOperation for Leaving {
             let columns = chunks.entry([chunk.x, chunk.z]);
             let columns = columns.or_insert_with(|| self.site.columns(chunk));
             Repaint::is_whole(self.scope, columns.of(entity.block()))
+                && (!self.keeps_others || is_from_design(entity))
         });
         Ok(found)
     }
 
     fn added(&mut self) -> Result<Vec<Entity>, RecordError> {
-        Ok(Vec::new())
+        Ok(std::mem::take(&mut self.coming))
     }
 }

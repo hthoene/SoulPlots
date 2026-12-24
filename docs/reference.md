@@ -14,21 +14,23 @@ How many plots a player can have, a permission such as `soulplots.plot.5` says.
 
 `/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
 
-### `/plot [plot] claim`
+### `/plot [plot] claim [schematic]`
 
-Claims the plot you are on, if nobody owns it.
+Claims the plot you are on, if nobody owns it. If the area offers schematics, one can be named.
 
 - Also: `/plot c`
 - `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `schematic` – the name of a schematic this area offers
 - Permission: `soulplots.claim`
 - Only for players in the game
 
-### `/plot auto [size]`
+### `/plot auto [size] [schematic]`
 
 Claims the next plot nobody owns. With 2,2 behind it four at once, joined to one.
 
 - Also: `/plot a`
 - `size` – how many plots in x and z, such as 2,2
+- `schematic` – the name of a schematic this area offers
 - Permission: `soulplots.auto`
 - Only for players in the game
 
@@ -129,6 +131,62 @@ Swaps two plots with everything that belongs to them.
 Agrees to what you were asked last.
 
 - Permission: `soulplots.confirm`
+
+## Schematics and downloads
+
+The files lie in the folder of the plugin, the settings below `paths` say where.
+
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+
+### `/plot schematic [page]`
+
+Lists all schematics.
+
+- Also: `/plot sch`, `/plot schem`
+- `page` – a whole number from 1 to 100000
+- Permission: `soulplots.schematic`
+
+### `/plot [plot] schematic save`
+
+Saves a plot as a schematic, named after its area, id and owner.
+
+- Also: `/plot sch save`, `/plot schem save`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.schematic.save`
+
+### `/plot [plot] schematic paste <name>`
+
+Puts a schematic on a plot. What sticks out beyond the plot is left out.
+
+- Also: `/plot sch paste`, `/plot schem paste`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `name` – the name of a schematic, such as house.schem
+- Permission: `soulplots.schematic.paste`
+
+### `/plot schematic list [page]`
+
+Lists all schematics.
+
+- Also: `/plot sch list`, `/plot schem list`
+- `page` – a whole number from 1 to 100000
+- Permission: `soulplots.schematic.list`
+
+### `/plot schematic saveall <area>`
+
+Saves all plots of an area as schematics.
+
+- Also: `/plot sch saveall`, `/plot schem saveall`, `/plot schematic exportall`, `/plot exportall`
+- `area` – the name of an area or of its world
+- Permission: `soulplots.schematic.saveall`
+
+### `/plot [plot] download [form]`
+
+Writes a plot into a file to take home.
+
+- Also: `/plot dl`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `form` – one of: schematic, world
+- Permission: `soulplots.download`
 
 ## Backups
 
@@ -516,6 +574,45 @@ Shows what was written about the plot. With delete and a number, or with clear, 
 - `number` – a whole number from 1 to 100000
 - Permission: `soulplots.inbox`
 
+## Roads from schematics
+
+Saved roads are in new chunks at once. Old ones are made anew only by these commands.
+
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+
+### `/plot createroadschematic`
+
+Saves the road west of the plot you are on and the crossing beside it. All roads of new chunks look like them.
+
+- Also: `/plot crs`
+- Permission: `soulplots.createroadschematic`
+- Only for players in the game
+
+### `/plot debugroadregen <near> [height]`
+
+Makes the roads beside the plot you are on anew, or those of the region, to try them out. The number says how many layers of air come above them.
+
+- `near` – one of: plot, region
+- `height` – a whole number from 0 to 4096
+- Permission: `soulplots.debugroadregen`
+- Only for players in the game
+
+### `/plot regenallroads <area> [height]`
+
+Makes all roads and walls of an area anew. The number says how many layers of air come above them.
+
+- Also: `/plot rgar`
+- `area` – the name of an area or of its world
+- `height` – a whole number from 0 to 4096
+- Permission: `soulplots.regenallroads`
+
+### `/plot regenallroads stop`
+
+Leaves the roads that are still to be made anew as they are.
+
+- Also: `/plot rgar stop`
+- Permission: `soulplots.regenallroads`
+
 ## Administration
 
 `/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
@@ -557,6 +654,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.command.delete` | operators | Giving up other people's plots |
 | `soulplots.admin.command.deny` | operators | Denying players on other people's plots |
 | `soulplots.admin.command.done` | operators | Marking other people's plots as done |
+| `soulplots.admin.command.download` | operators | Downloading other people's plots, and those that are not done |
 | `soulplots.admin.command.kick` | operators | Bringing players off other people's plots |
 | `soulplots.admin.command.merge` | operators | Joining other people's plots |
 | `soulplots.admin.command.merge.other.offline` | operators | Joining with other people's plots while they are not there |
@@ -564,6 +662,9 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.command.rate` | operators | Deleting the ratings of a plot by `purge` |
 | `soulplots.admin.command.reload` | operators | `/plot reload` |
 | `soulplots.admin.command.remove` | operators | Taking players off the lists of other people's plots |
+| `soulplots.admin.command.schematic` | operators | Choosing any schematic the area offers for a new plot |
+| `soulplots.admin.command.schematic.paste` | operators | Putting schematics on other people's plots |
+| `soulplots.admin.command.schematic.save` | operators | Saving other people's plots as schematics |
 | `soulplots.admin.command.set` | operators | Changing the blocks of other people's plots |
 | `soulplots.admin.command.setbiome` | operators | Changing the biome of other people's plots |
 | `soulplots.admin.command.sethome` | operators | Saying where one arrives at other people's plots |
@@ -609,6 +710,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.buy` | operators | `/plot buy` |
 | `soulplots.caps` | operators | `/plot caps` |
 | `soulplots.claim` | operators | `/plot claim` |
+| `soulplots.claim.<schematic>` | operators | Choosing this schematic for a new plot, if the area offers it |
 | `soulplots.clear` | operators | `/plot clear` |
 | `soulplots.comment` | operators | `/plot comment` |
 | `soulplots.comments.notifications.enabled` | operators | Hearing on the own plot how many comments are new (`comment-notifier`) |
@@ -616,12 +718,16 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.confirm.bypass` | operators | Never being asked before something is destroyed |
 | `soulplots.continue` | operators | `/plot continue` |
 | `soulplots.copy` | operators | `/plot copy` |
+| `soulplots.createroadschematic` | operators | `/plot createroadschematic` |
+| `soulplots.debugroadregen` | operators | `/plot debugroadregen` |
 | `soulplots.delete` | operators | `/plot delete` |
 | `soulplots.deny` | operators | `/plot deny` |
 | `soulplots.deny.<number>` | operators | How many players one can deny on a plot; `*` for no limit |
 | `soulplots.deny.everyone` | operators | Denying `*`, which is everybody |
 | `soulplots.dislike` | operators | `/plot dislike` |
 | `soulplots.done` | operators | `/plot done` |
+| `soulplots.download` | operators | `/plot download` |
+| `soulplots.download.world` | operators | Downloading a plot as a small world, which is not possible yet |
 | `soulplots.flag` | operators | `/plot flag` |
 | `soulplots.flag.add` | operators | `/plot flag add` |
 | `soulplots.flag.info` | operators | `/plot flag info` |
@@ -659,7 +765,13 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.projectile.other` | operators | Shooting and throwing on other people's plots |
 | `soulplots.projectile.unowned` | operators | Shooting and throwing on plots without an owner |
 | `soulplots.rate` | operators | `/plot rate` |
+| `soulplots.regenallroads` | operators | `/plot regenallroads`, `/plot regenallroads stop` |
 | `soulplots.remove` | operators | `/plot remove` |
+| `soulplots.schematic` | operators | `/plot schematic` |
+| `soulplots.schematic.list` | operators | `/plot schematic list` |
+| `soulplots.schematic.paste` | operators | `/plot schematic paste` |
+| `soulplots.schematic.save` | operators | `/plot schematic save` |
+| `soulplots.schematic.saveall` | operators | `/plot schematic saveall` |
 | `soulplots.set` | operators | `/plot set` |
 | `soulplots.set.<component>` | operators | Changing this part of a plot, such as `soulplots.set.floor` |
 | `soulplots.set.biome` | operators | `/plot setbiome` |
@@ -852,6 +964,7 @@ Plots their owner has marked with /plot done.
 | `required-for-ratings` | `false` | Whether only such plots can be rated. |
 | `counts-towards-limit` | `true` | Whether they count towards the number of plots a player can have. |
 | `restrict-building` | `false` | Whether nobody can build any more on them. |
+| `required-for-download` | `false` | Whether players can download only such plots. |
 
 ### `[ratings]`
 
@@ -996,6 +1109,36 @@ Backups of plots: their blocks with contents, biomes and beings. Players bring t
 | `delete-on-unclaim` | `true` | Whether backups go when their plot is deleted or loses its owner. false: whoever claims it next can bring them back. |
 | `keep-deleted-hours` | `24` | Hours for which admins with the permission soulplots.admin.backup.other can still bring them back then. 0: they are deleted at once. |
 
+### `[schematics]`
+
+Files with buildings: .schem and .nbt.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `paste-on-top` | `true` | Whether a schematic begins at the height of the plot's floor. false: at the lowest layer that is not bedrock. One as tall as the whole area begins at its bottom in any case. |
+| `paste-road-on-top` | `true` | Whether schematics of roads begin at the height of the plots' floor, or of the road if that is lower. false: at the lowest layer that is not bedrock, so that they need the whole road below its surface. Takes effect after a restart. |
+| `use-wall-in-road-schem-height` | `false` | Whether the wall counts for that as well if it is lower. Takes effect after a restart. |
+| `paste-mismatches` | `true` | Whether schematics can be put on plots that have not their size. What is beyond the plot is left out. |
+| `max-megabytes` | `64` | Megabytes a schematic may take in the memory, and those of an area's roads together. |
+
+### `[paths]`
+
+Folders, below that of SoulPlots or as whole paths.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `schematics` | `"schematics"` | Schematics, also those of roads in GEN_ROAD_SCHEMATIC. |
+| `downloads` | `"downloads"` | What /plot download writes. |
+
+### `[downloads]`
+
+What /plot download tells the player.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `address` | `""` | Where a web server offers the folder of downloads, such as "https://example.org/plots/". The name of the file, which nobody can guess, comes behind it. "": the name of the file is told alone. |
+| `keep-days` | `30` | Days until files in that folder are deleted. 0: never. |
+
 ### `[area-defaults]`
 
 What shapes the ground (plot, wall, road, and the heights of generation) cannot change any more once the world exists: new chunks would not fit the old ones. Therefore it is written into the section of each area when its world is made. Everything else can change at any time.
@@ -1098,6 +1241,17 @@ Each one is a number, or a formula such as "100 \* {plots}", where {plots} is th
 | `claim` | `100` | What a plot costs. |
 | `merge` | `100` | What joining costs, for each plot that is joined. |
 | `sell` | `100` | What its owner gets for each plot given up. |
+
+### `[area-defaults.schematic]`
+
+Schematics on new plots. They lie in the folder of schematics, and are given here by their names.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `on_claim` | `false` | Whether each plot gets a schematic when it is claimed. Not those of /plot auto 2,2, which are joined at once. |
+| `file` | `""` | That schematic. |
+| `specify_on_claim` | `false` | Whether players can choose one of those below with /plot claim \<schematic>. Each needs the permission soulplots.claim.\<schematic>. |
+| `schematics` | `[]` | The schematics to choose from. |
 
 ### `[area-defaults.strict]`
 
@@ -1214,6 +1368,17 @@ Each one is a number, or a formula such as "100 \* {plots}", where {plots} is th
 | `claim` | `100` | What a plot costs. |
 | `merge` | `100` | What joining costs, for each plot that is joined. |
 | `sell` | `100` | What its owner gets for each plot given up. |
+
+### `[schematic]`
+
+Schematics on new plots. They lie in the folder of schematics, and are given here by their names.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `on_claim` | `false` | Whether each plot gets a schematic when it is claimed. Not those of /plot auto 2,2, which are joined at once. |
+| `file` | `""` | That schematic. |
+| `specify_on_claim` | `false` | Whether players can choose one of those below with /plot claim \<schematic>. Each needs the permission soulplots.claim.\<schematic>. |
+| `schematics` | `[]` | The schematics to choose from. |
 
 ### `[strict]`
 

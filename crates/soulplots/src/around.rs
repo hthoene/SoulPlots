@@ -7,12 +7,12 @@ use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulkit_protect::catalog::Catalog;
 use soulkit_server::sdk::{
-    self, Key, OfflinePlayer, Owner, Player, PlayerView, Uuid, Vec3, World, scheduler,
+    self, Key, OfflinePlayer, Owner, Player, PlayerView, Uuid, Vec3, World, WorldHandle, scheduler,
 };
 use soulkit_server::{PlayerData, Reply, worlds};
 use soulplots_commands::access::Spot;
 use soulplots_commands::{
-    Bank, BeingsAnswer, BiomeAnswer, Change, Edit, Renewed, Saved, Server, Stand,
+    Bank, BeingsAnswer, BiomeAnswer, Change, Edit, Renewed, Saved, Schematics, Server, Stand,
 };
 use soulplots_core::backup::Backup;
 use soulplots_core::blank::Levels;
@@ -20,15 +20,16 @@ use soulplots_core::flag::StateTable;
 use soulplots_core::grid::{Plan, PlotId};
 use soulplots_core::profile::Profile;
 use soulplots_core::set::Place;
-use soulplots_core::view::{AreaNo, Here, View, WorldKey};
+use soulplots_core::view::{AreaNo, Here, View, WorkNo, WorldKey};
 use soulplots_core::work::Tables;
 
 use crate::areas::Areas;
 use crate::bank::Till;
 use crate::borders::Borders;
 use crate::handler::caps;
+use crate::library::Library;
 use crate::rights::key;
-use crate::{files, nodes};
+use crate::{files, nodes, regions};
 
 /// Everything commands ask for.
 #[derive(Clone)]
@@ -37,6 +38,7 @@ pub struct Around {
     pub players: PlayerData<Profile>,
     pub till: Arc<Till>,
     pub borders: Borders,
+    pub library: Library,
     /// Whether operators have all permissions by themselves.
     pub op_permissions: bool,
 }
@@ -153,6 +155,24 @@ impl Server for Around {
         let all = works.map(|works| works.backups().list(area, id));
         let all = all.unwrap_or_else(|| Ok(Vec::new()));
         all.map_err(|error| error.to_string())
+    }
+
+    fn schematics(&self) -> &dyn Schematics {
+        &self.library
+    }
+
+    fn regions(&self, area: AreaNo) -> Option<Vec<Plan>> {
+        let world = self.areas.get().world_of(area)?;
+        let regions = regions::of(WorldHandle {
+            index: world.index,
+            generation: world.generation,
+        });
+        regions.inspect_err(|e| sdk::error!("{e}")).ok()
+    }
+
+    fn is_running(&self, work: WorkNo) -> bool {
+        let works = self.areas.works();
+        works.is_some_and(|works| works.is_running(work))
     }
 
     fn has_item(&self, name: &str) -> bool {

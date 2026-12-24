@@ -16,7 +16,7 @@ use soulkit::pos::{ChunkPos, SectionPos};
 use soulplots_core::view::WorkNo;
 use soulplots_core::work::{Left, Work};
 
-use super::Works;
+use super::{Works, roads};
 
 /// The chunks a work has changed at a place since the server runs, also in attempts that failed.
 #[derive(Clone, Debug, Default)]
@@ -160,7 +160,8 @@ impl Listener for Follow {
     fn finished(&mut self, summary: &Summary) {
         let end = match &summary.end {
             // Those that are not there would stay as they were.
-            End::Done if summary.not_loaded > 0 => {
+            // There are no roads yet where the world is not made.
+            End::Done if summary.not_loaded > 0 && roads::part(&self.run.work).is_none() => {
                 Over::Failed(format!("{} chunks could not be loaded", summary.not_loaded))
             }
             End::Done => Over::Done,

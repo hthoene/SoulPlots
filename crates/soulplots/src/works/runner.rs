@@ -20,6 +20,7 @@ use soulplots_core::backup::Backups;
 use soulplots_core::blank::{Blank, Levels};
 use soulplots_core::grid::{Grid, PlotId};
 use soulplots_core::plot::Plot;
+use soulplots_core::schematic::{self, Name};
 use soulplots_core::settings;
 use soulplots_core::store::Closed;
 use soulplots_core::view::{Area, View, WorkNo, WorldKey};
@@ -27,7 +28,7 @@ use soulplots_core::work::{self, Job, Keeper, Materials, SignText, Which, Work};
 
 use super::listener::{Changed, Follow, Over, Run};
 use super::shelf::Shelf;
-use super::{Topic, guests};
+use super::{Topic, guests, roads};
 use crate::areas::Areas;
 use crate::files;
 use crate::generator::Grounds;
@@ -197,14 +198,18 @@ impl Works {
             }
         }
         self.clean(&mut folders, view);
+        let mut works = view.works().iter();
+        let running = works
+            .find(|(number, work)| roads::part(work).is_some() && self.is_running(*number))
+            .map(|(_, work)| &**work);
         let mut busy: BTreeMap<&str, HashSet<PlotId>> = BTreeMap::new();
         for (number, work) in view.works().iter() {
-            let phase = self.state().known.get(&number).map(|known| known.phase);
-            if phase == Some(Phase::Settled) {
+            let phase = self.phase(number);
+            if phase == Some(Phase::Settled) || roads::part(work).is_some() {
                 continue;
             }
             // Works that touch each other go one after another, also those that lock nothing.
-            let mut is_free = true;
+            let mut is_free = !running.is_some_and(|roads| roads::meet(view, work, roads));
             for place in work.places() {
                 let busy = busy.entry(&*place.area).or_default();
                 is_free &= !place.lots.iter().any(|(id, _)| busy.contains(id));
@@ -214,43 +219,63 @@ impl Works {
                 busy.extend(place.lots.iter().flat_map(|&(id, _)| around(id)));
             }
             let is_waiting = phase.is_none_or(|phase| phase == Phase::Waiting);
-            let is_there = work
-                .places()
-                .all(|place| self::place(view, place).is_some());
-            if !is_free || !is_waiting || !is_there || free == [0, 0] {
+            if !is_free || !is_waiting || !is_there(view, work) || free == [0, 0] {
                 continue;
             }
             if !work.is_prepared {
                 let known = folders.works.as_mut();
                 known.map(|works| works.insert(number));
             }
-            let edits = self.edits_for(view, number, work);
-            let size: u64 = edits.iter().flatten().map(|edit| edit.job.size).sum();
-            let is_large = size > SMALL;
-            let left = &mut free[usize::from(is_large)];
-            if *left == 0 {
-                continue;
-            }
-            *left -= 1;
-            let count = edits.as_ref().map_or(0, Vec::len);
-            let run = Run::new(self.clone(), number, Arc::clone(work), count);
-            let changed = {
-                let mut state = self.state();
-                if state.is_stopped {
-                    return;
-                }
-                let known = state.known(number);
-                (known.phase, known.is_large) = (Phase::Running, is_large);
-                known.run = Some(Arc::clone(&run));
-                known.changed.clone()
+            self.start(view, number, work, &mut free);
+        }
+        if running.is_none() {
+            let is_over = |number| {
+                let phase = self.phase(number);
+                matches!(phase, Some(Phase::Settled | Phase::Failed))
             };
-            // What is saved while it runs need not be done again.
-            self.0.wake.wake(|topic| topic == Topic::Saved);
-            match edits {
-                Err(error) => self.failed(&run, &error.to_string(), true),
-                Ok(edits) if edits.is_empty() => self.ended(&run),
-                Ok(edits) => self.begin(&run, edits, &changed),
+            if let Some((number, work)) = roads::next(view, is_over) {
+                self.start(view, number, work, &mut free);
             }
+        }
+    }
+
+    fn phase(&self, number: WorkNo) -> Option<Phase> {
+        self.state().known.get(&number).map(|known| known.phase)
+    }
+
+    /// Whether the roads of a work are being made now.
+    pub fn is_running(&self, number: WorkNo) -> bool {
+        self.phase(number) == Some(Phase::Running)
+    }
+
+    /// Begins the next part of a work if there is room for its size.
+    fn start(&self, view: &View, number: WorkNo, work: &Arc<Work>, free: &mut [usize; 2]) {
+        let edits = self.edits_for(view, number, work);
+        let size: u64 = edits.iter().flatten().map(|edit| edit.job.size).sum();
+        let is_large = size > SMALL;
+        let left = &mut free[usize::from(is_large)];
+        if *left == 0 {
+            return;
+        }
+        *left -= 1;
+        let count = edits.as_ref().map_or(0, Vec::len);
+        let run = Run::new(self.clone(), number, Arc::clone(work), count);
+        let changed = {
+            let mut state = self.state();
+            if state.is_stopped {
+                return;
+            }
+            let known = state.known(number);
+            (known.phase, known.is_large) = (Phase::Running, is_large);
+            known.run = Some(Arc::clone(&run));
+            known.changed.clone()
+        };
+        // What is saved while it runs need not be done again.
+        self.0.wake.wake(|topic| topic == Topic::Saved);
+        match edits {
+            Err(error) => self.failed(&run, &error.to_string(), true),
+            Ok(edits) if edits.is_empty() => self.ended(&run),
+            Ok(edits) => self.begin(&run, edits, &changed),
         }
     }
 
@@ -293,6 +318,14 @@ impl Works {
             shelf.begin(number).map_err(|error| wrong(&error))?;
         }
         let tables = self.0.areas.files().tables()?;
+        let settings = self.settings().schematics.clone();
+        let mut schematic = None;
+        if work.is_prepared && matches!(work.order, work::Order::Paste { .. }) {
+            let path = shelf.schematic(number);
+            let loaded = schematic::load(&path, tables, settings.most_bytes());
+            let loaded = loaded.map_err(|error| wrong(&error))?;
+            schematic = Some((loaded.clip, settings.plots_from()));
+        }
         let mut edits = Vec::new();
         for which in PLACES {
             let place = work.place(which);
@@ -301,7 +334,10 @@ impl Works {
             };
             let blank = self.blank(area)?;
             let sign = |plot: &Plot| self.sign(plot);
-            let with = self.materials(&blank, &sign)?;
+            let with = Materials {
+                schematic: schematic.clone(),
+                ..self.materials(&blank, &sign)?
+            };
             let mut keeper = None;
             let job = if work.is_prepared {
                 let open = |which| shelf.open(number, which, tables);
@@ -333,7 +369,7 @@ impl Works {
     }
 
     /// The untouched ground of an area.
-    pub(super) fn blank(&self, area: &Area) -> Result<Arc<Blank>> {
+    pub fn blank(&self, area: &Area) -> Result<Arc<Blank>> {
         self.0.grounds.blank(&area.name)
     }
 
@@ -357,10 +393,11 @@ impl Works {
             tables: self.0.areas.files().tables()?,
             continues_walls: self.settings().general.merge_replace_wall,
             sign,
+            schematic: None,
         })
     }
 
-    pub(super) fn areas(&self) -> &Areas {
+    pub fn areas(&self) -> &Areas {
         &self.0.areas
     }
 
@@ -389,7 +426,8 @@ impl Works {
             Err(error) => return self.failed(run, &error.to_string(), false),
         };
         // One report is enough, whatever the other edits do.
-        let mut next = self.first_report();
+        let is_road = roads::part(&run.work).is_some();
+        let mut next = self.first_report().filter(|_| !is_road);
         for edit in edits {
             let recorder: Box<dyn Recorder> = match edit.keeper {
                 Some(keeper) => Box::new(keeper),
@@ -403,9 +441,11 @@ impl Works {
             let (engine, run) = (engine.clone(), Arc::clone(run));
             let again = Arc::clone(&run);
             let task = move |ctx: &Ctx<'_>| {
-                let place = run.work.place(which).filter(|_| run.work.order.locks());
-                let closed = place.map(|place| guests::close_menus(ctx, place, &grid, world));
-                if let Some(Err(error)) = closed {
+                let work = &run.work;
+                let place = work.place(which).filter(|_| work.order.locks());
+                let parts = place.map(|place| guests::plans(work, place, &grid));
+                let closed = guests::close_menus(ctx, &parts.unwrap_or_default(), world);
+                if let Err(error) = closed {
                     // Somebody could take things out that are written down already.
                     let why = format!("menus cannot be closed: {error}");
                     run.works.over(&run, Over::Failed(why));
@@ -423,8 +463,8 @@ impl Works {
                     entities: job.beings,
                     limit: None,
                     // Without that a chunk nobody has seen would later come without the joined
-                    // roads.
-                    generate: true,
+                    // roads. Those of a whole world would never end with it.
+                    generate: !is_road,
                     allowed: None,
                     breaker: None,
                     recorder: Some(recorder),
@@ -443,7 +483,8 @@ impl Works {
         }
     }
 
-    pub(super) fn edits(&self) -> Result<&Edits> {
+    /// The engine, for what else happens on the ground.
+    pub fn edits(&self) -> Result<&Edits> {
         if let Some(edits) = self.0.edits.get() {
             return Ok(edits);
         }
@@ -503,6 +544,10 @@ impl Works {
         let tables = self.0.areas.files().tables();
         let tables = tables.map_err(|error| (error.to_string(), false));
         let settings = self.settings();
+        let taken = self.take_schematic(run, &settings);
+        if let Err(why) = taken {
+            return self.failed(run, &why, true);
+        }
         let is_ready = tables.and_then(|tables| {
             let when = (&settings.backup, files::now_ms());
             let ready = shelf.prepare(number, work, when, tables);
@@ -541,6 +586,23 @@ impl Works {
         }
     }
 
+    /// Takes the file of a schematic along, if the work has one.
+    fn take_schematic(
+        &self,
+        run: &Run,
+        settings: &settings::Settings,
+    ) -> std::result::Result<(), String> {
+        let work::Order::Paste { file, .. } = &run.work.order else {
+            return Ok(());
+        };
+        let name = Name::parse(file).map_err(|_| format!("{file} is no name of a schematic"))?;
+        let folder = self.0.areas.files().folder(&settings.paths.schematics);
+        let name = name.find(&folder);
+        let name = name.ok_or_else(|| format!("there is no schematic {file}"))?;
+        let taken = self.0.shelf.take(run.number, &name.below(&folder));
+        taken.map_err(|error| format!("{file}: {error}"))
+    }
+
     /// An attempt has come to nothing. `is_hopeless`: another one would as well.
     fn failed(&self, run: &Arc<Run>, why: &str, is_hopeless: bool) {
         let (number, work) = (run.number, &run.work);
@@ -566,6 +628,10 @@ impl Works {
             is_last
         };
         error!("work {} in area {}: {why}", number.0, work.at.area);
+        if is_last && roads::part(work).is_some() {
+            self.say(work, Message::new("work.roads-failed").tone(Tone::Error));
+            return self.look();
+        }
         if is_last {
             let key = if can_end {
                 "work.given-up"
@@ -621,6 +687,8 @@ impl Works {
             work::Order::Move { .. } => "work.moved",
             work::Order::Swap { .. } => "work.swapped",
             work::Order::Load { .. } => "work.loaded",
+            work::Order::Paste { .. } => "work.pasted",
+            work::Order::Roads { .. } => return self.roads_done(&run.work),
             // What the player was told at once is all of it.
             work::Order::Save | work::Order::Release | work::Order::Frame | work::Order::Signs => {
                 return;
@@ -632,16 +700,19 @@ impl Works {
     fn lift(&self, work: &Arc<Work>) -> Result<()> {
         let view = self.0.areas.get();
         for which in PLACES {
-            let place = work.place(which).filter(|_| work.order.locks());
-            let Some((area, world)) = place.and_then(|place| self::place(&view, place)) else {
+            let Some(place) = work.place(which) else {
                 continue;
             };
-            let (grid, work) = (*area.plots.grid(), Arc::clone(work));
-            let areas = self.0.areas.clone();
-            let task = move |ctx: &Ctx<'_>| match work.place(which) {
-                Some(place) => guests::lift(ctx, place, &grid, world, areas.files().tables()?),
-                None => Ok(()),
+            let Some((area, world)) = self::place(&view, place) else {
+                continue;
             };
+            let parts = guests::plans(work, place, area.plots.grid());
+            if parts.is_empty() {
+                continue;
+            }
+            let areas = self.0.areas.clone();
+            let task =
+                move |ctx: &Ctx<'_>| guests::lift(ctx, &parts, world, areas.files().tables()?);
             scheduler::run_on(Owner::World(world), 0, task)?;
         }
         Ok(())
@@ -817,6 +888,12 @@ fn place<'a>(view: &'a View, place: &work::Place) -> Option<(&'a Area, WorldHand
         generation: world.generation,
     };
     Some((area, world))
+}
+
+/// Whether all places of a work are there.
+pub fn is_there(view: &View, work: &Work) -> bool {
+    let mut places = work.places();
+    places.all(|place| self::place(view, place).is_some())
 }
 
 /// The name of a world with plots.

@@ -6,7 +6,9 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::Arc;
 
-use soulkit::config::{self, Choice, Id, Named, Rule, Section as _, Switch, Table, Text, Whole};
+use soulkit::config::{
+    self, Choice, Id, List, Named, Rule, Section as _, Switch, Table, Text, Whole,
+};
 use soulkit::files::{self, Problem};
 use soulkit::message::{Message, Tone};
 use soulkit::settings;
@@ -16,8 +18,9 @@ use soulkit_protect::effect::GameMode;
 use super::social::AreaEconomy;
 use crate::flag::{Defaults, Flag, Flags, Reading, Value, Wrong};
 use crate::grid::{Grid, MAX_SIZE};
+use crate::schematic::Name;
 use crate::store::Planned;
-use crate::view::{Arrival, Chat, Origins, Rules, Strict};
+use crate::view::{Arrival, Chat, OnClaim, Origins, Rules, Strict};
 
 /// The name of the file.
 const FILE: &str = "worlds.toml";
@@ -62,7 +65,7 @@ const GROUND: [&str; 15] = [
 ];
 /// All other settings and tables of an area. They can change at any time, and a mistake in one
 /// does no harm to the ground. Any other key may be a mistyped one of the ground.
-const RULES: [&str; 18] = [
+const RULES: [&str; 19] = [
     "natural_mob_spawning",
     "mob_spawner_spawning",
     "misc_spawn_unowned",
@@ -71,6 +74,7 @@ const RULES: [&str; 18] = [
     "event",
     "economy",
     "strict",
+    "schematic",
     "plot.create_signs",
     "plot.sign_material",
     "wall.block_claimed",
@@ -105,6 +109,7 @@ settings! {
         chat: AreaChat,
         event: Events,
         economy: AreaEconomy,
+        schematic: ClaimSettings,
         strict: StrictSettings,
     }
 }
@@ -210,6 +215,23 @@ settings! {
         default: Arrival = Arrival::Side => ArrivalRule,
         /// For everybody else.
         nonmembers: Arrival = Arrival::Side => ArrivalRule,
+    }
+}
+
+settings! {
+    /// Schematics on new plots. They lie in the folder of schematics, and are given here by their names.
+    #[underscores]
+    pub struct ClaimSettings {
+        /// Whether each plot gets a schematic when it is claimed. Not those of /plot auto 2,2, which are
+        /// joined at once.
+        on_claim: bool = false => Switch,
+        /// That schematic.
+        file: String = String::new() => Text,
+        /// Whether players can choose one of those below with /plot claim <schematic>. Each needs the
+        /// permission soulplots.claim.<schematic>.
+        specify_on_claim: bool = false => Switch,
+        /// The schematics to choose from.
+        schematics: Vec<String> = Vec::new() => List(Text, 1000),
     }
 }
 
@@ -340,6 +362,14 @@ impl AreaSettings {
             let what = what.arg(world.min_height).arg(BUILDING.1);
             wrong.push(("world.max_height".to_owned(), what));
         }
+        let schematic = &self.schematic;
+        let names = schematic.schematics.iter().map(|name| ("schematics", name));
+        let names = names.chain([("file", &schematic.file)]);
+        for (key, name) in names.filter(|(_, name)| !name.is_empty()) {
+            if let Err(what) = Name::parse(name) {
+                wrong.push((format!("schematic.{key}"), what));
+            }
+        }
         let spawn = &self.event.spawn;
         let origins = [
             (self.natural_mob_spawning, Origin::Nature),
@@ -372,6 +402,15 @@ impl AreaSettings {
                 home: self.home.default,
                 guest_home: self.home.nonmembers,
                 prices: self.economy.prices().map(Arc::new),
+                schematic: Arc::new(OnClaim {
+                    always: (schematic.on_claim && !schematic.file.is_empty())
+                        .then(|| schematic.file.clone()),
+                    choice: if schematic.specify_on_claim {
+                        schematic.schematics.clone()
+                    } else {
+                        Vec::new()
+                    },
+                }),
             })
         } else {
             Err(wrong)
