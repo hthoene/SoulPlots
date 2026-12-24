@@ -134,7 +134,7 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 
 - **Plot data cannot be read at the start:** all areas are closed. Nobody may build or claim, admins neither, because nobody can say whose the plots are; a message says so, and the damaged file is not written over. The original starts with what it could load **[A]**; then plots look unowned and can be claimed by strangers. That is loss of data, so we deviate.
 - **An area's settings are faulty:** that area is closed the same way; the console names file, key and line. Its world still generates only if everything that shapes the ground could be read; otherwise the world is not started, so that no wrong chunks are written.
-- **An unknown flag** in the data is kept and shown as unknown.
+- **An unknown flag** in the data is kept. In the settings of an area it is kept, too, without effect, and named on the console; it closes nothing, because it may be that of another plugin.
 - **`/plot reload` with a faulty file:** the old settings stay in force.
 - **An error inside SoulPlots while deciding** means "refused", as Soulshale treats a failed handler.
 

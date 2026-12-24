@@ -135,6 +135,7 @@
   "soulplots.flag.remove.unset": "The flag %s is not set on this plot.",
   "soulplots.flag.set.help": "Gives a flag a value.",
   "soulplots.flag.similar": "Did you mean %s?",
+  "soulplots.flag.too-large": "The flag %s has too much to say. Flags of other plugins have room for %s KB on a plot.",
   "soulplots.flag.too-many": "A flag can have at most %s entries.",
   "soulplots.flag.unknown": "There is no flag %s.",
   "soulplots.flag.unknown-block": "There is no block %s.",

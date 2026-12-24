@@ -10,7 +10,7 @@ How players got around plots, and what SoulPlots does about each. Collected on 2
 
 | # | Trick | Seen | Answer |
 |---|---|---|---|
-| 1 | Pistons pull or push the wall away, with slime, too | [1483], [1283], 2016; [2103], 2018; [3716], 2022, open | Stopped, §6: every moved block is asked, not only the piston. |
+| 1 | Pistons pull or push the wall away, with slime, too | [1483], [1283], 2016; [2103], 2018; [3716], 2022, open | Stopped, §6: every moved block is asked, not only the piston |
 | 2 | Place pistons that are extended already or have no head | [1484], 2016; [2729], 2020 | Stopped, §6. Headless pistons: Soulshale's `exploits.headless-pistons`, off in its default profile |
 | 3 | Bed, door or double chest with one half on the wall | [3483], 2022 | Stopped, §5 |
 | 4 | Pour water into a slab or fence of the wall | [4639], 2025 | Stopped, §5 |

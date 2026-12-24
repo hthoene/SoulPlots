@@ -3,10 +3,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Component, Left, Order, Place, Work};
+use super::{Component, Left, Order, Ordered, Place, Work};
 use crate::grid::{Joins, Plan, PlotId};
 
 /// A set of chunks.
@@ -41,6 +42,11 @@ struct Record {
     /// The player's UUID.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     by: Option<String>,
+    /// The number another plugin has given its order, and which plugin that is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    plugin: Option<Box<str>>,
     /// The ground becomes a backup first.
     #[serde(default, skip_serializing_if = "is_false")]
     backup: bool,
@@ -148,6 +154,8 @@ impl Work {
                 .as_ref()
                 .map(|goal| Spot::write(goal, self.is_settled)),
             by: self.by.map(|by| format!("{by:032x}")),
+            id: self.ordered.as_ref().map(|one| format!("{:032x}", one.id)),
+            plugin: self.ordered.as_ref().map(|one| one.plugin.clone()),
             backup: self.has_backup,
             prepared: self.is_prepared && !self.is_prepared_by_itself(),
         };
@@ -236,17 +244,25 @@ impl Work {
             },
             (order, ..) => return Err(wrong(order)),
         };
-        let by = |text: String| u128::from_str_radix(&text, 16).map_err(|_| wrong(&text));
+        let number = |text: String| u128::from_str_radix(&text, 16).map_err(|_| wrong(&text));
+        let ordered = match (record.id, record.plugin) {
+            (Some(id), Some(plugin)) => Some(Ordered {
+                id: number(id)?,
+                plugin,
+            }),
+            _ => None,
+        };
         let is_settled = record.at.unsaved.is_some();
         let mut work = Self::new(
             order,
             record.at.read()?,
             record.goal.map(Spot::read).transpose()?,
-            record.by.map(by).transpose()?,
+            record.by.map(number).transpose()?,
         );
         work.has_backup = record.backup;
         work.is_prepared = record.prepared || is_settled || work.is_prepared_by_itself();
         work.is_settled = is_settled;
+        work.ordered = ordered.map(Arc::new);
         Ok(work)
     }
 }

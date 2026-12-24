@@ -1,6 +1,7 @@
 //! Which lots make one plot, and what becomes of two that are joined.
 
-use super::{Lot, Plot, TooManyMembers};
+use super::{Lot, More, Plot, TooManyMembers};
+use crate::flag::ForeignFlags;
 use crate::grid::{Grid, Joins, Part, PlotId, Side, Sides};
 
 /// Why some lots are no plot.
@@ -82,13 +83,15 @@ impl Plot {
 
     /// Joins the lot `id` of this plot with its neighbour at a side, which belongs to `other` or,
     /// if that is `None`, to this plot as well. Members come together; flags, name, home and age
-    /// are those of the lower base plot, and of the other one only what is missing there.
+    /// are those of the lower base plot, and of the other one only what is missing there; of flags
+    /// other plugins have described as lists, the entries of both.
     pub(crate) fn joined(
         &self,
         id: PlotId,
         side: Side,
         other: Option<&Self>,
         grid: &Grid,
+        flags: &ForeignFlags,
     ) -> Result<Self, TooManyMembers> {
         let (mut plot, second) = match other {
             Some(other) if other.id() < self.id() => (other.clone(), Some(self)),
@@ -109,7 +112,7 @@ impl Plot {
             if let Some(more) = second.more() {
                 let (to, from) = (grid.plot(plot.id()).min, grid.plot(second.id()).min);
                 let home = more.home.map(|home| home.moved(from, to));
-                plot.edit_more(|own| own.join(more, home));
+                plot.edit_more(|own| own.join(more, home, flags));
             }
         }
         plot.set_lots(lots);
@@ -126,7 +129,7 @@ impl Plot {
             let mut plot = self.clone();
             plot.set_lots(vec![Lot::new(lot.id(), lot.owner(), Sides::NONE)]);
             if at > 0 {
-                plot.edit_more(|more| *more = super::More::default());
+                plot.edit_more(More::keep_flags);
             }
             plot.members.remove(lot.owner());
             plot

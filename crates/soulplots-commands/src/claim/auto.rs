@@ -8,7 +8,7 @@ use soulplots_core::grid::{Limits, PlotId, Side};
 use soulplots_core::plot::Plot;
 use soulplots_core::view::{Area, AreaNo, View, WorkNo};
 
-use super::allowed::{self, Wish};
+use super::allowed::{self, Getting, Wish};
 use super::done;
 use super::schematic::{self, OneOfArea};
 use crate::access::{self, Spot};
@@ -23,7 +23,7 @@ const TRIED: usize = 100_000;
 
 /// How many plots in x and z.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Size([u32; 2]);
+pub struct Size(pub [u32; 2]);
 
 /// The type of a [`Size`]: `2,2`.
 #[derive(Debug)]
@@ -68,19 +68,42 @@ pub const COMMAND: Command = Command::new(&["auto", "a"], "soulplots.auto", |giv
     let player = call.player()?;
     let area = access::area_here(caller)
         .ok_or_else(|| Message::new("claim.which-area").arg(kind::area_names(caller)))?;
-    if call.own().view.area(area).is_some_and(Area::is_single) {
-        return Err(Message::new("claim.single").into());
+    if size != Size([1, 1]) {
+        access::needs(caller, MEGA)?;
+    }
+    let (spot, wish, change) = next(caller, player, area, size, input.schematic.as_deref())?;
+    let cause = call.own().settings.teleport.on_auto.then_some("auto");
+    allowed::obtain(caller, &wish, change, move |caller, work, more| {
+        done(caller, player, (spot, work), cause, more)
+    })
+})
+.within(&PLOT)
+.takes(Input::PARAMS)
+.player()
+.text("claim.auto");
+
+/// Which plots a player gets who claims the next free ones, what they wish then, and the change that
+/// gives them these, if nothing but limit, money and other plugins can keep them from it.
+pub fn next(
+    caller: Asker<'_>,
+    player: u128,
+    area: AreaNo,
+    size: Size,
+    schematic: Option<&str>,
+) -> Result<(Spot, Wish, impl Getting + use<>), Message> {
+    if caller.own().view.area(area).is_some_and(Area::is_single) {
+        return Err(Message::new("claim.single"));
     }
     let count = check(caller, size)?;
-    let schematic = match (count, input.schematic) {
-        (1, typed) => schematic::chosen(caller, area, typed.as_deref())?,
+    let schematic = match (count, schematic) {
+        (1, typed) => schematic::chosen(caller, area, typed)?,
         // It is made for one plot.
-        (_, Some(_)) => return Err(Message::new("claim.schematic.one").into()),
+        (_, Some(_)) => return Err(Message::new("claim.schematic.one")),
         (_, None) => None,
     };
     let asked = begin::asked(caller);
     let limits = allowed::within_border(caller, area)?;
-    let seen = call.own();
+    let seen = caller.own();
     // Others may have claimed plots since this line was typed.
     let spot = choose(&seen.server.newest(), area, size, limits, player)?;
     let chosen: Vec<_> = ids(spot.id, size).map(|id| id.to_string()).collect();
@@ -96,22 +119,13 @@ pub const COMMAND: Command = Command::new(&["auto", "a"], "soulplots.auto", |giv
         command: "auto",
         more,
     };
-    let cause = seen.settings.teleport.on_auto.then_some("auto");
-    allowed::obtain(
-        caller,
-        &wish,
-        move |view| {
-            let joined = claim(view, spot, size, (player, now_ms))?;
-            let pasted = schematic::put(view, spot, schematic.as_deref(), asked)?;
-            Ok(pasted.or(joined))
-        },
-        move |caller, work, more| done(caller, player, (spot, work), cause, more),
-    )
-})
-.within(&PLOT)
-.takes(Input::PARAMS)
-.player()
-.text("claim.auto");
+    let change = move |view: &mut View| {
+        let joined = claim(view, spot, size, (player, now_ms))?;
+        let pasted = schematic::put(view, spot, schematic.as_deref(), asked)?;
+        Ok(pasted.or(joined))
+    };
+    Ok((spot, wish, change))
+}
 
 /// How many plots a size has, if the sender may have as many at once.
 fn check(caller: Asker<'_>, Size([x, z]): Size) -> Result<usize, Message> {
@@ -119,7 +133,6 @@ fn check(caller: Asker<'_>, Size([x, z]): Size) -> Result<usize, Message> {
     if count == 1 {
         return Ok(1);
     }
-    access::needs(caller, MEGA)?;
     let most = caller.own().settings.claim.max_auto_area;
     if count > most {
         return Err(Message::new("claim.too-large").arg(look::value(most)));

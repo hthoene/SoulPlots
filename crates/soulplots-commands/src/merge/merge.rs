@@ -13,6 +13,7 @@ use soulkit::message::Message;
 use soulplots_core::grid::{PlotId, Side};
 use soulplots_core::plot::Plot;
 use soulplots_core::view::{Area, View, WorkNo};
+use soulplots_core::work::Ordered;
 
 use super::ROADS;
 use crate::access::{self, Right, Spot};
@@ -33,9 +34,12 @@ const OFFLINE: &str = "soulplots.admin.command.merge.other.offline";
 
 /// Where the neighbours are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Way {
+pub enum Way {
+    /// At one side.
     To(Side),
+    /// Around it.
     All,
+    /// The same, as a claimed plot is joined by itself.
     Auto,
 }
 
@@ -49,6 +53,13 @@ impl Way {
             Self::To(Side::West) => "west",
             Self::All => "all",
             Self::Auto => "auto",
+        }
+    }
+
+    fn sides(self) -> Vec<Side> {
+        match self {
+            Self::To(side) => vec![side],
+            Self::All | Self::Auto => Side::ALL.to_vec(),
         }
     }
 }
@@ -90,11 +101,7 @@ pub const COMMAND: Command = Command::new(&["merge", "m"], NODE, |given, call| {
     if area.is_single() {
         return Err(Message::new("merge.single").into());
     }
-    let sides = match way {
-        Way::To(side) => vec![side],
-        Way::All | Way::Auto => Side::ALL.to_vec(),
-    };
-    let (mut partners, others) = neighbours(caller, area, plot, &sides);
+    let (mut partners, others) = neighbours(caller, area, plot, &way.sides());
     if partners.is_empty() {
         // `all` and `auto` are only about one's own.
         let other = others.first().filter(|_| matches!(way, Way::To(_)));
@@ -122,6 +129,32 @@ pub const COMMAND: Command = Command::new(&["merge", "m"], NODE, |given, call| {
 .within(&PLOT)
 .takes(Input::PARAMS)
 .text("merge.merge");
+
+/// Joins a plot with those of the same owners beside it, for another plugin, which pays nothing.
+pub fn merge(
+    caller: Asker<'_>,
+    spot: Spot,
+    right: Right,
+    way: Way,
+    order: Option<&Arc<Ordered>>,
+) -> Result<WorkNo, Message> {
+    let area = access::area(&caller.own().view, spot)?;
+    let (_, plot) = right.check(area, spot.id)?;
+    if area.is_single() {
+        return Err(Message::new("merge.single"));
+    }
+    let (partners, _) = neighbours(caller, area, plot, &way.sides());
+    let merge = Merge {
+        spot,
+        right,
+        partners,
+        most: None,
+        removes_roads: true,
+        by: begin::who(caller),
+    };
+    merge.ask(caller, way)?;
+    begin::change(caller, order, |view| Ok(merge.make(view)?.0))
+}
 
 /// Joins a plot its owner has got just now with their others beside it, if the area does that by
 /// itself. `before` is the work that the same command has begun there. What comes of it, or why it is
@@ -294,25 +327,29 @@ impl Merge {
             plot: Some(spot.id),
         };
         pay::check(caller, &deal)?;
-        // Others are asked only about what could be.
-        self.clone().make(&mut view.as_ref().clone())?;
+        self.ask(caller, way)?;
+        pay::run(
+            caller,
+            deal,
+            move |caller| caller.own().change(|view| self.make(view)),
+            move |caller, (_, lots), more| {
+                let line = Message::new("merge.done").arg(begin::name(caller, spot));
+                let line = look::done(line.arg(look::value(lots)));
+                Ok(pay::with(line.into(), more))
+            },
+        )
+    }
+
+    /// Asks other plugins, and only about what could be.
+    fn ask(&self, caller: Asker<'_>, way: Way) -> Result<(), Message> {
+        self.clone().make(&mut caller.own().view.as_ref().clone())?;
         let others: Vec<_> = self.partners.iter().map(PlotId::to_string).collect();
         let more = [
             ("way", way.name().to_owned()),
             ("with", others.join(" ")),
             ("removes-roads", self.removes_roads.to_string()),
         ];
-        ask::others(caller, "merge", spot, &more)?;
-        pay::run(
-            caller,
-            deal,
-            move |caller| caller.own().change(|view| self.make(view)),
-            move |caller, lots, more| {
-                let line = Message::new("merge.done").arg(begin::name(caller, spot));
-                let line = look::done(line.arg(look::value(lots)));
-                Ok(pay::with(line.into(), more))
-            },
-        )
+        ask::others(caller, "merge", self.spot, &more)
     }
 
     /// What it costs: the same for each plot joined, however many the player has then.
@@ -331,8 +368,8 @@ impl Merge {
         Ok(amount)
     }
 
-    /// Joins them and answers how many lots that are now.
-    fn make(self, view: &mut View) -> Result<usize, Message> {
+    /// Joins them and answers which work follows and how many lots that are now.
+    fn make(self, view: &mut View) -> Result<(WorkNo, usize), Message> {
         let spot = self.spot;
         let area = access::area(view, spot)?;
         let (_, plot) = self.right.check(area, spot.id)?;
@@ -363,7 +400,7 @@ impl Merge {
             self.right.before,
         );
         begun
-            .map(|_: WorkNo| lots.len())
+            .map(|work| (work, lots.len()))
             .map_err(|why| begin::refused(&why, view, spot))
     }
 

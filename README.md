@@ -2,6 +2,9 @@
 
 Plots for [Soulshale](https://soulshale.org) servers, as a native plugin written in Rust. It replaces PlotSquared with the commands, flags and settings its users know, and takes over existing plots. It is not connected to PlotSquared or IntellectualSites.
 
+> [!WARNING]
+> **SoulPlots is still very untested, and its further development is not guaranteed.** It was made so that Soulshale servers have a replacement for an important plugin, PlotSquared. If somebody makes a better fork, that fork could become the new standard.
+
 - **Plot worlds** with plots, roads and walls of any size and any blocks, or with roads from a schematic.
 - **Players claim plots,** build alone or with friends, join plots, and keep out whom they do not want.
 - **Flags** say for each plot what strangers may do and what happens there: doors and buttons, fighting, mobs, redstone, fluids, growth, game mode, time, weather, music, greetings and more.
@@ -15,7 +18,9 @@ Plots for [Soulshale](https://soulshale.org) servers, as a native plugin written
 
 ## Install
 
-SoulPlots needs the first Soulshale after 0.1.0-beta.38, or newer, on Linux or macOS (x86_64 and ARM64) or Windows (x86_64). Copy `soulplots.soul` into `plugins/` and restart the server.
+This state of SoulPlots needs a build of [Soulshale's `dev` branch](https://github.com/hthoene/soulshale/tree/dev) from commit `7a8447e8f` (2026-12-24) on, until the next beta is out. **It does not start on 0.1.0-beta.38.** Of the [dev builds](https://github.com/hthoene/soulshale/releases) take one that is newer than `dev-20261224-0000`. It runs on Linux and macOS (x86_64 and ARM64) and on Windows (x86_64).
+
+Copy `soulplots.soul` into `plugins/` and restart the server.
 
 There is no WASM package: such plugins cannot make worlds yet. Read the [known limits](docs/for-operators.md#known-limits).
 

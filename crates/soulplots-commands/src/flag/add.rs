@@ -2,7 +2,7 @@
 
 use soulkit::arguments;
 use soulkit::command::{Before, Required};
-use soulplots_core::flag::Flag;
+use soulplots_core::plot::AnyFlag;
 
 use super::kind::{OneFlag, ValueOfFlag};
 use super::{OTHER, change, read, right, wrong};
@@ -13,7 +13,7 @@ use crate::{Command, PLOT, SoulPlots};
 arguments! {
     struct Input for SoulPlots {
         plot: Option<Spot> = Before(OnePlot),
-        flag: Flag = Required(OneFlag),
+        flag: AnyFlag = Required(OneFlag),
         value: String = Required(ValueOfFlag),
     }
 }
@@ -23,7 +23,7 @@ pub const COMMAND: Command = Command::new(
     "soulplots.flag.add",
     |given, call| {
         let input = Input::read(given)?;
-        let (caller, flag) = (call.caller(), input.flag);
+        let (caller, flag) = (call.caller(), &input.flag);
         let spot = access::spot(caller, input.plot)?;
         access::manage(caller, spot, OTHER)?;
         let value = read(caller, flag, &input.value)?;

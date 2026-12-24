@@ -66,7 +66,7 @@ pub const COMMAND: Command = Command::new(&["music"], "soulplots.music", |given,
     let spot = access::spot(caller, input.plot)?;
     access::manage(caller, spot, OTHER)?;
     if let Some(disc) = input.disc {
-        return change_as(caller, spot, OTHER, flag::MUSIC, |_| {
+        return change_as(caller, spot, OTHER, &flag::MUSIC.into(), |_| {
             Ok(disc.map(|disc| Value::Text(disc.into())))
         });
     }

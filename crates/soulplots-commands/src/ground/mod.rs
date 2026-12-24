@@ -8,6 +8,13 @@ soulkit::area! {
     Command: clear, set, setbiome, copy, relocate, swap, components, confirm
 }
 
+pub use clear::clear;
+pub use copy::copy;
+pub use relocate::relocate;
+pub use set::set;
+pub use setbiome::set_biome;
+pub use swap::swap;
+
 #[cfg(test)]
 mod tests {
     use soulplots_core::work::{Component, Order};

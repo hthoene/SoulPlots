@@ -4,9 +4,12 @@ mod about;
 mod kind;
 mod right;
 
+use std::sync::Arc;
+
 use soulkit::command::run::Answer;
 use soulkit::message::Message;
-use soulplots_core::flag::{Flag, Kind, MAX_ENTRIES, Reading, Value, Wrong};
+use soulplots_core::flag::{Kind, MAX_BYTES, MAX_ENTRIES, Reading, StateTable, Value, Wrong};
+use soulplots_core::plot::{AnyFlag, NotSet, Plot};
 
 use crate::access::{self, Spot};
 use crate::{Asker, Command, SoulPlots, ask, look};
@@ -16,16 +19,36 @@ soulkit::area! { Command: overview, set, add, remove, list, info, music }
 /// For the plots of others.
 const OTHER: &str = "soulplots.set.flag.other";
 
+/// What reading values needs of the server.
+pub struct Values {
+    states: Option<Arc<StateTable>>,
+    now_ms: i64,
+}
+
+impl Values {
+    pub fn of(caller: Asker<'_>) -> Self {
+        let server = &caller.own().server;
+        Self {
+            states: server.states(),
+            now_ms: server.now_ms(),
+        }
+    }
+
+    pub fn reading(&self) -> Reading<'_> {
+        Reading {
+            states: self.states.as_deref(),
+            now_ms: self.now_ms,
+        }
+    }
+}
+
 /// Reads a value as a player types it.
-pub fn read(caller: Asker<'_>, flag: Flag, text: &str) -> Result<Value, Message> {
+pub fn read(caller: Asker<'_>, flag: &AnyFlag, text: &str) -> Result<Value, Message> {
     let server = &caller.own().server;
-    let states = server.states();
-    let reading = Reading {
-        states: states.as_deref(),
-        now_ms: server.now_ms(),
-    };
+    let values = Values::of(caller);
+    let reading = values.reading();
     let kind = flag.kind();
-    if kind == Kind::Blocks && states.is_none() {
+    if kind == Kind::Blocks && reading.states.is_none() {
         return Err(Message::new("flag.no-blocks"));
     }
     let value = Value::parse(kind, text, &reading).map_err(|why| wrong(&why, flag, text))?;
@@ -37,7 +60,7 @@ pub fn read(caller: Asker<'_>, flag: Flag, text: &str) -> Result<Value, Message>
     }
 }
 
-fn wrong(why: &Wrong, flag: Flag, text: &str) -> Message {
+fn wrong(why: &Wrong, flag: &AnyFlag, text: &str) -> Message {
     let name = || look::value(flag.name());
     match why {
         Wrong::Form => Message::new("flag.wrong")
@@ -55,7 +78,7 @@ fn wrong(why: &Wrong, flag: Flag, text: &str) -> Message {
 pub fn tell(
     caller: Asker<'_>,
     spot: Spot,
-    flag: Flag,
+    flag: &AnyFlag,
     value: Option<&Value>,
 ) -> Result<(), Message> {
     let mut more = vec![("flag", flag.name().to_owned())];
@@ -63,12 +86,22 @@ pub fn tell(
     ask::others(caller, "flag", spot, &more)
 }
 
+/// Gives a flag of a plot a value, or takes that away.
+pub fn put(plot: &mut Plot, flag: &AnyFlag, value: Option<Value>) -> Result<(), Message> {
+    flag.put(plot, value).map_err(|why| match why {
+        NotSet::Kind => Message::new("access.changed"),
+        NotSet::TooLarge => Message::new("flag.too-large")
+            .arg(look::value(flag.name()))
+            .arg(look::value(MAX_BYTES / 1024)),
+    })
+}
+
 /// Changes one flag of a plot unless another plugin refuses it. `edit` gets what holds there now, the
 /// area's value included, and answers with the new value, `None` taking it away.
 fn change(
     caller: Asker<'_>,
     spot: Spot,
-    flag: Flag,
+    flag: &AnyFlag,
     edit: impl FnOnce(Option<&Value>) -> Result<Option<Value>, Message>,
 ) -> Answer<SoulPlots> {
     change_as(caller, spot, OTHER, flag, edit)
@@ -79,31 +112,28 @@ fn change_as(
     caller: Asker<'_>,
     spot: Spot,
     other: &'static str,
-    flag: Flag,
+    flag: &AnyFlag,
     edit: impl FnOnce(Option<&Value>) -> Result<Option<Value>, Message>,
 ) -> Answer<SoulPlots> {
     let right = access::manage(caller, spot, other)?;
     let seen = caller.own();
     let area = access::area(&seen.view, spot)?;
     let (_, plot) = access::owned(area, spot.id)?;
-    let own = plot.flags.get(flag);
-    let old = own.as_ref();
-    let value = edit(old.or_else(|| area.rules.flags.value(&plot.flags, flag)))?;
+    let values = Values::of(caller);
+    let reading = values.reading();
+    let own = flag.of_plot(plot, &reading);
+    let old = own
+        .clone()
+        .or_else(|| flag.of_area(&area.rules.flags, &reading))
+        .or_else(|| flag.by_default(&reading));
+    let value = edit(old.as_ref())?;
     tell(caller, spot, flag, value.as_ref())?;
     seen.change_plot(spot, right, |plot| {
         // Somebody else may have changed it since.
-        if plot.flags.get(flag) != own {
+        if flag.of_plot(plot, &reading) != own {
             return Err(Message::new("access.changed"));
         }
-        match value.clone() {
-            Some(value) => {
-                if !plot.flags.set(flag, value) {
-                    return Err(Message::new("access.changed"));
-                }
-            }
-            None => plot.flags.remove(flag),
-        }
-        Ok(())
+        put(plot, flag, value.clone())
     })?;
     let name = look::value(flag.name());
     let id = look::value(look::typed(&seen.view, spot));
@@ -183,6 +213,64 @@ mod tests {
             "There is no flag pvv. Did you mean pve, pvp?"
         );
         assert!(typed("/plot flag set done 5")[0].starts_with("There is no flag done."));
+    }
+
+    #[test]
+    fn flags_of_other_plugins_are_flags_like_ours() {
+        let town = town();
+        let flag = |name: &str, kind, default: Option<&str>, is_hidden| flag::Foreign {
+            name: name.into(),
+            kind,
+            default: default.map(Into::into),
+            help: "What the shop sells.".into(),
+            is_hidden,
+        };
+        town.describe([
+            flag("goods", flag::Kind::Words, Some("axe"), false),
+            flag("floor", flag::Kind::Blocks, None, false),
+            flag("goods-data", flag::Kind::Text, None, true),
+        ]);
+        let typed = |line: &str| lines(line, &town.anna());
+        for (line, told) in [
+            ("add goods bow", "Flag goods is axe,bow on plot 1;1 now."),
+            ("remove goods axe", "Flag goods is bow on plot 1;1 now."),
+            ("set floor #signs", "Flag floor is #signs on plot 1;1 now."),
+            ("set floor stome", "There is no block stome."),
+            (
+                "remove floor",
+                "Flag floor does not say anything on plot 1;1 any more.",
+            ),
+            ("set good x", "There is no flag good. Did you mean goods?"),
+            ("set goods-data x", "There is no flag goods-data."),
+        ] {
+            assert_eq!(typed(&format!("/plot flag {line}"))[0], told, "{line}");
+        }
+        assert_eq!(
+            typed("/plot flag info goods")[1..4],
+            [
+                "What the shop sells.",
+                "Values: words with commas in between",
+                "On this plot: bow, set on the plot"
+            ]
+        );
+        assert!(typed("/plot info").contains(&"Flags: goods=bow".to_owned()));
+        let list = typed("/plot flag list").concat();
+        assert!(list.contains("goods") && !list.contains("goods-data"));
+        let offered = |line: &str| complete_line(COMMANDS, line, &town.anna());
+        assert_eq!(offered("/plot flag set goo"), ["/plot flag set goods"]);
+        let denied = town.ordinary(1).without("soulplots.set.flag.goods");
+        let told = lines("/plot flag set goods hoe", &denied).remove(0);
+        assert!(told.ends_with("soulplots.set.flag.goods."), "{told}");
+        let much = "a".repeat(flag::MAX_BYTES - "bow".len());
+        town.change(1, 1, |plot| {
+            let set = plot.edit_more(|more| more.set_foreign("goods-data", Some(&much)));
+            assert_eq!(set, Ok(()));
+        });
+        assert_eq!(
+            typed("/plot flag set goods hoe")[0],
+            "Flag goods is hoe on plot 1;1 now."
+        );
+        assert!(typed("/plot flag set goods hoes")[0].starts_with("The flag goods has too much"));
     }
 
     #[test]

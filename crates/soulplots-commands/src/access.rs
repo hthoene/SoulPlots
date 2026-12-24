@@ -46,6 +46,15 @@ impl Right {
         }
     }
 
+    /// The right to any plot, for other plugins.
+    pub const fn of_plugin() -> Self {
+        Self {
+            owner: None,
+            node: "",
+            before: None,
+        }
+    }
+
     /// The plot with this id, if the right holds there and nothing keeps it from being changed.
     pub fn check(self, area: &Area, id: PlotId) -> Result<(PlotNo, &Plot), Message> {
         let (number, plot) = at_rest_but(area, id, self.before)?;

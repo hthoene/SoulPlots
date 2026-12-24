@@ -1,5 +1,7 @@
 //! `/plot info`: whose a plot is and what holds there.
 
+use std::sync::Arc;
+
 use soulkit::arguments;
 use soulkit::command::caller::Sender;
 use soulkit::command::kind::Choice;
@@ -7,7 +9,7 @@ use soulkit::command::{Before, Optional, Outcome, Switch};
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulplots_core::flag::{self, Value};
-use soulplots_core::plot::{Plot, Role, Standing};
+use soulplots_core::plot::{AnyFlag, Plot, Role, Standing, Whose};
 use soulplots_core::view::Area;
 
 use crate::access::{self, Spot};
@@ -186,7 +188,7 @@ fn show(
             let seen = seen(caller, plot).unwrap_or_else(none);
             line("find.info.seen", seen)
         }
-        Part::Flags => line("find.info.flags", flags(area, plot).unwrap_or_else(none)),
+        Part::Flags => line("find.info.flags", flags(caller, area, plot).unwrap_or_else(none)),
         Part::Trusted => list("find.info.trusted", Role::Trusted),
         Part::Members => list("find.info.members", Role::Added),
         Part::Denied => list("find.info.denied", Role::Denied),
@@ -253,17 +255,28 @@ fn seen(caller: Asker<'_>, plot: &Plot) -> Option<Message> {
 }
 
 /// The flags of a plot, then those of its area that hold because the plot says nothing.
-fn flags(area: &Area, plot: &Plot) -> Option<Message> {
+fn flags(caller: Asker<'_>, area: &Area, plot: &Plot) -> Option<Message> {
     let of_area = area.rules.flags.flags().iter();
     let of_area = of_area.filter(|(flag, _)| !plot.flags.has(*flag));
     let own = plot.flags.iter().map(|entry| (entry, "find.info.own-flag"));
     let all = own.chain(of_area.map(|entry| (entry, "find.info.area-flag")));
+    let all = all.filter(|((flag, _), _)| !flag.is_internal() && *flag != flag::DESCRIPTION);
+    let all = all.map(|((flag, value), from)| (flag.name().to_owned(), value.to_string(), from));
+    let of_others = caller.own().view.foreign().visible().filter_map(|flag| {
+        let flag = AnyFlag::Foreign(Arc::clone(flag));
+        let (value, whose) = flag.shown(Some(plot), &area.rules.flags)?;
+        let from = match whose {
+            Whose::Plot => "find.info.own-flag",
+            Whose::Area => "find.info.area-flag",
+            Whose::Default => return None,
+        };
+        Some((flag.name().to_owned(), value, from))
+    });
     let shown: Vec<_> = all
-        .filter(|((flag, _), _)| !flag.is_internal() && *flag != flag::DESCRIPTION)
-        .map(|((flag, value), from)| {
-            let about = format!("/plot flag info {}", flag.name());
-            let text = Message::text(format!("{}={value}", flag.name()));
-            look::runs(text, about, Message::new(from))
+        .chain(of_others)
+        .map(|(name, value, from)| {
+            let about = format!("/plot flag info {name}");
+            look::runs(Message::text(format!("{name}={value}")), about, Message::new(from))
         })
         .collect();
     (!shown.is_empty()).then(|| look::list(shown))

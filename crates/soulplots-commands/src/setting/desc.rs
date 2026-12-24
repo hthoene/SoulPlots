@@ -28,14 +28,14 @@ pub const COMMAND: Command = Command::new(
         let admin = "soulplots.set.flag.other";
         access::manage(caller, spot, admin)?;
         let Some(text) = input.text else {
-            tell(caller, spot, flag::DESCRIPTION, None)?;
+            tell(caller, spot, &flag::DESCRIPTION.into(), None)?;
             return change(caller, spot, admin, "setting.desc.removed", |plot| {
                 plot.flags.remove(flag::DESCRIPTION);
                 Ok(())
             });
         };
-        let value = read(caller, flag::DESCRIPTION, &text)?;
-        tell(caller, spot, flag::DESCRIPTION, Some(&value))?;
+        let value = read(caller, &flag::DESCRIPTION.into(), &text)?;
+        tell(caller, spot, &flag::DESCRIPTION.into(), Some(&value))?;
         change(caller, spot, admin, "setting.desc.done", |plot| {
             _ = plot.flags.set(flag::DESCRIPTION, value);
             Ok(())

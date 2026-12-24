@@ -19,7 +19,7 @@ use soulplots_core::analysis::Values;
 use soulplots_core::backup::Backup;
 use soulplots_core::blank::Levels;
 use soulplots_core::expiry::{self, Due, Reason};
-use soulplots_core::flag::StateTable;
+use soulplots_core::flag::{Foreign, StateTable};
 use soulplots_core::grid::{Grid, Plan, PlotId};
 use soulplots_core::money::{Payment, Price, Prices};
 use soulplots_core::plot::{Plot, Role};
@@ -126,6 +126,10 @@ struct State {
     at: BTreeMap<u128, BlockPos>,
     /// Has all permissions besides Anna.
     admin: Option<u128>,
+    /// What the server says about others: who has which permission.
+    permitted: Vec<(u128, String)>,
+    /// It crashes with the next change.
+    is_stopping: bool,
     profiles: BTreeMap<u128, Profile>,
     /// What everybody has; `None` if nobody knows about money.
     purses: Option<BTreeMap<u128, f64>>,
@@ -177,6 +181,8 @@ impl Town {
             settings: Settings::default(),
             at: BTreeMap::from([(BEN, BlockPos::new(0, 64, 0))]),
             admin: None,
+            permitted: Vec::new(),
+            is_stopping: false,
             profiles: BTreeMap::new(),
             purses: None,
             payments: Vec::new(),
@@ -319,6 +325,12 @@ impl Town {
         std::fs::read_to_string(file).unwrap_or_default()
     }
 
+    /// Another plugin has these flags.
+    pub fn describe(&self, flags: impl IntoIterator<Item = Foreign>) {
+        let refused = self.state().view.foreign_mut().add("shop", flags);
+        assert_eq!(refused, []);
+    }
+
     /// Moves a player.
     pub fn put(&self, player: u128, x: i32, z: i32) {
         self.state().at.insert(player, BlockPos::new(x, 64, z));
@@ -330,6 +342,23 @@ impl Town {
 
     pub fn make_admin(&self, player: u128) {
         self.state().admin = Some(player);
+    }
+
+    /// Gives a player a permission of which only the server knows.
+    pub fn permit(&self, player: u128, node: &str) {
+        self.state().permitted.push((player, node.to_owned()));
+    }
+
+    /// Whether the server stops right before the next change.
+    pub fn stops(&self, is_stopping: bool) {
+        self.state().is_stopping = is_stopping;
+    }
+
+    /// The amounts of the payments that are not over.
+    pub fn open_payments(&self) -> Vec<f64> {
+        let state = self.state();
+        let open = state.payments.iter().filter(|(_, is_over)| !is_over);
+        open.map(|(payment, _)| payment.amount).collect()
     }
 
     pub fn renews(&self, renewed: Renewed) {
@@ -477,6 +506,8 @@ impl Town {
 
 impl Server for Town {
     fn change(&self, edit: Edit<'_>) -> Result<(), Message> {
+        let is_stopping = self.state().is_stopping;
+        assert!(!is_stopping, "the server stops");
         let mut state = self.state();
         let mut next = state.view.clone();
         edit(&mut next)?;
@@ -553,8 +584,10 @@ impl Server for Town {
         (player == CLEO).then_some(86_400_000)
     }
 
-    fn may(&self, player: u128, _: &str) -> bool {
-        self.state().admin == Some(player)
+    fn may(&self, player: u128, node: &str) -> bool {
+        let state = self.state();
+        let mut permitted = state.permitted.iter();
+        state.admin == Some(player) || permitted.any(|(who, own)| *who == player && own == node)
     }
 
     fn know(&self, _: &str) {}

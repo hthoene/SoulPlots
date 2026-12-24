@@ -9,13 +9,14 @@ use crate::{Command, PLOT, look};
 pub const COMMAND: Command = Command::new(
     &["flag list", "setflag list", "f list"],
     "soulplots.flag.list",
-    |_, _| {
+    |_, call| {
+        let view = &call.own().view;
         let mut lines = vec![Message::new("flag.list.title").heading()];
         for (key, group) in GROUPS {
-            let flags = kind::settable().filter(|flag| group_of(flag.kind()) == group);
+            let flags = kind::settable(view).filter(|flag| group_of(flag.kind()) == group);
             let names = flags.map(|flag| {
                 let command = format!("/plot flag info {}", flag.name());
-                look::runs(Message::text(flag.name()), command, about::text(flag))
+                look::runs(Message::text(flag.name()), command, about::text(&flag))
             });
             lines.push(Message::new(key).arg(look::list(names)));
         }
