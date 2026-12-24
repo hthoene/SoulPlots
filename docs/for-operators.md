@@ -1,0 +1,270 @@
+# For server operators
+
+- [Who may do what](#who-may-do-what)
+- [Plot worlds and their rules](#plot-worlds-and-their-rules)
+- [Tick time and memory](#tick-time-and-memory)
+- [What is on the disk](#what-is-on-the-disk)
+- [The plots: `plots.log`](#the-plots-plotslog)
+- [Copies and backups](#copies-and-backups)
+- [Money](#money)
+- [Together with SoulEdit and SoulGuard](#together-with-souledit-and-soulguard)
+- [Stricter than PlotSquared](#stricter-than-plotsquared)
+- [Known limits on Soulshale beta.38](#known-limits-on-soulshale-beta38)
+- [Switching things off, keeping an eye on it](#switching-things-off-keeping-an-eye-on-it)
+
+Settings for the whole server are in `plugins/soulplots/config.toml`, those of single areas in `plugins/soulplots/worlds.toml`, each explained there and in the [reference](reference.md#settings). `/plot reload` reads both again, and the texts; where it says so, a change needs a restart. A mistake is named with file and line, and the old settings stay.
+
+## Who may do what
+
+**Nobody has any permission by themselves, operators included,** as with PlotSquared. Either a plugin for permissions gives them, or `op-permissions = true` in `config.toml` gives all of them to operators; everybody else still has none then. The console may do everything. **Whoever has all permissions is not asked before something is destroyed** and pays nothing for plots, because `soulplots.confirm.bypass` and `soulplots.admin.economy.bypass` are among them.
+
+- **Numbers are limits:** `soulplots.plot.5` allows five plots, `soulplots.trust.3` three trusted players for each plot. The highest number somebody has counts, `*` means no limit. **Without a number the limit is 0:** `soulplots.trust` alone trusts nobody. Numbers above `limit.max-plots` (127) are not looked for.
+- **Other people's plots** need `soulplots.admin.command.<command>`. `soulplots.admin` contains everything that begins like it.
+- **Flags** need `soulplots.set.flag.<flag>` and one permission for each value, such as `soulplots.set.flag.pvp.true`, or `soulplots.set.flag.pvp.*` for all.
+- **Refusals name the missing permission** in the chat.
+
+`soulplots.set.*` and the like need a plugin for permissions that knows wildcards, such as LuckPerms.
+
+### A set for players
+
+Claiming, building with friends and visiting:
+
+```
+soulplots.use
+soulplots.claim
+soulplots.auto
+soulplots.plot.2
+soulplots.delete
+soulplots.clear
+soulplots.confirm
+soulplots.info
+soulplots.list
+soulplots.list.mine
+soulplots.list.shared
+soulplots.list.area
+soulplots.list.player
+soulplots.home
+soulplots.visit
+soulplots.visit.owned
+soulplots.visit.shared
+soulplots.visit.other
+soulplots.visit.unowned
+soulplots.middle
+soulplots.near
+soulplots.trust
+soulplots.trust.10
+soulplots.add
+soulplots.add.10
+soulplots.deny
+soulplots.deny.20
+soulplots.remove
+soulplots.kick
+soulplots.leave
+soulplots.alias.set
+soulplots.alias.remove
+soulplots.set.home
+soulplots.set.desc
+soulplots.toggle
+soulplots.toggle.chat
+soulplots.toggle.time
+soulplots.toggle.titles
+```
+
+**More for them, if you want it:**
+
+| For | Permissions |
+|---|---|
+| Harmless flags | `soulplots.flag`, `.flag.list`, `.flag.info`, `.flag.add`, `.flag.remove`, `soulplots.set.flag`, and for each flag two: `soulplots.set.flag.greeting` with `soulplots.set.flag.greeting.*`. Likely ones: `greeting`, `farewell`, `time`, `weather`, `use`, `device-interact`, `pvp`, `untrusted-visit`, `deny-teleport`, `notify-enter` |
+| Merged plots | `soulplots.merge`, `soulplots.merge.4`, `soulplots.unlink`; with a neighbour who agrees also `soulplots.merge.other` |
+| Floor, wall and border | `soulplots.set`, `soulplots.set.floor`, `.set.wall`, `.set.border`, `soulplots.set.biome` |
+| Backups of one's own | `soulplots.backup`, `.backup.save`, `.backup.list`, `.backup.load` |
+| Ratings | `soulplots.rate`, or `soulplots.like` and `soulplots.dislike`, as `ratings.use-likes` says |
+| Comments | `soulplots.comment`, `soulplots.inbox`, `soulplots.inbox.write.<box>`, `.read.<box>`, `.modify.<box>` for the boxes `owner` and `public`; `soulplots.comments.notifications.enabled` |
+| Moving house | `soulplots.copy`, `soulplots.move`, `soulplots.swap` |
+| Files | `soulplots.download`, `soulplots.schematic.save` |
+| Buying | `soulplots.buy`; to sell the flag `price` |
+
+### A set for staff
+
+| For | Permissions |
+|---|---|
+| Helping on other people's plots | `soulplots.admin.build.other`, `.destroy.other`, `.interact.other`, `soulplots.admin.entry.denied`, `soulplots.admin.visit.untrusted`, `soulplots.admin.info.force` |
+| Order | `soulplots.admin.command.kick`, `.clear`, `.delete`, `.setowner`, `soulplots.admin.backup.other`, `soulplots.inbox.read.report`, `soulplots.inbox.modify.report` |
+| Reading plot chat | `soulplots.toggle`, `soulplots.admin.command.chat` |
+| Deciding about expired plots | `soulplots.admin.command.autoclear` |
+| Roads | `soulplots.admin.build.road`, `soulplots.admin.destroy.road`, `soulplots.createroadschematic`, `soulplots.debugroadregen`, `soulplots.regenallroads` |
+
+**Think twice about these:**
+
+| Permission | Why |
+|---|---|
+| `soulplots.*`, `soulplots.admin` | everything; `soulplots.admin` also contains `/plot purge`, which gives up many plots at once |
+| `soulplots.confirm.bypass` | nobody is asked any more before something is destroyed |
+| `soulplots.admin.economy.bypass` | plots cost nothing |
+| `soulplots.debugallowunsafe` | building on plots while work is running there: what is built can be lost |
+| `soulplots.set.flag.price`, `soulplots.set.flag.server-plot`, `soulplots.set.flag.keep` | selling plots, taking a plot away from its owner, plots that never expire |
+| `soulplots.admin.unsafe` | blocks in `/plot set` that fall off or bring machines to life |
+
+## Plot worlds and their rules
+
+Each section `[worlds.<name>]` in `worlds.toml` is a world of plots. It is made at the next start and needs only what differs from `[area-defaults]` in `config.toml`:
+
+```toml
+[worlds.plotworld]
+plot.size = 42
+road.width = 7
+
+[worlds.city]
+plot.size = 100
+plot.filling = "stone:70,andesite:30"
+world.gamemode = "survival"
+flags = { pvp = true, use = "#buttons,#wooden_doors" }
+```
+
+`/plot setup` asks for all of this and makes the world without a restart; `/plot area create city size=100` does it in one line. Both write the section into `worlds.toml` and leave your comments there as they are.
+
+**Plots in a part of a world that exists:** `/plot area create world:town`, then go to two corners, or `selection` for what is selected with SoulEdit. Nothing outside of the area changes. With `terrain=all` the ground stays, and the plots are only borders in it; they cannot be cleared then.
+
+- **What shapes the ground cannot change any more once the world exists,** or new chunks would not fit the old ones: `plot`, `wall`, `road` and the heights of generation. SoulPlots therefore writes these values into the section at the start. Decide on size and roads before anybody builds.
+- **Everything else can change at any time:** game mode, flags for all plots (`flags`) or for the road (`road.flags`), mobs, prices, plot chat, border.
+- **Creative is the default** in plot worlds. Players get back their own game mode when they leave, also after a crash.
+- **As the first world of the server** a world can name the generator itself: `plugin:soulplots:<name>`, or `plugin:soulplots` for one called like the world.
+- **Taking a section away** leaves the world on the disk and its plots in `plots.log`. Both are back when the section is.
+
+## Tick time and memory
+
+Clearing, merging, pasting and the like run in the background, in slices of a tick; a plot is locked for everybody while work runs on it.
+
+- **The server stutters meanwhile:** lower `queue.max-iteration-time` (10 ms per tick for all works in a world). They take longer then. When ticks are slow anyway, they take less by themselves.
+- **SoulEdit has a limit of its own** (8 ms); when both work in the same tick, the times add up.
+- **Memory:** a plot takes about 250 bytes, works at most 64 MB together, schematics up to `schematics.max-megabytes` (64). While much ground changes, the server itself needs several hundred MB more, as with its own `/fill`.
+- **Machines and beings** slow servers down more than plots do: `redstone.disable-unoccupied`, `redstone.disable-offline`, and caps such as `flags = { mob-cap = 50, entity-cap = 200, vehicle-cap = 10 }` for an area.
+
+How fast it is, and under which conditions that was measured: [architecture, section 13](architecture.md#13-open-assumptions).
+
+## What is on the disk
+
+Everything is in `plugins/soulplots/`:
+
+| File, folder | Holds | Goes away |
+|---|---|---|
+| `config.toml`, `worlds.toml`, `lang/` | settings, areas, your own texts | never by itself |
+| `plots.log` | all plots with members, flags, ratings, comments, and works that are still to do | never |
+| `copies/` | `plots.log` as it was at the beginning of a day | the oldest after `storage.daily-copies` (7) of them |
+| `backups/` | the ground of plots | more than `backup.backup-limit` (3) for a plot, and older than `backup.most-days` (0: never) |
+| `works/`, `temp/` | what running works need | with the work |
+| `players/` | switches of `/plot toggle`, granted plots, which comments somebody has read | never |
+| `modes/` | the game mode players had before a plot changed it | when they have it back |
+| `payments.log`, `payments-open.log` | [payments](#money) | the first with each start, the second never |
+| `schematics/`, `downloads/` | schematics, files of `/plot download` | downloads after `downloads.keep-days` (30) |
+| `exports/` | files of `/plot database export` | never by itself |
+| `import/`, `import-report.txt` | what [`/plot import`](from-plotsquared.md#step-by-step) has taken over, until the next start; what was lost | with that start; with the next import |
+
+The blocks themselves are in the server's worlds.
+
+**Texts** are changed, and languages added, in `lang/<language>.json`, for example `{"soulplots.work.cleared": "All gone."}` in `en_us.json`. Everybody reads the language of their client if there is a file for it.
+
+## The plots: `plots.log`
+
+Every change is on the disk within a second, without a tick waiting for it. After a crash at most that second is missing. If the disk is full, the console says so, and it is tried again; nothing is lost meanwhile.
+
+Each line is a checksum and what has changed, in plain JSON. The last line that names a plot counts, so the file grows and is written anew by itself once most of it is out of date.
+
+### When the file is damaged
+
+**SoulPlots closes all areas:** nobody can claim, build or change anything, admins neither, because nobody can say whose the plots are. The file is not touched. The console names each damaged line with the reason, and the newest copy that is whole.
+
+1. Keep the damaged file: copy it to another place.
+2. **Mend the line** the console names, if you can see what is wrong. Delete the checksum in front of it, the first word; a line without one is accepted.
+3. **Or take the copy:** put the newest file of `copies/` in the place of `plots.log`. It holds the plots as they were at the beginning of that day; what changed since is lost. Plots claimed since then look unowned although they are built on, so compare with the damaged file.
+4. Type `/plot reload`. The areas open again if everything can be read.
+
+**Only the last line is torn** after a crash or a power cut: that is no damage. It is cut off, kept in `plots.log.torn`, and the server starts as usual.
+
+**The file is gone** while there are copies: the areas are closed as well. Put a copy in its place; to begin without any plots, take away the folder `copies` too.
+
+**To edit it by hand,** stop the server first. If it changes while the server runs, the plots in memory count, and the changed file is kept beside it.
+
+`/plot database check` compares the file with the plots in memory and reads all copies. `/plot database export` writes everything into one readable file.
+
+## Copies and backups
+
+There are three kinds, and you need all of them:
+
+| | Against | How |
+|---|---|---|
+| **Daily copies** of `plots.log` | mistakes in whose a plot is | by themselves; before large changes also `/plot database backup`, whose copy stays until you delete it |
+| **Backups of plots** | ground that was cleared or changed | by themselves before `clear`, `delete`, `unlink` and `set`; `/plot backup list` and `load` bring them back. Those of deleted plots stay for admins for `backup.keep-deleted-hours` (24) |
+| **Backups of the server** | a broken disk, and everything else | yours. SoulPlots makes none, and the first two are on the same disk |
+
+- **Back up worlds and `plugins/soulplots` together,** best with the server stopped. `plots.log` from another day than the world shows plots as free on which somebody has built, or the other way round.
+- **Take the whole folder.** With it, works that were cut off go on after the start.
+- **Moving to another server:** copy worlds, folder and the data of the players (`playerdata`). Without the latter nobody knows when owners were online last; their plots do not expire then.
+- **A backup of a plot** has blocks with contents, biomes and beings, not members and flags. That of a merged plot fits as long as the plot has the same shape.
+
+## Money
+
+Off by default. It needs a plugin that keeps the players' money and offers it to others through Soulshale, `enabled-components.economy = true` in `config.toml` and `economy.use = true` for the area.
+
+- **Prices** of an area: `economy.prices.claim`, `merge` and `sell`, as a number or a formula such as `"100 * {plots}"`.
+- **Without such a plugin** everything that has a price is refused, so that plots are not free by accident.
+- **After a crash** money and plots can differ by the last second, because each plugin saves for itself. The console names payments that were under way: how much, from whom, to whom, for which plot. They are also in `payments-open.log`. Look at the accounts and the plot, and put right what does not fit.
+
+## Together with SoulEdit and SoulGuard
+
+SoulPlots needs neither of them. If they are there, nothing has to be set.
+
+**[SoulEdit](https://github.com/hthoene/SoulEdit)** asks for each block. An edit over several plots changes only those where the player may build, brushes, `/undo` and `/redo` included.
+
+- The permission `souledit.bypass.regions` of SoulEdit lifts that for staff.
+- Outside of plot worlds everybody with the permissions of SoulEdit may edit. Whoever shall only edit on plots must not get into other worlds, or needs a protection there.
+- [What does not hold yet](#known-limits-on-soulshale-beta38).
+
+**[SoulGuard](https://github.com/hthoene/SoulGuard)** protects regions, also inside of plot worlds, such as a spawn on the road.
+
+- **Each decides for itself, and one refusal is enough.** A region cannot permit what the plot refuses. For a spawn on roads or plots, permit it in the plot world as well: `road.flags`, or a plot of the server with flags of its own.
+- **Game mode and flight** of a region and of a plot at the same place: the one entered last counts, and players get back what they had before both.
+- **In worlds without plots** SoulPlots refuses nothing.
+
+**Other plugins** can ask what is allowed, read placeholders and hear of changes: [for developers](for-developers.md). One that sets blocks directly without asking cannot be held back by any protection.
+
+## Stricter than PlotSquared
+
+By default SoulPlots lets through what PlotSquared lets through, also where that is a gap. These close it, most of them as `flags` of an area for all of its plots:
+
+| Setting or flag | Then |
+|---|---|
+| `kill-road-mobs`, `kill-road-items`, `kill-road-vehicles` in `enabled-components` | roads stay clean near players |
+| `strict.pushing-vehicles = true` | only those who may use a boat or minecart move it by walking into it |
+| `strict.double-chests = true` | chests on two plots are asked at both; matters only without a road in between |
+| `drop-protection`, `lectern-read-book`, `prevent-creative-copy` set to `true` | strangers take no items and books, and copy no chests with their contents |
+| `untrusted-visit = false`, `deny-teleport` | strangers do not come by command |
+| `deny-portals`, `deny-portal-travel` set to `true` | no portals |
+| `block-ignition = false`, `redstone = false` | no fire, no machines |
+
+All tricks we know, and what happens to each: [known tricks](known-tricks.md).
+
+## Known limits on Soulshale beta.38
+
+These lie in the server. They go once SoulPlots is built for a newer version of Soulshale that has the remedy.
+
+| Limit | What you can do |
+|---|---|
+| **An added player can use SoulEdit on a plot while an owner is online.** They should only build by hand there; `/plot trust` is what allows editing | tell owners to add only people they would trust with an edit, or give the permissions of SoulEdit to fewer players |
+| **The flag `no-worldedit` does not hold for SoulEdit.** Whoever may build on the plot may edit it | the same |
+| **`/plot toggle worldedit` changes nothing yet** | give staff the permission `souledit.bypass.regions` |
+| **A crash of the whole server while it saves can lose part of a plot that has just been copied, moved, swapped or brought back.** SoulPlots repeats a work after a crash until the server says that its chunks are saved. In the seconds in which they are on their way to the disk, that word comes too early | type `/plot backup save` before you copy, move or swap something valuable, as no backup is made by itself then. Look at such plots after a crash |
+| **A work sometimes stops with "the world is no longer loaded" although the world is there,** mostly in chunks that are just being made, such as the first plots of a new world. It is tried three times, five seconds apart | nothing, if it works then. Otherwise `/plot debug` counts it as failed, and the plot stays closed until the next start of the server, which goes on with it |
+| **Sticky pistons can pull a block over the edge of a plot, and grass, vines, sculk and fire can cross roads that are narrower than their reach** | do not make roads much narrower than the usual 7 blocks |
+| **Torches and the like fall off** in spite of `disable-physics` | |
+| **Who rides a horse onto a plot that denies them** is brought back only once they get off | |
+| **A tree that would cross the edge does not grow at all** | |
+
+## Switching things off, keeping an eye on it
+
+- **Names another plugin needs:** `commands.familiar-names = false` gives up `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2` and `/plotme` after a restart. `/plot` and `/soulplots` stay.
+- **Commands nobody shall use:** do not give their permission.
+- **What runs now:** `/plot debug` shows areas with their plots, works that wait, run or have failed, what is awake, how many plots are due, and whether everything is saved.
+- **Old plots:** `enabled-components.plot-expiry = true` and `[auto-clear-defaults]`. By default staff decide about each one on entering it; `/plot list expired` shows all of them first. With `confirmation = false` they are deleted by themselves.
+- **Many plots at once:** `/plot purge owner:Kim`, with `clear:true` also their ground. It names them and asks before.
+- **Plot chat** is in the console, unless `chat.log-plotchat-to-console = false`.
