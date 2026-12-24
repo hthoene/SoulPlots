@@ -113,7 +113,8 @@ pub fn change(
     edit: impl FnOnce(&mut View) -> Result<WorkNo, Message>,
 ) -> Result<WorkNo, Message> {
     caller.own().change(|view| {
-        if order.is_some_and(|order| view.works().ordered(order).is_some()) {
+        let works = view.works();
+        if order.is_some_and(|it| works.ordered(it).is_some() || works.ended(it).is_some()) {
             return Err(Message::new("access.changed"));
         }
         let work = edit(view)?;

@@ -1167,9 +1167,9 @@ Before and after, where a plugin may refuse the first: claim, automatic claim (a
 
 ### 22.4 Functions
 
-Native, WASM and Java plugins call them through the server [API]: areas, plot at a place, what flags come to, plots of a player, all data of a plot, how many somebody may claim; claim, set flags, name, home and owner, add and remove members. The [reference for authors](api.md) describes them, section 16 of the [architecture plan](architecture.md#16-the-interface-for-other-plugins-pl25) the reasons.
+Native, WASM and Java plugins call them through the server [API]: areas, plot at a place, what flags come to, plots of a player, all data of a plot, how many somebody may claim; claim, set flags, name, home and owner, add and remove members; clear, give up, join, take apart, copy, move and swap plots, paste schematics, set blocks and biomes. The [reference for authors](api.md) describes them, section 16 of the [architecture plan](architecture.md#16-the-interface-for-other-plugins-pl25) the reasons.
 
-*Later:* clear and the other works on the ground, flags of other plugins with type and default, then limits given by a plugin.
+*Later:* flags of other plugins with type and default, then limits given by a plugin.
 
 **Java plugins that build on PlotSquared** (HoloPlots, Plot2Dynmap, PlotHider and others) do not find it with SoulPlots. An imitation of its Java interface would be a project of its own (decision 6).
 
@@ -1404,7 +1404,7 @@ Each has its place already and needs no rebuild:
 | What | Why not at once |
 |---|---|
 | Limits per chunk for edits with SoulEdit | SoulEdit has to ask about the block, not only the place |
-| Works on the ground and own flags for other plugins | the functions for reading, claiming and changing plots come first (22.4) |
+| Own flags of other plugins | the functions come first (22.4) |
 | Each plot a world of its own (16.6) | rare; planned, not decided. With many plots it also waits for Soulshale: at most 1,024 different worlds between two starts |
 
 **Waits for Soulshale**

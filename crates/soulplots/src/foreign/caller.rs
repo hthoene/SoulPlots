@@ -10,10 +10,12 @@ use soulkit::command::Caller;
 use soulkit::command::caller::{About, OnlinePlayer, Sender, View, WorldName};
 use soulkit::command::players::{KnownPlayer, NoPlayer};
 use soulkit::files::Problem;
+use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulkit_api::Refused;
 use soulkit_server::sdk::{Ctx, Error, Owner, Result, error, raw, scheduler};
 use soulkit_server::{Texts, by_target, who, worlds};
+use soulplots_commands::arrive::Trip;
 use soulplots_commands::foreign::{Job, Refusal};
 use soulplots_commands::{Seen, Server, SoulPlots as Commands};
 use soulplots_core::view;
@@ -61,14 +63,35 @@ impl<'a> Call<'a> {
         Arc::clone(&self.own().view)
     }
 
+    /// Brings players away from a plot that has just changed.
+    pub fn bring_away(&self, trips: Vec<Trip>) {
+        let Some(travel) = self.around.travel.get() else {
+            return;
+        };
+        for trip in trips {
+            // The plot is changed all the same.
+            if let Err(problem) = travel.go(trip) {
+                error!("a player stays on a plot they should leave: {problem}");
+            }
+        }
+    }
+
     /// Why nothing was done, for the plugin that calls.
     pub fn refused(&self, refusal: &Refusal) -> Refused {
-        let text = self.around.texts.plain(&refusal.text);
-        Refused::new(refusal.word.name().into(), text)
+        Refused::new(refusal.word.name().into(), self.text(&refusal.text))
+    }
+
+    /// A text for a log.
+    pub fn text(&self, text: &Message) -> String {
+        self.around.texts.plain(text)
     }
 }
 
 impl Around {
+    pub const fn files(&self) -> &Files {
+        &self.files
+    }
+
     const fn call<'a>(self, ctx: Option<&'a Ctx<'a>>) -> Call<'a> {
         Call {
             around: self,
@@ -79,12 +102,24 @@ impl Around {
 
     /// Does the rest of a call off the tick, which nobody waits for any more.
     pub fn go_on<T: 'static>(self, job: Job<T>) -> Result<()> {
-        scheduler::run_async(move || {
-            let call = self.call(None);
-            if let Err(refusal) = job(&call) {
-                let (by, refused) = (&call.around.by, call.refused(&refusal));
+        self.go_on_with(job, |call, done| {
+            if let Err(refused) = done {
+                let by = &call.around.by;
                 error!("what the plugin {by} wanted has failed: {refused}");
             }
+        })
+    }
+
+    /// The same, and `then` says what follows.
+    pub fn go_on_with<T: 'static>(
+        self,
+        job: Job<T>,
+        then: impl FnOnce(&Call<'_>, std::result::Result<T, Refused>) + Send + 'static,
+    ) -> Result<()> {
+        scheduler::run_async(move || {
+            let call = self.call(None);
+            let done = job(&call).map_err(|refusal| call.refused(&refusal));
+            then(&call, done);
         })?;
         Ok(())
     }

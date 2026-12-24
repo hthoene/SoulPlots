@@ -55,7 +55,7 @@ Players need permissions, too, such as `soulplots.plot.2` for two plots: [a set 
 | [Changing over from PlotSquared](docs/from-plotsquared.md) | step by step, permissions, settings, what is different and what is missing |
 | [For server operators](docs/for-operators.md) | who may do what, storage, damaged files, backups, SoulEdit and SoulGuard, known limits |
 | [For developers](docs/for-developers.md) | what other plugins can ask, read and hear |
-| [For authors of other plugins](docs/api.md) | reading, claiming and changing plots from Rust, WASM or Java |
+| [For authors of other plugins](docs/api.md) | reading, claiming, changing and working on plots from Rust, WASM or Java |
 | [Known tricks](docs/known-tricks.md) | how players got around protection, and what SoulPlots does about it |
 
 Settings are in `plugins/soulplots/config.toml`, those of single worlds in `worlds.toml`, each with its default and what it does. To change a text or add a language, put it into `plugins/soulplots/lang/<language>.json`. `/plot reload` reads all of it again.

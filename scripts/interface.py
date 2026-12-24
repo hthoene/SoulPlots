@@ -2,10 +2,10 @@
 """The interface for other plugins (docs/api.md) between real plugins on real servers: SoulPlots, and
 the example Market, which uses it, each as native and as WASM build.
 
-usage: interface.py [native-native | wasm-native | native-wasm | wasm-wasm]...
+usage: interface.py [native-native | wasm-native | native-wasm | wasm-wasm | crash-here | crash-away]...
 
-The first word is the build of SoulPlots, the second that of Market. All of them run side by side if
-none is named. Builds the packages first; SKIP_BUILD=1 uses those in dist/, and that of SoulPlots has
+The first word is the build of SoulPlots, the second that of Market. The last two kill native servers
+in the middle of each work. All of them run side by side if none is named. Builds the packages first; SKIP_BUILD=1 uses those in dist/, and that of SoulPlots has
 to be built with SOULPLOTS_TRIAL=1. SERVER and LAYER are those of server.py. By starting the servers
 you accept Minecraft's EULA (https://aka.ms/MinecraftEULA).
 """
@@ -20,9 +20,11 @@ import threading
 import tester
 from project import ROOT
 from server import CACHE, Server, report, server_program
+from trial_orders import LARGE, Middle, crash, orders
 from trial_players import OLGA, Player
 
 PAIRS = ["native-native", "wasm-native", "native-wasm", "wasm-wasm"]
+CRASHES = {"crash-here": Middle.here, "crash-away": Middle.away}
 NOBODY = "00000000-0000-0000-0000-000000000001"
 # A plot is 20 wide and a road 7. 1;1 lies from 4,4 to 23,23 and is joined with 2;1 behind the road.
 PLOTS = {"world;1;1": {"lots": {"1;1": {"owner": NOBODY, "joins": "e"}, "2;1": {"owner": NOBODY, "joins": "w"}}}}
@@ -39,12 +41,17 @@ HERE = "area=world world=minecraft:overworld"
 class Trial(Server):
     """A server with both plugins, and what has gone wrong on it."""
 
-    def __init__(self, pair):
+    def __init__(self, pair, files=FILES):
         self.pair, self.failed = pair, []
         self.ours_wasm, self.market_wasm = (build == "wasm" for build in pair.split("-"))
         market = ROOT / "dist" / f"market.{'wasm' if self.market_wasm else 'soul'}"
-        super().__init__(self.ours_wasm, trial=f"-interface-{pair}", files=FILES, beside={market: {}}, examples=["purses"])
+        super().__init__(self.ours_wasm, trial=f"-interface-{pair}", files=files, beside={market: {}}, examples=["purses"])
         self.data = self.folder / ("plugins/wasm" if self.ours_wasm else "plugins") / "soulplots"
+
+    def check(self, is_right, what):
+        if not is_right:
+            self.failed.append(what)
+        report("ok " if is_right else "FAILED", f"{self.pair}: {what}")
 
     def expect(self, what, pattern, start, seconds=10):
         """Goes on after a miss, so that one run shows all of them."""
@@ -115,6 +122,7 @@ def trial(server, program):
 
     claims(server, program)
     changes(server)
+    orders(server)
     ends(server)
 
 
@@ -183,6 +191,7 @@ def changes(server):
 
 def ends(server):
     market = server.market
+    crash(server)
     server.api("log-changes = true")
     market("a line in the log", "change 5;5 alias=logged", "the plugin market has called plot.change")
     server.api('denied-plugins = ["market"]')
@@ -200,14 +209,15 @@ def ends(server):
     market("cost", f"cost {200 if server.market_wasm else 20_000}", "market Cost: .* µs a call")
     report("   ", f"{server.pair}: load {os.getloadavg()[0]:.0f} on {os.cpu_count()} processors")
     server.stop()
-    if problems := [l for l in server.lines if re.search(r"panick|crashed", l)]:
+    # It was killed before, and the server says that it may have crashed.
+    if problems := [l for l in server.lines if re.search(r"panick|crashed(?! without)", l)]:
         server.failed.append("no crash")
         report("FAILED", f"{server.pair}:", *problems)
 
 
 def main():
-    pairs = sys.argv[1:] or PAIRS
-    if unknown := set(pairs) - set(PAIRS):
+    pairs = sys.argv[1:] or [*PAIRS, *CRASHES]
+    if unknown := set(pairs) - {*PAIRS, *CRASHES}:
         sys.exit(f"{', '.join(unknown)}?\n{__doc__}")
     server_program()
     if not os.environ.get("SKIP_BUILD"):
@@ -220,8 +230,13 @@ def main():
 
     def one(pair):
         try:
-            server = Trial(pair)
-            trial(server, program)
+            if act := CRASHES.get(pair):
+                server = Trial(pair, FILES | {"worlds.toml": f"[worlds.{LARGE}]\nplot.size = 256\n"})
+                act(Middle(server))
+                server.stop()
+            else:
+                server = Trial(pair)
+                trial(server, program)
             failed[pair] = server.failed
         except (SystemExit, Exception) as end:
             failed[pair] = [str(end)]

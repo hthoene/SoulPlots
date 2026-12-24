@@ -7,7 +7,7 @@ use soulkit::testing::Somebody;
 use soulplots_core::flag::{Foreign, Kind};
 use soulplots_core::grid::{PlotId, Side};
 use soulplots_core::plot::{Home, Role};
-use soulplots_core::work::{Component, Order};
+use soulplots_core::work::{Component, Order, Ordered};
 
 use super::*;
 use crate::SoulPlots;
@@ -317,6 +317,43 @@ fn an_order_is_noted_with_its_work_and_begins_once() {
     let other = finish(same(&before), &before).unwrap();
     assert_eq!((other.work, other.is_known), (one.work, true));
     assert_eq!(town.done().len(), 1);
+}
+
+#[test]
+fn an_order_that_is_over_begins_nothing_any_more() {
+    let town = Town::new();
+    town.plot(1, 1, ANNA);
+    let order = |id: u128| {
+        let server = server(&town);
+        let begun = work(&server, &by(None), id, spot(&town, 1, 1), Deed::Clear);
+        finish(begun, &server).unwrap()
+    };
+    let known = Ordered {
+        id: 1,
+        plugin: "my-shop".into(),
+    };
+    let first = order(1);
+    assert_eq!(
+        standing(&town.view(), &known),
+        Some(Standing::Open(first.work))
+    );
+    assert_eq!(town.view().works().open_orders("my-shop"), 1);
+    assert_eq!(town.done(), [Order::Clear]);
+    let Some(Standing::Ended(ended)) = standing(&town.view(), &known) else {
+        panic!("it is not over");
+    };
+    assert_eq!((&*ended.work, ended.problem.as_deref()), ("clear", None));
+    assert_eq!(town.view().works().open_orders("my-shop"), 0);
+    let again = order(1);
+    assert_eq!((again.is_known, again.ended), (true, Some(ended)));
+    assert_eq!(town.view().works().iter().count(), 0);
+    // Another plugin may have made up the same id.
+    let other = Ordered {
+        plugin: "jobs".into(),
+        ..known
+    };
+    assert_eq!(standing(&town.view(), &other), None);
+    assert!(!order(2).is_known);
 }
 
 #[test]

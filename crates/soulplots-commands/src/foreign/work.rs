@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use soulkit::message::Message;
 use soulplots_core::schematic::Name;
-use soulplots_core::view::WorkNo;
-use soulplots_core::work::{Component, Ordered};
+use soulplots_core::view::{View, WorkNo};
+use soulplots_core::work::{Component, Ended, Ordered};
 
 use super::by::{By, Rights, Sent};
 use super::reply::{Refusal, Reply};
@@ -42,16 +42,37 @@ pub enum Deed {
 /// A work that has begun.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Begun {
-    /// Its number.
+    /// Its number, also if it is over.
     pub work: WorkNo,
     /// Whether it had begun before, by the same order.
     pub is_known: bool,
+    /// How the order has ended, if it is over.
+    pub ended: Option<Arc<Ended>>,
     /// Who has to be brought out.
     pub trips: Vec<Trip>,
 }
 
-/// Begins a work as its command does. `id` is the number the plugin has given its order: as long as
-/// the work of an order is noted, the same order again begins nothing and is answered with it.
+/// How far an order is, as the plots say it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Standing {
+    /// This work is on its way.
+    Open(WorkNo),
+    /// It is over.
+    Ended(Arc<Ended>),
+}
+
+/// What the plots know of an order; `None` if it never began anything, or ended long ago.
+pub fn standing(view: &View, order: &Ordered) -> Option<Standing> {
+    let works = view.works();
+    if let Some((_, ended)) = works.ended(order) {
+        return Some(Standing::Ended(Arc::clone(ended)));
+    }
+    let (work, _) = works.ordered(order)?;
+    Some(Standing::Open(work))
+}
+
+/// Begins a work as its command does. `id` is the number the plugin has given its order: the same one
+/// again begins nothing and is answered with the work there is, or how it has ended.
 pub fn work(
     caller: Asker<'_>,
     by: &By,
@@ -86,10 +107,13 @@ pub fn work(
 /// The work of this order, if it has begun already.
 fn known(sent: &Sent<'_>, order: &Ordered) -> Option<Begun> {
     let view = sent.caller.own().server.newest();
-    let (work, _) = view.works().ordered(order)?;
+    let works = view.works();
+    let ended = works.ended(order);
+    let begun = works.ordered(order).map(|(work, _)| work);
     Some(Begun {
-        work,
+        work: ended.map(|(work, _)| work).or(begun)?,
         is_known: true,
+        ended: ended.map(|(_, ended)| Arc::clone(ended)),
         trips: Vec::new(),
     })
 }
@@ -105,6 +129,7 @@ fn once(
         Ok((work, trips)) => Ok(Begun {
             work,
             is_known: false,
+            ended: None,
             trips,
         }),
         Err(why) => known(sent, order).ok_or_else(|| why.into()),

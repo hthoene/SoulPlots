@@ -23,7 +23,7 @@ pub use by::By;
 pub use change::{Changed, Changes, change};
 pub use claim::{Claim, Plots, claim, limit};
 pub use reply::{Job, Refusal, Reply, Word};
-pub use work::{Begun, Deed, work};
+pub use work::{Begun, Deed, Standing, standing, work};
 
 /// The arguments of `/plot auto` and `/plot merge`.
 pub use crate::claim::{Limit, Size};
