@@ -9,20 +9,23 @@ use soulkit::selection::Selection;
 use soulkit_protect::catalog::Catalog;
 use soulkit_protect_server::Kept;
 use soulkit_server::sdk::{
-    self, Key, OfflinePlayer, Owner, Player, PlayerView, Uuid, Vec3, World, scheduler, services,
+    self, Key, OfflinePlayer, Owner, Player, PlayerView, Uuid, Vec3, World, WorldHandle, scheduler,
+    services,
 };
 use soulkit_server::{PlayerData, Reply, worlds};
 use soulplots_commands::access::Spot;
 use soulplots_commands::{
-    Bank, BeingsAnswer, BiomeAnswer, Change, Draft, Edit, LoadedWorld, Renewed, Saved, Server,
-    Stand,
+    Bank, BeingsAnswer, BiomeAnswer, Change, Draft, Edit, LoadedWorld, Renewed, Saved, Schematics,
+    Server, Stand,
 };
+use soulplots_core::backup::Backup;
+use soulplots_core::blank::Levels;
 use soulplots_core::flag::StateTable;
-use soulplots_core::grid::Plan;
+use soulplots_core::grid::{Plan, PlotId};
 use soulplots_core::profile::Profile;
 use soulplots_core::set::Place;
 use soulplots_core::settings::{self, AreaSettings, Presets};
-use soulplots_core::view::{Here, View, WorldKey};
+use soulplots_core::view::{AreaNo, Here, View, WorkNo, WorldKey};
 use soulplots_core::work::Tables;
 
 use crate::areas::Areas;
@@ -30,9 +33,10 @@ use crate::bank::Till;
 use crate::borders::Borders;
 use crate::generator::{self, Grounds};
 use crate::handler::caps;
+use crate::library::Library;
 use crate::plugin::SoulPlots;
 use crate::rights::key;
-use crate::{files, nodes};
+use crate::{files, nodes, regions};
 
 /// The plugin for selections, with its placeholder.
 const SELECTION: (&str, &str) = ("souledit", "selection");
@@ -51,6 +55,7 @@ pub struct Around {
     pub kept: Arc<Kept<SoulPlots>>,
     /// Known once the plugin is loaded, before the first command.
     pub grounds: Arc<OnceLock<Arc<Grounds>>>,
+    pub library: Library,
     /// Whether operators have all permissions by themselves.
     pub op_permissions: bool,
 }
@@ -155,6 +160,36 @@ impl Server for Around {
 
     fn lost_blocks(&self, spot: Spot) -> Option<u64> {
         self.areas.works()?.lost_blocks(spot)
+    }
+
+    fn levels(&self, area: AreaNo) -> Option<Levels> {
+        let view = self.areas.get();
+        self.areas.works()?.levels(view.area(area)?)
+    }
+
+    fn backups(&self, area: &str, id: PlotId) -> Result<Vec<Backup>, String> {
+        let works = self.areas.works();
+        let all = works.map(|works| works.backups().list(area, id));
+        let all = all.unwrap_or_else(|| Ok(Vec::new()));
+        all.map_err(|error| error.to_string())
+    }
+
+    fn schematics(&self) -> &dyn Schematics {
+        &self.library
+    }
+
+    fn regions(&self, area: AreaNo) -> Option<Vec<Plan>> {
+        let world = self.areas.get().world_of(area)?;
+        let regions = regions::of(WorldHandle {
+            index: world.index,
+            generation: world.generation,
+        });
+        regions.inspect_err(|e| sdk::error!("{e}")).ok()
+    }
+
+    fn is_running(&self, work: WorkNo) -> bool {
+        let works = self.areas.works();
+        works.is_some_and(|works| works.is_running(work))
     }
 
     fn has_item(&self, name: &str) -> bool {

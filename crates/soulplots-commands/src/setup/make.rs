@@ -186,7 +186,10 @@ pub fn refused(why: &WorkError) -> Message {
     Message::new(match why {
         WorkError::Busy(_) => "setup.busy",
         WorkError::Wild => "access.wild",
-        WorkError::Closed | WorkError::Change(_) => "access.closed",
+        // Those of plots cannot come up here.
+        WorkError::Closed | WorkError::Change(_) | WorkError::Merged | WorkError::Unlike => {
+            "access.closed"
+        }
     })
 }
 

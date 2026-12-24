@@ -13,21 +13,24 @@ use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulkit::selection::Selection;
 use soulkit::testing::{English, Somebody, folder, type_line};
+use soulplots_core::backup::Backup;
+use soulplots_core::blank::Levels;
 use soulplots_core::flag::StateTable;
 use soulplots_core::grid::{Grid, Plan, PlotId};
 use soulplots_core::money::{Payment, Price, Prices};
 use soulplots_core::plot::{Plot, Role};
 use soulplots_core::profile::Profile;
+use soulplots_core::schematic::Name;
 use soulplots_core::set::Plots;
 use soulplots_core::settings::{AreaSettings, Areas, Presets, Settings};
-use soulplots_core::view::{Area, AreaNo, Rules, View, WorldKey};
+use soulplots_core::view::{Area, AreaNo, Rules, View, WorkNo, WorldKey};
 use soulplots_core::work::{Order, Tables};
 
 use crate::access::Spot;
 use crate::arrive::Trip;
 use crate::{
-    Bank, COMMANDS, Change, Draft, Edit, Effect, LoadedWorld, Renewed, Saved, Seen, Server,
-    SoulPlots, Stand, Unpaid,
+    Bank, COMMANDS, Change, Draft, Edit, Effect, Export, Found, LoadedWorld, Renewed, Saved,
+    Schematics, Seen, Server, SoulPlots, Stand, Unpaid,
 };
 
 /// Who types.
@@ -44,7 +47,7 @@ const WORLD: WorldKey = WorldKey {
 /// Permissions with a number behind them.
 const NUMBERED: [&str; 5] = ["plot", "merge", "trust", "add", "deny"];
 /// What only admins have.
-const ADMIN: [&str; 34] = [
+const ADMIN: [&str; 42] = [
     "soulplots.admin.components.other",
     "soulplots.admin.music.other",
     "soulplots.admin",
@@ -54,6 +57,14 @@ const ADMIN: [&str; 34] = [
     "soulplots.admin.command.set",
     "soulplots.admin.command.setbiome",
     "soulplots.admin.command.setowner",
+    "soulplots.admin.command.copy",
+    "soulplots.admin.command.move",
+    "soulplots.admin.command.swap",
+    "soulplots.admin.backup.other",
+    "soulplots.admin.command.schematic",
+    "soulplots.admin.command.schematic.save",
+    "soulplots.admin.command.schematic.paste",
+    "soulplots.admin.command.download",
     "soulplots.admin.command.merge",
     "soulplots.admin.command.merge.other.offline",
     "soulplots.admin.command.unlink",
@@ -116,6 +127,9 @@ struct State {
     presets: Presets,
     /// Cannot make worlds of plots.
     is_wasm: bool,
+    /// Those of every plot.
+    backups: Vec<Backup>,
+    schematics: Vec<Found>,
 }
 
 impl Town {
@@ -145,6 +159,8 @@ impl Town {
             border: None,
             hidden: None,
             renewed: Renewed::default(),
+            backups: Vec::new(),
+            schematics: Vec::new(),
         })));
         town.stand(ANNA, 1, 1);
         town
@@ -285,6 +301,16 @@ impl Town {
 
     pub fn renews(&self, renewed: Renewed) {
         self.state().renewed = renewed;
+    }
+
+    /// From now on each plot has these.
+    pub fn backups(&self, backups: Vec<Backup>) {
+        self.state().backups = backups;
+    }
+
+    /// These files lie in the folder.
+    pub fn schematics(&self, schematics: Vec<Found>) {
+        self.state().schematics = schematics;
     }
 
     /// The state as it is.
@@ -487,6 +513,30 @@ impl Server for Town {
         Some(12)
     }
 
+    fn levels(&self, _: AreaNo) -> Option<Levels> {
+        None
+    }
+
+    fn backups(&self, _: &str, _: PlotId) -> Result<Vec<Backup>, String> {
+        Ok(self.state().backups.clone())
+    }
+
+    fn schematics(&self) -> &dyn Schematics {
+        self
+    }
+
+    fn regions(&self, _: AreaNo) -> Option<Vec<Plan>> {
+        let part = |x: i32| Plan {
+            min: [x, 0],
+            max: [x + 511, 511],
+        };
+        Some(vec![part(0), part(512)])
+    }
+
+    fn is_running(&self, _: WorkNo) -> bool {
+        false
+    }
+
     fn has_item(&self, name: &str) -> bool {
         name == "music_disc_cat"
     }
@@ -552,6 +602,28 @@ impl Server for Town {
     }
 }
 
+impl Schematics for Town {
+    fn known(&self) -> Arc<Vec<Name>> {
+        Arc::new(self.all().unwrap())
+    }
+
+    fn all(&self) -> Result<Vec<Name>, Message> {
+        let state = self.state();
+        Ok(state
+            .schematics
+            .iter()
+            .map(|one| one.name.clone())
+            .collect())
+    }
+
+    fn look_at(&self, name: &Name) -> Result<Found, Message> {
+        let state = self.state();
+        let mut all = state.schematics.iter();
+        let found = all.find(|one| *one.name.text() == *name.written().text());
+        found.cloned().ok_or_else(|| Message::new("file.gone"))
+    }
+}
+
 impl Bank for Town {
     fn balance(&self, player: u128) -> Option<f64> {
         self.state().purses.as_ref()?.get(&player).copied()
@@ -613,9 +685,25 @@ pub fn lines(line: &str, who: &Somebody<SoulPlots>) -> Vec<String> {
             });
             std::iter::once(title).chain(buttons).collect()
         }
+        Some(Effect::Export(exports)) => {
+            let files = (1..).zip(&exports.files).map(|(number, file)| match file {
+                Export::Schematic(_, name) => Ok(name.text().to_owned()),
+                _ => Ok(format!("plot-{number}.schem")),
+            });
+            let answer = (exports.answer)(files.collect());
+            exports.lines.into_iter().chain(answer).collect()
+        }
         None => return typed.lines,
     };
     lines.iter().map(|line| english.text(line)).collect()
+}
+
+/// What a line writes into files.
+pub fn exports(line: &str, who: &Somebody<SoulPlots>) -> Vec<Export> {
+    match type_line(COMMANDS, line, who, &english()).effect {
+        Some(Effect::Export(exports)) => exports.files,
+        _ => Vec::new(),
+    }
 }
 
 /// What a line and the answer `/plot confirm` lead to, with the question before.

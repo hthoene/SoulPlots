@@ -10,6 +10,7 @@ use soulplots_core::view::{Area, AreaNo, View};
 
 use super::allowed::{self, Wish};
 use super::done;
+use super::schematic::{self, OneOfArea};
 use crate::access::{self, Spot};
 use crate::{Asker, Command, PLOT, SoulPlots, begin, kind, look};
 
@@ -47,21 +48,34 @@ impl Kind<SoulPlots> for OneSize {
     fn explain(&self) -> Message {
         Message::new("claim.kind.size")
     }
+
+    fn fits(&self, text: &str, _: &dyn Caller<SoulPlots>) -> bool {
+        text.contains(',')
+    }
 }
 
 arguments! {
     struct Input for SoulPlots {
         size: Option<Size> = Optional(OneSize),
+        schematic: Option<String> = Optional(OneOfArea),
     }
 }
 
 pub const COMMAND: Command = Command::new(&["auto", "a"], "soulplots.auto", |given, call| {
-    let size = Input::read(given)?.size.unwrap_or(Size([1, 1]));
+    let input = Input::read(given)?;
+    let size = input.size.unwrap_or(Size([1, 1]));
     let caller = call.caller();
     let player = call.player()?;
     let area = access::area_here(caller)
         .ok_or_else(|| Message::new("claim.which-area").arg(kind::area_names(caller)))?;
     let count = check(caller, size)?;
+    let schematic = match (count, input.schematic) {
+        (1, typed) => schematic::chosen(caller, area, typed.as_deref())?,
+        // It is made for one plot.
+        (_, Some(_)) => return Err(Message::new("claim.schematic.one").into()),
+        (_, None) => None,
+    };
+    let asked = begin::asked(caller);
     let limits = allowed::within_border(caller, area)?;
     let seen = call.own();
     let now_ms = seen.server.now_ms();
@@ -79,7 +93,11 @@ pub const COMMAND: Command = Command::new(&["auto", "a"], "soulplots.auto", |giv
         wish,
         // Two players at the same moment change the state one after the other, so each one finds
         // another plot.
-        move |view| claim(view, area, size, limits, (player, now_ms)),
+        move |view| {
+            let spot = claim(view, area, size, limits, (player, now_ms))?;
+            schematic::put(view, spot, schematic.as_deref(), asked)?;
+            Ok(spot)
+        },
         move |caller, spot, more| done(caller, player, spot, is_taken_there, more),
     )
 })

@@ -5,28 +5,39 @@ use souledit_world::Tables;
 use soulkit::pos::BlockPos;
 use soulkit_server::sdk::{Ctx, Location, Player, Result, Vec3, WorldHandle};
 use soulkit_server::worlds;
-use soulplots_core::grid::Grid;
-use soulplots_core::work::Work;
+use soulplots_core::grid::{Grid, Plan};
+use soulplots_core::work::{Place, Work};
 
+use super::roads;
 use crate::rights::key;
 
 /// How far from its container a player can have a menu open, rounded up.
 const ARM: i32 = 10;
 
-/// The players within `far` blocks of the plots of a work.
-fn near(work: &Work, grid: &Grid, world: WorldHandle, far: i32) -> Result<Vec<Player>> {
+/// The parts of the world a work changes.
+pub fn plans(work: &Work, place: &Place, grid: &Grid) -> Vec<Plan> {
+    if work.order.locks() || roads::part(work).is_some() {
+        work.plans(place, grid)
+    } else {
+        Vec::new()
+    }
+}
+
+/// The players within `far` blocks of some parts of a world.
+fn near(parts: &[Plan], world: WorldHandle, far: i32) -> Result<Vec<Player>> {
+    if parts.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut players = Player::positions()?;
-    let plans = work.plans(grid);
     players.retain(|player| {
         let at = worlds::block(player.pos);
         let is_near = |low: i32, high: i32, at: i32| {
             (low.saturating_sub(far)..=high.saturating_add(far)).contains(&at)
         };
-        let is_at = key(player.world) == key(world);
-        is_at
-            && plans.iter().any(|plan| {
-                is_near(plan.min[0], plan.max[0], at.x) && is_near(plan.min[1], plan.max[1], at.z)
-            })
+        let is_in = |plan: &Plan| {
+            is_near(plan.min[0], plan.max[0], at.x) && is_near(plan.min[1], plan.max[1], at.z)
+        };
+        key(player.world) == key(world) && parts.iter().any(is_in)
     });
     Ok(players
         .iter()
@@ -34,10 +45,9 @@ fn near(work: &Work, grid: &Grid, world: WorldHandle, far: i32) -> Result<Vec<Pl
         .collect())
 }
 
-/// Closes the menus of all who could have a container of these plots open. On the owner of the
-/// world.
-pub fn close_menus(ctx: &Ctx<'_>, work: &Work, grid: &Grid, world: WorldHandle) -> Result<()> {
-    for player in near(work, grid, world, ARM)? {
+/// Closes the menus of all who could have a container there open. On the owner of the world.
+pub fn close_menus(ctx: &Ctx<'_>, parts: &[Plan], world: WorldHandle) -> Result<()> {
+    for player in near(parts, world, ARM)? {
         // Somebody who has left meanwhile has none open.
         let _ = ctx.player(player.uuid()).close_menu();
     }
@@ -45,13 +55,7 @@ pub fn close_menus(ctx: &Ctx<'_>, work: &Work, grid: &Grid, world: WorldHandle) 
 }
 
 /// Lifts whoever stands in blocks up to the first place with room. On the owner of the world.
-pub fn lift(
-    ctx: &Ctx<'_>,
-    work: &Work,
-    grid: &Grid,
-    world: WorldHandle,
-    tables: &Tables,
-) -> Result<()> {
+pub fn lift(ctx: &Ctx<'_>, parts: &[Plan], world: WorldHandle, tables: &Tables) -> Result<()> {
     let solid = tables.states.with_fact(Fact::Solid);
     let place = ctx.world(world);
     let is_free = |at: BlockPos| {
@@ -59,7 +63,7 @@ pub fn lift(
         // Above the world there is room.
         state.is_none_or(|state| StateId::new(state.0).is_none_or(|state| !solid.contains(state)))
     };
-    for player in near(work, grid, world, 0)? {
+    for player in near(parts, world, 0)? {
         let Ok(at) = ctx.entity(player.uuid()).location() else {
             continue;
         };

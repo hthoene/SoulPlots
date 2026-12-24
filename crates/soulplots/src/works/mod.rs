@@ -5,6 +5,8 @@
 //! |---|---|
 //! | `runner` | [`Works`]: which work begins when, and what follows when it is over |
 //! | `listener` | one running work: progress, what it has changed, its end |
+//! | `roads` | making roads anew behind all other works |
+//! | `shelf` | the files of works, backups, and schematics on their way |
 //! | `counting` | how many blocks unlinking would destroy |
 //! | `guests` | players on the plots: closes their menus before, lifts them out of blocks after |
 //!
@@ -14,7 +16,9 @@
 mod counting;
 mod guests;
 mod listener;
+mod roads;
 mod runner;
+mod shelf;
 
 use soulkit::pos::ChunkPos;
 use soulkit_protect_server::{Handlers, Wake};
@@ -23,13 +27,14 @@ use soulkit_server::sdk::prelude::*;
 
 use crate::plugin::SoulPlots;
 pub use runner::Works;
+pub use shelf::Shelf;
 
 /// What the works hear of, each only as long as they need it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Topic {
     /// The entities of a chunk have come. The engine waits for them.
     Entities,
-    /// Chunks are saved. A finished work waits for that.
+    /// Chunks are saved. A work that has changed them waits for that.
     Saved,
 }
 
@@ -53,7 +58,7 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>) -> Result<Wake<Topic>> {
     clippy::cast_possible_truncation,
     reason = "each half is taken by itself"
 )]
-const fn unpack(chunk: i64) -> [i32; 2] {
+pub const fn unpack(chunk: i64) -> [i32; 2] {
     [chunk as i32, (chunk >> 32) as i32]
 }
 

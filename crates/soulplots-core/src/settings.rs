@@ -18,6 +18,8 @@ use soulkit::message::{Message, Tone};
 use soulkit::palette::{Color, Palette, Style};
 use soulkit::settings;
 
+use crate::backup::Limits;
+use crate::blank::Base;
 pub use acting::{EnabledComponents, PaperComponents, Redstone};
 pub use presets::{Preset, Presets};
 pub use social::{AreaEconomy, AreaPrices, Claim, Comments, Done, Ratings};
@@ -25,8 +27,9 @@ pub use time::{TimeFormat, Zone};
 pub use visit::{Chat, Forcefield, Titles};
 pub use ways::{Limit, Teleport};
 pub use worlds::{
-    AreaChat, AreaKind, AreaSettings, Areas, Common, Events, FlagText, Generation, HomeSettings,
-    Names, PlotGround, RoadGround, SpawnEvents, StrictSettings, TERRAIN, WallGround, WorldGround,
+    AreaChat, AreaKind, AreaSettings, Areas, ClaimSettings, Common, Events, FlagText, Generation,
+    HomeSettings, Names, PlotGround, RoadGround, SpawnEvents, StrictSettings, TERRAIN, WallGround,
+    WorldGround,
 };
 
 /// The name of the file.
@@ -58,6 +61,10 @@ settings! {
         queue: Queue,
         colors: Colors,
         storage: Storage,
+        backup: Backup,
+        schematics: Schematics,
+        paths: Paths,
+        downloads: Downloads,
         area_defaults: AreaSettings,
     }
 }
@@ -80,6 +87,47 @@ settings! {
         /// nothing else came in between: refusals and answers to commands. Another line and answers of
         /// several lines come at once. 0: every time. Takes effect after a restart.
         repeat_after_ms: u32 = 5000 => Whole(0, 600_000),
+    }
+}
+
+settings! {
+    /// Files with buildings: .schem and .nbt.
+    pub struct Schematics {
+        /// Whether a schematic begins at the height of the plot's floor. false: at the lowest layer that is
+        /// not bedrock. One as tall as the whole area begins at its bottom in any case.
+        paste_on_top: bool = true => Switch,
+        /// Whether schematics of roads begin at the height of the plots' floor, or of the road if that is
+        /// lower. false: at the lowest layer that is not bedrock, so that they need the whole road below its
+        /// surface. Takes effect after a restart.
+        paste_road_on_top: bool = true => Switch,
+        /// Whether the wall counts for that as well if it is lower. Takes effect after a restart.
+        use_wall_in_road_schem_height: bool = false => Switch,
+        /// Whether schematics can be put on plots that have not their size. What is beyond the plot is left
+        /// out.
+        paste_mismatches: bool = true => Switch,
+        /// Megabytes a schematic may take in the memory, and those of an area's roads together.
+        max_megabytes: u32 = 64 => Whole(1, 4096),
+    }
+}
+
+settings! {
+    /// Folders, below that of SoulPlots or as whole paths.
+    pub struct Paths {
+        /// Schematics, also those of roads in GEN_ROAD_SCHEMATIC.
+        schematics: String = "schematics".to_owned() => Text,
+        /// What /plot download writes.
+        downloads: String = "downloads".to_owned() => Text,
+    }
+}
+
+settings! {
+    /// What /plot download tells the player.
+    pub struct Downloads {
+        /// Where a web server offers the folder of downloads, such as "https://example.org/plots/". The name
+        /// of the file, which nobody can guess, comes behind it. "": the name of the file is told alone.
+        address: String = String::new() => Text,
+        /// Days until files in that folder are deleted. 0: never.
+        keep_days: u32 = 30 => Whole(0, 100_000),
     }
 }
 
@@ -205,6 +253,25 @@ settings! {
 }
 
 settings! {
+    /// Backups of plots: their blocks with contents, biomes and beings. Players bring them back with
+    /// /plot backup load.
+    pub struct Backup {
+        /// Whether one is made before a plot is cleared, deleted or unlinked, and before /plot set.
+        automatic_backups: bool = true => Switch,
+        /// How many are kept for each plot. The oldest one goes.
+        backup_limit: u32 = 3 => Whole(1, 10_000),
+        /// Days until a backup is deleted. 0: never because of its age.
+        most_days: u32 = 0 => Whole(0, 100_000),
+        /// Whether backups go when their plot is deleted or loses its owner. false: whoever claims it
+        /// next can bring them back.
+        delete_on_unclaim: bool = true => Switch,
+        /// Hours for which admins with the permission soulplots.admin.backup.other can still bring them
+        /// back then. 0: they are deleted at once.
+        keep_deleted_hours: u32 = 24 => Whole(0, 100_000),
+    }
+}
+
+settings! {
     /// How plots are cleared, deleted, joined and changed. That runs in the background, and the server
     /// goes on meanwhile.
     pub struct Queue {
@@ -247,6 +314,33 @@ settings! {
     }
 }
 
+impl Schematics {
+    /// Where those of plots begin.
+    pub const fn plots_from(&self) -> Base {
+        if self.paste_on_top {
+            Base::Floor
+        } else {
+            Base::Bottom
+        }
+    }
+
+    /// Where those of roads begin.
+    pub const fn roads_from(&self) -> Base {
+        if !self.paste_road_on_top {
+            Base::Bottom
+        } else if self.use_wall_in_road_schem_height {
+            Base::FloorOrWall
+        } else {
+            Base::Floor
+        }
+    }
+
+    /// The bytes one may take.
+    pub fn most_bytes(&self) -> usize {
+        usize::try_from(self.max_megabytes).unwrap_or(usize::MAX) << 20
+    }
+}
+
 impl Colors {
     /// Which tone has which colour.
     pub const fn palette(&self) -> Palette {
@@ -285,6 +379,13 @@ impl Messages {
     }
 }
 
+impl Backup {
+    /// How many stay, and how long.
+    pub fn limits(&self) -> Limits {
+        Limits::new(self.backup_limit, self.most_days, self.keep_deleted_hours)
+    }
+}
+
 impl Settings {
     /// What of these are rules of every area.
     pub const fn common(&self) -> Common {
@@ -300,6 +401,14 @@ impl Settings {
         let keys = [
             ("op-permissions", self.op_permissions != old.op_permissions),
             ("commands.familiar-names", self.commands != old.commands),
+            (
+                "schematics.paste-on-top",
+                self.schematics.paste_on_top != old.schematics.paste_on_top,
+            ),
+            (
+                "schematics.paste-road-on-top",
+                self.schematics.roads_from() != old.schematics.roads_from(),
+            ),
             (
                 "queue.max-iteration-time",
                 self.queue.max_iteration_time != old.queue.max_iteration_time,

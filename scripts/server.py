@@ -29,6 +29,7 @@ import urllib.request
 
 from project import ID, ROOT, TARGET, VERSION
 from trial_players import build_player, test_players
+from trial_schematics import test_schematics
 from trial_setup import test_setup
 from trial_together import FILES, REGIONS, test_together
 from trial_visit import test_visits
@@ -245,13 +246,17 @@ def test():
         test_together(server, player, lambda ok, what: report(ok, build, what))
 
     def works(wasm):
-        start = lambda files: Server(wasm, trial="-works", files=files)
+        start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
         test_works(start, player, lambda ok, what: report(ok, "native", what))
 
     def areas(wasm):
         build = "WASM" if wasm else "native"
         start = lambda files: Server(wasm, trial="-setup", files=files)
         test_setup(start, player, lambda ok, what: report(ok, build, what), wasm)
+
+    def schematics(wasm):
+        start = lambda files: Server(wasm, trial="-schematics", files=files)
+        test_schematics(start, player, lambda ok, what: report(ok, "native", what))
 
     def one(trial, wasm):
         try:
@@ -260,8 +265,9 @@ def test():
             failed.append(end)
             report("FAILED", "WASM:" if wasm else "native:", end)
 
-    trials = [(trial, wasm) for trial in (test_build, test_files, rights, visits, areas) for wasm in (False, True)]
-    trials.append((works, False))
+    both = (test_build, test_files, rights, visits, areas)
+    trials = [(trial, wasm) for trial in both for wasm in (False, True)]
+    trials += [(works, False), (schematics, False)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
     threads = [threading.Thread(target=one, args=trial) for trial in trials]

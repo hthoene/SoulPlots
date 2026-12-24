@@ -1,8 +1,12 @@
 //! What happens to the ground of a plot, and the answer to all questions.
+//!
+//! `relocate` is `/plot move`; a module cannot have that name.
 
 use crate::Command;
 
-soulkit::area! { Command: clear, set, setbiome, components, confirm }
+soulkit::area! {
+    Command: clear, set, setbiome, copy, relocate, swap, components, confirm
+}
 
 #[cfg(test)]
 mod tests {
@@ -165,6 +169,73 @@ mod tests {
         assert_eq!(
             lines("/plot setbiome sea", &town.anna())[0],
             "There is no biome sea."
+        );
+    }
+
+    #[test]
+    fn plots_are_copied_moved_and_swapped() {
+        let town = Town::new();
+        town.plot(1, 1, ANNA);
+        town.plot(2, 2, BEN);
+        let typed = |line: &str, number| lines(line, &town.ordinary(number));
+        assert_eq!(
+            typed("/plot copy 3;3", 1),
+            ["You have 1 of 1 possible plots. You would need the permission soulplots.plot.2."]
+        );
+        assert_eq!(
+            typed("/plot copy 3;3", 2),
+            ["Plot 1;1 is being copied to 3;3."]
+        );
+        assert!(town.show(3, 3).unwrap().is_owner(ANNA));
+        // Both are locked until it is done.
+        let busy = "it is being copied";
+        assert!(typed("/plot clear", 9)[0].contains(busy));
+        assert!(typed("/plot 3;3 clear", 9)[0].contains(busy));
+        assert!(matches!(town.done()[..], [Order::Copy { .. }]));
+        assert_eq!(
+            typed("/plot move 2;2", 9),
+            ["Plot 2;2 already has an owner."]
+        );
+        assert!(typed("/plot swap 2;2", 9)[0].starts_with("Plot 2;2 is not yours."));
+        assert_eq!(typed("/plot swap 1;1", 9), ["These are the same plot."]);
+        assert_eq!(
+            typed("/plot 1;1 move 4;4", 9),
+            ["Plot 1;1 is being moved to 4;4."]
+        );
+        assert!(town.show(1, 1).is_none());
+        assert!(typed("/plot 1;1 claim", 9)[0].contains("it is being moved"));
+        assert!(matches!(town.done()[..], [Order::Move { .. }]));
+        assert_eq!(
+            lines("/plot 4;4 swap 2;2", &town.anna()),
+            ["Plots 4;4 and 2;2 are being swapped."]
+        );
+        assert!(town.show(2, 2).unwrap().is_owner(ANNA));
+        assert!(town.show(4, 4).unwrap().is_owner(BEN));
+        assert!(matches!(town.done()[..], [Order::Swap { .. }]));
+    }
+
+    #[test]
+    fn merged_plots_are_only_copied() {
+        let town = Town::new();
+        town.plot(1, 1, ANNA);
+        town.plot(2, 1, ANNA);
+        lines("/plot merge east", &town.anna());
+        town.done();
+        assert_eq!(
+            lines("/plot move 5;5", &town.anna()),
+            ["Joined plots can only be copied. Take them apart before with /plot unlink."]
+        );
+        assert!(
+            lines("/plot copy 5;5", &town.ordinary(3))[0].ends_with("soulplots.plot.4."),
+            "each part counts"
+        );
+        lines("/plot copy 5;5", &town.ordinary(4));
+        assert!(town.show(6, 5).unwrap().is_merged());
+        assert_eq!(town.done().len(), 1);
+        // The second part of the goal is taken.
+        assert_eq!(
+            lines("/plot copy 0;1", &town.anna()),
+            ["Plot 1;1 already has an owner."]
         );
     }
 }

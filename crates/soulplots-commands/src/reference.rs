@@ -7,11 +7,12 @@ use soulplots_core::settings::{AreaSettings, Preset, Settings};
 
 use crate::testing::english;
 use crate::{
-    COMMANDS, Command, admin, claim, find, flag, ground, member, merge, setting, setup, social,
+    COMMANDS, Command, admin, backup, claim, file, find, flag, ground, member, merge, road,
+    setting, setup, social,
 };
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 10] = [
+const AREAS: [(&str, &str, &[&Command]); 13] = [
     (
         "Getting and giving up plots",
         "How many plots a player can have, a permission such as `soulplots.plot.5` says.",
@@ -21,6 +22,17 @@ const AREAS: [(&str, &str, &[&Command]); 10] = [
         "The ground of a plot",
         "Commands that destroy something ask first.",
         ground::COMMANDS,
+    ),
+    (
+        "Schematics and downloads",
+        "The files lie in the folder of the plugin, the settings below `paths` say where.",
+        file::COMMANDS,
+    ),
+    (
+        "Backups",
+        "They have blocks with contents, biomes and beings. How many are kept and how long, the settings \
+         below `backup` say.",
+        backup::COMMANDS,
     ),
     (
         "Merging",
@@ -43,6 +55,11 @@ const AREAS: [(&str, &str, &[&Command]); 10] = [
         "Ratings and comments",
         "Whether plots are rated with points or with likes, the section `ratings` of the settings says.",
         social::COMMANDS,
+    ),
+    (
+        "Roads from schematics",
+        "Saved roads are in new chunks at once. Old ones are made anew only by these commands.",
+        road::COMMANDS,
     ),
     (
         "Setting up areas",
@@ -81,6 +98,10 @@ const EXTRA: &[(&str, &str)] = &[
     (
         "soulplots.auto.mega",
         "Claiming several plots at once by `auto 2,2`, as many as `soulplots.merge.<number>` allows",
+    ),
+    (
+        "soulplots.claim.<schematic>",
+        "Choosing this schematic for a new plot, if the area offers it",
     ),
     (
         "soulplots.grant.check",
@@ -271,6 +292,42 @@ const EXTRA: &[(&str, &str)] = &[
     (
         "soulplots.admin.command.setbiome",
         "Changing the biome of other people's plots",
+    ),
+    (
+        "soulplots.admin.command.copy",
+        "Copying other people's plots",
+    ),
+    (
+        "soulplots.admin.command.move",
+        "Moving other people's plots",
+    ),
+    (
+        "soulplots.admin.command.swap",
+        "Swapping other people's plots",
+    ),
+    (
+        "soulplots.admin.command.schematic",
+        "Choosing any schematic the area offers for a new plot",
+    ),
+    (
+        "soulplots.admin.command.schematic.save",
+        "Saving other people's plots as schematics",
+    ),
+    (
+        "soulplots.admin.command.schematic.paste",
+        "Putting schematics on other people's plots",
+    ),
+    (
+        "soulplots.download.world",
+        "Downloading a plot as a small world, which is not possible yet",
+    ),
+    (
+        "soulplots.admin.command.download",
+        "Downloading other people's plots, and those that are not done",
+    ),
+    (
+        "soulplots.admin.backup.other",
+        "Backups of other people's plots, and of plots that were given up",
     ),
     (
         "soulplots.admin.command.merge",

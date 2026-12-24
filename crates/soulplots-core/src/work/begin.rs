@@ -1,12 +1,13 @@
 //! Beginning works. Each method changes the plots and notes what has to follow on the ground. After
 //! an error the view may be half changed; whoever changes a copy of it throws that away then.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
-use super::{Component, Order, Work};
+use super::transfer::Asked;
+use super::{Component, Left, Order, Place, Work};
 use crate::flag;
-use crate::grid::{Joins, PlotId, Side};
+use crate::grid::{Joins, Plan, PlotId, Side};
 use crate::plot::Plot;
 use crate::set::{ChangeError, PlotNo, Plots};
 use crate::view::{Area, AreaNo, View, WorkNo};
@@ -22,6 +23,10 @@ pub enum WorkError {
     Change(ChangeError),
     /// Nobody knows what the ground was like: it is the world's own.
     Wild,
+    /// Several plots that are joined cannot go elsewhere.
+    Merged,
+    /// The ground of one area does not fit into the other.
+    Unlike,
 }
 
 impl From<ChangeError> for WorkError {
@@ -30,33 +35,37 @@ impl From<ChangeError> for WorkError {
     }
 }
 
-type Lots = Vec<(PlotId, Joins)>;
+pub(super) type Lots = Vec<(PlotId, Joins)>;
 
-fn lots(plot: &Plot) -> Lots {
+pub(super) fn lots(plot: &Plot) -> Lots {
     let lots = plot.lots().iter();
     lots.map(|lot| (lot.id(), plot.joins(lot))).collect()
 }
 
-fn get(plots: &Plots, plot: PlotNo) -> Result<&Plot, ChangeError> {
+pub(super) fn get(plots: &Plots, plot: PlotNo) -> Result<&Plot, ChangeError> {
     plots.get(plot).ok_or(ChangeError::Gone)
 }
 
 impl View {
     /// An area whose plots can be changed.
-    fn open(&mut self, area: AreaNo) -> Result<&mut Area, WorkError> {
+    pub(super) fn open(&mut self, area: AreaNo) -> Result<&mut Area, WorkError> {
         let area = self.area_mut(area).filter(|area| area.is_open);
         area.ok_or(WorkError::Closed)
     }
 
     /// The lots of a plot nobody works on.
-    fn idle(&mut self, area: AreaNo, plot: PlotNo) -> Result<(&mut Area, Lots), WorkError> {
+    pub(super) fn idle(
+        &mut self,
+        area: AreaNo,
+        plot: PlotNo,
+    ) -> Result<(&mut Area, Lots), WorkError> {
         let area = self.open(area)?;
         let lots = lots(get(&area.plots, plot)?);
         area.check_idle(&lots)?;
         Ok((area, lots))
     }
 
-    fn begin(
+    pub(super) fn begin(
         &mut self,
         area: AreaNo,
         order: Order,
@@ -64,15 +73,13 @@ impl View {
         signs: Vec<PlotId>,
         by: Option<u128>,
     ) -> Result<WorkNo, WorkError> {
-        let area = Arc::clone(&self.open(area)?.name);
-        Ok(self.add_work(Work {
-            area,
-            order,
+        let at = Place {
+            area: Arc::clone(&self.open(area)?.name),
             lots,
             signs,
-            by,
-            unsaved: None,
-        }))
+            left: Left::default(),
+        };
+        Ok(self.add_work(Work::new(order, at, None, by)))
     }
 
     /// Puts the untouched ground back on a plot. It counts as unfinished again.
@@ -134,12 +141,7 @@ impl View {
     ) -> Result<WorkNo, WorkError> {
         let (place, lots) = self.idle(area, plot)?;
         let gone = place.plots.remove(plot)?;
-        let order = if gone.is_merged() {
-            Order::Release
-        } else {
-            Order::Frame
-        };
-        self.begin(area, order, lots, vec![gone.id()], by)
+        self.begin(area, Order::Release, lots, vec![gone.id()], by)
     }
 
     /// Gives a plot, with all of its lots, another owner.
@@ -239,6 +241,69 @@ impl View {
         self.begin(area, Order::Biome(biome.into()), lots, Vec::new(), by)
     }
 
+    /// Puts a schematic on a plot, given by the name of its file.
+    pub fn paste(
+        &mut self,
+        area: AreaNo,
+        plot: PlotNo,
+        file: &str,
+        asked: Asked,
+    ) -> Result<WorkNo, WorkError> {
+        let (_, lots) = self.idle(area, plot)?;
+        let (file, seed) = (file.into(), self.seed(asked));
+        let order = Order::Paste { file, seed };
+        self.begin(area, order, lots, Vec::new(), asked.by)
+    }
+
+    /// Makes the roads in these parts of an area anew, with so many layers of air above them. Those
+    /// for which that is noted already are passed over.
+    pub fn make_roads(
+        &mut self,
+        area: AreaNo,
+        parts: &[Plan],
+        height: u32,
+        by: Option<u128>,
+    ) -> Result<usize, WorkError> {
+        let place = self.open(area)?;
+        if place.is_wild() {
+            return Err(WorkError::Wild);
+        }
+        let name = Arc::clone(&place.name);
+        let works = self
+            .works()
+            .iter()
+            .filter_map(|(_, work)| match work.order {
+                Order::Roads { part, .. } if !work.is_settled && work.at.area == name => {
+                    Some((part.min, part.max))
+                }
+                _ => None,
+            });
+        let waiting: HashSet<_> = works.collect();
+        let is_new = |part: &&Plan| !waiting.contains(&(part.min, part.max));
+        let parts: Vec<_> = parts.iter().filter(is_new).collect();
+        for &&part in &parts {
+            let order = Order::Roads { part, height };
+            self.begin(area, order, Vec::new(), Vec::new(), by)?;
+        }
+        Ok(parts.len())
+    }
+
+    /// Forgets all roads of an area that still have to be made, but those that are being made now.
+    pub fn leave_roads(&mut self, area: AreaNo, is_begun: impl Fn(WorkNo) -> bool) -> usize {
+        let Some(name) = self.area(area).map(|area| Arc::clone(&area.name)) else {
+            return 0;
+        };
+        let works = self.works().iter().filter(|(number, work)| {
+            let is_road = matches!(work.order, Order::Roads { .. });
+            is_road && !work.is_settled && work.at.area == name && !is_begun(*number)
+        });
+        let waiting: Vec<_> = works.map(|(number, _)| number).collect();
+        for &number in &waiting {
+            self.end_work(number);
+        }
+        waiting.len()
+    }
+
     /// Puts wall tops and signs around ids that were claimed just now.
     pub fn frame(
         &mut self,
@@ -255,7 +320,7 @@ impl View {
 }
 
 impl Area {
-    fn check_idle(&self, lots: &[(PlotId, Joins)]) -> Result<(), WorkError> {
+    pub(super) fn check_idle(&self, lots: &[(PlotId, Joins)]) -> Result<(), WorkError> {
         let mut busy = lots.iter().filter_map(|lot| self.locks.by(lot.0));
         busy.next()
             .map_or(Ok(()), |work| Err(WorkError::Busy(work)))

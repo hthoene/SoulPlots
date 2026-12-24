@@ -173,7 +173,7 @@ class Commands:
         self.types(olga, "continue", "Plot 1;1 is not marked as done any more.")
         self.types(olga, "toggle titles", "titles is off for you now.")
         self.types(olga, "toggle", ".*Your switches.*", "chat: off", "titles: off")
-        self.types(olga, "", ".*", *[".*"] * 8)
+        self.types(olga, "", ".*", *[".*"] * 10)
 
     def social(self, olga, greg, tina):
         self.types(greg, "rate 8", "You have rated plot 1;1: 8")

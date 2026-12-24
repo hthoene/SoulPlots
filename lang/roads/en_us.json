@@ -1,0 +1,18 @@
+{
+  "soulplots.roads.create.begun": "The road west of plot %s and the crossing beside it are being saved.",
+  "soulplots.roads.create.done": "New chunks of %s have these roads from now on. %s makes the old ones anew.",
+  "soulplots.roads.create.edge": "Half of the road here lies outside of the area. Please go to a plot further inside.",
+  "soulplots.roads.create.help": "Saves the road west of the plot you are on and the crossing beside it. All roads of new chunks look like them.",
+  "soulplots.roads.create.joined": "Please go to a plot that is not joined with others.",
+  "soulplots.roads.create.owned": "The road west of plot %s and the crossing beside it are being saved. This plot has an owner, so its wall and sign will be beside every road.",
+  "soulplots.roads.none": "This area has no roads.",
+  "soulplots.roads.regen.begun": "The roads there are being made anew.",
+  "soulplots.roads.regen.help": "Makes the roads beside the plot you are on anew, or those of the region, to try them out. The number says how many layers of air come above them.",
+  "soulplots.roads.regenall.begun": "The roads of %s are being made anew in %s parts, one after another. /plot regenallroads stop ends it.",
+  "soulplots.roads.regenall.help": "Makes all roads and walls of an area anew. The number says how many layers of air come above them.",
+  "soulplots.roads.regenall.no-world": "The world of this area is not loaded.",
+  "soulplots.roads.regenall.sure": "Make all roads of %s anew? What was built on them is gone for good, also walls their owners have changed.",
+  "soulplots.roads.stop.done": "Parts whose roads stay as they are: %s",
+  "soulplots.roads.stop.help": "Leaves the roads that are still to be made anew as they are.",
+  "soulplots.roads.stop.none": "No roads are waiting to be made anew."
+}

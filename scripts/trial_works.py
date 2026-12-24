@@ -2,6 +2,7 @@
 `server.py test`, only for the native build: the other one has no plot worlds."""
 
 import re
+import threading
 import time
 
 from trial_players import Player
@@ -52,17 +53,19 @@ class Works:
             while not self.passes(f"if loaded {x} 0 {high}", world) or not self.passes(f"if loaded {high} 0 {x}", world):
                 time.sleep(0.1)
 
-    def is_untouched(self, at, size, world=WORLD, cell=CELL, heights=(-64, 95)):
-        """Whether a square looks like the same one of cells nobody ever owned, which are three
-        further. What is asked first is answered first, so all is asked at once."""
+    def is_same(self, one, two, size, world=WORLD, heights=(-64, 95)):
+        """Whether two squares have the same blocks with the same contents. What is asked first is
+        answered first, so all is asked at once."""
         boxes = []
-        for x in range(at[0], at[0] + size, 32):
-            for z in range(at[1], at[1] + size, 32):
-                ends = [min(low + 31, first + size - 1) for low, first in ((x, at[0]), (z, at[1]))]
+        for x in range(0, size, 32):
+            for z in range(0, size, 32):
+                x_end, z_end = (min(low + 31, size - 1) for low in (x, z))
                 for y in range(heights[0], heights[1] + 1, 32):
                     y_end = min(y + 31, heights[1])
-                    other = x + 3 * cell, z + 3 * cell
-                    boxes.append(f"{x} {y} {z} {ends[0]} {y_end} {ends[1]} {other[0]} {y} {other[1]}")
+                    boxes.append(
+                        f"{one[0] + x} {y} {one[1] + z} {one[0] + x_end} {y_end} {one[1] + z_end}"
+                        f" {two[0] + x} {y} {two[1] + z}"
+                    )
         end = time.time() + SECONDS
         while boxes:
             start = len(self.server.lines)
@@ -79,6 +82,20 @@ class Works:
             boxes = [box for box, line in zip(boxes, found) if "passed" not in line]
             time.sleep(0.1 if boxes else 0)
         return True
+
+    def is_untouched(self, at, size, world=WORLD, cell=CELL, heights=(-64, 95)):
+        """Whether a square looks like the same one of cells nobody ever owned, which are three
+        further."""
+        return self.is_same(at, [place + 3 * cell for place in at], size, world, heights)
+
+    def count(self, kind, at=None, size=SIZE, world=WORLD):
+        """How many beings of a kind stand on a square, or anywhere in the world."""
+        where = f"x={at[0]},y=-64,z={at[1]},dx={size - 1},dy=300,dz={size - 1}" if at else "distance=0.."
+        answer = self.server.ask(
+            f"execute in minecraft:{world} if entity @e[type={kind},{where}]", r"Test (passed|failed)"
+        )
+        found = re.search(r"passed\D*(\d+)", answer)
+        return int(found[1]) if found else 0
 
     def nothing_left(self, what, world=WORLD):
         """No being and no item anywhere: neither what stood there nor what fell out of it."""
@@ -102,25 +119,31 @@ class Works:
 
     # The trials
 
-    def run(self):
-        for world in (WORLD, LARGE):
+    def ready(self, *worlds):
+        for world in worlds:
             if not any(f"Loaded world {world}" in line for line in self.server.lines):
                 self.server.wait_for(f"Loaded world {world}", 20)
             # Grass that dies below what stood on it comes back later than it is looked at.
             self.ask("gamerule random_tick_speed 0", "random_tick_speed", world)
+
+    def players(self):
+        self.ready(WORLD)
         self.load(0, 6 * CELL)
-        olga = Player(self.program, self.server, "Olga")
+        olga, greg = (Player(self.program, self.server, name) for name in ("Olga", "Greg"))
         self.server.ask("op Olga", "operator")
         # So that nobody falls.
-        self.server.say("gamemode creative Olga")
+        self.server.say("gamemode creative @a")
         self.go(olga, 20, GROUND + 1, 20)
         self.claiming(olga)
         self.clearing(olga)
         self.changing(olga)
         self.merging(olga)
         self.giving_up(olga)
-        olga.leave()
-        self.killed()
+        self.going(olga)
+        self.saving(olga)
+        self.single_permissions(olga, greg)
+        for player in (olga, greg):
+            player.leave()
 
     def claiming(self, olga):
         self.types(olga, "claim", "1;1 is yours now")
@@ -205,10 +228,137 @@ class Works:
         self.check(self.is_untouched((0, 0), 2 * CELL), "without owners all is as new, walls and roads too")
         self.nothing_left("given up")
 
+    def corner(self, id, cell=CELL):
+        """The first block of a plot."""
+        return [FIRST + cell * (int(part) - 1) for part in id.split(";")]
+
+    def furnish(self, id, world=WORLD, size=SIZE, cell=CELL):
+        """Things that must neither be lost nor come twice. Answers how many beings stand there."""
+        x, z = self.corner(id, cell)
+        places = [(x + a, z + b) for a in (2, size // 2, size - 3) for b in (2, size // 2, size - 3)]
+        for number, (a, b) in enumerate(places):
+            for command in (
+                f"setblock {a} {TOP} {b} chest{{Items:[{{Slot:0b,id:\"diamond\",count:{number + 1}}}]}}",
+                f"summon chest_minecart {a} {TOP + 1} {b} {{NoGravity:1b,Items:[{{Slot:0b,id:\"diamond\",count:{number + 1}}}]}}",
+                f"summon armor_stand {a} {TOP + 3} {b} {{NoGravity:1b,Tags:[\"n{number}\"]}}",
+            ):
+                self.ask(command, r"Changed the block|Summoned", world)
+        return len(places)
+
+    def has_all(self, what, ids, count, world=WORLD, size=SIZE, cell=CELL):
+        """Whether these plots, and nothing else in the world, have so many beings each."""
+        for kind in ("chest_minecart", "armor_stand"):
+            found = [self.count(kind, self.corner(id, cell), size, world) for id in ids]
+            everywhere = self.count(kind, world=world)
+            wanted = [count] * len(ids)
+            self.check(found == wanted and everywhere == sum(wanted), f"{what}: {kind} {found} of {everywhere}")
+        self.check(self.count("item", world=world) == 0, f"{what}: nothing lies around")
+
+    def going(self, olga):
+        """Copying, moving and swapping."""
+        self.go(olga, 20, TOP, 20)
+        self.types(olga, "claim", "1;1 is yours now")
+        self.go(olga, 20, TOP, 20)
+        self.types(olga, "setbiome desert", "The plot has its new biome")
+        self.types(olga, "set main andesite,diorite", "The plot has its new blocks")
+        count = self.furnish("1;1")
+        self.types(olga, "backup save", "is being made", "The backup is made")
+        one, two, three = (self.corner(id) for id in ("1;1", "2;1", "1;2"))
+
+        took = self.types(olga, "copy 2;1", "1;1 is being copied to .*2;1", "The plot is copied")
+        self.check(self.is_same(one, two, SIZE), f"the copy is the same, after {took:.2f} s")
+        self.has_all("copied", ("1;1", "2;1"), count)
+        self.check(self.passes(f"if biome {two[0]} 70 {two[1]} desert"), "the biome came along")
+        self.check(self.block(two[0] - 1, TOP, 20, "sandstone_slab"), "the copy has the wall of an owned plot")
+        self.check(self.block(one[0] + 40, TOP, one[1] - 1, "sandstone_slab"), "the source has its own")
+        start = len(olga.heard)
+        self.types(olga, "2;1 backup list", "Backups of plot .*2;1|There are no backups of plot .*2;1")
+        self.check(not [l for l in olga.heard[start:] if "made by" in l], "but not the backups")
+
+        self.types(olga, "move 2;1", "Plot 2;1 already has an owner")
+        start = len(olga.heard)
+        took = self.types(olga, "move 1;2", "1;1 is being moved to .*1;2", "The plot is moved")
+        self.check(not [l for l in olga.heard[start:] if l.startswith("at ")], "whoever stood there stays")
+        self.check(self.is_same(three, two, SIZE), f"the moved plot is the same, after {took:.2f} s")
+        self.check(self.is_untouched((0, 0), CELL - 1), "nothing is left where it was, the wall included")
+        self.has_all("moved", ("2;1", "1;2"), count)
+        self.server.ask(f"plot {WORLD};1;2 info owner", "Owner: Olga")
+        self.server.ask(f"plot {WORLD};1;1 info", "has no owner")
+        self.types(olga, "1;2 backup list", "Backups of plot .*1;2", "made by Olga")
+
+        self.types(olga, "2;1 set floor gold_block", "The plot has its new blocks")
+        self.types(olga, "2;1 swap 1;2", "2;1 and .*1;2 are being swapped", "The plots are swapped")
+        floors = [self.block(at[0] + 9, GROUND, at[1] + 9, kind) for at, kind in ((two, "grass_block"), (three, "gold_block"))]
+        self.check(floors == [True, True], "both have the ground of the other")
+        self.has_all("swapped", ("2;1", "1;2"), count)
+        self.types(olga, "2;1 backup list", "Backups of plot .*2;1", "made by Olga")
+        self.types(olga, "1;2 delete", "is given up", "free for somebody else")
+        self.has_all("one given up", ("2;1",), count)
+
+    def saving(self, olga):
+        """Backups: 2;1 is as it was when the first one was made."""
+        two, count = self.corner("2;1"), 9
+        self.types(olga, "2;1 copy 1;2", "The plot is copied")
+        self.types(olga, "2;1 clear", "The plot is cleared")
+        self.types(olga, "2;1 backup", "before /plot clear by Olga", "made by Olga")
+        took = self.types(olga, "2;1 backup load 2", "is being brought back", "The backup is back")
+        self.check(self.is_same(two, self.corner("1;2"), SIZE), f"the backup has everything, after {took:.2f} s")
+        self.has_all("brought back", ("2;1", "1;2"), count)
+        for _ in range(3):
+            self.types(olga, "2;1 backup save", "The backup is made")
+        start = len(olga.heard)
+        self.types(olga, "2;1 backup list", "Backups of plot .*2;1", "4 is|3: ")
+        listed = [l for l in olga.heard[start:] if "made by Olga" in l]
+        self.check(len(listed) == 3, f"only three are kept: {listed}")
+        self.types(olga, "2;1 delete", "free for somebody else")
+        # For admins only, and only for a while.
+        self.types(olga, "2;1 backup load 1", "is being brought back", "The backup is back")
+        self.has_all("a plot that was given up is brought back", ("2;1", "1;2"), count)
+        self.server.ask(f"plot {WORLD};2;1 setowner Olga", "2;1 belongs to Olga now")
+        self.idle(WORLD, "2;1")
+        for id in ("2;1", "1;2"):
+            self.types(olga, f"{id} delete", "free for somebody else")
+        self.nothing_left("given up")
+
+    def single_permissions(self, olga, greg):
+        """Greg is no operator and has only the permissions of crates/soulplots/src/trial.rs."""
+        self.go(greg, 20, TOP, 20)
+        may_not = "You may not do that. You would need the permission soulplots.{}"
+        # What nobody lets them do is not even there.
+        unknown = "command.unknown"
+        not_yours = "is not yours. You would need the permission soulplots.admin.command.{}"
+        self.types(greg, "claim", "1;1 is yours now")
+        self.go(greg, 20, TOP, 20)
+        self.types(greg, "set floor stone", "The plot has its new blocks")
+        self.types(greg, "set wall stone", may_not.format("set.wall"))
+        self.types(greg, "copy 2;1", unknown)
+        self.types(greg, "backup load 1", unknown)
+        self.types(greg, "setowner Olga", unknown)
+        self.types(greg, "clear", "Clear plot .*1;1")
+        self.types(greg, "confirm", "1;1 is being cleared", "The plot is cleared")
+        self.types(greg, "move 2;1", "The plot is moved")
+        self.go(olga, 20, TOP, 20)
+        self.types(olga, "claim", "1;1 is yours now")
+        self.go(olga, 20, TOP, 20)
+        # The server throws out who types too much at once.
+        time.sleep(4)
+        for line, node in (("clear", "clear"), ("set floor stone", "set"), ("move 2;2", "move"), ("swap 2;1", "swap")):
+            self.types(greg, line, not_yours.format(node))
+        self.types(greg, "backup save", "is not yours. You would need the permission soulplots.admin.backup.other")
+
+        self.types(olga, "setowner Greg", "1;1 belongs to Greg now")
+        self.server.ask(f"plot {WORLD};1;1 info owner", "Owner: Greg")
+        self.idle(WORLD, "1;1")
+        text = self.ask(f"data get block 3 {TOP} 2 front_text.messages", "block data|no block entity")
+        self.check("Greg" in text and "Olga" not in text, f"the sign says whose it is now: {text}")
+        self.types(olga, "setowner none", "Nobody owns plot .*1;1 any more")
+        self.until("its wall is that of a free plot", f"if block 3 {TOP} 20 stone_slab")
+
     # Killing the server
 
     def killed(self):
         """In the middle of clearing, and of merging. Afterwards it goes on by itself."""
+        self.ready(LARGE)
         cell, far = 263, 3 * 263
         self.load(0, 6 * cell + 16, LARGE)
         for id in ("1;1", "2;1"):
@@ -234,12 +384,7 @@ class Works:
         plots = self.server.folder / "plugins/soulplots/plots.log"
         start = plots.stat().st_size
         self.server.ask(f"plot {LARGE};1;1 merge e", "consists of 2 plots")
-        # The answer comes first, the file is written right after it.
-        end = time.time() + 10
-        while '"lots"' not in plots.read_text()[start:]:
-            if time.time() > end:
-                self.check(False, "the merge is not in plots.log")
-            time.sleep(0.01)
+        self.is_written("merge")
         self.server.kill()
         self.back()
         self.idle(LARGE, "1;1")
@@ -248,28 +393,119 @@ class Works:
                 self.check(False, f"the road is not gone at {z}")
         self.check(self.block(263, TOP, 3, "sandstone_slab", LARGE), "killed while merging, it went on")
 
-    def back(self):
+    def killed_going(self):
+        """While plots go elsewhere: while they are written down, and with half of the ground there and
+        saved."""
+        self.ready(LARGE)
+        cell, size = 263, 256
+        self.load(0, 2 * cell + 16, LARGE)
+        here = {"world": LARGE, "size": size, "cell": cell}
+        self.server.ask(f"plot {LARGE};1;1 setowner Olga", "1;1 belongs to Olga now")
+        self.server.ask(f"plot {LARGE};1;1 set main andesite,diorite", "on the way")
+        self.idle(LARGE, "1;1")
+        count = self.furnish("1;1", **here)
+        one, two, three = (self.corner(id, cell) for id in ("1;1", "2;1", "1;2"))
+        self.ask("save-all flush", "Saved")
+
+        def cut(line, goal, kind):
+            """Kills it when the ground of the goal has begun to change."""
+            low, high = goal[0] + 6, goal[0] + size - 6
+            self.server.ask(f"plot {LARGE};{line}", "is being|are being")
+            self.until("the first blocks are there", f"{kind} {low} -60 {goal[1] + 6} stone", LARGE)
+            is_done = self.passes(f"{kind} {high} -60 {goal[1] + size - 6} stone", LARGE)
+            # Half of it is on the disk, with whatever stands there.
+            self.server.say("save-all flush")
+            self.server.wait_for("Sav(ing|ed)", 10, len(self.server.lines) - 1)
+            self.server.kill()
+            self.check(not is_done, f"killed in the middle of {line}")
+            self.back(2)
+
+        cut("1;1 copy 2;1", two, "unless block")
+        self.idle(LARGE, "2;1")
+        self.check(self.is_same(one, two, size, LARGE), "it went on, and the copy is the same")
+        self.has_all("copied after a crash", ("1;1", "2;1"), count, **here)
+        # Soulshale calls chunks saved before they are on the disk (architecture, section 11). What
+        # is over has to be there, or the next kill would take it away.
+        self.ask("save-all flush", "Saved")
+
+        self.server.ask(f"plot {LARGE};1;1 move 1;2", "is being moved")
+        self.is_written("move")
+        self.server.kill()
+        self.back(2)
+        for id in ("1;1", "1;2"):
+            self.idle(LARGE, id)
+        self.check(self.is_same(three, two, size, LARGE), "killed at the beginning, the plot is moved")
+        self.has_all("moved after a crash", ("2;1", "1;2"), count, **here)
+
+        cut("1;2 move 1;1", one, "unless block")
+        for id in ("1;1", "1;2"):
+            self.idle(LARGE, id)
+        self.check(self.is_same(one, two, size, LARGE), "moved back, it is the same")
+        self.check(self.block(three[0] + 6, -60, three[1] + 6, "stone", LARGE), "its old ground is as new")
+        self.has_all("moved back after a crash", ("1;1", "2;1"), count, **here)
+
+        self.server.ask(f"plot {LARGE};1;2 setowner Olga", "1;2 belongs to Olga now")
+        self.idle(LARGE, "1;2")
+        self.ask("save-all flush", "Saved")
+        cut("1;2 swap 2;1", three, "unless block")
+        for id in ("2;1", "1;2"):
+            self.idle(LARGE, id)
+        self.check(self.is_same(one, three, size, LARGE), "swapped after a crash, it is the same")
+        self.check(self.block(two[0] + 6, -60, two[1] + 6, "stone", LARGE), "and the other one is empty")
+        self.has_all("swapped after a crash", ("1;1", "1;2"), count, **here)
+        # The works are over when the server has saved what they have changed.
+        folder, end = self.server.folder / "plugins/soulplots/works", time.time() + SECONDS
+        self.ask("save-all flush", "Saved")
+        while any(folder.iterdir()) and time.time() < end:
+            time.sleep(0.1)
+        self.check(not any(folder.iterdir()), f"no files of works are left: {list(folder.iterdir())}")
+
+    def is_written(self, order):
+        """Until a work is on the disk. What an answer says is there within a second."""
+        log, end = self.server.folder / "plugins/soulplots/plots.log", time.time() + 10
+        while f'"order":"{order}"' not in log.read_text().splitlines()[-1]:
+            if time.time() > end:
+                self.check(False, f"no work to {order} is written down")
+            time.sleep(0.01)
+
+    def back(self, cells=6):
         self.server.start()
         self.server.wait_for(f"Loaded world {LARGE}", 20)
-        self.load(0, 6 * 263 + 16, LARGE)
+        self.load(0, cells * 263 + 16, LARGE)
 
     def idle(self, world, id):
         """Until no work runs on a plot. A component nobody can set asks for nothing else."""
         end = time.time() + 120
-        while "Work is still running" in self.server.ask(f"plot {world};{id} set floor nonsense", "still running|no blocks"):
+        while "Work is still running" in self.server.ask(f"plot {world};{id} set floor nonsense", "still running|no blocks|has no owner"):
             if time.time() > end:
                 self.check(False, f"plot {id} is worked on for two minutes")
             time.sleep(0.1)
 
 
 def test_works(new_server, program, report):
-    """`new_server` starts one with these files."""
+    """`new_server` starts one with this name and these files."""
 
     def check(is_right, what):
         if not is_right:
             raise ValueError(what)
         report("ok ", what)
 
-    server = new_server(FILES)
-    Works(server, program, check).run()
-    server.stop()
+    failed = []
+
+    def one(name, act):
+        try:
+            server = new_server(name, FILES)
+            act(Works(server, program, check))
+            if server.process.poll() is None:
+                server.stop()
+        except (SystemExit, Exception) as end:
+            failed.append(f"{name}: {end}")
+
+    trials = {"works": Works.players, "crash": Works.killed, "crash-moves": Works.killed_going}
+    threads = [threading.Thread(target=one, args=trial) for trial in trials.items()]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    if failed:
+        raise ValueError("; ".join(failed))

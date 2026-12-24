@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 use souledit_core::common::section::BlockSet;
 use soulkit::pos::{BlockBox, BlockIndex, BlockPos, ChunkPos};
 
+use super::repaint::HEIGHTS;
 use crate::blank::{Cover, columns};
 use crate::grid::{Grid, Joins, Part, Plan, PlotId, Side};
 use crate::set::Plots;
@@ -121,6 +122,21 @@ impl Site {
 
     pub const fn grid(&self) -> &Grid {
         &self.grid
+    }
+
+    /// The box around its plots, from the lowest layer to the highest one.
+    pub fn ground(&self) -> BlockBox {
+        let plans = self.lots.iter().map(|&id| self.grid.plot(id));
+        let boxes = plans.map(|Plan { min, max }| {
+            BlockBox::new(
+                BlockPos::new(min[0], HEIGHTS[0], min[1]),
+                BlockPos::new(max[0], HEIGHTS[1], max[1]),
+            )
+        });
+        let nowhere = BlockPos::new(0, 0, 0);
+        boxes
+            .reduce(|one, two| one.union(&two))
+            .unwrap_or_else(|| BlockBox::new(nowhere, nowhere))
     }
 
     fn cell(&self, id: PlotId) -> Cell {

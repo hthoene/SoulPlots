@@ -11,9 +11,14 @@
   "soulplots.ground.components.price": "Costs %s",
   "soulplots.ground.components.unknown": "There is no %s to choose.",
   "soulplots.ground.confirm.help": "Agrees to what you were asked last.",
+  "soulplots.ground.copy.begun": "Plot %s is being copied to %s.",
+  "soulplots.ground.copy.help": "Copies a plot with everything on it to one nobody owns, which is yours then.",
   "soulplots.ground.kind.biome": "the name of a biome",
   "soulplots.ground.kind.blocks": "blocks such as stone,andesite or stone:50,andesite:30",
   "soulplots.ground.kind.preset": "an entry of the menu",
+  "soulplots.ground.merged": "Joined plots can only be copied. Take them apart before with /plot unlink.",
+  "soulplots.ground.move.begun": "Plot %s is being moved to %s.",
+  "soulplots.ground.move.help": "Moves a plot with everything that belongs to it to one nobody owns.",
   "soulplots.ground.no-names": "The blocks of the server cannot be read. Please tell an admin.",
   "soulplots.ground.set.begun": "New blocks for %s of plot %s are on the way.",
   "soulplots.ground.set.forbidden": "One of these blocks cannot be used on plots, from here on: %s.",
@@ -22,5 +27,9 @@
   "soulplots.ground.setbiome.all": "Biomes: %s",
   "soulplots.ground.setbiome.begun": "Plot %s is getting the biome %s.",
   "soulplots.ground.setbiome.help": "Gives a plot another biome. Without one, all biomes are listed.",
-  "soulplots.ground.setbiome.unknown": "There is no biome %s."
+  "soulplots.ground.setbiome.unknown": "There is no biome %s.",
+  "soulplots.ground.swap.begun": "Plots %s and %s are being swapped.",
+  "soulplots.ground.swap.help": "Swaps two plots with everything that belongs to them.",
+  "soulplots.ground.swap.same": "These are the same plot.",
+  "soulplots.ground.unlike": "Plots of these two areas differ in size, road or height, so none of them fits into the other area."
 }

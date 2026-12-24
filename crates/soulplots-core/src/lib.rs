@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod backup;
 pub mod blank;
 pub mod caps;
 pub mod decide;
@@ -11,6 +12,7 @@ pub mod money;
 pub mod plot;
 pub mod profile;
 pub mod rule;
+pub mod schematic;
 pub mod set;
 pub mod settings;
 pub mod store;

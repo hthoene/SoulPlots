@@ -4,21 +4,30 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::Arc;
 
+use souledit_core::clipboard::Clipboard;
 use souledit_core::common::section::SectionContent;
 use souledit_core::common::shared::Failure;
 use souledit_core::common::tables::Tables;
+use souledit_core::engine::RecordError;
+use souledit_core::history::HistoryError;
 use souledit_core::op::{ColumnOperation, EntityOperation, Reach};
-use souledit_core::world::OldWorld;
-use soulkit::pos::{BlockBox, ChunkPos};
+use souledit_core::world::{Entity, OldWorld};
+use soulkit::pos::{BlockBox, BlockPos, ChunkPos};
 
 use super::beings::Leaving;
 use super::blocks::{UnusableBlocks, parse_blocks};
 use super::component::{SetBiome, SetComponent};
-use super::repaint::{HEIGHTS, Repaint, area_box};
+use super::kept::{self, Keeper, Kept};
+use super::laying::{Arriving, Beings, Laying};
+use super::pasting::Pasting;
+use super::repaint::{HEIGHTS, Repaint};
+use super::roads::{self, RoadBeings, Roads};
+use super::saving::{Saving, Staying};
 use super::sign::Signs;
-use super::site::{Scope, Site, around};
-use super::{Order, SignText, Work};
-use crate::blank::{Blank, Cover};
+use super::site::{Scope, Site};
+use super::{Order, Place, SignText, Work};
+use crate::blank::{Base, Blank, Cover};
+use crate::grid::{Plan, PlotId};
 use crate::plot::{Lot, Plot};
 use crate::view::Area;
 
@@ -32,6 +41,61 @@ pub struct Materials<'a> {
     pub continues_walls: bool,
     /// What stands on the sign of a plot.
     pub sign: &'a dyn Fn(&Plot) -> SignText,
+    /// What [`Order::Paste`] puts on the plots, and where it begins.
+    pub schematic: Option<(Arc<Clipboard>, Base)>,
+}
+
+/// Which place of a work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Which {
+    /// [`Work::at`].
+    Here,
+    /// [`Work::goal`].
+    Goal,
+}
+
+/// Opens the ground that was written down at a place.
+pub type OpenKept<'a> = &'a dyn Fn(Which) -> Result<Arc<Kept>, HistoryError>;
+
+/// Why nothing can be done for a work.
+#[derive(Debug)]
+pub enum JobError {
+    /// Its blocks are none, or not any more.
+    Blocks(UnusableBlocks),
+    /// The ground cannot be read from its file.
+    Kept(HistoryError),
+    /// The schematic is not there any more.
+    Schematic,
+}
+
+impl fmt::Display for JobError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Blocks(UnusableBlocks(text)) => write!(f, "unusable blocks: {text}"),
+            Self::Kept(error) => error.fmt(f),
+            Self::Schematic => f.write_str("the schematic is gone"),
+        }
+    }
+}
+
+impl std::error::Error for JobError {}
+
+impl From<UnusableBlocks> for JobError {
+    fn from(error: UnusableBlocks) -> Self {
+        Self::Blocks(error)
+    }
+}
+
+impl From<HistoryError> for JobError {
+    fn from(error: HistoryError) -> Self {
+        Self::Kept(error)
+    }
+}
+
+impl From<RecordError> for JobError {
+    fn from(error: RecordError) -> Self {
+        Self::Kept(HistoryError::Io(std::io::Error::other(error.to_string())))
+    }
 }
 
 /// What the engine has to do for a work.
@@ -39,7 +103,7 @@ pub struct Materials<'a> {
 pub struct Job {
     /// The blocks and biomes.
     pub blocks: Box<dyn ColumnOperation>,
-    /// The beings that go.
+    /// The beings that go and come.
     pub beings: Option<Box<dyn EntityOperation>>,
     /// How many blocks it looks at, about.
     pub size: u64,
@@ -87,14 +151,219 @@ impl ColumnOperation for Only {
 }
 
 impl Work {
-    /// What to do for this work in its area as it is now.
-    pub fn job(&self, area: &Area, with: &Materials<'_>) -> Result<Job, UnusableBlocks> {
-        let mut job = self.whole_job(area, with)?;
-        if let Some(chunks) = self.unsaved.clone() {
-            let blocks = job.blocks;
-            job.blocks = Box::new(Only { blocks, chunks });
+    /// The place with this name.
+    pub const fn place(&self, which: Which) -> Option<&Place> {
+        match which {
+            Which::Here => Some(&self.at),
+            Which::Goal => self.goal.as_ref(),
         }
-        Ok(job)
+    }
+
+    /// Writes the ground of a place down, before anything changes. `None` if nobody needs it.
+    pub fn saving(
+        &self,
+        which: Which,
+        area: &Area,
+        with: &Materials<'_>,
+        keeper: impl FnOnce(BlockBox) -> Result<Keeper, HistoryError>,
+    ) -> Result<Option<Job>, HistoryError> {
+        let goes_on = match (&self.order, which) {
+            (Order::Copy { .. } | Order::Move { .. }, Which::Here) | (Order::Swap { .. }, _) => {
+                true
+            }
+            (_, Which::Here) => false,
+            (_, Which::Goal) => return Ok(None),
+        };
+        let place = self.place(which).filter(|_| goes_on || self.has_backup);
+        let Some(place) = place else {
+            return Ok(None);
+        };
+        let site = Arc::new(Site::new(&area.plots, &place.lots));
+        let keeper = keeper(site.ground())?;
+        let staying = Staying {
+            site: Arc::clone(&site),
+            keeper: keeper.clone(),
+            found: Vec::new(),
+        };
+        Ok(Some(Job {
+            size: site.count(Scope::Whole) * height(with.blank, HEIGHTS),
+            blocks: Box::new(Saving::new(site, Arc::clone(with.blank), !goes_on, keeper)),
+            beings: Some(Box::new(staying)),
+        }))
+    }
+
+    /// What to do for this work at one of its places, whose area is as it is now. `None` if there is
+    /// nothing.
+    pub fn job(
+        &self,
+        which: Which,
+        area: &Area,
+        with: &Materials<'_>,
+        open: OpenKept<'_>,
+    ) -> Result<Option<Job>, JobError> {
+        let Some(place) = self.place(which) else {
+            return Ok(None);
+        };
+        let chunks = self.is_settled.then(|| place.left.all());
+        if chunks.as_ref().is_some_and(BTreeSet::is_empty) {
+            return Ok(None);
+        }
+        let job = match (&self.order, which) {
+            (Order::Save, _) | (Order::Copy { .. }, Which::Here) => return Ok(None),
+            (&Order::Paste { seed, .. }, _) => {
+                return self.pastes(area, with, seed, chunks).map(Some);
+            }
+            (&Order::Roads { part, height }, _) => {
+                return Ok(Some(self.roads(area, with, part, height, chunks)));
+            }
+            (
+                &(Order::Copy { seed }
+                | Order::Move { seed }
+                | Order::Swap { seed }
+                | Order::Load { seed, .. }),
+                _,
+            ) => self.brings(which, place, seed, area, with, open)?,
+            _ => Some(self.whole_job(area, with)?),
+        };
+        Ok(job.map(|mut job| {
+            if let Some(chunks) = chunks {
+                let blocks = job.blocks;
+                job.blocks = Box::new(Only { blocks, chunks });
+            }
+            job
+        }))
+    }
+
+    fn pastes(
+        &self,
+        area: &Area,
+        with: &Materials<'_>,
+        seed: u64,
+        chunks: Option<BTreeSet<[i32; 2]>>,
+    ) -> Result<Job, JobError> {
+        let site = Arc::new(Site::new(&area.plots, &self.at.lots));
+        let (clip, base) = with.schematic.clone().ok_or(JobError::Schematic)?;
+        let pasting = Pasting::new(Arc::clone(&site), with.blank, clip, base, with.tables);
+        let is_inside = |being: &Entity| {
+            let at = being.block();
+            let column = site.column(at.x, at.z);
+            column.is_inside && column.now == Cover::Plot
+        };
+        let mut coming = pasting.beings(seed)?;
+        coming.retain(is_inside);
+        let beings = (!coming.is_empty()).then(|| {
+            let who = Arriving {
+                coming,
+                ..Arriving::default()
+            };
+            let beings = Beings::new(Arc::clone(&site), who, chunks.clone());
+            Box::new(beings) as Box<dyn EntityOperation>
+        });
+        let size = pasting.size();
+        let blocks: Box<dyn ColumnOperation> = Box::new(pasting);
+        Ok(Job {
+            blocks: match chunks {
+                Some(chunks) => Box::new(Only { blocks, chunks }),
+                None => blocks,
+            },
+            beings,
+            size,
+        })
+    }
+
+    fn roads(
+        &self,
+        area: &Area,
+        with: &Materials<'_>,
+        part: Plan,
+        height: u32,
+        chunks: Option<BTreeSet<[i32; 2]>>,
+    ) -> Job {
+        let lots = roads::lots_near(&area.plots, &part);
+        let is_here = |at: BlockPos| {
+            (part.min[0]..=part.max[0]).contains(&at.x)
+                && (part.min[1]..=part.max[1]).contains(&at.z)
+        };
+        // One that hangs where none has to be goes together with the road.
+        let mut place = self.at.clone();
+        let near = lots.iter().map(|lot| lot.0);
+        let has_sign = |id: &PlotId| {
+            area.plots
+                .at(*id)
+                .and_then(|plot| area.plots.get(plot))
+                .is_some_and(|plot| plot.id() == *id)
+        };
+        place.signs = near
+            .filter(|&id| has_sign(&id) && is_here(with.blank.sign_place(id)))
+            .collect();
+        let signs = sign_texts(&place, area, with);
+        let site = Arc::new(Site::new(&area.plots, &lots));
+        let roads = Roads::new(site, Arc::clone(with.blank), part, height, signs, chunks);
+        let beings = roads.has_beings().then(|| RoadBeings {
+            roads: roads.clone(),
+            found: Vec::new(),
+        });
+        Job {
+            size: roads.size(),
+            blocks: Box::new(roads),
+            beings: beings.map(|beings| Box::new(beings) as _),
+        }
+    }
+
+    /// The job for ground that goes elsewhere or comes from there.
+    fn brings(
+        &self,
+        which: Which,
+        place: &Place,
+        seed: u64,
+        area: &Area,
+        with: &Materials<'_>,
+        open: OpenKept<'_>,
+    ) -> Result<Option<Job>, JobError> {
+        let site = Arc::new(Site::new(&area.plots, &place.lots));
+        let blank = Arc::clone(with.blank);
+        let signs = sign_texts(place, area, with);
+        let mut who = Arriving::default();
+        let (from, scopes) = match (&self.order, which) {
+            (Order::Move { .. }, Which::Here) => (None, [Scope::Whole, Scope::Signs]),
+            (Order::Swap { .. }, Which::Here) => (Some(Which::Goal), [Scope::Signs; 2]),
+            (Order::Swap { .. } | Order::Load { .. }, _) => (Some(Which::Here), [Scope::Signs; 2]),
+            // There are no roads and walls that could change.
+            _ if area.is_wild() => (Some(Which::Here), [Scope::Signs; 2]),
+            _ => (Some(Which::Here), [Scope::Changed, Scope::Walls]),
+        };
+        let mut leaves = |kept: &Kept| -> Result<(), RecordError> {
+            for being in kept.beings()? {
+                who.leaving.extend(kept::ids(&being)?);
+            }
+            Ok(())
+        };
+        match self.order {
+            Order::Move { .. } if which == Which::Here => leaves(&*open(Which::Here)?)?,
+            Order::Swap { .. } => {
+                leaves(&*open(Which::Here)?)?;
+                leaves(&*open(Which::Goal)?)?;
+            }
+            _ => who.is_emptied = true,
+        }
+        let around = Repaint::new(Arc::clone(&site), Arc::clone(&blank), scopes, false, signs);
+        let size = site.count(Scope::Whole) * height(with.blank, HEIGHTS);
+        let blocks: Box<dyn ColumnOperation> = match from {
+            None => Box::new(around),
+            Some(from) => {
+                let kept = open(from)?;
+                let (from, to) = (kept.corner(), site.ground().min());
+                let by = [to.x - from.x, to.z - from.z];
+                who.coming = kept::shifted(kept.beings()?, by, kept.ground(), seed)?;
+                Box::new(Laying::new(around, Arc::clone(&site), blank, kept, by))
+            }
+        };
+        let chunks = self.is_settled.then(|| place.left.all());
+        Ok(Some(Job {
+            blocks,
+            beings: Some(Box::new(Beings::new(site, who, chunks))),
+            size,
+        }))
     }
 
     fn whole_job(&self, area: &Area, with: &Materials<'_>) -> Result<Job, UnusableBlocks> {
@@ -116,7 +385,7 @@ impl Work {
             ids.map(|id| (id, plots.joins(id).unwrap_or_default()))
                 .collect()
         } else {
-            let lots = self.lots.iter().map(|&(id, was)| match self.order {
+            let lots = self.at.lots.iter().map(|&(id, was)| match self.order {
                 // Nothing keeps these plots as they were when it began.
                 Order::Frame | Order::Signs => (id, plots.joins(id).unwrap_or_default()),
                 _ => (id, was),
@@ -125,9 +394,7 @@ impl Work {
         };
         let site = Arc::new(Site::new(plots, &lots));
         let levels = with.blank.levels();
-        let height = |[low, high]: [i32; 2]| {
-            u64::from(high.min(levels.highest).abs_diff(low.max(levels.lowest))) + 1
-        };
+        let height = |heights| height(with.blank, heights);
         match &self.order {
             &Order::Set {
                 component,
@@ -155,18 +422,30 @@ impl Work {
             }
             order => {
                 let size = site.count(scope) * height(HEIGHTS) + site.count(tops);
-                let clears = matches!(
-                    order,
-                    Order::Clear | Order::Delete | Order::Unlink | Order::Release | Order::Ground
-                ) && !is_wild;
+                let joins = *order == Order::Merge && with.blank.has_beings();
+                let clears = joins
+                    || matches!(
+                        order,
+                        Order::Clear
+                            | Order::Delete
+                            | Order::Unlink
+                            | Order::Release
+                            | Order::Ground
+                    );
+                let clears = clears && !is_wild;
                 let leaving = || {
-                    let within = area_box(&site, scope)
-                        .unwrap_or_else(|| around(&site.chunks(scope), HEIGHTS[0], HEIGHTS[1]));
                     let site = Arc::clone(&site);
-                    Leaving::new(site, scope, within, self.unsaved.clone())
+                    let chunks = self.is_settled.then(|| self.at.left.all());
+                    Leaving::new(site, with.blank, scope, chunks, joins)
                 };
                 let beings = clears.then(|| Box::new(leaving()) as Box<dyn EntityOperation>);
-                let signs = self.sign_texts(area, with);
+                let signs = if *order == Order::Ground {
+                    let mut all = self.at.clone();
+                    all.signs = plots.iter().map(|(_, plot)| plot.id()).collect();
+                    sign_texts(&all, area, with)
+                } else {
+                    sign_texts(&self.at, area, with)
+                };
                 let blank = Arc::clone(with.blank);
                 let scopes = [scope, tops];
                 let continues = with.continues_walls && *order == Order::Merge;
@@ -180,25 +459,10 @@ impl Work {
         }
     }
 
-    fn sign_texts(&self, area: &Area, with: &Materials<'_>) -> Signs {
-        let mut signs = Signs::default();
-        if area.is_wild() {
-            return signs;
-        }
-        let bases = area.plots.iter().map(|(_, plot)| plot.id());
-        let bases = bases.filter(|_| self.order == Order::Ground);
-        for id in self.signs.iter().copied().chain(bases) {
-            let plot = area.plots.at(id).and_then(|plot| area.plots.get(plot));
-            let own = plot.filter(|plot| plot.id() == id);
-            signs.put_at(with.blank.sign_place(id), own.map(with.sign));
-        }
-        signs
-    }
-
     /// The middle block of the plots: of all together, or of the first if that is no part of them.
     fn middle(&self, site: &Site) -> [i32; 2] {
         let grid = site.grid();
-        let plans = self.lots.iter().map(|lot| grid.plot(lot.0));
+        let plans = self.at.lots.iter().map(|lot| grid.plot(lot.0));
         let whole = plans.reduce(|mut all, plan| {
             for axis in [0, 1] {
                 all.min[axis] = all.min[axis].min(plan.min[axis]);
@@ -212,7 +476,26 @@ impl Work {
             let column = site.column(*x, *z);
             column.is_inside && column.now == Cover::Plot
         };
-        let first = self.lots.first().map(|lot| grid.middle(lot.0));
+        let first = self.at.lots.first().map(|lot| grid.middle(lot.0));
         middle.filter(own).or(first).unwrap_or_default()
     }
+}
+
+/// How many layers of these can have blocks, about.
+fn height(blank: &Blank, [low, high]: [i32; 2]) -> u64 {
+    let levels = blank.levels();
+    u64::from(high.min(levels.highest).abs_diff(low.max(levels.lowest))) + 1
+}
+
+fn sign_texts(place: &Place, area: &Area, with: &Materials<'_>) -> Signs {
+    let mut signs = Signs::default();
+    if area.is_wild() {
+        return signs;
+    }
+    for &id in &place.signs {
+        let plot = area.plots.at(id).and_then(|plot| area.plots.get(plot));
+        let own = plot.filter(|plot| plot.id() == id);
+        signs.put_at(with.blank.sign_place(id), own.map(with.sign));
+    }
+    signs
 }

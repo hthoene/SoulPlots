@@ -65,6 +65,6 @@ fn ask(caller: Asker<'_>, spot: Spot) -> Result<Failure, Failure> {
         Some(lost) => Message::join([what, Message::text(" "), lost]),
         None => what,
     };
-    let question = begin::question(caller, what, &[spot])?;
+    let question = begin::question(caller, what, &[spot], "")?;
     Ok(Failure::Confirm(Box::new(question)))
 }
