@@ -366,7 +366,12 @@ fn a_hundred_thousand_plots_while_others_are_claimed() {
     let mut plots = Plots::new(Grid::new(10, 4, None).unwrap());
     for x in 0..EACH {
         for z in 0..=EACH {
-            let owner = if z == 7 { BEN } else { ANNA };
+            // One player with nearly all of them would make each new plot slower than the last.
+            let owner = if z == 7 {
+                BEN
+            } else {
+                1000 + u128::from(x.unsigned_abs())
+            };
             plots
                 .insert(Plot::new(PlotId::new(x, z), owner, 0))
                 .unwrap();

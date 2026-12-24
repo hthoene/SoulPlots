@@ -225,6 +225,10 @@ mod tests {
         let source = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
         let anna = Town::new().anna();
         check_commands(COMMANDS, &anna, &english(), source);
+    }
+
+    #[test]
+    fn no_command_fails_on_random_lines() {
         let words = [
             "plot",
             "p",
@@ -296,6 +300,6 @@ mod tests {
             "resize",
             "helpers",
         ];
-        check_random_lines(COMMANDS, &anna, &words);
+        check_random_lines(COMMANDS, &Town::new().anna(), &words);
     }
 }

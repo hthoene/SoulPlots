@@ -69,6 +69,14 @@ debug = "line-tables-only"
 [profile.dev.package.soulplots-core]
 opt-level = 1
 
+# The random lines set up area after area, and each one reads the file with all of them.
+[profile.dev.package.soulkit]
+opt-level = 1
+[profile.dev.package.toml]
+opt-level = 1
+[profile.dev.package.toml_parser]
+opt-level = 1
+
 [profile.release]
 lto = "fat"
 codegen-units = 1
