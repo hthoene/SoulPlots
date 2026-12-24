@@ -54,6 +54,8 @@ pub enum Order {
     },
     /// Only makes a backup.
     Save,
+    /// Only writes down the ground a single plot has [before it is one](crate::original::Originals).
+    Note,
     /// Brings back the ground of a backup.
     Load {
         /// The name of its file.
@@ -95,6 +97,7 @@ impl Order {
             Self::Move { .. } => "move",
             Self::Swap { .. } => "swap",
             Self::Save => "save",
+            Self::Note => "note",
             Self::Load { .. } => "load",
             Self::Paste { .. } => "paste",
             Self::Roads { .. } => "roads",
@@ -185,6 +188,11 @@ impl Order {
         )
     }
 
+    /// Whether it only writes ground down and changes nothing.
+    pub const fn only_saves(&self) -> bool {
+        matches!(self, Self::Save | Self::Note)
+    }
+
     /// Whether something that players have built is lost by it.
     pub const fn destroys(&self) -> bool {
         matches!(
@@ -203,6 +211,7 @@ impl Order {
                 | Self::Move { .. }
                 | Self::Swap { .. }
                 | Self::Save
+                | Self::Note
                 | Self::Load { .. }
                 | Self::Paste { .. }
         )

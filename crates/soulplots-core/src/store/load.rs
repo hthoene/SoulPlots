@@ -227,12 +227,16 @@ fn areas(
             if let Some(area) = view.area_mut(number) {
                 area.plots = plots;
                 area.is_open = is_open;
-                area.rules = rules.map_or_else(|| Arc::clone(&area.rules), Arc::clone);
+                if let Some(rules) = rules {
+                    area.follow(rules);
+                }
             }
             return;
         }
         let mut area = Area::new(Arc::clone(name), Arc::clone(world), plots);
-        area.rules = rules.map(Arc::clone).unwrap_or_default();
+        if let Some(rules) = rules {
+            area.follow(rules);
+        }
         area.is_open = is_open;
         // The name is free.
         let _ = view.insert(area);
@@ -241,11 +245,18 @@ fn areas(
     for area in plan.areas {
         let known = known(&area.name);
         if let (Some(known), Some(grid)) = (&known, &area.grid)
-            && [known.size(), known.road()] != [grid.size(), grid.road()]
+            && (known.size(), known.road()) != (grid.size(), grid.road())
         {
             let what = Message::new("store.other-shape").arg(area.name.to_string());
-            let sizes = [known.size(), known.road(), grid.size(), grid.road()];
-            let what = sizes.iter().fold(what, |what, n| what.arg(n.to_string()));
+            let what = [known, grid].iter().fold(what, |what, grid| {
+                let [x, z] = grid.size();
+                let size = if x == z {
+                    x.to_string()
+                } else {
+                    format!("{x}x{z}")
+                };
+                what.arg(size).arg(grid.road().to_string())
+            });
             problems.push(Problem::of(FILE, what));
         }
         let is_open = area.is_sound && area.grid.is_some();

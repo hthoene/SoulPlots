@@ -11,6 +11,7 @@
   "soulplots.work.loaded": "The backup is back on the plot.",
   "soulplots.work.merged": "The road between the plots is gone.",
   "soulplots.work.moved": "The plot is moved.",
+  "soulplots.work.noted": "The ground of the plot %s is written down.",
   "soulplots.work.pasted": "The schematic is on the plot.",
   "soulplots.work.progress": "Still working on your plot: %s%% after %s seconds.",
   "soulplots.work.progress-area": "Still working on the ground of the area: %s%% after %s seconds.",

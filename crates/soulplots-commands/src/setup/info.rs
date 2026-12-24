@@ -48,17 +48,25 @@ fn show(caller: Asker<'_>, number: AreaNo) -> Result<Vec<Message>, Message> {
         .sum();
     let grid = area.plots.grid();
     let is_partial = grid.extent().is_some();
-    let kind = if is_partial {
+    let kind = if area.is_single() {
+        AreaKind::Single
+    } else if is_partial {
         AreaKind::Partial
     } else {
         AreaKind::Normal
     };
-    lines.push(
-        Message::new("setup.info.kind")
-            .arg(look::value(AreaKind::NAMES.of(kind)))
-            .arg(look::value(TERRAIN.of(area.rules.terrain))),
-    );
-    if is_partial {
+    let kind = look::value(AreaKind::ALL.of(kind));
+    lines.push(if !area.is_single() {
+        let line = Message::new("setup.info.kind").arg(kind);
+        line.arg(look::value(TERRAIN.of(area.rules.terrain)))
+    } else if area.is_unsure {
+        Message::new("setup.info.single-unnoted").arg(kind)
+    } else {
+        Message::new("setup.info.single").arg(kind)
+    });
+    if area.is_single() {
+        lines.push(Message::new("setup.info.single-claimed").arg(look::value(claimed.to_string())));
+    } else if is_partial {
         let limits = grid.limits();
         let all = make::count(limits);
         lines.push(
@@ -83,6 +91,11 @@ fn show(caller: Asker<'_>, number: AreaNo) -> Result<Vec<Message>, Message> {
             keys.iter()
                 .fold(Message::new(text), |line, key| line.arg(shown(key)))
         };
+        if area.is_single() {
+            let keys = ["plot.size", "plot.depth", "plot.height"];
+            lines.push(line("setup.info.single-sizes", &keys));
+            return Ok(lines);
+        }
         lines.push(line(
             "setup.info.sizes",
             &["plot.size", "road.width", "plot.height"],

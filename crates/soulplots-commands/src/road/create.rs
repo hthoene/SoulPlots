@@ -15,9 +15,7 @@ pub const COMMAND: Command = Command::new(
         let caller = call.caller();
         let spot = access::spot(caller, None)?;
         let area = access::area(&caller.own().view, spot)?;
-        if area.plots.grid().road() == 0 {
-            return Err(Message::new("roads.none").into());
-        }
+        super::has_roads(area)?;
         if area.is_wild() {
             return Err(Message::new("access.wild").into());
         }

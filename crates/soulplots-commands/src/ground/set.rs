@@ -4,6 +4,7 @@ use soulkit::arguments;
 use soulkit::command::kind::{Choice, Kind, Rest};
 use soulkit::command::{Before, Caller, Fault, Offers, Required};
 use soulkit::message::Message;
+use soulplots_core::view::Area;
 use soulplots_core::work::{Component, UnusableBlocks, parse_blocks, states_of};
 
 use crate::access::{self, Spot};
@@ -62,6 +63,7 @@ pub const COMMAND: Command = Command::new(&["set", "s"], "soulplots.set", |given
     let spot = access::spot(caller, input.plot)?;
     let right = access::manage(caller, spot, "soulplots.admin.command.set")?;
     access::needs(caller, &format!("soulplots.set.{component}"))?;
+    is_there(access::area(&caller.own().view, spot)?, component)?;
     // Any number does, as long as the next command gets another one.
     let seed = call.own().server.now_ms().cast_unsigned();
     check(caller, &input.blocks, seed)?;
@@ -78,6 +80,15 @@ pub const COMMAND: Command = Command::new(&["set", "s"], "soulplots.set", |given
 .within(&PLOT)
 .takes(Input::PARAMS)
 .text("ground.set");
+
+/// Whether the plots of an area have such a part.
+pub fn is_there(area: &Area, component: Component) -> Result<(), Message> {
+    let is_wall = matches!(component, Component::Border | Component::Wall);
+    if is_wall && area.plots.grid().road() == 0 {
+        return Err(Message::new("ground.set.no-wall"));
+    }
+    Ok(())
+}
 
 /// Whether the sender may use these blocks, and the server has them.
 fn check(caller: Asker<'_>, text: &str, seed: u64) -> Result<(), Message> {

@@ -12,6 +12,7 @@ use std::sync::Arc;
 use souledit_core::history::HistoryError;
 use souledit_world::Tables;
 use soulplots_core::backup::{Backup, Backups, Limits, Why};
+use soulplots_core::original::Originals;
 use soulplots_core::settings;
 use soulplots_core::view::WorkNo;
 use soulplots_core::work::{Keeper, Kept, Order, Which, Work};
@@ -21,6 +22,7 @@ use soulplots_core::work::{Keeper, Kept, Order, Which, Work};
 pub struct Shelf {
     works: PathBuf,
     backups: Backups,
+    originals: Originals,
 }
 
 impl Shelf {
@@ -29,12 +31,18 @@ impl Shelf {
         Self {
             works: folder.join("works"),
             backups: Backups::new(folder.join("backups")),
+            originals: Originals::of(folder),
         }
     }
 
     /// All backups.
     pub const fn backups(&self) -> &Backups {
         &self.backups
+    }
+
+    /// The ground single plots had before.
+    pub const fn originals(&self) -> &Originals {
+        &self.originals
     }
 
     fn folder(&self, number: WorkNo) -> PathBuf {
@@ -123,6 +131,7 @@ impl Shelf {
             self.backups.put(at, &here, &backup, &settings.limits())?;
         }
         match work.order {
+            Order::Note => self.originals.put(at.0, &here)?,
             Order::Delete | Order::Release if settings.delete_on_unclaim => {
                 self.backups.put_away(at, &settings.limits(), now_ms)?;
             }

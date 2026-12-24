@@ -659,6 +659,15 @@ Sets up an area with everything in one line.
 - `wanted` – a world such as plotworld or world:town, then what differs, such as size=30 gap=5
 - Permission: `soulplots.area.create`
 
+### `/plot area single <name>`
+
+Makes one plot of what you have selected with SoulEdit. The ground stays as it is.
+
+- Also: `/plot world single`
+- `name` – a text; put it in quotes if it contains spaces
+- Permission: `soulplots.area.single`
+- Only for players in the game
+
 ### `/plot area list [page]`
 
 Lists all areas.
@@ -833,7 +842,7 @@ Takes over the areas of a worlds.yml of PlotSquared, such as one from a guide. T
 
 ### `/plot import agree <area>`
 
-Lets works on plots put untouched ground back in an area that was taken over although its old roads look different.
+Lets works on plots put untouched ground back in an area that was taken over although its old roads look different. Of a single plot, the ground as it is now counts from then on as the one from before.
 
 - `area` – the name of an area or of its world
 - Permission: `soulplots.admin`
@@ -958,6 +967,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.area.info` | operators | `/plot area info` |
 | `soulplots.area.list` | operators | `/plot area list` |
 | `soulplots.area.regen` | operators | `/plot area regen` |
+| `soulplots.area.single` | operators | `/plot area single` |
 | `soulplots.area.tp` | operators | `/plot area tp` |
 | `soulplots.auto` | operators | `/plot auto` |
 | `soulplots.auto.mega` | operators | Claiming several plots at once by `auto 2,2`, as many as `soulplots.merge.<number>` allows |
@@ -1292,6 +1302,14 @@ Permissions such as soulplots.plot.5 say how many plots a player can have, and s
 |---|---|---|
 | `max-auto-area` | `4` | How many plots /plot auto 2,2 can claim at once, at most. |
 
+### `[single-plots]`
+
+Plots that /plot area single makes of what a player has selected.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `max-size` | `1000` | How many blocks one can have along each side. All ground in it is written into a file. |
+
 ### `[done]`
 
 Plots their owner has marked with /plot done.
@@ -1511,7 +1529,7 @@ Where the area lies.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `type` | `"normal"` | "normal" for a world of its own, which has the name of the area. "partial" for some plots in a world that is there already; such an area is called [worlds."world:name"]. |
+| `type` | `"normal"` | "normal" for a world of its own, which has the name of the area. "partial" for some plots in a world that is there already; such an area is called [worlds."world:name"]. "single" for one plot in such a world, which /plot area single makes; the ground it had is kept in a file. |
 | `terrain` | `"none"` | "none": the ground is what the settings below say. "all": it stays as the world has it, and the plots are only borders in it. Only for "partial". |
 | `min` | `"1;1"` | The lowest plot of a "partial" area. |
 | `max` | `"1;1"` | Its highest plot. |
@@ -1523,6 +1541,7 @@ Blocks are given as one, as several in equal parts ("stone,andesite"), or by wei
 | Setting | Default | What it does |
 |---|---|---|
 | `size` | `42` | Blocks along each side of a plot. |
+| `depth` | `0` | Blocks along the sides from north to south, if there are not as many. 0: there are. Only for "single", whose north-west corner is road.offset. |
 | `height` | `62` | The height of the floor. |
 | `filling` | `"minecraft:stone"` | The blocks below the floor. |
 | `floor` | `"minecraft:grass_block"` | The blocks of the floor. |
@@ -1659,7 +1678,7 @@ Where the area lies.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `type` | `"normal"` | "normal" for a world of its own, which has the name of the area. "partial" for some plots in a world that is there already; such an area is called [worlds."world:name"]. |
+| `type` | `"normal"` | "normal" for a world of its own, which has the name of the area. "partial" for some plots in a world that is there already; such an area is called [worlds."world:name"]. "single" for one plot in such a world, which /plot area single makes; the ground it had is kept in a file. |
 | `terrain` | `"none"` | "none": the ground is what the settings below say. "all": it stays as the world has it, and the plots are only borders in it. Only for "partial". |
 | `min` | `"1;1"` | The lowest plot of a "partial" area. |
 | `max` | `"1;1"` | Its highest plot. |
@@ -1671,6 +1690,7 @@ Blocks are given as one, as several in equal parts ("stone,andesite"), or by wei
 | Setting | Default | What it does |
 |---|---|---|
 | `size` | `42` | Blocks along each side of a plot. |
+| `depth` | `0` | Blocks along the sides from north to south, if there are not as many. 0: there are. Only for "single", whose north-west corner is road.offset. |
 | `height` | `62` | The height of the floor. |
 | `filling` | `"minecraft:stone"` | The blocks below the floor. |
 | `floor` | `"minecraft:grass_block"` | The blocks of the floor. |

@@ -1,6 +1,6 @@
 //! From a work to what the engine does.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -43,6 +43,9 @@ pub struct Materials<'a> {
     pub sign: &'a dyn Fn(&Plot) -> SignText,
     /// What [`Order::Paste`] puts on the plots, and where it begins.
     pub schematic: Option<(Arc<Clipboard>, Base)>,
+    /// The ground a single plot had before, if the work [puts it back](Work::restores_original), and
+    /// what new ids of its beings are made of.
+    pub original: Option<(Arc<Kept>, u64)>,
 }
 
 /// Which place of a work.
@@ -66,6 +69,8 @@ pub enum JobError {
     Kept(HistoryError),
     /// The schematic is not there any more.
     Schematic,
+    /// Nobody knows the ground a single plot had before.
+    Original,
 }
 
 impl fmt::Display for JobError {
@@ -74,6 +79,7 @@ impl fmt::Display for JobError {
             Self::Blocks(UnusableBlocks(text)) => write!(f, "unusable blocks: {text}"),
             Self::Kept(error) => error.fmt(f),
             Self::Schematic => f.write_str("the schematic is gone"),
+            Self::Original => f.write_str("the ground from before is not known"),
         }
     }
 }
@@ -159,6 +165,15 @@ impl Work {
         }
     }
 
+    /// Whether it brings back the ground a single plot had before, at one of its places.
+    pub fn restores_original(&self, which: Which, area: &Area) -> bool {
+        let restores = matches!(
+            (&self.order, which),
+            (Order::Clear | Order::Delete | Order::Ground, _) | (Order::Move { .. }, Which::Here)
+        );
+        restores && area.is_single()
+    }
+
     /// Writes the ground of a place down, before anything changes. `None` if nobody needs it.
     pub fn saving(
         &self,
@@ -168,9 +183,8 @@ impl Work {
         keeper: impl FnOnce(BlockBox) -> Result<Keeper, HistoryError>,
     ) -> Result<Option<Job>, HistoryError> {
         let goes_on = match (&self.order, which) {
-            (Order::Copy { .. } | Order::Move { .. }, Which::Here) | (Order::Swap { .. }, _) => {
-                true
-            }
+            (Order::Copy { .. } | Order::Move { .. } | Order::Note, Which::Here)
+            | (Order::Swap { .. }, _) => true,
             (_, Which::Here) => false,
             (_, Which::Goal) => return Ok(None),
         };
@@ -209,7 +223,10 @@ impl Work {
             return Ok(None);
         }
         let job = match (&self.order, which) {
-            (Order::Save, _) | (Order::Copy { .. }, Which::Here) => return Ok(None),
+            (Order::Save | Order::Note, _) | (Order::Copy { .. }, Which::Here) => return Ok(None),
+            _ if self.restores_original(which, area) => {
+                Some(self.returns(which, place, area, with, open)?)
+            }
             (&Order::Paste { seed, .. }, _) => {
                 return self.pastes(area, with, seed, chunks).map(Some);
             }
@@ -310,6 +327,47 @@ impl Work {
         }
     }
 
+    /// The job that brings back the ground a single plot had before.
+    fn returns(
+        &self,
+        which: Which,
+        place: &Place,
+        area: &Area,
+        with: &Materials<'_>,
+        open: OpenKept<'_>,
+    ) -> Result<Job, JobError> {
+        let (kept, seed) = with.original.as_ref().ok_or(JobError::Original)?;
+        let id = area.plots.grid().limits().min;
+        let only = [(id, area.plots.joins(id).unwrap_or_default())];
+        // A work on the whole area has no plots of its own.
+        let lots = if place.lots.is_empty() {
+            &only[..]
+        } else {
+            &place.lots
+        };
+        let site = Arc::new(Site::new(&area.plots, lots));
+        let mut who = Arriving {
+            coming: kept::shifted(kept.beings()?, [0, 0], kept.ground(), *seed)?,
+            is_emptied: true,
+            ..Arriving::default()
+        };
+        if matches!(self.order, Order::Move { .. }) {
+            // They are elsewhere now.
+            who.leaving = known(&*open(which)?)?;
+        }
+        let blank = Arc::clone(with.blank);
+        let nothing = [Scope::Signs; 2];
+        let signs = Signs::default();
+        let around = Repaint::new(Arc::clone(&site), Arc::clone(&blank), nothing, false, signs);
+        let laying = Laying::new(around, Arc::clone(&site), blank, Arc::clone(kept), [0, 0]);
+        let chunks = self.is_settled.then(|| place.left.all());
+        Ok(Job {
+            size: site.count(Scope::Whole) * height(with.blank, HEIGHTS),
+            blocks: Box::new(laying),
+            beings: Some(Box::new(Beings::new(site, who, chunks))),
+        })
+    }
+
     /// The job for ground that goes elsewhere or comes from there.
     fn brings(
         &self,
@@ -329,20 +387,16 @@ impl Work {
             (Order::Swap { .. }, Which::Here) => (Some(Which::Goal), [Scope::Signs; 2]),
             (Order::Swap { .. } | Order::Load { .. }, _) => (Some(Which::Here), [Scope::Signs; 2]),
             // There are no roads and walls that could change.
-            _ if area.is_wild() => (Some(Which::Here), [Scope::Signs; 2]),
+            _ if area.is_wild() || area.is_single() => (Some(Which::Here), [Scope::Signs; 2]),
             _ => (Some(Which::Here), [Scope::Changed, Scope::Walls]),
         };
-        let mut leaves = |kept: &Kept| -> Result<(), RecordError> {
-            for being in kept.beings()? {
-                who.leaving.extend(kept::ids(&being)?);
-            }
-            Ok(())
-        };
         match self.order {
-            Order::Move { .. } if which == Which::Here => leaves(&*open(Which::Here)?)?,
+            Order::Move { .. } if which == Which::Here => {
+                who.leaving = known(&*open(Which::Here)?)?;
+            }
             Order::Swap { .. } => {
-                leaves(&*open(Which::Here)?)?;
-                leaves(&*open(Which::Goal)?)?;
+                who.leaving = known(&*open(Which::Here)?)?;
+                who.leaving.extend(known(&*open(Which::Goal)?)?);
             }
             _ => who.is_emptied = true,
         }
@@ -481,6 +535,15 @@ impl Work {
     }
 }
 
+/// The ids of all beings in a file.
+fn known(kept: &Kept) -> Result<HashSet<u128>, RecordError> {
+    let mut all = HashSet::new();
+    for being in kept.beings()? {
+        all.extend(kept::ids(&being)?);
+    }
+    Ok(all)
+}
+
 /// How many layers of these can have blocks, about.
 fn height(blank: &Blank, [low, high]: [i32; 2]) -> u64 {
     let levels = blank.levels();
@@ -489,7 +552,7 @@ fn height(blank: &Blank, [low, high]: [i32; 2]) -> u64 {
 
 fn sign_texts(place: &Place, area: &Area, with: &Materials<'_>) -> Signs {
     let mut signs = Signs::default();
-    if area.is_wild() {
+    if area.is_wild() || area.is_single() {
         return signs;
     }
     for &id in &place.signs {

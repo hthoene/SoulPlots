@@ -31,6 +31,14 @@ settings! {
 }
 
 settings! {
+    /// Plots that /plot area single makes of what a player has selected.
+    pub struct SinglePlots {
+        /// How many blocks one can have along each side. All ground in it is written into a file.
+        max_size: u32 = 1000 => Whole(1, 10_000),
+    }
+}
+
+settings! {
     pub struct Comments {
         /// How many comments each of the three boxes of a plot holds. The oldest one of a full box goes
         /// when another comes.

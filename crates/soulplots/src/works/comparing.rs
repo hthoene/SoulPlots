@@ -12,7 +12,7 @@ use soulkit_server::worlds;
 use soulplots_core::import::Staged;
 use soulplots_core::settings;
 use soulplots_core::store::Closed;
-use soulplots_core::view::AreaNo;
+use soulplots_core::view::{Area, AreaNo};
 use soulplots_core::work::Likeness;
 
 use super::Works;
@@ -29,16 +29,65 @@ struct Comparing {
 
 impl Works {
     /// Looks at the areas of all loaded worlds nobody has compared yet, as their chunks come. Those
-    /// whose ground is the one of their settings are open for all works then.
+    /// whose ground is the one of their settings are open for all works then. Of single plots it looks
+    /// for the file with the ground from before.
     pub fn compare_ground(&self) {
         let view = self.areas().get();
         for (number, area) in view.loaded() {
+            if area.is_single() {
+                self.look_for_original(number, area);
+                continue;
+            }
             if !area.is_unsure || !area.is_open || !self.compared().insert(Arc::clone(&area.name)) {
                 continue;
             }
             if let Err(e) = self.compare(number) {
                 error!("the ground of {} is not compared: {e}", area.name);
             }
+        }
+    }
+
+    /// Looks whether the ground a single plot had before is in its file, off the tick. If it never was
+    /// and nobody has the plot yet, it is written down now.
+    fn look_for_original(&self, number: AreaNo, area: &Area) {
+        if !area.is_unsure || !area.is_open || area.locks.any().is_some() {
+            return;
+        }
+        let (this, name) = (self.clone(), Arc::clone(&area.name));
+        let look = move || {
+            let view = this.areas().get();
+            let Some(area) = view.area(number).filter(|area| area.name == name) else {
+                return;
+            };
+            let found = this.original(area);
+            let is_there = matches!(found, Ok(Some(_)));
+            let is_new = matches!(found, Ok(None)) && area.plots.is_empty();
+            if is_there || is_new {
+                let done: std::result::Result<_, Message> = this.areas().change(|view| {
+                    if is_new {
+                        let begun = view.note_ground(number, None);
+                        return begun.map_err(|why| Message::text(format!("{why:?}")));
+                    }
+                    view.area_mut(number).ok_or(Closed)?.is_unsure = false;
+                    Ok(())
+                });
+                if let Err(e) = done {
+                    error!("the ground of {name} is not written down: {e:?}");
+                }
+                return;
+            }
+            let why = match found {
+                Err(error) => Message::text(error.to_string()),
+                Ok(_) => Message::new("setup.single.lost.other"),
+            };
+            let what = Message::new("setup.single.lost")
+                .arg(this.originals().path(&name).display().to_string())
+                .arg(why)
+                .arg(format!("/plot import agree {name}"));
+            this.log(settings::Areas::problem(&name, None, what));
+        };
+        if let Err(e) = scheduler::run_async(look) {
+            error!("the ground of {} is not looked for: {e}", area.name);
         }
     }
 

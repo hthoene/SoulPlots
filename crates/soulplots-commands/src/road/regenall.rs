@@ -27,6 +27,7 @@ pub const COMMAND: Command = Command::new(
         let seen = caller.own();
         let area = seen.view.area(input.area).ok_or_else(access::no_area)?;
         access::is_open(area)?;
+        super::has_roads(area)?;
         if area.is_wild() {
             return Err(Message::new("access.wild").into());
         }

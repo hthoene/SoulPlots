@@ -36,6 +36,7 @@ from trial_import import test_import
 from trial_players import build_player, test_players
 from trial_schematics import test_schematics
 from trial_setup import test_setup
+from trial_single import test_single
 from trial_together import FILES, REGIONS, test_together
 from trial_visit import test_visits
 from trial_works import test_works
@@ -273,6 +274,12 @@ def test():
         build = "WASM" if wasm else "native"
         start = lambda files: Server(wasm, trial="-setup", files=files)
         test_setup(start, player, lambda ok, what: report(ok, build, what), wasm)
+
+    def single(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda files: Server(wasm, trial="-single", files=files, examples=["neighbour"])
+        test_single(start, player, lambda ok, what: report(ok, build, what))
+
     def admins(wasm):
         build = "WASM" if wasm else "native"
         start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
@@ -302,7 +309,7 @@ def test():
     trials = [(works, False), (schematics, False), (purge, False), (areas, False), (areas, True)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
-    trials += [(trial, wasm) for trial in (visits, rights, admins, neighbour, imports, test_build, test_files) for wasm in (False, True)]
+    trials += [(trial, wasm) for trial in (visits, rights, admins, neighbour, single, imports, test_build, test_files) for wasm in (False, True)]
     with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
         for trial in trials:
             pool.submit(one, *trial)

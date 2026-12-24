@@ -22,6 +22,8 @@ use souledit_core::op::EntityOperation as _;
 use souledit_core::world::Entity;
 use soulkit::pos::{BlockBox, BlockPos, ChunkPos, SectionPos};
 
+use crate::view::Area;
+
 /// The first file in an empty folder.
 const NAME: &str = "000001.seh";
 
@@ -162,6 +164,13 @@ impl Kept {
         } else {
             Err(HistoryError::Damaged)
         }
+    }
+
+    /// Whether it is the ground of all plots of an area that has an end.
+    pub fn is_of(&self, area: &Area) -> bool {
+        let extent = area.plots.grid().extent();
+        let (min, max) = (self.ground().min(), self.ground().max());
+        extent.is_some_and(|all| all.min == [min.x, min.z] && all.max == [max.x, max.z])
     }
 
     /// Where the ground lay.

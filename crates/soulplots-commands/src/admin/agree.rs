@@ -7,7 +7,8 @@ use soulplots_core::import::Staged;
 use soulplots_core::view::AreaNo;
 
 use crate::kind::OneArea;
-use crate::{Asker, Command, PLOT, SoulPlots, access, look};
+use crate::setup::make;
+use crate::{Asker, Command, PLOT, SoulPlots, access, begin, look};
 
 arguments! {
     struct Input for SoulPlots {
@@ -23,6 +24,14 @@ pub const COMMAND: Command = Command::new(&["import agree"], "soulplots.admin", 
         let name = look::value(&*area.name);
         if !area.is_unsure {
             return Err(Message::new("admin.agree.is-sure").arg(name).into());
+        }
+        if area.is_single() {
+            // What is there now counts as what was there before.
+            seen.change(|view| {
+                let begun = view.note_ground(input.area, begin::who(caller));
+                begun.map_err(|why| make::refused(&why))
+            })?;
+            return Ok(look::done(Message::new("admin.agree.noted").arg(name)).into());
         }
         let own = seen.server.folder();
         let noted = Staged::of(&own).check_off(&area.name);
