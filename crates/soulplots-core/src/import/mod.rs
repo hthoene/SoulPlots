@@ -25,6 +25,6 @@ mod tests;
 
 pub use folder::{Old, find};
 pub use lost::{Losses, Lost};
-pub use plan::{NewArea, Now, Plan};
+pub use plan::{NewArea, NewBackup, Now, Plan};
 pub use sqlite::{Cell, Database};
 pub use staged::{Staged, merge, unchecked};

@@ -12,6 +12,8 @@ use crate::grid::PlotId;
 use crate::work::{Order, Place};
 
 const ENDING: &str = "ground";
+/// Those that were taken over are whole schematics.
+const SCHEMATIC: &str = "schem";
 const HOUR_MS: i64 = 3_600_000;
 
 /// The folder with all backups.
@@ -50,6 +52,8 @@ pub enum Why {
     Unlink,
     /// A part of the plot got other blocks.
     Set,
+    /// The original has made it, and it was taken over.
+    Imported,
 }
 
 /// How many backups stay, and how long.
@@ -64,12 +68,13 @@ pub struct Limits {
 }
 
 impl Why {
-    const ALL: [(Self, &'static str); 5] = [
+    const ALL: [(Self, &'static str); 6] = [
         (Self::Asked, "asked"),
         (Self::Clear, "clear"),
         (Self::Delete, "delete"),
         (Self::Unlink, "unlink"),
         (Self::Set, "set"),
+        (Self::Imported, "imported"),
     ];
 
     /// Why a work makes one.
@@ -94,13 +99,18 @@ impl Why {
 impl Backup {
     /// One of a plot, made now.
     pub fn new(place: &Place, why: Why, by: Option<u128>, now_ms: i64) -> Self {
+        Self::of(place.shape(), why, by, now_ms)
+    }
+
+    /// One of a plot of this shape.
+    pub fn of(shape: u64, why: Why, by: Option<u128>, made_ms: i64) -> Self {
         let mut backup = Self {
             file: String::new(),
             bytes: 0,
-            made_ms: now_ms,
+            made_ms,
             why,
             by,
-            shape: place.shape(),
+            shape,
             gone_ms: None,
         };
         backup.file = backup.name();
@@ -113,8 +123,12 @@ impl Backup {
             .by
             .map_or_else(|| "0".to_owned(), |by| format!("{by:032x}"));
         let gone = self.gone_ms.map(|gone| format!("-{gone}"));
+        let ending = match self.why {
+            Why::Imported => SCHEMATIC,
+            _ => ENDING,
+        };
         format!(
-            "{}-{}-{by}-{:016x}{}.{ENDING}",
+            "{}-{}-{by}-{:016x}{}.{ending}",
             self.made_ms,
             self.why.name(),
             self.shape,
@@ -123,10 +137,14 @@ impl Backup {
     }
 
     fn read(file: &str, bytes: u64) -> Option<Self> {
-        let mut parts = file.strip_suffix(ENDING)?.strip_suffix('.')?.split('-');
+        let (name, ending) = file.rsplit_once('.')?;
+        let mut parts = name.split('-');
         let made_ms = parts.next()?.parse().ok()?;
         let why = parts.next()?;
         let (why, _) = *Why::ALL.iter().find(|(_, name)| *name == why)?;
+        if ![ENDING, SCHEMATIC].contains(&ending) || (why == Why::Imported) != is_schematic(file) {
+            return None;
+        }
         let by = u128::from_str_radix(parts.next()?, 16).ok()?;
         Some(Self {
             made_ms,
@@ -250,6 +268,12 @@ impl Backups {
         }
         Ok(())
     }
+}
+
+/// Whether the file of a backup is a schematic, by its name.
+pub(crate) fn is_schematic(file: &str) -> bool {
+    file.rsplit_once('.')
+        .is_some_and(|(_, ending)| ending == SCHEMATIC)
 }
 
 /// The name of an area as one for a file. Not every system takes every name.

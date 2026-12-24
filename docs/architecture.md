@@ -90,6 +90,7 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 | `blank` | what untouched ground looks like (6) |
 | `work` | what clearing, merging, copying … change; their steps and what is written down (7) |
 | `store` | the file of plots, daily copies, export and check (8) |
+| `template` | areas written down to be set up again elsewhere |
 | `expiry` | which plots nobody uses any more, from what the server knows of their owners |
 | `settings` | settings of the server and of areas |
 | `import` | data of the original, with the reader for SQLite (9) |
@@ -505,6 +506,7 @@ plugins/soulplots/
   exports/plots-<date>-<time>.json what /plot database export has written
   works/<number>/                ground of running works, until their end is on the disk
   backups/<area>/<X>_<Z>/        backups of plots
+  templates/<area>/              settings and schematics of an area, to set it up again
   schematics/                    as in the original, GEN_ROAD_SCHEMATIC included
   players/<uuid>.json            switches, grants, comments read (8.4)
   payments.log                   payments since the start (7.6)
@@ -747,7 +749,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 |---|---|
 | **PL20** Single plots from a selection, *done* | M3, right after; SoulEdit's selection (E1) |
 | **PL21** Managing clusters, *done* | M3; clusters that shape the ground of partial areas come after PL15 |
-| **PL22** `condense`, limits per chunk and analysis of plots *(done)*, templates, `download world`, import of backups, `uuidconvert` | M3; each on its own |
+| **PL22** `condense`, limits per chunk, analysis of plots, `download world`, import of backups and templates, *done*; `uuidconvert` is left out | M3; each on its own |
 | **PL23** `trim`, `auto-trim` | gaps 5 and 6 |
 | **PL24** Augmented worlds, terrain `road` and `ore` | Vanilla's ground apart from the world, gap 7 |
 | **PL25** Service and flags for other plugins | the first plugin that asks |

@@ -21,6 +21,7 @@ pub mod schematic;
 pub mod set;
 pub mod settings;
 pub mod store;
+pub mod template;
 pub mod view;
 pub mod visit;
 pub mod work;

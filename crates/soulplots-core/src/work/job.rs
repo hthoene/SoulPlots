@@ -227,7 +227,9 @@ impl Work {
             _ if self.restores_original(which, area) => {
                 Some(self.returns(which, place, area, with, open)?)
             }
-            (&Order::Paste { seed, .. }, _) => {
+            (&(Order::Paste { seed, .. } | Order::Load { seed, .. }), _)
+                if self.order.lays_schematic() =>
+            {
                 return self.pastes(area, with, seed, chunks).map(Some);
             }
             (&Order::Roads { part, height }, _) => {

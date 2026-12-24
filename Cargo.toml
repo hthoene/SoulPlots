@@ -27,6 +27,7 @@ soulkit-protect-server = { git = "https://github.com/hthoene/SoulKit", tag = "v0
 alloc-counter = { git = "https://github.com/hthoene/SoulKit", tag = "v0.4.1" }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 crc32fast = "1.5.6"
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["raw_value"] }
 # SoulEdit's engine changes the ground. It has to name the same version of SoulKit. A commit until

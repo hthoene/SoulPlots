@@ -79,6 +79,7 @@
   "soulplots.admin.import.presets": "Entries for /plot components: %s",
   "soulplots.admin.import.report": "The whole list is in %s.",
   "soulplots.admin.import.sample": "%s: trusted %s, added %s, denied %s",
+  "soulplots.admin.import.backups": "Backups of plots: %s",
   "soulplots.admin.import.schematics": "Schematics: %s",
   "soulplots.admin.import.settings": "config.toml: %s",
   "soulplots.admin.import.stopped": "Nothing has changed.",

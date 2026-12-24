@@ -328,3 +328,31 @@ fn a_selection_becomes_a_plot_with_the_ground_that_is_there() {
     confirmed("/plot delete", &town.anna());
     assert_eq!(town.done(), [Order::Delete]);
 }
+
+#[test]
+fn an_area_becomes_a_template_and_another_area() {
+    let town = Town::new();
+    let typed = |line: &str| lines(line, &town.console());
+    let told = typed("/plot template export moon");
+    assert!(told[0].contains("moon"), "{told:?}");
+    let told = typed("/plot template import fields nothing");
+    assert!(
+        told[0].starts_with("There is no template nothing."),
+        "{told:?}"
+    );
+    assert!(typed("/plot template import fields ../x")[0].starts_with("This cannot be"));
+
+    assert_eq!(
+        typed("/plot area create fields size=20 gap=6"),
+        ["The area fields is there."]
+    );
+    assert_eq!(
+        typed("/plot template export fields"),
+        ["Area fields is the template fields now. Copy its folder to other servers."]
+    );
+    assert!(typed("/plot template import world:a fields")[0].contains("whose name has no colon"));
+    typed("/plot template import meadows fields");
+    let written = town.written();
+    let (_, new) = written.split_once("[worlds.meadows.plot]").unwrap();
+    assert!(new.contains("size = 20"), "{written}");
+}

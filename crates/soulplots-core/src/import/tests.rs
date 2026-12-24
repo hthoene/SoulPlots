@@ -10,6 +10,7 @@ use soulkit::testing::folder;
 use soulkit_protect::State;
 
 use super::*;
+use crate::backup::{Backups, Why};
 use crate::blank;
 use crate::flag::Reading;
 use crate::grid::PlotId;
@@ -17,6 +18,7 @@ use crate::plot::{Plot, Role, Standing};
 use crate::settings::{self, Areas, Presets, Settings};
 use crate::store::{Closed, Plan as StorePlan, Store};
 use crate::view::View;
+use crate::work::shape_at;
 
 const FILE: &[u8] = include_bytes!("tests/original.db");
 const WORLDS: &str = "\
@@ -41,6 +43,8 @@ worlds:
       more-2;2-3;3: {}
       odd: {}
 ";
+/// Whose plot world:yard;3;3 is.
+const YARD: &str = "9d4bc358-e610-3d2f-8fb8-fa0add02c149";
 const COMPONENTS: &str = "presets:\n- {component: floor, pattern: 'andesite', name: <red>Disco}\n";
 const SETTINGS: &str = "\
 auto-clear:
@@ -64,6 +68,17 @@ fn plugins(name: &str) -> (PathBuf, PathBuf) {
     fs::write(old.join("config/settings.yml"), SETTINGS).unwrap();
     fs::write(old.join("config/components.yml"), COMPONENTS).unwrap();
     fs::write(old.join("schematics/sub/hut.schem"), b"hut").unwrap();
+    let backups = old.join("backups/world;yard/3-3");
+    // The second one is of somebody who had the plot before.
+    let other = "00000000-0000-0000-0000-000000000001";
+    for (owner, name) in [
+        (YARD, "world;yard-3;3-1700000000000.schem"),
+        (YARD, "notes.txt"),
+        (other, "world;yard-3;3-1600000000000.schem"),
+    ] {
+        fs::create_dir_all(backups.join(owner)).unwrap();
+        fs::write(backups.join(owner).join(name), b"kept").unwrap();
+    }
     (old, own)
 }
 
@@ -186,6 +201,20 @@ fn everything_waits_for_the_next_start_and_is_there_then() {
         assert!(!unchecked.contains("world:wild"));
         let hut = own.join(&settings.paths.schematics).join("sub/hut.schem");
         assert_eq!(fs::read(hut).unwrap(), b"hut");
+        let backups = Backups::new(own.join("backups"));
+        let id = PlotId::new(3, 3);
+        let list = backups.list("world:yard", id).unwrap();
+        let [backup] = &list[..] else {
+            panic!("{list:?}");
+        };
+        let (_, yard) = view.find("world:yard").unwrap();
+        assert_eq!(backup.shape, shape_at(yard, id));
+        assert_eq!(
+            (backup.why, backup.made_ms),
+            (Why::Imported, 1_700_000_000_000)
+        );
+        let file = backups.path("world:yard", id, &backup.file);
+        assert_eq!(fs::read(file).unwrap(), b"kept");
     }
     staged.discard().unwrap();
     assert_eq!(count(&started(&own).0.get(), "p6"), 104);

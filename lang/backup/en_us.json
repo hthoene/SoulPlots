@@ -17,6 +17,7 @@
   "soulplots.backup.why.asked": "made",
   "soulplots.backup.why.clear": "before /plot clear",
   "soulplots.backup.why.delete": "before the plot was given up",
+  "soulplots.backup.why.imported": "made with PlotSquared",
   "soulplots.backup.why.set": "before /plot set",
   "soulplots.backup.why.unlink": "before /plot unlink"
 }

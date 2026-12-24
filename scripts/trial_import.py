@@ -1,7 +1,10 @@
 """Moving over from PlotSquared: `/plot import`, a server that is killed while the import comes into its
 place, and old ground that differs from its settings. Part of `server.py test`."""
 
+import gzip
 import shutil
+import struct
+import time
 
 from project import ROOT
 
@@ -24,6 +27,30 @@ OTHER = "worlds:\n  other: {road: {height: 60}, wall: {height: 60}}\n"
 FILES = {"worlds.toml": "[worlds.other]\n"}
 
 
+# Whose plot 3;3 of the area inside of a world is. It lies at 1042, 1042.
+YARD = "9d4bc358-e610-3d2f-8fb8-fa0add02c149"
+
+
+def schematic(size, height, block, at):
+    """A file of Sponge's version 2: air, and a block at one place."""
+
+    def named(kind, name):
+        return struct.pack(">bH", kind, len(name)) + name.encode()
+
+    def number(name, value):
+        return named(3, name) + struct.pack(">i", value)
+
+    x, y, z = at
+    data = bytearray(size * size * height)
+    data[(y * size + z) * size + x] = 1
+    text = named(10, "Schematic") + number("Version", 2) + number("DataVersion", 5141)
+    for name, value in ("Width", size), ("Height", height), ("Length", size):
+        text += named(2, name) + struct.pack(">h", value)
+    text += named(10, "Palette") + number("minecraft:air", 0) + number(f"minecraft:{block}", 1) + b"\0"
+    text += named(7, "BlockData") + struct.pack(">i", len(data)) + bytes(data)
+    return gzip.compress(text + b"\0")
+
+
 def test_import(new_server, wasm, report):
     """`new_server` starts one with these files."""
     server = new_server(FILES)
@@ -35,6 +62,10 @@ def test_import(new_server, wasm, report):
     (old / "config/worlds.yml").write_text(WORLDS)
     (old / "config/components.yml").write_text(COMPONENTS)
     (own / "guide.yml").write_text(OTHER)
+    backup = old / "backups/world;yard/3-3" / YARD / "world;yard-3;3-1700000000000.schem"
+    backup.parent.mkdir(parents=True)
+    # As tall as the world, so it comes to lie at 1044, 100, 1045.
+    backup.write_bytes(schematic(16, 384, "gold_block", (2, 164, 3)))
 
     def says(command, *patterns):
         start = len(server.lines)
@@ -64,7 +95,7 @@ def test_import(new_server, wasm, report):
     (own / "worlds.toml").unlink()
     server.start()
 
-    says("plot import -n", "p1: new area, 16 plots", "p6: new area, 104 plots", "world:yard: new area, 1 plots", "Entries for /plot components: 1", "Nothing has changed yet")
+    says("plot import -n", "p1: new area, 16 plots", "p6: new area, 104 plots", "world:yard: new area, 1 plots", "Entries for /plot components: 1", "Backups of plots: 1", "Nothing has changed yet")
     look(not (own / "import").exists(), "nothing is written")
     says("plot import", "comes into its place at the next start")
     # Before that nothing is there, also after a crash.
@@ -83,6 +114,15 @@ def test_import(new_server, wasm, report):
     report(server.wait_for(r"worlds\.world:yard: Roads or walls of the old chunks look different", 30))
     look("world:wild" not in (own / "unchecked-areas.txt").read_text(), "the world's own ground is not compared")
     says("plot import agree world:yard", "works from now on")
+    says("plot world:yard;3;3 backup list", "made with PlotSquared")
+    says("plot world:yard;3;3 backup load 1", "plot confirm")
+    says("plot confirm", "is being brought back")
+    end = time.monotonic() + 30
+    while "passed" not in server.ask("execute if block 1044 100 1045 gold_block", "Test (passed|failed)"):
+        if time.monotonic() > end:
+            raise ValueError("the backup of the original is not brought back")
+        time.sleep(0.1)
+    look("passed" in server.ask("execute if block 1044 10 1045 air", "Test (passed|failed)"), "all of it")
     if wasm:
         server.stop()
         return
