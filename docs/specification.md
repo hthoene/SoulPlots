@@ -1167,7 +1167,7 @@ Before and after, where a plugin may refuse the first: claim, automatic claim (a
 
 ### 22.4 Service, *later*
 
-A versioned table of functions: areas, plot at a place, plots of a player, all data of a plot, claim, clear, set flag, add and remove members, register a flag with type and default, limits given by a plugin [API]. The first version already keeps flags in one list with one entry each and passes all changes through one place, so this comes without a rebuild.
+Functions that native, WASM and Java plugins call through the server: areas, plot at a place, plots of a player, all data of a plot, claim, clear, set flag, add and remove members, add a flag with type and default; limits given by a plugin follow later [API]. The plan is section 16 of the architecture. The first version already keeps flags in one list with one entry each and passes all changes through one place, so this comes without a rebuild.
 
 **Java plugins that build on PlotSquared** (HoloPlots, Plot2Dynmap, PlotHider and others) do not find it with SoulPlots. An imitation of its Java interface would be a project of its own (decision 6).
 
