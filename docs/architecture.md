@@ -8,11 +8,12 @@ Basis: the [behaviour specification](specification.md) ("the specification") wit
 |---|---|
 | **[A]** | Assumption or calculated figure, not measured. Section 13 lists those that matter with the package that confirms them. |
 | **[M]** | Measured with SoulEdit on Soulshale beta.37, on a shared machine: processor times are reliable, wall times rough. |
+| **[M2]** | Measured without a plugin on beta.38, section 15.3. |
 | **[PL2]** | Seen or measured in the trial, section 13.1. |
 | ***Proposal*** | Not decided yet; the text says what changes if the answer is another one. |
-| **[O1]** … **[O16]** | Follows from this observation of the original, section 26.2 of the specification. |
+| **[O1]** … **[O17]** | Follows from this observation of the original, section 26.2 of the specification. |
 | **T1** … | Targets, section 10. |
-| **PL1** … | Work packages of SoulPlots; **P1** in SoulKit and SoulGuard, **E2** in SoulEdit, **K3**, **K4** in SoulKit. Section 12. |
+| **PL1** … | Work packages of SoulPlots, **OW1** … those of section 15.7; **P1** in SoulKit and SoulGuard, **E2** in SoulEdit, **K3**, **K4** in SoulKit. Section 12. |
 
 ## Contents
 
@@ -31,6 +32,7 @@ Basis: the [behaviour specification](specification.md) ("the specification") wit
 12. Order of the work
 13. Open assumptions
 14. Risks
+15. Each plot a world of its own (PL27)
 
 ---
 
@@ -663,6 +665,11 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **12** | **New:** `chunks.write` answers `WRONG_OWNER` in the event `CHUNK_LOAD`, where single blocks, their data and beings are allowed | PL13 | no: they are set one by one |
 | **13** | **New:** a plugin's own beings call its handler for `ENTITY_SPAWN`, which the server drops with a warning, once per start. A subscription cannot say that it does not want them | PL13 | no: they are not to be refused anyway |
 | **14** | **New:** no call names the chunks or region files a world has on disk | PL13 | no: we look into the world's folder |
+| **15** | **New:** the server keeps a place for every world it has loaded since the start, 1,024 in all, and never gives one back | PL27 | a release of worlds as plots: after that many different worlds no further one opens until a restart |
+| **16** | **New:** no call deletes a world | PL27 | no: the plugin removes the folder, as documented; whether a crash can bring parts of it back is not known (15.4) |
+| **17** | **New:** opening and unloading a world run on the server's thread; unloading waits for the disk while all other worlds stand still | PL27 | depends on what OW1 measures |
+| **18** | **New:** a loaded world without players and chunks still costs a tick | PL27 | no: we unload such worlds |
+| **19** | **New:** a player whose world is not loaded joins in the main world at the same coordinates, and no event tells which world it was | PL27 | no: we note it ourselves |
 
 **Already reported, and what waits for them**
 
@@ -754,7 +761,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL24** Augmented worlds, terrain `road` and `ore` | Vanilla's ground apart from the world, gap 7 |
 | **PL25** Service and flags for other plugins | the first plugin that asks |
 | **PL26** WASM package | gap 8 |
-| **PL27** Each plot a world of its own | a plan of its own |
+| **PL27** Each plot a world of its own: plan in section 15, packages OW1 to OW8 | the decision to build it; gap 15 before a release |
 
 ### 12.6 Dependencies
 
@@ -1010,3 +1017,163 @@ The plugin's release build on Soulshale beta.38, 2026-12-24, on the shared machi
 | Items doubled by moving and swapping | damaged economy of a server | locks for everything that moves items, counting tests at every step |
 | `plots.log` is damaged | plots look free | closed instead of free, daily copies, a checksum per line |
 | Similarity to the original | legal trouble | only public documentation and observed behaviour; own texts; the lint looks for traces |
+
+---
+
+## 15. Each plot a world of its own (PL27)
+
+State: 2026-12-24, Soulshale `dev` at `aa3295208`. What it does stands in the specification, 16.6. **A plan, not a decision: nothing of it is built.** Statements about Soulshale come from its documentation and from reading its code; **[M2]** marks what was measured (15.3).
+
+### 15.1 In short
+
+1. All such plots are plots of one ordinary area, `*`. Storage, members, flags, limits, expiry, commands and events stay as they are.
+2. Only the question "which plot is this block in" has another answer: the world says it, not the coordinates.
+3. Only worlds with somebody in them are loaded. An empty one goes after 15 seconds.
+4. What changes a whole plot (`clear`, `delete`, `copy`, `backup`) moves or copies the world's folder instead of writing blocks.
+5. Soulshale can do this today, up to 1,024 different worlds between two starts. A public server needs gap 15 closed.
+
+### 15.2 Plots and worlds
+
+| Part | Change |
+|---|---|
+| `view::areas` | A loaded world has either areas with a grid, as now, or one plot of `*`: its `AreaNo` and `PlotId`. `here`, `is_same_place` and `Ground` ask that first: one comparison more, no division and no search for the area. T3 to T5 must hold. |
+| `View::world_of(area)` | becomes `world_of(area, plot)`, because `*` has many worlds or none. About a dozen places ask it: works, counting, measuring, comparing, exports, `area info`, `debug`. `loaded` names `*` once, not once per world. |
+| Kind of area | a third one beside whole and partial, `own worlds`. It has no cells: whoever asks for the box of a plot gets `plot.size`, or nothing and has to say so. |
+| `Plots` | unchanged. The order of `auto` is that of the original **[O17]**, the same as for all areas. |
+| `blank` | a second, simpler shape: the same column everywhere, or `void`. The generator is ours, `plugin:soulplots:*`, so the layers are settings. |
+| `store` | unchanged. A plot of `*` is a line like any other. |
+
+*Alternative: an area per world.* Then lists, limits and `auto` would have to put thousands of areas together again, and an unclaimed plot would have no place in the state.
+
+**Protection.** `soulkit-protect` asks per world for a `Ground`; the one for such a world answers every place with the same plot. Machines, fluids and explosions never cross a border, since there is none. Roads and unowned plots do not occur; an unloaded world asks nothing.
+
+**SoulEdit.** `may_area` answers for the whole box at once, with `plot.size` cut at the border. If a world is unloaded, SoulEdit ends its edits there, and half an edit would stay. `WorldUnload` can be cancelled, so SoulEdit has to cancel it while an edit runs there; SoulPlots tries again later. Undoing something in a world that was unloaded and loaded again has to be tried: the server gives the world a new handle.
+
+**SoulGuard.** For each world that is loaded it reads settings and regions in the background and refuses everything until then. That is a moment on each visit, over before the player arrives if they are sent there after `WorldLoad` and a look at SoulGuard's answer **[A]**. It keeps an entry in memory for each world it has ever seen; for thousands of worlds that has to go when the world goes and has no regions.
+
+### 15.3 What worlds cost on Soulshale
+
+Measured on 2026-12-24 with release beta.38, no plugin, no player, no pause when empty; profile `vanilla`, in which the worlds tick one after another. Test server with 6 cores and otherwise idle; the rows with 20, 100 and 300 worlds ran at the same time. Flat worlds, new, each with the ground around its spawn **[M2]**.
+
+| Extra worlds | Start | Mean tick | Processor time in 15 s | Memory |
+|---|---|---|---|---|
+| 0 | 0.9 s | 0.1 ms | 0.06 s | 157 MB |
+| 20 | 2.7 s | 0.4 ms | 0.12 s | 126 MB |
+| 100 | 6.7 s | 1.7 ms | 0.54 s | 285 MB |
+| 300 | 15.6 s | 7.9 ms | 2.43 s | 708 MB |
+
+- **A loaded, empty world costs about 16 to 26 µs per tick and 2 MB.** 1,000 of them would take half a tick or more **[A]**.
+- **An unloaded world costs disk space only:** about 0.6 MB with the ground around its spawn, less if we give the spawn, because then no chunk is made in advance.
+- **Loading all worlds at the start,** as for ordinary areas, is out of the question: about 50 ms each.
+- **With `parallel-dimensions`, the default,** each loaded world has a thread of its own. **Not measured:** while 300 worlds were started that way, the test server stopped answering, and it is not known yet why. OW1 measures it in small steps.
+- **A player alone in a world** keeps their whole view loaded for themselves. From Soulshale's figure (512 chunks next to each other: 35 MiB) follow about 30 MiB with a view distance of 10 and 12 MiB with 6 **[A]**. 100 players in 100 worlds thus take about 3 GB, in one plot world a fraction. That is the real price of this kind of area, and why there is `own-worlds.view-distance`.
+
+**What the interface offers**
+
+| Need | Soulshale | |
+|---|---|---|
+| Make or load | `NewWorld::create`, ready in the next global phase, then `WorldLoad`; with a given spawn no chunk is made | in beta.38 |
+| Only load | flag `EXISTING` | in beta.38 |
+| Unload | `World::unload(save)`; refused with players inside or if a plugin cancels `WorldUnload` | in beta.38 |
+| Border, view distance per world | `set_border`, `set_view_distance` | in beta.38 |
+| Wait at login | `PLAYER_PRE_LOGIN` runs on a thread that may wait; `PLAYER_SPAWN_LOCATION` then puts the player there | in beta.38 |
+| Delete | none: the plugin removes the folder of an unloaded world | gap 16 |
+| More than 1,024 names per run | none | gap 15 |
+
+### 15.4 Loading, unloading, deleting
+
+```mermaid
+stateDiagram-v2
+    [*] --> Away
+    Away --> Coming: somebody wants to go there, a work needs it
+    Coming --> Here: WorldLoad
+    Coming --> Away: failed, everybody waiting is told
+    Here --> Leaving: empty for 15 s, no work, no edit, nobody on the way
+    Leaving --> Here: cancelled, or somebody comes
+    Leaving --> Away: WorldUnload
+    Away --> Shelf: clear, delete
+    Shelf --> [*]: backup limit or hours are over
+```
+
+- **One keeper** (`plugin/own_worlds`) has a small entry per world that is not away: who is waiting, since when it is empty. An empty server has no entry, and no task runs.
+- **Players on their way count as present,** or a world would go under their feet.
+- **Bound:** `most-loaded`. While it is reached, worlds in their 15 seconds go at once. Players waiting for a world stand in one queue, and at most two worlds are opened at a time **[A]**.
+- **Near the 1,024 names** the console warns once; after that the answer to a visit says that the server has to be restarted. No other trick: worlds under changing names would give players, SoulGuard and SoulEdit wrong places.
+
+**Clear and delete**
+
+1. The change and the work go into `plots.log` in one line, as always (7.2). From here on nobody gets in.
+2. Players are sent out; the world is unloaded, with saving, because it becomes the backup.
+3. Its folder is renamed into `plugins/soulplots/backups/*/<X>_<Z>/<time>`: one step on the same disk, however large it is. On another disk it is copied first.
+4. The work is crossed off. The world is made anew when somebody goes there.
+
+| Crash | What is there afterwards |
+|---|---|
+| after 1 | the work begins again; the world is whole |
+| after 2 | the same |
+| after 3 | no folder, the work finds nothing to do and is crossed off |
+| **later** | **Open:** Soulshale writes the last changes of all worlds into one journal and replays it after a crash. Whether that can bring back parts of a folder already moved is what OW1 tries, and what gap 16 would settle for good |
+
+- **Copy, move, swap:** unload, then copy or rename folders. The world's own id (`metadata.dat`, `uid.dat`) must not be copied, or the server refuses the second world. Beings in the copy need new ids, as in 7.2; until OW1 has shown how, `copy` leaves them out **[A]**.
+- **Claiming** writes the plot first and makes the world afterwards. After a crash in between, the first visit makes it.
+- **Disk:** a player can fly and make chunks without end. `plot.size` stops that; it is off by default, as in the original, and named among the stricter settings.
+
+**Joining:** the plot somebody leaves the game in is noted in their data (8.4). At the next login the world is asked for and waited for at most 5 seconds on the login's own thread, no tick waits. Then `PLAYER_SPAWN_LOCATION` names the place, or the main world's spawn.
+
+### 15.5 Native and WASM
+
+- **Native** has everything.
+- **WASM** could do without a generator of its own, because Soulshale's `flat` and `void` would nearly do. But it cannot touch the folders of worlds, so there would be no `clear` and no `delete`. It needs gap 16, and for the settings of the ground gap 8. Until then the setting is refused there with that reason. One switch at compile time, as for plot worlds (`generator::IS_POSSIBLE`).
+
+### 15.6 Targets
+
+| | Target |
+|---|---|
+| **T17** Setting off | nothing: no handler, no entry, no comparison beyond the one in 15.2 |
+| **T18** 100,000 such plots, nobody online | as T2 and T13; no world loaded |
+| **T19** From `/plot auto` or `/plot home` until the player stands there | below 1 s; no tick longer than 50 ms because of it |
+| **T20** Load and unload 1,000 worlds one after the other | memory afterwards at most 5 % above that before |
+| **T21** 100 players in 100 worlds | tick time and memory stated beside 100 players in one plot world |
+| **T22** Clear, whatever was built | below 1 s after the world is unloaded |
+
+### 15.7 Packages
+
+| Package | Goal, files | Needs | Test cases |
+|---|---|---|---|
+| **OW1** Trial | throwaway plugin. How long do opening and unloading hold up the server, empty and with 500 changed chunks? T20. 25, 50, 100, 200 worlds with threads of their own, on a machine nobody else needs. Crash after a folder was moved. Folder copied with beings. Waiting in `PLAYER_PRE_LOGIN` | beta.38 | the questions themselves |
+| **OW2** State | `core/view/areas.rs`, `decide`, `visit`, `settings/worlds.rs`, `blank`; all callers of `world_of` | beta.38, OW1 | every place of a world is the same plot; with `plot.size` beyond it nothing; two worlds of `*`, one unloaded; T3 to T5 before and after |
+| **OW3** Keeper | `plugin/own_worlds/`, `travel`, `generator`, `borders`; settings `own-worlds.*` | OW2 | visit an unloaded world; two at the same moment; unload while somebody is on the way; `most-loaded` with and without players in all of them; loading fails; join after leaving in a plot, in a deleted one, in one that fails to load |
+| **OW4** Commands | `commands/{claim,find,member,merge,ground,setup}`: ids, reasons for refusals, sending out | OW2, beside OW3 | each row of the table in 16.6; no plot of `*` reaches code that asks for corners |
+| **OW5** Folders | `plugin/own_worlds/shelf`, `core/work`: `clear`, `delete`, `copy`, `move`, `swap`, `backup`, limits and hours | OW3; gap 16 makes it simpler | cut off after each step of 15.4; backup and back; another disk; folder in use; items counted before and after |
+| **OW6** Setup and import | `/plot setup`, worlds brought in, `core/import`: section `'*'`, names `X_Z` and `X.Z` | OW4 | data written by the original in this mode; a world with ground of its own keeps it |
+| **OW7** Neighbours | SoulEdit: `WorldUnload` cancelled while an edit runs, undo after loading again. SoulGuard: forgets worlds that are gone | OW3; each in its own repository | an edit runs, the player leaves the world; 1,000 worlds come and go, SoulGuard's memory stays |
+| **OW8** Measurements and documentation | T17 to T22, `for-operators.md`: memory per player, `view-distance`, `plot.size` | all; **release only with gap 15 closed** | |
+
+```mermaid
+flowchart LR
+    OW1["OW1 Trial"] --> OW2["OW2 State"]
+    OW2 --> OW3["OW3 Keeper"] --> OW5["OW5 Folders"] --> OW8["OW8 Release"]
+    OW2 --> OW4["OW4 Commands"] --> OW6["OW6 Setup, import"] --> OW8
+    OW3 --> OW7["OW7 Neighbours"] --> OW8
+    G15["Soulshale: gap 15"] --> OW8
+```
+
+**On beta.38:** OW1 to OW7 can be built and tried. **Newer Soulshale:** the release needs gap 15, and gap 17 if OW1 shows that ticks are held up.
+
+### 15.8 Is it worth it?
+
+- **For:** a server that uses it cannot move over otherwise. Most of SoulPlots is ready for it.
+- **Against:** few seem to use it: the original does not explain it, and in its present version a `clear` with default settings ends the server **[O17]**. Each player alone in a world costs many times the memory. Soulshale needs a change first.
+- **There is another way for "everybody a world of their own":** Soulshale's proxy has personal worlds (`/world`), each a small server started when needed. It has no plots, flags or ratings, but does what most such servers want.
+
+***Proposal:*** do not build it now. Report gaps 15 to 19 to Soulshale, because other plugins with many worlds need them, too. Begin with OW1 once gap 15 is closed or somebody asks for this kind of area.
+
+### 15.9 Open assumptions
+
+| Assumption | Confirmed by |
+|---|---|
+| Opening and unloading a small world holds up a tick by less than 50 ms | OW1; otherwise gap 17 |
+| A folder that was moved stays gone after a crash | OW1; otherwise gap 16 |
+| Memory of an unloaded world is given back | OW1, T20 |
+| SoulGuard has read the files of a world before the player arrives | OW3 |
+| Undo works in a world that was loaded again | OW7 |
