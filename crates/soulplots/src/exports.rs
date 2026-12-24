@@ -235,6 +235,7 @@ impl Archive {
                 generate: !is_road,
                 allowed: None,
                 breaker: None,
+                payment: None,
                 recorder: None,
             }),
             listener: Box::new(Follow {

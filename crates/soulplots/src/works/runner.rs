@@ -638,6 +638,7 @@ impl Works {
                     generate: !is_road,
                     allowed: None,
                     breaker: None,
+                    payment: None,
                     recorder: Some(recorder),
                 };
                 let order = Order {
