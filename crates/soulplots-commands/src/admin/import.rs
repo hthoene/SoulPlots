@@ -147,6 +147,7 @@ fn about(plan: &Plan) -> Vec<Message> {
         ("admin.import.presets", plan.presets.iter().count()),
         ("admin.import.players", plan.players.len()),
         ("admin.import.schematics", plan.schematics.len()),
+        ("admin.import.backups", plan.backups.len()),
     ] {
         if count > 0 {
             lines.push(Message::new(key).arg(look::value(count)));

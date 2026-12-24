@@ -223,7 +223,9 @@ mod tests {
             told[1],
             "Plot 1;1 is ready: https://example.org/p/plot-1.schem"
         );
-        let told = lines("/plot download world", &town.anna());
-        assert_eq!(told, ["Plots can only be downloaded as schematics yet."]);
+        let [Export::World(spot)] = &exports("/plot download world", &town.anna())[..] else {
+            panic!()
+        };
+        assert_eq!(spot.id, soulplots_core::grid::PlotId::new(1, 1));
     }
 }

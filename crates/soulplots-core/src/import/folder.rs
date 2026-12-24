@@ -7,14 +7,18 @@ use std::path::{Path, PathBuf};
 use soulkit::files::Problem;
 use soulkit::foreign::{Foreign, Value};
 use soulkit::message::Message;
+use soulkit::uuid;
 
 use super::Database;
+use crate::grid::PlotId;
 use crate::schematic::{Name, ROADS};
 
 /// The areas, below the folder.
 const WORLDS: &str = "config/worlds.yml";
 /// What `/plot components` offers.
 const COMPONENTS: &str = "config/components.yml";
+/// The backups of plots.
+const BACKUPS: &str = "backups";
 /// Where the original keeps its plots.
 const STORAGE: &str = "config/storage.yml";
 /// How deep folders of schematics go.
@@ -30,8 +34,21 @@ pub struct Old {
     /// of its tables.
     database: Option<(PathBuf, String, String)>,
     pub(super) schematics: Vec<(PathBuf, Name)>,
+    pub(super) backups: Vec<OldBackup>,
     /// What an admin should know before anything else.
     pub(super) notes: Vec<Problem>,
+}
+
+/// A backup of a plot.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct OldBackup {
+    pub path: PathBuf,
+    /// As the area is called here.
+    pub area: String,
+    pub id: PlotId,
+    /// Whose plot it was.
+    pub owner: u128,
+    pub made_ms: i64,
 }
 
 /// The first of these places where such a folder is. Touches files.
@@ -72,6 +89,10 @@ impl Old {
         {
             problems.push(Problem::failed(format!("{shown}/{own}"), &error));
         }
+        let mut backups = Vec::new();
+        if let Err(error) = self::backups(&folder.join(BACKUPS), &mut backups) {
+            problems.push(Problem::failed(format!("{shown}/{BACKUPS}"), &error));
+        }
         if problems.is_empty() {
             Ok(Self {
                 settings,
@@ -79,6 +100,7 @@ impl Old {
                 components,
                 database,
                 schematics,
+                backups,
                 notes,
             })
         } else {
@@ -96,6 +118,7 @@ impl Old {
             components: Foreign::default(),
             database: None,
             schematics: Vec::new(),
+            backups: Vec::new(),
             notes: Vec::new(),
         })
     }
@@ -172,6 +195,65 @@ fn database(
     )))
 }
 
+/// The name of an area as that of a folder. Areas inside of a world are written in another way.
+fn area_name(folder: &str) -> String {
+    folder.replacen(';', ":", 1)
+}
+
+/// The backups: `<area>/<x>-<z>/<owner>/<area>-<x>;<z>-<milliseconds>.schem`. What is called otherwise is
+/// none.
+fn backups(folder: &Path, found: &mut Vec<OldBackup>) -> io::Result<()> {
+    for (area, path) in named(folder)? {
+        for (id, path) in named(&path)? {
+            // Each number may have a minus in front.
+            let cut = id.char_indices().skip(1).find(|(_, letter)| *letter == '-');
+            let id =
+                cut.and_then(|(at, _)| Some((id[..at].parse().ok()?, id[at + 1..].parse().ok()?)));
+            let Some((x, z)) = id else { continue };
+            for (owner, path) in named(&path)? {
+                let Some(owner) = uuid::read(&owner) else {
+                    continue;
+                };
+                for (file, path) in named(&path)? {
+                    let made = file
+                        .strip_suffix(".schem")
+                        .and_then(|name| name.rsplit_once('-'));
+                    let Some(made_ms) = made.and_then(|(_, made)| made.parse().ok()) else {
+                        continue;
+                    };
+                    found.push(OldBackup {
+                        path,
+                        area: area_name(&area),
+                        id: PlotId::new(x, z),
+                        owner,
+                        made_ms,
+                    });
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What is in a folder, by its names. Nothing if it is a file or not there.
+fn named(folder: &Path) -> io::Result<Vec<(String, PathBuf)>> {
+    let entries = match fs::read_dir(folder) {
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            return Ok(Vec::new());
+        }
+        entries => entries?,
+    };
+    let mut all = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        if let Some(name) = entry.file_name().to_str() {
+            all.push((name.to_owned(), entry.path()));
+        }
+    }
+    all.sort_unstable();
+    Ok(all)
+}
+
 /// All files below a folder that schematics can be, those of roads as well.
 pub(super) fn files(
     folder: &Path,
@@ -195,7 +277,7 @@ pub(super) fn files(
         let path = folder.join(&name);
         // Areas inside of a world are written in another way.
         let name = match before.strip_suffix('/') {
-            Some(ROADS) if is_folder => Name::of(&name.replacen(';', ":", 1)).text().to_owned(),
+            Some(ROADS) if is_folder => Name::of(&area_name(&name)).text().to_owned(),
             _ => name,
         };
         let whole = format!("{before}{name}");

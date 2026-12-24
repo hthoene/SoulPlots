@@ -4,7 +4,8 @@
 //! interrupted is made up for by the one after it. Each step does nothing where it was done before.
 //!
 //! The folder holds files of the kinds the plugin has anyway: `config.toml` with the settings that
-//! change, `worlds.toml` with the new areas, `components.toml` with new presets, `plots.log` with the new plots, and `schematics`.
+//! change, `worlds.toml` with the new areas, `components.toml` with new presets, `plots.log` with the new plots, and
+//! `schematics` and `backups`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -21,6 +22,7 @@ use soulkit::uuid;
 use soulkit_protect::State;
 
 use super::Plan;
+use crate::backup::Backups;
 use crate::flag::Reading;
 use crate::profile::Profile;
 use crate::set::ChangeError;
@@ -32,6 +34,8 @@ use crate::view::View;
 const FOLDER: &str = "import";
 /// Is there as soon as everything else is.
 const READY: &str = "ready";
+/// As in the folder of the plugin.
+const BACKUPS: &str = "backups";
 /// A line for each player.
 const PLAYERS: &str = "players.log";
 /// The areas whose old chunks nobody has compared with the new ground yet, a line for each.
@@ -117,6 +121,11 @@ impl Staged {
             let to = name.below(&self.schematics());
             copy(from, &to).map_err(|error| failed(name.text(), &error))?;
         }
+        let backups = Backups::new(self.folder.join(BACKUPS));
+        for new in &plan.backups {
+            let to = backups.path(&new.area, new.id, &new.backup.file);
+            copy(&new.from, &to).map_err(|error| failed(BACKUPS, &error))?;
+        }
         files::write(&self.folder.join(READY), b"").map_err(|error| failed(READY, &error))
     }
 
@@ -183,6 +192,11 @@ impl Staged {
         let presets = Presets::written(&self.folder);
         if presets.iter().next().is_some() {
             problems.extend(Presets::add(&self.own, &presets));
+        }
+
+        // With those made here meanwhile. What is too much goes when they are tidied up.
+        if let Err(error) = move_all(&self.folder.join(BACKUPS), &self.own.join(BACKUPS)) {
+            problems.push(Problem::failed(BACKUPS, &error));
         }
 
         let folder = self.own.join(&after.paths.schematics);
@@ -292,6 +306,25 @@ fn set_unchecked(folder: &Path, areas: &BTreeSet<String>) -> io::Result<()> {
         let _ = writeln!(text, "{area}");
     }
     files::write(&file, text.as_bytes())
+}
+
+/// Moves all files below a folder to the same places below another one. Can be cut off and done again.
+fn move_all(from: &Path, to: &Path) -> io::Result<()> {
+    let entries = match fs::read_dir(from) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    fs::create_dir_all(to)?;
+    for entry in entries {
+        let entry = entry?;
+        let (from, to) = (entry.path(), to.join(entry.file_name()));
+        if entry.file_type()?.is_dir() {
+            move_all(&from, &to)?;
+        } else {
+            fs::rename(from, to)?;
+        }
+    }
+    Ok(())
 }
 
 /// Copies a file so that it is on the disk afterwards.

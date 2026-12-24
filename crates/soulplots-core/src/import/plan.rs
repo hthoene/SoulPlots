@@ -8,16 +8,18 @@ use soulkit::files::Problem;
 use soulkit::foreign::{Value, values};
 use soulkit::message::Message;
 
+use super::folder::OldBackup;
 use super::{Losses, Old, options, plots, presets};
+use crate::backup::{Backup, Why};
 use crate::blank::Blank;
 use crate::flag::Reading;
-use crate::grid::Grid;
+use crate::grid::{Grid, PlotId};
 use crate::profile::Profile;
 use crate::schematic::Name;
 use crate::set::Plots;
 use crate::settings::{AreaSettings, Areas, Presets, Settings, overlap};
 use crate::view::{Area, View};
-use crate::work::Tables;
+use crate::work::{Tables, shape_at};
 
 /// What there is already.
 #[derive(Clone, Copy, Debug)]
@@ -51,6 +53,19 @@ pub struct NewArea {
     pub before: usize,
 }
 
+/// A backup that comes over.
+#[derive(Clone, Debug)]
+pub struct NewBackup {
+    /// The file with it.
+    pub from: PathBuf,
+    /// The name of its area.
+    pub area: String,
+    /// Its plot.
+    pub id: PlotId,
+    /// What is known about it.
+    pub backup: Backup,
+}
+
 /// See the module.
 #[derive(Clone, Debug)]
 pub struct Plan {
@@ -66,6 +81,8 @@ pub struct Plan {
     pub players: BTreeMap<u128, Profile>,
     /// Schematics: where they lie, and what they are called here.
     pub schematics: Vec<(PathBuf, Name)>,
+    /// Backups of plots that come over.
+    pub backups: Vec<NewBackup>,
     /// What cannot be taken over of the settings.
     pub problems: Vec<Problem>,
     /// The same of the plots.
@@ -177,6 +194,7 @@ impl Plan {
             clusters: found.clusters,
             players: found.players,
             schematics: old.schematics.clone(),
+            backups: backups(&old.backups, &view),
             problems,
             lost: found.lost,
             view,
@@ -198,7 +216,28 @@ impl Plan {
             && self.presets.iter().next().is_none()
             && self.players.is_empty()
             && self.schematics.is_empty()
+            && self.backups.is_empty()
     }
+}
+
+/// Those of plots that come over and still belong to the same player, as the original has them.
+fn backups(old: &[OldBackup], view: &View) -> Vec<NewBackup> {
+    let new = old.iter().filter_map(|old| {
+        let (_, area) = view.find(&old.area)?;
+        let plot = area.plots.get(area.plots.at(old.id)?)?;
+        plot.is_owner(old.owner).then(|| NewBackup {
+            from: old.path.clone(),
+            area: area.name.to_string(),
+            id: old.id,
+            backup: Backup::of(
+                shape_at(area, old.id),
+                Why::Imported,
+                Some(old.owner),
+                old.made_ms,
+            ),
+        })
+    });
+    new.collect()
 }
 
 /// Whether plots with the same ids lie in the same place.

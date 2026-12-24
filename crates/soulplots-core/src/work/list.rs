@@ -213,6 +213,16 @@ impl Order {
         )
     }
 
+    /// Whether it puts a schematic on its plots, which has to lie in its folder.
+    pub fn lays_schematic(&self) -> bool {
+        match self {
+            Self::Paste { .. } => true,
+            // Those that were taken over are schematics.
+            Self::Load { file, .. } => crate::backup::is_schematic(file),
+            _ => false,
+        }
+    }
+
     /// Whether it has files to look after before the ground changes, with or without a backup.
     const fn has_files(&self) -> bool {
         matches!(
