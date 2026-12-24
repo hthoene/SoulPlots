@@ -70,6 +70,7 @@ Flags SoulPlots does not know, such as those other plugins have added, are kept 
 | `clear`, `copy`, `move`, `swap`, `merge`, `unlink`, `confirm` | the same |
 | `rate`, `like`, `dislike`, `comment`, `inbox` | the same |
 | `schematic`, `backup`, `createroadschematic`, `debugroadregen` | the same |
+| `cluster` | the same commands; plots stay their owners', also of players who are kicked from the cluster |
 | `regenallroads` | the same, and `regenallroads stop` |
 | `download` | writes a file into a folder of your server and uploads nothing |
 | `purge`, `reload`, `debugallowunsafe` | the same |
