@@ -592,6 +592,7 @@ version = "0.1.0"
 dependencies = [
  "souledit-world",
  "soulkit",
+ "soulkit-protect",
  "soulkit-protect-server",
  "soulkit-server",
  "soulplots-commands",

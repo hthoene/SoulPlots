@@ -5,6 +5,7 @@
 //! | `judge` | the order of the questions for one place |
 //! | `ground` | [`Protection`]: answers the questions of [`soulkit_protect`] with it |
 //! | `why` | [`Why`] not, and which permission gets past it |
+//! | `text` | the same in words |
 //!
 //! ```
 //! use soulkit::pos::BlockPos;
@@ -39,6 +40,7 @@ mod judge;
 mod situations;
 #[cfg(test)]
 mod tests;
+mod text;
 mod why;
 
 pub use ground::{Near, Protection};

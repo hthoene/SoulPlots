@@ -89,6 +89,28 @@ impl Why {
 }
 
 impl Pass {
+    /// All of them.
+    pub fn all() -> impl Iterator<Item = Self> {
+        const AT_PLACES: [Deed; 6] = [
+            Deed::Build,
+            Deed::Destroy,
+            Deed::Interact,
+            Deed::Projectile,
+            Deed::Pve,
+            Deed::VehicleBreak,
+        ];
+        const PLACES: [Whose; 3] = [Whose::Road, Whose::Unowned, Whose::Other];
+        let single = [
+            Self::HeightLimit,
+            Self::GroundLevel,
+            Self::Deed(Deed::Pvp, Whose::Other),
+        ];
+        let at_places = AT_PLACES
+            .into_iter()
+            .flat_map(|deed| PLACES.map(|whose| Self::Deed(deed, whose)));
+        at_places.chain(single)
+    }
+
     /// The permission.
     pub const fn node(self) -> &'static str {
         use Whose::{Other, Road, Unowned};

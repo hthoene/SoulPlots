@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use soulkit::config::{self, ChatStyle, Switch};
+use soulkit::config::{self, ChatStyle, Switch, Whole};
 use soulkit::files::Problem;
 use soulkit::message::Tone;
 use soulkit::palette::{Color, Palette, Style};
@@ -19,6 +19,7 @@ settings! {
         /// nothing about them. false: they need them like everybody else. Takes effect after a restart.
         op_permissions: bool = false => Switch,
         commands: Commands,
+        messages: Messages,
         colors: Colors,
     }
 }
@@ -29,6 +30,14 @@ settings! {
         /// /plotsquared, /p2, /ps, /2 and /plotme. A name another plugin has already taken stays with it.
         /// Takes effect after a restart.
         familiar_names: bool = true => Switch,
+    }
+}
+
+settings! {
+    pub struct Messages {
+        /// After how many thousandths of a second a player who is refused something reads the same text
+        /// again at the earliest. Another text comes at once. 0: every time. Takes effect after a restart.
+        repeat_after_ms: u32 = 5000 => Whole(0, 600_000),
     }
 }
 
