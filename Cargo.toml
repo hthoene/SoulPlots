@@ -1,0 +1,80 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "Apache-2.0"
+repository = "https://github.com/hthoene/SoulPlots"
+publish = false
+
+[workspace.dependencies]
+soulplots-core = { path = "crates/soulplots-core" }
+soulplots-commands = { path = "crates/soulplots-commands" }
+# What all plugins share. It brings the SDK of Soulshale and the WASM guest along.
+soulkit = { git = "https://github.com/hthoene/SoulKit", tag = "v0.1.18", default-features = false }
+soulkit-server = { git = "https://github.com/hthoene/SoulKit", tag = "v0.1.18" }
+# Protecting places, shared with SoulGuard.
+soulkit-protect = { git = "https://github.com/hthoene/SoulKit", tag = "v0.1.18" }
+soulkit-protect-server = { git = "https://github.com/hthoene/SoulKit", tag = "v0.1.18" }
+# SoulEdit's engine changes the ground. It has to name the same version of SoulKit. A commit until
+# SoulEdit's first release has a tag.
+souledit-core = { git = "https://github.com/hthoene/SoulEdit", rev = "38546a381666d7748abcb104d2e82453221b648f" }
+souledit-world = { git = "https://github.com/hthoene/SoulEdit", rev = "38546a381666d7748abcb104d2e82453221b648f" }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+allow_attributes_without_reason = "warn"
+# Pure functions are obvious here; the attribute on each would be clutter.
+must_use_candidate = "allow"
+# Errors are described where they matter, not on every function.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+# `shape::ShapeBounds` reads better than `shape::Bounds` at the place of use.
+module_name_repetitions = "allow"
+# Coordinates.
+many_single_char_names = "allow"
+similar_names = "allow"
+
+[profile.dev]
+debug = "line-tables-only"
+
+# The tests spend their time in the core. Overflow checks and debug assertions stay on.
+[profile.dev.package.soulplots-core]
+opt-level = 1
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+# The server catches a panic in a callback; aborting would take it down.
+panic = "unwind"
+strip = "debuginfo"
+
+# The packages of scripts/check.sh, never for a release: a fat LTO takes several times as long.
+[profile.checks]
+inherits = "release"
+lto = "thin"
+
+# The packages wait for it at the end.
+[profile.checks.package.soulplots]
+codegen-units = 16
+
+# For trying a package out: after an edit it is ready in a fraction of the time.
+[profile.trial]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true

@@ -1,0 +1,6 @@
+{
+  "soulplots.find.plugin.about": "Plots for Soulshale servers, with the commands players know from PlotSquared. It is not connected to PlotSquared.",
+  "soulplots.find.plugin.help": "Shows version and origin of SoulPlots.",
+  "soulplots.find.plugin.link": "Source and guides: %s",
+  "soulplots.find.plugin.version": "SoulPlots %s (%s) on %s"
+}
