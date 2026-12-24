@@ -3,7 +3,7 @@
 //!
 //! | File | For |
 //! |---|---|
-//! | `felt` | flying, music and the border, which SoulKit does not know |
+//! | `felt` | music and the border, which SoulKit does not know |
 //! | `ways` | bringing players out, back and home |
 //! | `said` | greetings, titles, and what owners learn |
 //! | `chat` | plot chat and blocked commands |
@@ -25,8 +25,7 @@ use soulkit_protect::effect::Wants;
 use soulkit_protect_server::movement::{self, Cause, Place, Step, Walks, Way};
 use soulkit_protect_server::{Follows, Handlers, Kept, Told, Wake};
 use soulkit_server::sdk::event::{
-    PlayerChat, PlayerCommand, PlayerGameModeChange, PlayerJoin, PlayerRespawnLocation,
-    PlayersMoved,
+    PlayerChat, PlayerCommand, PlayerJoin, PlayerRespawnLocation, PlayersMoved,
 };
 use soulkit_server::sdk::{Concurrent, Ctx, Load, Priority, Result, WorldHandle};
 use soulkit_server::{PlayerData, Texts};
@@ -67,8 +66,6 @@ pub enum Topic {
     Command,
     /// Players who are pushed away.
     Forcefield,
-    /// A new game mode, which decides anew who flies.
-    Mode,
     /// Where somebody comes back to life.
     Respawn,
 }
@@ -81,7 +78,6 @@ impl Topic {
             Self::Chat => needs.areas,
             Self::Command => needs.flags.has(flag::BLOCKED_CMDS),
             Self::Forcefield => needs.flags.has(flag::FORCEFIELD),
-            Self::Mode => needs.flags.has(flag::FLY),
             Self::Respawn => needs.refuses,
         }
     }
@@ -104,14 +100,6 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>, wake: &mut Wake<Need>) -
         Ok(())
     })?;
     wake.add(Need::Visit(Topic::Forcefield), forcefield);
-    // Also those the plugin sets, or the server warns that it does not hear of them.
-    let on = load.on::<PlayerGameModeChange>();
-    let on = on.priority(Priority::MONITOR).ignore_cancelled().nested();
-    let mode = on.handle(|plugin, _, event| {
-        movement::look_at(&plugin.visits, event.player().to_u128());
-        Ok(())
-    })?;
-    wake.add(Need::Visit(Topic::Mode), mode);
     let on = load.on::<PlayerRespawnLocation>().priority(Priority::HIGH);
     let respawn = on.handle(|plugin, ctx, event| {
         plugin.visits.lead_away(ctx, event);
@@ -269,12 +257,12 @@ impl Follows for Visits {
         }
     }
 
-    fn stays(&self, ctx: &Ctx<'_>, player: u128, place: Option<Place>) {
+    fn stays(&self, _: &Ctx<'_>, player: u128, place: Option<Place>) {
         let Some(online) = self.kept().players.get(player) else {
             return;
         };
         let stay = place.map_or_else(Stay::default, |place| self.stay(player, at(&place)));
-        online.own.felt.follow(ctx, player, &stay);
+        online.own.felt.follow(player, &stay);
         if let Some(place) = place
             && let Err(plot) = self.may_stay(player, &place)
         {

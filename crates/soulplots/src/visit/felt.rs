@@ -2,10 +2,9 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use soulkit_server::sdk::abi::game_mode;
 use soulkit_server::sdk::abi::players::sound_source;
 use soulkit_server::sdk::view::Border;
-use soulkit_server::sdk::{Ctx, Player, Result, Uuid, debug};
+use soulkit_server::sdk::{Player, Result, Uuid, debug};
 use soulplots_core::visit::Stay;
 
 /// Makes music as loud everywhere on a plot, however large it is.
@@ -17,20 +16,16 @@ pub struct Felt(Mutex<Now>);
 
 #[derive(Debug, Default)]
 struct Now {
-    /// Whether they could fly in survival or adventure mode before; `None`: the place has no say.
-    flew: Option<bool>,
     music: Option<Arc<str>>,
     border: Option<i32>,
 }
 
 impl Felt {
-    /// Applies what is not so yet, and takes the rest back. What the player has is asked, as every
-    /// new game mode changes it.
-    pub fn follow(&self, ctx: &Ctx<'_>, player: u128, stay: &Stay) {
+    /// Applies what is not so yet, and takes the rest back.
+    pub fn follow(&self, player: u128, stay: &Stay) {
         let mut now = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let uuid = Uuid::from_u128(player);
         let all = [
-            fly(ctx, uuid, &mut now.flew, stay.flies),
             play(uuid, &mut now.music, stay.music.as_ref()),
             end_world(uuid, &mut now.border, stay.border),
         ];
@@ -45,31 +40,6 @@ impl Felt {
         let mut now = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         now.music = None;
     }
-}
-
-fn fly(ctx: &Ctx<'_>, uuid: Uuid, flew: &mut Option<bool>, wanted: Option<bool>) -> Result<()> {
-    if wanted.is_none() && flew.is_none() {
-        return Ok(());
-    }
-    let player = ctx.player(uuid);
-    let mode = u32::try_from(player.game_mode()?).unwrap_or(game_mode::SURVIVAL);
-    if mode == game_mode::SPECTATOR {
-        // They fly anyway, and get their next game mode with what belongs to it.
-        *flew = wanted.and(*flew);
-        return Ok(());
-    }
-    let by_mode = mode == game_mode::CREATIVE;
-    let may = player.may_fly()?;
-    let target = if let Some(wanted) = wanted {
-        flew.get_or_insert(may && !by_mode);
-        wanted
-    } else {
-        by_mode || flew.take() == Some(true)
-    };
-    if may != target {
-        player.set_may_fly(target)?;
-    }
-    Ok(())
 }
 
 fn play(uuid: Uuid, now: &mut Option<Arc<str>>, disc: Option<&Arc<str>>) -> Result<()> {
