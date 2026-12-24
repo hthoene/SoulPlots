@@ -1,0 +1,564 @@
+//! The ground of an area.
+
+use std::array;
+use std::sync::Arc;
+
+use souledit_core::common::biome::BiomeId;
+use souledit_core::common::section::{BlockSet, SectionContent};
+use souledit_core::common::state::StateId;
+use souledit_core::common::tables::Tables;
+use souledit_core::parse::Context;
+use souledit_core::pattern::Pattern;
+use souledit_core::world::OldWorld;
+use soulkit::pos::{BlockBox, BlockIndex, BlockPos, ChunkPos, SectionPos};
+
+use super::{BlankError, bucket};
+use crate::grid::Grid;
+use crate::settings::GroundSettings;
+
+/// Blocks of a layer of a chunk or section.
+const LAYER: usize = 16 * 16;
+
+/// What a column of blocks belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cover {
+    /// A plot.
+    Plot,
+    /// The outermost line of the road around a plot.
+    Wall,
+    /// The rest of the road.
+    Road,
+}
+
+/// The untouched ground of an area.
+#[derive(Debug)]
+pub struct Blank {
+    grid: Grid,
+    biome: BiomeId,
+    /// The lowest and the highest layer that is generated.
+    heights: [i32; 2],
+    /// From the bottom to the top, by [`Cover`].
+    stacks: [Vec<Layer>; 3],
+    /// The same cut into heights at which nothing changes in any of them, without those that are
+    /// air everywhere.
+    bands: Vec<Band>,
+}
+
+/// The same blocks from the layer below, up to a height.
+#[derive(Clone, Debug)]
+struct Layer {
+    top: i32,
+    blocks: Arc<dyn Pattern>,
+}
+
+#[derive(Debug)]
+struct Band {
+    low: i32,
+    high: i32,
+    /// The state for each [`Cover`]; `None` if one of them is a mixture.
+    states: Option<[u32; 3]>,
+}
+
+/// Blocks of the ground do not look at the world.
+struct Nowhere;
+
+impl OldWorld for Nowhere {
+    fn section(&self, _: SectionPos) -> Option<&SectionContent> {
+        None
+    }
+}
+
+impl Cover {
+    /// All of them.
+    pub const ALL: [Self; 3] = [Self::Plot, Self::Wall, Self::Road];
+
+    /// By the distance from the plot along one axis. A column is the later one of its two axes.
+    const fn of(from_plot: i32) -> Self {
+        match from_plot {
+            0 => Self::Plot,
+            1 => Self::Wall,
+            _ => Self::Road,
+        }
+    }
+}
+
+impl Blank {
+    /// The ground of the area with this name. The name decides which block of a mixture comes
+    /// where.
+    pub fn new(name: &str, settings: &GroundSettings, tables: &Tables) -> Result<Self, BlankError> {
+        let GroundSettings {
+            plot,
+            wall,
+            road,
+            world,
+        } = settings;
+        let grid = Grid::new(plot.size, road.width, None).map_err(BlankError::Grid)?;
+        let biome = tables.biomes.find(&plot.biome);
+        let biome = biome.ok_or_else(|| BlankError::Biome(plot.biome.clone()))?;
+
+        let (low, high) = (world.min_gen_height, world.max_gen_height);
+        let above = i32::from(wall.place_top_block);
+        for (key, height, max) in [
+            ("world.max-gen-height", high, i32::MAX),
+            ("plot.height", plot.height, high),
+            ("wall.height", wall.height, high - above),
+            ("road.height", road.height, high),
+        ] {
+            if !(low + 1..=max).contains(&height) {
+                let min = low + 1;
+                return Err(BlankError::Height { key, min, max });
+            }
+        }
+
+        let blocks = |number: u64, key: &'static str, text: &str| {
+            // Each with a seed of its own, so that a change to one text moves no other's blocks.
+            let seed = seed(name).wrapping_add(number);
+            let nowhere = BlockPos::new(0, 0, 0);
+            let area = BlockBox::new(nowhere, nowhere);
+            let (states, biomes) = (Arc::clone(&tables.states), Arc::clone(&tables.biomes));
+            let mut context = Context::new(states, biomes, area, seed);
+            context.allows_data = false;
+            let blocks = bucket::parse(text, &context);
+            let blocks = blocks.map_err(|from| BlankError::Blocks { key, from })?;
+            Ok(Arc::from(blocks))
+        };
+        let air = blocks(0, "", "air")?;
+        let bedrock = blocks(0, "plot.bedrock", "bedrock")?;
+        let filling = blocks(1, "plot.filling", &plot.filling)?;
+        let floor = blocks(2, "plot.floor", &plot.floor)?;
+        let body = blocks(3, "wall.filling", &wall.filling)?;
+        let top = blocks(4, "wall.block", &wall.block)?;
+        let surface = blocks(5, "road.block", &road.block)?;
+
+        let stack = |layers: &[(i32, &Arc<dyn Pattern>)]| {
+            // Without bedrock its layer ends where the air below does, so there is none.
+            let bottom = [(low - 1, &air), (low - i32::from(!plot.bedrock), &bedrock)];
+            let above = [(i32::MAX, &air)];
+            let layers = bottom.iter().chain(layers).chain(&above);
+            let mut stack: Vec<Layer> = Vec::new();
+            for &(top, blocks) in layers {
+                if stack.last().is_none_or(|below| below.top < top) {
+                    let blocks = Arc::clone(blocks);
+                    stack.push(Layer { top, blocks });
+                }
+            }
+            stack
+        };
+        let stacks = [
+            stack(&[(plot.height - 1, &filling), (plot.height, &floor)]),
+            stack(&[(wall.height, &body), (wall.height + above, &top)]),
+            stack(&[(road.height, &surface)]),
+        ];
+        Ok(Self {
+            grid,
+            biome,
+            heights: [low, high],
+            bands: bands(&stacks, low),
+            stacks,
+        })
+    }
+
+    /// How its cells lie. It fills the world, whatever ids the area allows.
+    pub const fn grid(&self) -> &Grid {
+        &self.grid
+    }
+
+    /// The biome everywhere in it.
+    pub const fn biome(&self) -> BiomeId {
+        self.biome
+    }
+
+    /// The lowest and the highest layer that is generated. A world has to have both.
+    pub const fn heights(&self) -> [i32; 2] {
+        self.heights
+    }
+
+    /// What a column belongs to as long as no plots are joined.
+    pub const fn cover(&self, x: i32, z: i32) -> Cover {
+        let (x, z) = (self.grid.from_plot(x), self.grid.from_plot(z));
+        Cover::of(if x > z { x } else { z })
+    }
+
+    /// The height of the highest block of a column that is not air.
+    pub fn surface(&self, x: i32, z: i32) -> i32 {
+        let stack = &self.stacks[self.cover(x, z) as usize];
+        // The last one is the air above.
+        let layer = stack.iter().rev().nth(1);
+        layer.map_or(self.heights[0], |layer| layer.top)
+    }
+
+    /// Puts the untouched blocks of `set` into `new`, also air. Biomes stay as they are.
+    pub fn fill(&self, at: SectionPos, set: &BlockSet, new: &mut SectionContent) {
+        for (cover, mut part) in Cover::ALL.into_iter().zip(self.columns(at.chunk())) {
+            part.intersect(set);
+            self.fill_as(cover, at, &part, new);
+        }
+    }
+
+    /// The same with all of these columns as if they belonged to one kind, wherever they lie: a
+    /// road between joined plots is plot, and at its ends there is wall.
+    pub fn fill_as(&self, cover: Cover, at: SectionPos, set: &BlockSet, new: &mut SectionContent) {
+        if set.is_empty() {
+            return;
+        }
+        let bounds = at.bounds();
+        let (mut low, high) = (bounds.min().y, bounds.max().y);
+        for layer in &self.stacks[cover as usize] {
+            if layer.top < low {
+                continue;
+            }
+            let top = layer.top.min(high);
+            let mut part = rows(low, top);
+            part.intersect(set);
+            if !part.is_empty() {
+                layer.blocks.fill(at, &Nowhere, &part, new);
+            }
+            if top == high {
+                break;
+            }
+            low = top + 1;
+        }
+    }
+
+    /// Writes a chunk that is all air so far: states with x first, then z, then y from `lowest`
+    /// on. The same blocks as [`fill`](Self::fill), but faster. Requests no memory unless there
+    /// are mixtures.
+    pub fn write(&self, chunk: ChunkPos, lowest: i32, blocks: &mut [u32]) {
+        let covers = self.covers(chunk);
+        let layers = blocks.as_chunks_mut::<LAYER>().0;
+        let mut mixed = None;
+        for band in &self.bands {
+            let place = |y: i32| usize::try_from(i64::from(y) - i64::from(lowest)).unwrap_or(0);
+            let (from, to) = (place(band.low), place(band.high.saturating_add(1)));
+            let to = to.min(layers.len());
+            let Some(layers) = layers.get_mut(from..to) else {
+                continue;
+            };
+            if let Some(states) = band.states {
+                let layer = covers.map(|cover| states[cover as usize]);
+                layers.fill(layer);
+            } else {
+                let new = mixed.get_or_insert_with(|| SectionContent::keep(0));
+                self.write_mixed(chunk, lowest.max(band.low), layers, new);
+            }
+        }
+    }
+
+    /// Writes layers from the height `low` on, section by section.
+    fn write_mixed(
+        &self,
+        chunk: ChunkPos,
+        mut low: i32,
+        mut layers: &mut [[u32; LAYER]],
+        new: &mut SectionContent,
+    ) {
+        while !layers.is_empty() {
+            let first = layer_in_section(low);
+            let count = (16 - first).min(layers.len());
+            let (part, rest) = layers.split_at_mut(count);
+            let set = BlockSet::from_rows(first * LAYER..(first + count) * LAYER);
+            new.reset(low >> 4);
+            self.fill(chunk.section(low >> 4), &set, new);
+            let palette = new.blocks.palette();
+            match new.blocks.indices().filter(|_| palette.len() > 1) {
+                Some(indices) => {
+                    let indices = &indices.as_chunks::<LAYER>().0[first..];
+                    for (layer, indices) in part.iter_mut().zip(indices) {
+                        for (block, &index) in layer.iter_mut().zip(indices) {
+                            *block = palette[usize::from(index)].get().into();
+                        }
+                    }
+                }
+                None => part.as_flattened_mut().fill(palette[0].get().into()),
+            }
+            low = low.saturating_add(16 - low.rem_euclid(16));
+            layers = rest;
+        }
+    }
+
+    /// What the columns of a chunk belong to, x first.
+    fn covers(&self, chunk: ChunkPos) -> [Cover; LAYER] {
+        let axis = |section: i32| -> [i32; 16] {
+            let mut at = section.wrapping_mul(16);
+            array::from_fn(|_| {
+                let from_plot = self.grid.from_plot(at);
+                at = at.wrapping_add(1);
+                from_plot
+            })
+        };
+        let (xs, zs) = (axis(chunk.x), axis(chunk.z));
+        array::from_fn(|at| Cover::of(xs[at % 16].max(zs[at / 16])))
+    }
+
+    /// The columns of each [`Cover`] in a chunk, as blocks of any of its sections.
+    fn columns(&self, chunk: ChunkPos) -> [BlockSet; 3] {
+        let covers = self.covers(chunk);
+        Cover::ALL.map(|cover| {
+            let layer: [u64; LAYER / 64] = array::from_fn(|word| {
+                let covers = covers[word * 64..].iter().take(64).rev();
+                covers.fold(0, |bits, &own| bits << 1 | u64::from(own == cover))
+            });
+            BlockSet::from_words(array::from_fn(|word| layer[word % layer.len()]))
+        })
+    }
+}
+
+/// The blocks of a section from one height to another, both in it.
+fn rows(low: i32, high: i32) -> BlockSet {
+    BlockSet::from_rows(layer_in_section(low) * LAYER..(layer_in_section(high) + 1) * LAYER)
+}
+
+/// Which of the 16 layers of its section a height is.
+const fn layer_in_section(y: i32) -> usize {
+    BlockIndex::at(0, y, 0).get() / LAYER
+}
+
+fn bands(stacks: &[Vec<Layer>; 3], low: i32) -> Vec<Band> {
+    let mut tops: Vec<i32> = stacks.iter().flatten().map(|layer| layer.top).collect();
+    tops.sort_unstable();
+    tops.dedup();
+    let mut low = low;
+    let mut bands = Vec::new();
+    // The highest one is the air above all.
+    tops.pop();
+    for high in tops {
+        if high < low {
+            continue;
+        }
+        let states = stacks.each_ref().map(|stack| {
+            let layer = stack.iter().find(|layer| layer.top >= high);
+            layer.and_then(|layer| layer.blocks.only_state())
+        });
+        let states = match states {
+            [Some(plot), Some(wall), Some(road)] => {
+                Some([plot, wall, road].map(|state: StateId| state.get().into()))
+            }
+            _ => None,
+        };
+        bands.push(Band { low, high, states });
+        low = high + 1;
+    }
+    bands
+}
+
+/// A number from a name that is the same in every version (FNV-1a).
+fn seed(name: &str) -> u64 {
+    let start = 0xcbf2_9ce4_8422_2325;
+    name.bytes().fold(start, |seed, byte| {
+        (seed ^ u64::from(byte.to_ascii_lowercase())).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use souledit_core::common::biome::BiomeTable;
+    use souledit_core::common::state::{DataVersion, StateInfo, StateTableBuilder};
+    use soulkit::testing::Rng;
+
+    use super::*;
+
+    fn tables() -> Tables {
+        let mut states = StateTableBuilder::new(DataVersion(1));
+        let names = [
+            "air",
+            "bedrock",
+            "stone",
+            "grass_block",
+            "stone_slab",
+            "quartz_block",
+            "andesite",
+        ];
+        for (number, name) in (0..).zip(names) {
+            let name = format!("minecraft:{name}");
+            let state = StateId::new(number).unwrap();
+            let info = StateInfo {
+                text: name.clone(),
+                facts: Vec::new(),
+                map_color: 0,
+            };
+            states.add_block(&name, state, state, vec![info]).unwrap();
+        }
+        Tables {
+            states: Arc::new(states.finish().unwrap()),
+            biomes: Arc::new(BiomeTable::new(["minecraft:plains", "minecraft:forest"])),
+            entity_types: Arc::new([]),
+        }
+    }
+
+    /// The name of a block, as `fill` gives it.
+    fn block(blank: &Blank, tables: &Tables, at: [i32; 3]) -> String {
+        let at = BlockPos::new(at[0], at[1], at[2]);
+        let mut new = SectionContent::keep(0);
+        blank.fill(at.section(), &BlockSet::FULL, &mut new);
+        let text = tables.states.text(new.blocks.get(at.index())).to_string();
+        text.trim_start_matches("minecraft:").to_owned()
+    }
+
+    #[test]
+    fn the_defaults_look_as_observed() {
+        let tables = tables();
+        let blank = Blank::new("plotworld", &GroundSettings::default(), &tables).unwrap();
+        let column =
+            |x, z| [-65, -64, -63, 61, 62, 63, 64].map(|y| block(&blank, &tables, [x, y, z]));
+        let plot = [
+            "air",
+            "bedrock",
+            "stone",
+            "stone",
+            "grass_block",
+            "air",
+            "air",
+        ];
+        let wall = [
+            "air",
+            "bedrock",
+            "stone",
+            "stone",
+            "stone",
+            "stone_slab",
+            "air",
+        ];
+        let road = [
+            "air",
+            "bedrock",
+            "quartz_block",
+            "quartz_block",
+            "quartz_block",
+            "air",
+            "air",
+        ];
+        for (x, z, expected, surface) in [
+            (4, 4, &plot, 62),
+            (45, 4, &plot, 62),
+            (-4, -4, &plot, 62),
+            (3, 3, &wall, 63),
+            (46, 20, &wall, 63),
+            (-3, 20, &wall, 63),
+            (0, 20, &road, 62),
+            (47, 47, &road, 62),
+        ] {
+            assert_eq!(column(x, z), *expected, "{x} {z}");
+            assert_eq!(blank.surface(x, z), surface);
+        }
+        assert_eq!(tables.biomes.name(blank.biome()), Some("minecraft:forest"));
+    }
+
+    #[test]
+    fn a_new_chunk_is_what_clearing_gives_back() {
+        let tables = tables();
+        let mut random = Rng::new(116);
+        for round in 0..60 {
+            let mut settings = GroundSettings::default();
+            let mut below = |end: u32| random.below(end);
+            settings.plot.size = 1 + below(50);
+            settings.road.width = below(9);
+            settings.plot.height = -60 + below(70).cast_signed();
+            settings.wall.height = -60 + below(70).cast_signed();
+            settings.road.height = -60 + below(70).cast_signed();
+            settings.wall.place_top_block = below(2) == 0;
+            settings.plot.bedrock = below(2) == 0;
+            if below(3) != 0 {
+                "stone:70,andesite:30".clone_into(&mut settings.plot.filling);
+            }
+            if below(3) == 0 {
+                "andesite,stone_slab".clone_into(&mut settings.road.block);
+            }
+            let blank = Blank::new("a", &settings, &tables).unwrap();
+            let chunk = ChunkPos::new(
+                below(2000).cast_signed() - 1000,
+                below(2000).cast_signed() - 1000,
+            );
+            // The array begins below the ground or, once, in the middle of it.
+            let lowest = if round == 0 { -40 } else { -80 };
+            let mut blocks = vec![0; 112 * LAYER];
+            blank.write(chunk, lowest, &mut blocks);
+            for (part, y) in blocks.chunks(16 * LAYER).zip(0..) {
+                // A section of the array is one of the world only if it begins like one.
+                let mut new = [0, 1].map(|_| SectionContent::keep(0));
+                let first = lowest + y * 16;
+                for (new, height) in new.iter_mut().zip([first >> 4, (first >> 4) + 1]) {
+                    blank.fill(chunk.section(height), &BlockSet::FULL, new);
+                }
+                for (at, &state) in part.iter().enumerate() {
+                    let height = first + i32::try_from(at / LAYER).unwrap();
+                    let from = &new[usize::try_from((height >> 4) - (first >> 4)).unwrap()];
+                    let index = BlockIndex::at(0, height, 0).get() + at % LAYER;
+                    let expected = from.blocks.get(BlockIndex::new(index).unwrap());
+                    assert_eq!(
+                        state,
+                        u32::from(expected.get()),
+                        "round {round}, {at} at {height}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn columns_can_count_as_something_else() {
+        let tables = tables();
+        let blank = Blank::new("a", &GroundSettings::default(), &tables).unwrap();
+        let road = BlockPos::new(0, 62, 20);
+        let mut new = SectionContent::keep(3);
+        blank.fill_as(Cover::Plot, road.section(), &BlockSet::FULL, &mut new);
+        assert_eq!(new.blocks.get(road.index()).get(), 3);
+    }
+
+    #[test]
+    fn mixtures_have_their_shares_wherever_they_are_written() {
+        let tables = tables();
+        let share = |text: &str| {
+            let mut settings = GroundSettings::default();
+            text.clone_into(&mut settings.plot.filling);
+            settings.plot.size = 1000;
+            let blank = Blank::new("a", &settings, &tables).unwrap();
+            let mut new = SectionContent::keep(0);
+            blank.fill(SectionPos::new(5, 0, 5), &BlockSet::FULL, &mut new);
+            let andesite = tables.states.parse("andesite").unwrap();
+            new.blocks.blocks_of(andesite).count() * 100 / 4096
+        };
+        for (text, expected) in [
+            ("stone,minecraft:andesite", 50),
+            ("stone:30, minecraft:andesite:10", 25),
+            ("75%stone,25%andesite", 25),
+            ("andesite:7", 100),
+        ] {
+            assert!(
+                share(text).abs_diff(expected) < 4,
+                "{text}: {}",
+                share(text)
+            );
+        }
+    }
+
+    #[test]
+    fn mistakes_name_their_setting() {
+        let tables = tables();
+        let error = |change: fn(&mut GroundSettings)| {
+            let mut settings = GroundSettings::default();
+            change(&mut settings);
+            Blank::new("a", &settings, &tables).unwrap_err()
+        };
+        for (text, from) in [
+            ("stone:50, stnoe:50", "stnoe:50"),
+            ("stone,", ""),
+            ("#existing", "#existing"),
+            ("hand", "hand"),
+            ("stone,^andesite", "^andesite"),
+        ] {
+            let mut settings = GroundSettings::default();
+            text.clone_into(&mut settings.wall.block);
+            let from = from.to_owned();
+            let key = "wall.block";
+            let found = Blank::new("a", &settings, &tables).unwrap_err();
+            assert_eq!(found, BlankError::Blocks { key, from }, "{text}");
+        }
+        let found = error(|settings| settings.wall.height = 319);
+        let (key, min, max) = ("wall.height", -63, 318);
+        assert_eq!(found, BlankError::Height { key, min, max });
+        let found = error(|settings| "nowhere".clone_into(&mut settings.plot.biome));
+        assert_eq!(found, BlankError::Biome("nowhere".to_owned()));
+    }
+}

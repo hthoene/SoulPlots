@@ -163,13 +163,17 @@ impl Grid {
         }
     }
 
+    /// How many blocks a coordinate in x or z is away from the nearest plot of its cell along that
+    /// axis; 0 inside of it.
+    #[inline]
+    pub const fn from_plot(&self, at: i32) -> i32 {
+        self.along(at.rem_euclid(self.cell)).abs()
+    }
+
     /// Whether a block's column is wall: the road's outermost line around a plot. Says nothing
     /// about merged plots.
     pub const fn is_wall(&self, x: i32, z: i32) -> bool {
-        let (x, z) = (
-            self.along(x.rem_euclid(self.cell)).abs(),
-            self.along(z.rem_euclid(self.cell)).abs(),
-        );
+        let (x, z) = (self.from_plot(x), self.from_plot(z));
         (x == 1 && z <= 1) || (z == 1 && x == 0)
     }
 

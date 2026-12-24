@@ -73,7 +73,8 @@ def server_program():
 class Server:
     """A running server; its console output is kept in console.log and in `lines`."""
 
-    def __init__(self, wasm, console=False):
+    def __init__(self, wasm, console=False, areas=""):
+        """`areas` is the plugin's worlds.toml."""
         kind = "wasm" if wasm else "native"
         self.folder = TARGET / "server" / kind
         # Minecraft's data stays unpacked for the next start, everything else is new.
@@ -83,11 +84,18 @@ class Server:
         plugins = self.folder / "plugins" / "wasm" if wasm else self.folder / "plugins"
         plugins.mkdir(parents=True)
         shutil.copy(ROOT / "dist" / f"{ID}.{'wasm' if wasm else 'soul'}", plugins)
+        if areas:
+            (plugins / ID).mkdir()
+            (plugins / ID / "worlds.toml").write_text(areas)
         with socket.socket() as free:
             free.bind(("127.0.0.1", 0))
             port = 25565 if console else free.getsockname()[1]
         (self.folder / "eula.txt").write_text("eula=true\n")
         (self.folder / "server.properties").write_text(f"server-port={port}\n{SETTINGS}")
+        self.start(console)
+
+    def start(self, console=False):
+        """Starts it with everything as it is, also after `stop`."""
         self.lines = []
         self.news = threading.Condition()
         self.process = subprocess.Popen(
@@ -176,9 +184,73 @@ def test():
         sys.exit(1)
 
 
+AREAS = """[worlds.plotworld]
+[worlds.mixed]
+plot.size = 20
+plot.filling = "stone:3,andesite:1"
+road.width = 3
+[worlds.wrong.plot]
+floor = "stnoe"
+[worlds.typo.rood]
+width = 5
+"""
+
+
+def try_plot_worlds(server, ask):
+    """Makes plot worlds, starts again, and looks at their blocks before and after."""
+
+    def look(world, blocks):
+        for (x, y, z), block in blocks.items():
+            ask(f"execute in minecraft:{world} if block {x} {y} {z} {block}", "Test passed")
+
+    def load(world, x, z):
+        ask(f"execute in minecraft:{world} run forceload add {x} {z} {x + 47} {z + 47}", "force load")
+        # Until the last one is there.
+        for _ in range(100):
+            start = len(server.lines)
+            server.process.stdin.write(f"execute in minecraft:{world} if loaded {x + 47} 0 {z + 47}\n")
+            server.process.stdin.flush()
+            if "Test passed" in server.wait_for(r"Test (passed|failed)", 10, start):
+                return
+            time.sleep(0.1)
+        sys.exit(f"the chunks at {x} {z} in {world} do not come")
+
+    def ground(x, z):
+        """Columns of the cell that begins here."""
+        plot, wall, road = (x + 4, z + 4), (x + 3, z + 20), (x, z + 20)
+        return {
+            (at[0], y, at[1]): block
+            for at, column in {
+                plot: ["bedrock", "stone", "stone", "grass_block", "air"],
+                wall: ["bedrock", "stone", "stone", "stone", "stone_slab"],
+                road: ["bedrock", "quartz_block", "quartz_block", "quartz_block", "air"],
+            }.items()
+            for y, block in zip([-64, -63, 61, 62, 63], column)
+        }
+
+    # Wrong ground would stay for good, so there is none.
+    for name in ("wrong", "typo"):
+        ask(f"execute in minecraft:{name} run seed", "Unknown dimension")
+    load("plotworld", 0, 0)
+    look("plotworld", ground(0, 0))
+    ask("execute in minecraft:plotworld if biome 4 62 4 forest", "Test passed")
+    ask("execute in minecraft:plotworld run setblock 10 63 10 diamond_block", "Changed the block")
+    load("mixed", 0, 0)
+    look("mixed", {(1, 63, 5): "stone_slab", (2, 62, 5): "grass_block", (0, 62, 5): "quartz_block"})
+    server.stop()
+    server.start()
+    # Worlds of plugins come a moment after the server is ready.
+    server.wait_for("Loaded world plotworld", 20)
+    # The world and its old chunks are back, and new ones fit.
+    load("plotworld", 0, 0)
+    look("plotworld", {**ground(0, 0), (10, 63, 10): "diamond_block"})
+    load("plotworld", -490, 490)
+    look("plotworld", ground(-490, 490))
+
+
 def test_build(wasm):
     build = "WASM" if wasm else "native"
-    server = Server(wasm)
+    server = Server(wasm, areas=AREAS)
 
     def ask(command, pattern):
         report("ok ", build, server.ask(command, pattern))
@@ -192,6 +264,12 @@ def test_build(wasm):
     settings = next((server.folder / "plugins").rglob("config.toml")).read_text()
     if "\nop-permissions = false\n" not in settings or '\ndone = "dark_aqua"\n' not in settings:
         sys.exit(f"config.toml lacks its defaults:\n{settings}")
+    if wasm:
+        # Its worlds.toml is read, but only the native build can make worlds.
+        report("ok ", build, server.wait_for("need the native package", 5))
+    else:
+        report("ok ", build, server.wait_for(r"worlds\.wrong\.plot\.floor", 5))
+        try_plot_worlds(server, ask)
     server.stop()
     report("ok ", build, "stopped")
 

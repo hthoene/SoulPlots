@@ -732,6 +732,9 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 | `world.min_gen_height`, `max_gen_height` | -64, 319 | lowest and highest block generated |
 
 - Every block value is a block bucket. **Which block of a mixture comes where is ours:** fixed by the position, so a chunk that is generated again looks the same. The original's choice cannot be repeated; this shows only where new ground meets old (section 25).
+- A bucket names blocks, their states and tags (`##wool`). Other patterns of SoulEdit, which look at the world or a player, are refused, and so is data of blocks.
+- **Chests, signs and other blocks with data** in a bucket have none in new chunks: such a chest cannot be opened. Soulshale does not make their data for blocks of a generator.
+- A mistake in an area's settings keeps its world from being loaded: wrong ground would stay for good.
 - Structures, caves, ores and trees do not appear with terrain `none`.
 - **Generating must not slow the server down:** section 24.
 - **Heights other than Vanilla's** need a data pack for the world, on Soulshale as on Paper.

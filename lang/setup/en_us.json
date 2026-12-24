@@ -1,0 +1,9 @@
+{
+  "soulplots.setup.closed": "World %s is not loaded and gets no new chunks as long as something is wrong in its section.",
+  "soulplots.setup.no-area": "World %s asks for the ground of the area %s, but there is none in this file.",
+  "soulplots.setup.no-biome": "There is no biome \"%s\" on this server.",
+  "soulplots.setup.no-worlds": "Plot worlds need the native package of SoulPlots.",
+  "soulplots.setup.not-blocks": "Cannot be read as blocks from here on: \"%s\". Possible are for example \"stone\", \"stone,andesite\" and \"stone:50,andesite:30\".",
+  "soulplots.setup.not-loaded": "World %s could not be loaded: %s",
+  "soulplots.setup.world-heights": "World %s has blocks from %s to %s only."
+}
