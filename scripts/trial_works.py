@@ -2,6 +2,7 @@
 `server.py test`, only for the native build: the other one has no plot worlds."""
 
 import re
+import shutil
 import threading
 import time
 
@@ -474,6 +475,68 @@ class Works:
             time.sleep(0.1)
         self.check(not any(folder.iterdir()), f"no files of works are left: {list(folder.iterdir())}")
 
+    def killed_later(self):
+        """After a work is over and `save-all flush` has said that all is saved. That it was not is rare
+        (issue R96 of Soulshale), so here the files are put back by hand: the beings of the world first,
+        then its blocks."""
+        self.ready(WORLD)
+        self.load(0, 3 * CELL)
+        self.server.ask(f"plot {WORLD};1;1 setowner Olga", "1;1 belongs to Olga now")
+        self.server.ask(f"plot {WORLD};1;1 set main andesite,diorite", "on the way")
+        self.idle(WORLD, "1;1")
+        count = self.furnish("1;1")
+        self.ask("save-all flush", "Saved", seconds=30)
+        world = next(self.server.folder.glob(f"world*/**/{WORLD}"))
+        kept = self.server.folder / "before"
+        shutil.copytree(world, kept)
+        since = self.server.folder / "plugins/soulplots/arrived-since"
+
+        def again():
+            """Starts it once more and answers how many lines there were before."""
+            self.server.start()
+            self.server.wait_for(f"Loaded world {WORLD}", 20)
+            self.load(0, 3 * CELL)
+
+        def all_plots(goal):
+            return ("1;1", "2;1") if goal == "2;1" else ("1;1", "2;1", goal)
+
+        def crash(goal, folder):
+            """Kills it after a copy, and one folder of the world is as it was before."""
+            self.server.ask(f"plot {WORLD};1;1 copy {goal}", "is being copied")
+            self.idle(WORLD, goal)
+            self.has_all("copied", all_plots(goal), count)
+            self.ask("save-all flush", "Saved", seconds=30)
+            self.check(since.exists(), "it is noted that a plot has got new ground")
+            self.server.kill()
+            shutil.rmtree(world / folder)
+            shutil.copytree(kept / folder, world / folder)
+            again()
+
+        crash("2;1", "entities")
+        self.check(self.is_same(self.corner("1;1"), self.corner("2;1"), SIZE), "the blocks are there")
+        line = self.server.wait_for("beings that came with plot", 20)
+        self.check(f"{2 * count} of the {2 * count} beings that came with plot {WORLD};2;1 are missing" in line, f"the console says what is missing: {line}")
+        command = re.search(r"/(plot \S+ backup load \d+ missing)", line)[1]
+        for _ in range(2):
+            self.server.ask(command, "is being brought back")
+            self.idle(WORLD, "2;1")
+            self.has_all("brought back", ("1;1", "2;1"), count)
+
+        self.server.stop()
+        self.check(not since.exists(), "after a proper stop nothing has to be looked at")
+        again()
+        self.has_all("after another start", ("1;1", "2;1"), count)
+        self.check(not any("that came with plot" in line for line in self.server.lines), "and nothing is")
+
+        crash("2;2", "region")
+        line = self.server.wait_for("look as if nothing had come there", 20)
+        self.check(f"chunks of plot {WORLD};2;2 look" in line, f"the console says that ground is missing: {line}")
+        self.server.ask(re.search(r"/(plot \S+ backup load \d+)", line)[1], "plot confirm")
+        self.server.ask("plot confirm", "is being brought back")
+        self.idle(WORLD, "2;2")
+        self.check(self.is_same(self.corner("1;1"), self.corner("2;2"), SIZE), "the ground is back")
+        self.has_all("with its beings", all_plots("2;2"), count)
+
     def is_written(self, order):
         """Until a work is on the disk. What an answer says is there within a second."""
         log, end = self.server.folder / "plugins/soulplots/plots.log", time.time() + 10
@@ -515,7 +578,7 @@ def test_works(new_server, program, report):
         except (SystemExit, Exception) as end:
             failed.append(f"{name}: {end}")
 
-    trials = {"works": Works.players, "crash": Works.killed, "crash-moves": Works.killed_going}
+    trials = {"works": Works.players, "crash": Works.killed, "crash-moves": Works.killed_going, "crash-later": Works.killed_later}
     threads = [threading.Thread(target=one, args=trial) for trial in trials.items()]
     for thread in threads:
         thread.start()

@@ -178,6 +178,18 @@ class Flags:
             time.sleep(0.5)
             self.check(self.passes("if items entity Olga hotbar.0 stone") == is_safe, f"Olga {'keeps' if is_safe else 'loses'} her things")
             olga.heard.clear()
+        # Who quits while dead loses them as well, whatever held at an earlier death.
+        self.say("kill @e[type=item]")
+        olga.go(MERGED[0] + 8, MERGED[1] + 8)
+        olga.holds("stone")
+        self.say("kill Olga")
+        olga.wait_for("health 0", 0)
+        olga.leave()
+        olga = self.olga = self.players[1] = self.trial.join("Olga")
+        olga.do("respawn")
+        time.sleep(0.5)
+        self.check(not self.passes("if items entity Olga hotbar.0 stone"), "Olga loses her things if she quits while dead")
+        self.check(self.passes(f"if entity @e[type=item,x={MERGED[0]},y={Y},z={MERGED[1]},dx=20,dy=20,dz=20]"), "and they lie there")
         self.say("gamemode creative Olga", "kill @e[type=item]")
 
         # What strangers may do to beings is asked by kind.

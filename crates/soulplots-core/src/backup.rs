@@ -37,6 +37,8 @@ pub struct Backup {
     pub shape: u64,
     /// When its plot was given up; `None` if it was not. Then it stays only for a while, for admins.
     pub gone_ms: Option<i64>,
+    /// What the ids of its beings on the plot are made of if they [came with it](Why::Arrived).
+    pub seed: Option<u64>,
 }
 
 /// What a backup was made for.
@@ -54,6 +56,9 @@ pub enum Why {
     Set,
     /// The original has made it, and it was taken over.
     Imported,
+    /// The plot got its ground from elsewhere, and this is how it came: a crash of the server can
+    /// take a part of it even after the server has called it saved.
+    Arrived,
 }
 
 /// How many backups stay, and how long.
@@ -65,16 +70,22 @@ pub struct Limits {
     pub age_ms: Option<i64>,
     /// So long those of a plot stay that was given up.
     pub gone_ms: i64,
+    /// So long ground that has [arrived](Why::Arrived) stays, the newest of each plot. It does not
+    /// count for `most`.
+    pub arrived_ms: i64,
+    /// So many bytes that may take, that of all plots together.
+    pub arrived_bytes: u64,
 }
 
 impl Why {
-    const ALL: [(Self, &'static str); 6] = [
+    const ALL: [(Self, &'static str); 7] = [
         (Self::Asked, "asked"),
         (Self::Clear, "clear"),
         (Self::Delete, "delete"),
         (Self::Unlink, "unlink"),
         (Self::Set, "set"),
         (Self::Imported, "imported"),
+        (Self::Arrived, "arrived"),
     ];
 
     /// Why a work makes one.
@@ -112,25 +123,39 @@ impl Backup {
             by,
             shape,
             gone_ms: None,
+            seed: None,
         };
         backup.file = backup.name();
         backup
     }
 
-    /// Such as `1766500000000-clear-<player>-<shape>[-<when it was given up>].ground`.
+    /// The ground a work with this seed has brought to a plot.
+    pub fn arrived(place: &Place, seed: u64, by: Option<u128>, now_ms: i64) -> Self {
+        let mut backup = Self {
+            seed: Some(seed),
+            ..Self::new(place, Why::Arrived, by, now_ms)
+        };
+        backup.file = backup.name();
+        backup
+    }
+
+    /// Such as `1766500000000-clear-<player>-<shape>[-<when it was given up>].ground`, and
+    /// `arrived_<seed>` instead of `clear`.
     fn name(&self) -> String {
         let by = self
             .by
             .map_or_else(|| "0".to_owned(), |by| format!("{by:032x}"));
         let gone = self.gone_ms.map(|gone| format!("-{gone}"));
+        let seed = self.seed.map(|seed| format!("_{seed:016x}"));
         let ending = match self.why {
             Why::Imported => SCHEMATIC,
             _ => ENDING,
         };
         format!(
-            "{}-{}-{by}-{:016x}{}.{ending}",
+            "{}-{}{}-{by}-{:016x}{}.{ending}",
             self.made_ms,
             self.why.name(),
+            seed.unwrap_or_default(),
             self.shape,
             gone.unwrap_or_default()
         )
@@ -141,6 +166,9 @@ impl Backup {
         let mut parts = name.split('-');
         let made_ms = parts.next()?.parse().ok()?;
         let why = parts.next()?;
+        let (why, seed) = why
+            .split_once('_')
+            .map_or((why, None), |(why, seed)| (why, Some(seed)));
         let (why, _) = *Why::ALL.iter().find(|(_, name)| *name == why)?;
         if ![ENDING, SCHEMATIC].contains(&ending) || (why == Why::Imported) != is_schematic(file) {
             return None;
@@ -152,6 +180,10 @@ impl Backup {
             by: (by != 0).then_some(by),
             shape: u64::from_str_radix(parts.next()?, 16).ok()?,
             gone_ms: parts.next().map(str::parse).transpose().ok()?,
+            seed: seed
+                .map(|seed| u64::from_str_radix(seed, 16))
+                .transpose()
+                .ok()?,
             file: file.to_owned(),
             bytes,
         })
@@ -161,7 +193,9 @@ impl Backup {
     fn stays(&self, limits: &Limits, now_ms: i64) -> bool {
         let is_within = |since: i64, most: i64| now_ms.saturating_sub(since) < most;
         let is_young = limits.age_ms.is_none_or(|age| is_within(self.made_ms, age));
+        let is_new = self.why != Why::Arrived || is_within(self.made_ms, limits.arrived_ms);
         is_young
+            && is_new
             && self
                 .gone_ms
                 .is_none_or(|gone| is_within(gone, limits.gone_ms))
@@ -169,12 +203,24 @@ impl Backup {
 }
 
 impl Limits {
-    /// From numbers of settings; 0 days for never.
+    /// From numbers of settings; 0 days for never. No ground that has arrived stays.
     pub fn new(most: u32, days: u32, gone_hours: u32) -> Self {
         Self {
             most: most as usize,
             age_ms: (days > 0).then(|| i64::from(days) * 24 * HOUR_MS),
             gone_ms: i64::from(gone_hours) * HOUR_MS,
+            arrived_ms: 0,
+            arrived_bytes: 0,
+        }
+    }
+
+    /// The same with hours and megabytes for ground that has arrived.
+    #[must_use]
+    pub fn with_arrived(self, hours: u32, megabytes: u32) -> Self {
+        Self {
+            arrived_ms: i64::from(hours) * HOUR_MS,
+            arrived_bytes: u64::from(megabytes) << 20,
+            ..self
         }
     }
 }
@@ -212,6 +258,37 @@ impl Backups {
         fs::create_dir_all(&folder)?;
         fs::rename(file, folder.join(&backup.file))?;
         tidy(&folder, limits, backup.made_ms)
+    }
+
+    /// Deletes the ground that has arrived on a plot: it is no longer what came.
+    pub fn forget_arrived(&self, area: &str, id: PlotId) -> io::Result<()> {
+        let folder = self.folder(area, id);
+        for backup in list(&folder)? {
+            if backup.why == Why::Arrived && backup.gone_ms.is_none() {
+                fs::remove_file(folder.join(&backup.file))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The ground that has arrived on the plots of an area and is still kept, the oldest first.
+    pub fn arrived(&self, area: &str) -> io::Result<Vec<(PlotId, Backup)>> {
+        let mut found = Vec::new();
+        for plot in folders(&self.0.join(folder_name(area)))? {
+            let name = plot.file_name().and_then(|name| name.to_str());
+            let id = name.and_then(|name| {
+                let (x, z) = name.split_once('_')?;
+                Some(PlotId::new(x.parse().ok()?, z.parse().ok()?))
+            });
+            let Some(id) = id else {
+                continue;
+            };
+            let mut all = list(&plot)?;
+            all.retain(|backup| backup.why == Why::Arrived && backup.gone_ms.is_none());
+            found.extend(all.into_iter().map(|backup| (id, backup)));
+        }
+        found.sort_by_key(|(_, backup)| backup.made_ms);
+        Ok(found)
     }
 
     /// The plot is given up: from now on its backups are only for admins, and only for a while.
@@ -256,17 +333,38 @@ impl Backups {
         Ok(())
     }
 
-    /// Deletes what is too old, of all plots.
-    pub fn tidy(&self, limits: &Limits, now_ms: i64) -> io::Result<()> {
+    /// Deletes what is too old, of all plots, and what is too much of the ground that has arrived. Answers
+    /// how many bytes of that are left.
+    pub fn tidy(&self, limits: &Limits, now_ms: i64) -> io::Result<u64> {
+        let mut arrived = Vec::new();
         for area in folders(&self.0)? {
             for plot in folders(&area)? {
                 tidy(&plot, limits, now_ms)?;
+                let all = list(&plot)?.into_iter();
+                let all = all.filter(|backup| backup.why == Why::Arrived);
+                arrived.extend(all.map(|one| (one.made_ms, one.bytes, plot.join(one.file))));
+            }
+        }
+        arrived.sort_unstable();
+        let mut left: u64 = arrived.iter().map(|one| one.1).sum();
+        if left > limits.arrived_bytes {
+            for (_, bytes, file) in arrived {
+                // With some room, or the next one would begin all of this again.
+                if left <= limits.arrived_bytes / 4 * 3 {
+                    break;
+                }
+                fs::remove_file(file)?;
+                left -= bytes;
+            }
+        }
+        for area in folders(&self.0)? {
+            for plot in folders(&area)? {
                 // Fails if there is still something in it, as it should.
                 let _ = fs::remove_dir(plot);
             }
             let _ = fs::remove_dir(area);
         }
-        Ok(())
+        Ok(left)
     }
 }
 
@@ -307,9 +405,16 @@ fn list(folder: &Path) -> io::Result<Vec<Backup>> {
 
 fn tidy(folder: &Path, limits: &Limits, now_ms: i64) -> io::Result<()> {
     let mut count = 0;
+    let mut has_arrived = false;
     for backup in list(folder)? {
-        count += usize::from(backup.gone_ms.is_none());
-        let is_over = backup.gone_ms.is_none() && count > limits.most;
+        let is_over = if backup.gone_ms.is_some() {
+            false
+        } else if backup.why == Why::Arrived {
+            std::mem::replace(&mut has_arrived, true)
+        } else {
+            count += 1;
+            count > limits.most
+        };
         if is_over || !backup.stays(limits, now_ms) {
             fs::remove_file(folder.join(&backup.file))?;
         }
@@ -397,6 +502,42 @@ mod tests {
                 .next()
                 .is_none()
         );
+
+        // Of the ground that came only the newest of a plot stays, beside the others and not for long.
+        let hour = Limits::new(1, 0, 24).with_arrived(1, 1);
+        let arrive = |id, now_ms, bytes| {
+            let file = folder.join("new");
+            fs::write(&file, vec![0; bytes]).unwrap();
+            let backup = Backup::arrived(&place, u64::MAX, None, now_ms);
+            backups
+                .put((&place.area, id), &file, &backup, &hour)
+                .unwrap();
+        };
+        put(id, 20);
+        arrive(id, 21, 400 << 10);
+        arrive(id, 22, 400 << 10);
+        assert_eq!(made(id), [(22, None), (20, None)]);
+        arrive(other, 23, 400 << 10);
+        assert_eq!(backups.tidy(&hour, 24).unwrap(), 800 << 10);
+        let arrived = backups.arrived(&place.area).unwrap();
+        let arrived: Vec<_> = arrived
+            .iter()
+            .map(|(id, one)| (*id, one.made_ms, one.seed))
+            .collect();
+        assert_eq!(
+            arrived,
+            [(id, 22, Some(u64::MAX)), (other, 23, Some(u64::MAX))]
+        );
+        // The oldest makes room.
+        arrive(PlotId::new(7, 7), 24, 400 << 10);
+        assert_eq!(backups.tidy(&hour, 25).unwrap(), 400 << 10);
+        assert_eq!((made(id), made(other)), (vec![(20, None)], vec![]));
+        assert_eq!(backups.tidy(&hour, HOUR_MS + 24).unwrap(), 0);
+        arrive(id, 26, 1);
+        backups.forget_arrived(&place.area, id).unwrap();
+        assert_eq!(made(id), [(20, None)]);
+        backups.put_away((&place.area, id), &hour, 27).unwrap();
+        backups.tidy(&hour, day + 27).unwrap();
 
         // Unless the settings give them no time.
         put(id, 20);

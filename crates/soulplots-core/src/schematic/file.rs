@@ -8,7 +8,9 @@ use std::sync::Arc;
 use souledit_core::clipboard::{Clipboard, Content, HeldClipboard, Missing, Room};
 use souledit_core::common::tables::Tables;
 use souledit_core::engine::Memory;
-use souledit_core::format::{Format, FormatError, LoadOrder, Loading, MOST_UNPACKED, SaveOrder, Saving};
+use souledit_core::format::{
+    Format, FormatError, LoadOrder, Loading, MOST_UNPACKED, SaveOrder, Saving,
+};
 use souledit_core::upgrade::Upgraders;
 use soulkit::files::NewFile;
 use soulkit::message::Message;

@@ -26,11 +26,12 @@ use soulplots_core::plot::Plot;
 use soulplots_core::schematic::{self, Name};
 use soulplots_core::settings;
 use soulplots_core::store::Closed;
-use soulplots_core::view::{Area, View, WorkNo, WorldKey};
+use soulplots_core::view::{Area, AreaNo, View, WorkNo, WorldKey};
 use soulplots_core::work::{
     self, Job, JobError, Keeper, Kept, Materials, SignLine, SignText, Which, Work,
 };
 
+use super::arrivals::Arrivals;
 use super::listener::{Changed, Follow, Over, Run};
 use super::shelf::Shelf;
 use super::{Topic, condense, guests, roads};
@@ -77,6 +78,8 @@ struct Inner {
     looking: Mutex<Folders>,
     /// The areas whose old ground has been compared since the start. One compares at a time.
     compared: Mutex<BTreeSet<Arc<str>>>,
+    /// What has arrived before a crash and is still to be looked at.
+    arrivals: Mutex<Arrivals>,
     wake: Wake<Topic>,
     orders: Orders,
 }
@@ -178,6 +181,7 @@ impl Works {
             state: Mutex::default(),
             looking: Mutex::default(),
             compared: Mutex::default(),
+            arrivals: Mutex::default(),
             wake,
             orders,
         }))
@@ -553,6 +557,17 @@ impl Works {
         })
     }
 
+    pub(super) fn arrivals(&self) -> MutexGuard<'_, Arrivals> {
+        self.0
+            .arrivals
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn shelf(&self) -> &Shelf {
+        &self.0.shelf
+    }
+
     pub(super) fn compared(&self) -> MutexGuard<'_, BTreeSet<Arc<str>>> {
         self.0
             .compared
@@ -687,7 +702,7 @@ impl Works {
     pub(super) fn over(&self, run: &Arc<Run>, end: Over) {
         match run.over(end) {
             Some(Over::Done) => {
-                let has_files = !run.work.is_prepared || run.work.goal.is_some();
+                let has_files = !run.work.is_prepared || run.work.order.replaces_ground();
                 if !has_files {
                     return self.ended(run);
                 }
@@ -707,10 +722,15 @@ impl Works {
     fn ended(&self, run: &Arc<Run>) {
         let (number, work, shelf) = (run.number, &run.work, &self.0.shelf);
         if work.is_prepared {
-            return match shelf.give(number, work) {
-                Ok(()) => self.done(run),
-                Err(error) => self.failed(run, &error.to_string(), false),
-            };
+            if let Err(error) = shelf.give(number, work) {
+                return self.failed(run, &error.to_string(), false);
+            }
+            let when = (&self.settings().backup, files::now_ms());
+            if let Err(error) = shelf.arrive(number, work, when) {
+                // The plot has its ground, and only a crash could still take it.
+                error!("{} is not kept as it came: {error}", named(number, work));
+            }
+            return self.done(run);
         }
         let tables = self.0.areas.files().tables();
         let tables = tables.map_err(|error| (error.to_string(), false));
@@ -932,6 +952,9 @@ impl Works {
             work::Order::Copy { .. } => "work.copied",
             work::Order::Move { .. } => "work.moved",
             work::Order::Swap { .. } => "work.swapped",
+            work::Order::Load {
+                only_missing: true, ..
+            } => "work.returned",
             work::Order::Load { .. } => "work.loaded",
             work::Order::Paste { .. } => "work.pasted",
             work::Order::Roads { .. } => return self.roads_done(&run.work),
@@ -1073,6 +1096,7 @@ impl Works {
             edits.stop();
         }
         self.forget(&settled);
+        self.leave_arrivals();
     }
 
     pub(super) fn forget(&self, over: &[WorkNo]) {
@@ -1170,12 +1194,17 @@ fn session(number: WorkNo) -> SessionId {
 /// The area and the world of a place; `None` while one of them is not there.
 fn place<'a>(view: &'a View, place: &work::Place) -> Option<(&'a Area, WorldHandle)> {
     let (number, area) = view.find(&place.area)?;
-    let world = view.world_of(number).filter(|_| area.is_open)?;
-    let world = WorldHandle {
+    let world = world_of(view, number).filter(|_| area.is_open)?;
+    Some((area, world))
+}
+
+/// The world of an area, if it is loaded.
+pub fn world_of(view: &View, area: AreaNo) -> Option<WorldHandle> {
+    let world = view.world_of(area)?;
+    Some(WorldHandle {
         index: world.index,
         generation: world.generation,
-    };
-    Some((area, world))
+    })
 }
 
 /// Whether all places of a work are there.

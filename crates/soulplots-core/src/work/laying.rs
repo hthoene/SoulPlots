@@ -207,15 +207,11 @@ impl Beings {
 
 impl EntityOperation for Beings {
     fn within(&self) -> Within {
-        let chunks = self.site.chunks(Scope::Whole);
-        let near = around(&chunks, HEIGHTS[0], HEIGHTS[1]);
         if self.who.leaving.is_empty() {
-            return Within::Blocks(near);
+            let chunks = self.site.chunks(Scope::Whole);
+            return Within::Blocks(around(&chunks, HEIGHTS[0], HEIGHTS[1]));
         }
-        Within::Blocks(BlockBox::new(
-            near.min().offset([-FAR, 0, -FAR]),
-            near.max().offset([FAR, 0, FAR]),
-        ))
+        Within::Blocks(far_around(&self.site))
     }
 
     fn found(&mut self, entities: Vec<Entity>) {
@@ -242,6 +238,15 @@ impl EntityOperation for Beings {
         coming.retain(|being| self.is_in_question(being));
         Ok(coming)
     }
+}
+
+/// The plots and as much around them as a being can have gone.
+pub(super) fn far_around(site: &Site) -> BlockBox {
+    let near = around(&site.chunks(Scope::Whole), HEIGHTS[0], HEIGHTS[1]);
+    BlockBox::new(
+        near.min().offset([-FAR, 0, -FAR]),
+        near.max().offset([FAR, 0, FAR]),
+    )
 }
 
 fn is_inside(site: &Site, being: &Entity) -> bool {

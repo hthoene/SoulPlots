@@ -8,6 +8,7 @@
 //! | `condense` | moves the next plots of areas that are being condensed |
 //! | `roads` | making roads anew behind all other works |
 //! | `shelf` | the files of works, backups, and schematics on their way |
+//! | `arrivals` | after a crash: whether something is missing of ground that came shortly before |
 //! | `comparing` | whether the old chunks of an area that was taken over look as its settings say |
 //! | `counting` | how many blocks unlinking would destroy |
 //! | `measuring` | how much work is in a plot, for expiry |
@@ -16,6 +17,7 @@
 //! Whoever begins a work only puts it into the state. [`Areas`](crate::areas::Areas) calls
 //! [`Works::look`] for each change of them, and it begins as soon as it is on the disk.
 
+mod arrivals;
 mod comparing;
 mod condense;
 mod counting;
