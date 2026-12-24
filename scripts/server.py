@@ -2,10 +2,12 @@
 """A real Soulshale server with this plugin, in a new world below target/server.
 
 usage: server.py run [--wasm]                     starts it with its console; `stop` ends it
-       server.py test                             tries both builds: commands, permissions, settings
+       server.py test                             tries both builds: commands, permissions, settings,
+                                                  and what players may do on a fixed plot area
        server.py measure [--wasm] <command>...    tick time and peak memory after each command
 
-Builds the packages first; SKIP_BUILD=1 uses those in dist/. By starting the server you accept
+Builds the packages first; SKIP_BUILD=1 uses those in dist/. For `test` they have to be built with
+SOULPLOTS_TRIAL_AREA=1: such a package is for nothing else. By starting the server you accept
 Minecraft's EULA (https://aka.ms/MinecraftEULA). `measure` needs Linux.
 """
 
@@ -23,6 +25,7 @@ import time
 import urllib.request
 
 from project import ID, ROOT, TARGET, VERSION
+from trial_players import build_player, test_players
 
 RELEASE = "0.1.0-beta.38"
 GAME = "26.4.1"
@@ -73,8 +76,9 @@ def server_program():
 class Server:
     """A running server; its console output is kept in console.log and in `lines`."""
 
-    def __init__(self, wasm, console=False):
-        kind = "wasm" if wasm else "native"
+    def __init__(self, wasm, console=False, trial="", config=""):
+        """Servers side by side are a `trial` each. `config` is the plugin's config.toml."""
+        kind = ("wasm" if wasm else "native") + trial
         self.folder = TARGET / "server" / kind
         # Minecraft's data stays unpacked for the next start, everything else is new.
         for entry in self.folder.glob("*"):
@@ -83,11 +87,17 @@ class Server:
         plugins = self.folder / "plugins" / "wasm" if wasm else self.folder / "plugins"
         plugins.mkdir(parents=True)
         shutil.copy(ROOT / "dist" / f"{ID}.{'wasm' if wasm else 'soul'}", plugins)
+        if config:
+            (plugins / ID).mkdir()
+            (plugins / ID / "config.toml").write_text(config)
+        if wasm:
+            # Without it other plugins get no answers.
+            (plugins / "permissions.toml").write_text(f'[grants]\n{ID} = ["services.provide"]\n')
         with socket.socket() as free:
             free.bind(("127.0.0.1", 0))
-            port = 25565 if console else free.getsockname()[1]
+            self.port = 25565 if console else free.getsockname()[1]
         (self.folder / "eula.txt").write_text("eula=true\n")
-        (self.folder / "server.properties").write_text(f"server-port={port}\n{SETTINGS}")
+        (self.folder / "server.properties").write_text(f"server-port={self.port}\n{SETTINGS}")
         self.lines = []
         self.news = threading.Condition()
         self.process = subprocess.Popen(
@@ -125,10 +135,13 @@ class Server:
         tail = "\n".join(self.lines[-30:])
         sys.exit(f"no line like {pattern!r} within {seconds} s:\n{tail}")
 
-    def ask(self, command, pattern, seconds=10):
-        start = len(self.lines)
+    def say(self, command):
         self.process.stdin.write(command + "\n")
         self.process.stdin.flush()
+
+    def ask(self, command, pattern, seconds=10):
+        start = len(self.lines)
+        self.say(command)
         return self.wait_for(pattern, seconds, start)
 
     def stop(self):
@@ -159,15 +172,22 @@ def report(*words):
 def test():
     # Side by side: most of the time is the start of the servers.
     failed = []
+    player = build_player(ROOT, CACHE, TARGET)
 
-    def one(wasm):
+    def rights(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda name, config: Server(wasm, trial=f"-{name}", config=config)
+        test_players(start, player, lambda ok, what: report(ok, build, what))
+
+    def one(trial, wasm):
         try:
-            test_build(wasm)
-        except SystemExit as end:
+            trial(wasm)
+        except (SystemExit, Exception) as end:
             failed.append(end)
             report("FAILED", "WASM:" if wasm else "native:", end)
 
-    threads = [threading.Thread(target=one, args=(wasm,)) for wasm in (False, True)]
+    trials = [(trial, wasm) for trial in (test_build, rights) for wasm in (False, True)]
+    threads = [threading.Thread(target=one, args=trial) for trial in trials]
     for thread in threads:
         thread.start()
     for thread in threads:
@@ -223,7 +243,8 @@ def main():
             sys.exit(__doc__)
     if not os.environ.get("SKIP_BUILD"):
         only = [] if mode == "test" else ["--wasm" if wasm else "--native"]
-        subprocess.run([ROOT / "scripts/package.sh", *only], check=True)
+        area = {"SOULPLOTS_TRIAL_AREA": "1"} if mode == "test" else {}
+        subprocess.run([ROOT / "scripts/package.sh", *only], check=True, env={**os.environ, **area})
     if mode == "run":
         Server(wasm, console=True).process.wait()
     elif mode == "test":
