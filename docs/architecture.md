@@ -399,16 +399,20 @@ A work is written down as an order ("clear plot 12"), not as a list of what is d
 | **Unlink** | write road and walls | |
 | **Wall top and sign** | write a few blocks | |
 | **Paste a schematic** | write from the file | the file is copied beside the work first |
-| **Restore a backup** | write blank ground with the backup laid over it | |
+| **Backup before a work, or by itself** | **save** what differs from the blank ground; then the work itself | as below: the backup is complete before the first block changes |
+| **Restore a backup** | write blank ground with the backup laid over it | the backup is linked into the folder of the work first, so that it stays even if a newer one takes its place |
 | **Make roads anew** | region file by region file | the number of the last finished one is kept |
 | **Copy** | **save** the source to a file; write the goal from the file | the file is complete before the first block changes |
-| **Move** | save; empty the source; write the goal | the same |
-| **Swap** | save both; remove the beings of both; write both | the same |
+| **Move** | save; empty the source and write the goal side by side | the same |
+| **Swap** | save both; write both side by side | the same |
 
-- **Between saving and writing** stands one line in the storage: "saved". Before it, a crash has changed nothing and saving starts over. After it, the files are the truth and are written again. They are deleted when the work is done.
-- **Beings** keep their unique id when they move and get a new one in a copy, computed from the number of the work and the old id. The engine never adds one whose id is there already, so a repeated work does not double them.
-- **Files** are written with SoulEdit's copies on disk: packed, with names instead of numbers, a checksum per piece.
-- **Until the server has saved the chunks** a finished work stays written down, with the chunks it has changed and that are not saved yet. If the server crashes before, exactly these are done again: the others may have been built on meanwhile. The event `CHUNKS_SAVED` crosses them off. One moment stays open: a player builds in a cleared chunk, the server saves it, and crashes before our line is written, within milliseconds. Then that chunk is cleared once more.
+- **Between saving and writing** stands one line in the storage: `prepared`. Before it, a crash has changed nothing and saving starts over. After it, the files are the truth and are written again. They are deleted when the end of the work is on the disk; what a crash leaves of works nobody knows any more goes at the next start.
+- **Beings** get new unique ids wherever they arrive, also when their plot moves: computed from a number kept with the work and the old id, so that a repeated work makes the same ones and replaces them instead of doubling them. With their old ids a moved being could come back after a crash from a chunk that was not saved, and the server would then throw away one of the two, perhaps the right one. The old ones are removed by their ids, riders included, also up to 16 blocks beside the plot, in case one has gone since it was saved.
+- **Files** are those of SoulEdit's history: packed, with names instead of numbers, a checksum per piece. One is written while the world is read, piece by piece, and read again chunk by chunk.
+- **If saving fails** three times, a work that has not changed anything yet is given up and the player is told (`clear`, `set`, making and restoring backups). Where the plots have changed hands already (`delete`, `unlink`, `copy`, `move`, `swap`), they stay locked and it is tried again at the next start.
+- **Until the server has saved the chunks** a finished work stays written down, with the chunks it has changed and that are not saved yet. If the server crashes before, exactly these are done again: the others may have been built on meanwhile. The event `CHUNKS_SAVED` crosses them off. It is silent about chunks in which only beings have changed (section 11): these stand apart, are done again as well after a crash, and are forgotten together with the last of the others. What was saved while the work still ran counts as saved. One moment stays open: a player builds in a cleared chunk, the server saves it, and crashes before our line is written, within milliseconds. Then that chunk is cleared once more.
+- **Saved is not yet on the disk:** `CHUNKS_SAVED` comes when Soulshale hands chunks to its storage. They are on the disk only a moment later: in a trial a server killed about a second after the event had lost half a copied plot, and our line was gone already. So a crash while the server saves the ground of a finished work can cost part of that ground. Waiting for some seconds would be no answer: whatever was saved with what players built or took out since would be written over, and items doubled. It needs word from Soulshale (section 11).
+- **Several works on one plot after a crash:** if a finished one was not saved yet when the next one began, both stand there after the start. They go on in their order, and the plot stays locked from the first to the last.
 - **When the plugin ends** in order, finished works are forgotten, because the server saves its worlds after that. Unfinished ones go on at the next start.
 - **Daily copies hold no works:** whoever goes back to one would have the ground of that day changed again.
 - **Data and ground:** the change of the data (owner gone, plots joined) stands in the same line as the work. From this moment the data are right and the ground follows. A deleted plot is therefore free at once, but locked until it is cleared.
@@ -423,6 +427,7 @@ While a work runs, the plots it touches are locked in the state. Every question 
 | A player has a chest open while the plot is saved or cleared | open containers of the plot are closed before the work begins; opening is refused |
 | Somebody picks up an item that is already in the file | picking up and dropping are refused |
 | A chest minecart drops what it holds when it is removed | the engine empties it first |
+| Two places at once, perhaps in two worlds | both are locked from the first line on; if the world of one is unloaded, the work begins again when both are there |
 | The goal of a copy is claimed meanwhile | it belongs to the player from the first line on |
 | Another plugin or a command writes there | the engine compares before each write; what others change on purpose is not our matter |
 
@@ -435,7 +440,7 @@ While a work runs, the plots it touches are locked in the state. Every question 
 
 - **Budget:** at most 10 ms per tick and world, less when ticks are slow. In this time about 170,000 blocks are written **[M]**.
 - **Small works first:** wall tops, signs and works up to 32,768 blocks go before large ones. At most four large and 16 small works run side by side, the others wait. Works on plots that touch each other go one after another. A purge of 500 plots is a queue, not 500 works at once.
-- **Memory:** one pool of 64 MiB for all works together, however large the plots are. Files on disk hold what copying and swapping need.
+- **Memory:** one pool of 64 MiB for all works together, however large the plots are. Files on disk hold what copying and swapping need; only the beings of a plot are in memory all at once while it is laid.
 - **Untouched parts cost almost nothing:** a section that is one block in both, blank ground and world, is one comparison.
 - **Expiry and roads** run only while nothing else waits.
 
@@ -450,11 +455,13 @@ While a work runs, the plots it touches are locked in the state. Every question 
 
 A backup is a file of the engine's history: the old content of every block that differs from the blank ground.
 
-- **Before clearing** it costs no second reading, because the engine hands over what it replaces anyway, and it is on disk before the world changes. If the disk is full, the work stops before the first change and says so.
-- **`/plot backup save`, and before `set`,** read the plot, compare it with the blank ground and write the difference.
+- **It is made by an edit of its own that only reads,** before `clear`, `delete`, `unlink`, `setowner none` and `set` as well as for `/plot backup save`. Handing over what the clearing replaces anyway would save this second reading, about a fifth of the time, but then a crash in the middle would leave half a backup and half a plot. If the disk is full, the work stops before the first change and says so.
+- **Where:** `backups/<area>/<X>_<Z>/`, never in the world. Everything known about one stands in its name: when, for what, by whom, the shape, and when its plot was given up. So the list needs no index that could be wrong, and no file is opened for it.
+- **How many:** `backup-limit` for each plot, `most-days` for their age (0: never). Those of a plot that was given up stay `keep-deleted-hours` for admins and do not count. It is tidied with each new backup, and once an hour while works run.
+- **`move` and `swap`** take the backups out of the folder of the plot while they prepare, and give them to the goal when the ground is done.
 - **Bringing back** writes the blank ground with this difference laid over it. The untouched plot is an empty file.
 - Merged plots are one file with their shape. It fits as long as the shape is the same.
-- The file names the shape of the area's ground. If a road or plot schematic was replaced since, the answer says that untouched parts follow the new one.
+- If the blank ground of the area has changed since, untouched parts follow the new one.
 
 ### 7.6 Money
 
@@ -481,7 +488,7 @@ plugins/soulplots/
   lang/<locale>.json             changed texts
   plots.log                      all plots
   copies/plots-<date>.log        daily copies, seven by default
-  works/<number>/                files of running copies and swaps
+  works/<number>/                ground of running works, until their end is on the disk
   backups/<area>/<X>_<Z>/        backups of plots
   schematics/                    as in the original, GEN_ROAD_SCHEMATIC included
   players/<uuid>.json            switches, grants, comments read (8.4)
@@ -653,6 +660,8 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | *In the next release:* what a sticky piston pulls; where grass, vines, sculk and fire spread from; updates of torches, plants and other shapes | PL9 | on beta.38 a pulled block can cross the border, whatever spreads can cross a road narrower than its reach, and torches fall off in spite of `disable-physics` |
 | `may` tells containers, doors, animals apart | PL17 | answered as the stricter case |
 | Light per section, beings in bulk, time left in the tick | PL8, PL12 | slower or less exact |
+| Word that saved chunks are on the disk, not only handed to the storage | PL8, PL12 | if a server crashes in the seconds in which it saves the ground of a finished work, chunks of it can stay as they were before the work |
+| `CHUNKS_SAVED` for chunks in which only beings have changed, or a way to ask whether a chunk is saved | PL12 | if a server crashes after a work that changed nothing but beings in a chunk, and before that chunk is saved, they are not brought again once the rest was saved |
 
 **None of them blocks the first version.**
 
@@ -700,7 +709,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 
 | Package | Goal | Needs |
 |---|---|---|
-| **PL12** Copy, move, swap, backups | 7.2 to 7.5 | PL8 |
+| **PL12** Copy, move, swap, backups, *done (13.7)* | 7.2 to 7.5 | PL8 |
 | **PL13** Schematics and roads | `schematic`, `claim` with a schematic, `download`; `createroadschematic`, `debugroadregen`, `regenallroads`, `plot.schem` | PL4, PL8 |
 | **PL14** Import | 9, with clusters | PL5, PL13 for road schematics |
 | **PL15** Setting up | `setup`, `area` with partial areas, menus for components and music | PL4, PL5, PL8 |
@@ -936,6 +945,31 @@ The plugin's release build on Soulshale beta.38, 2026-12-24, on the shared machi
 | **Chosen:** if both lie in the plot of one cell, nothing else is looked up | 17 ns | 19 ns |
 
 T5 (30 ns) holds. A step on a road or over a border finds both ends. With no area in a loaded world no handler for steps is awake; those for plot chat, blocked commands, `forcefield`, `fly` and coming back to life rest until an area or a flag needs them.
+
+### 13.7 Copying, moving, swapping, and what holds memory (PL12)
+
+The plugin's release build on Soulshale beta.38, 2026-12-24, on the shared machine (load 120 to 129), five times each. Plots of 42 × 42 with 18 layers of new blocks above the ground, all chunks loaded; seconds from the confirmed command to the moment the plots are free again.
+
+| | Target | Measured |
+|---|---|---|
+| **T10** Swap two plots | 2 s | 1.55 to 1.85 s |
+| Copy to a free plot | none | 0.90 to 1.27 s |
+| Move to a free plot | none | 1.15 to 1.80 s |
+| Make a backup | none | 0.49 to 1.39 s |
+| Bring a backup back | none | 0.44 to 0.51 s |
+
+7.4 had hoped for a swap below 1 s: it is done in two passes, one after the other, and each waits for ticks of a loaded server.
+
+**What holds the server's memory during T8** (13.5): the server, not us. Three servers side by side, the same 519 × 519 blocks, 66 layers above the ground filled and then emptied again:
+
+| Emptied by | Before | Peak | Growth | Our engine's pool |
+|---|---|---|---|---|
+| the server's own `/fill`, 33 commands | 653 MiB | 1,158 MiB | 505 MiB | not used |
+| `/plot clear` without a backup, 40 s | 506 MiB | 998 MiB | 492 MiB | 7 to 28 MiB |
+| `/plot clear` with a backup, 48 s | 678 MiB | 1,106 MiB | 428 MiB | up to 67 MiB while the backup was read |
+
+- Load 105, trial build, Soulshale beta.38. The memory was still there 10 s after the end in all three. The server's own command grows it as much as we do, so it is what the server keeps per changed chunk (light, chunks waiting to be saved). Which of the two was not separated.
+- **Killed in the middle** of copying, moving and swapping 256 × 256, each with half of the ground saved, and right after a move had begun: after the start all went on by themselves, and nine chests, nine chest minecarts and nine armour stands were there exactly once per plot, with what they held.
 
 ---
 

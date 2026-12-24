@@ -26,7 +26,7 @@ use crate::needs::Handlers;
 use crate::rights::Rights;
 use crate::travel::Travel;
 use crate::visit::{self, Visits};
-use crate::works::{self, Works};
+use crate::works::{self, Shelf, Works};
 use crate::{handler, menu, nodes, trial};
 
 /// The plugin while it is loaded.
@@ -66,7 +66,7 @@ impl ConcurrentPlugin for SoulPlots {
         };
         let handlers = Handlers::new(wake, rights.clone());
         let state = Arc::clone(&rights.state);
-        let temp = folder.join("temp");
+        let (temp, shelf) = (folder.join("temp"), Shelf::new(&folder));
         let till = Arc::new(Till::open(&folder));
         let players = PlayerData::new("soulplots", folder.join("players"), players::WAIT);
         players.load(load)?;
@@ -142,7 +142,7 @@ impl ConcurrentPlugin for SoulPlots {
             areas.clone(),
             Arc::clone(&grounds),
             Arc::clone(kit.texts()),
-            temp,
+            (temp, shelf),
             wake,
         );
         areas.follow_with(works.clone());

@@ -14,6 +14,7 @@ use crate::grid::{Grid, Limits, PlotId, Side};
 use crate::plot::Plot;
 use crate::set::PlotNo;
 use crate::view::{Rules, View};
+use crate::work::Left;
 
 const DAY: i64 = 86_400_000;
 /// Late enough for every pause to be over.
@@ -514,8 +515,14 @@ fn works_are_saved_with_the_plots_they_follow() {
         again.save(DAY);
         works(&open(&folder).store.get())
     };
-    let left = change(&|view| view.settle_work(first, [[3, 4]].into()));
-    assert_eq!(left[0].1.unsaved, Some([[3, 4]].into()));
+    let unsaved = Left {
+        unsaved: [[3, 4]].into(),
+        ..Left::default()
+    };
+    let settled = [unsaved.clone(), Left::default()];
+    let left = change(&|view| view.settle_work(first, settled.clone()));
+    assert!(left[0].1.is_settled);
+    assert_eq!(left[0].1.at.left, unsaved);
     let left = change(&|view| drop(view.end_work(first)));
     assert_eq!(left, all[1..]);
 

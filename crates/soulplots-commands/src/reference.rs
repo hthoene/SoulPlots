@@ -6,10 +6,12 @@ use soulplots_core::flag::{Concerns, Flag, Kind};
 use soulplots_core::settings::{AreaSettings, Settings};
 
 use crate::testing::english;
-use crate::{COMMANDS, Command, admin, claim, find, flag, ground, member, merge, setting, social};
+use crate::{
+    COMMANDS, Command, admin, backup, claim, find, flag, ground, member, merge, setting, social,
+};
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 9] = [
+const AREAS: [(&str, &str, &[&Command]); 10] = [
     (
         "Getting and giving up plots",
         "How many plots a player can have, a permission such as `soulplots.plot.5` says.",
@@ -19,6 +21,12 @@ const AREAS: [(&str, &str, &[&Command]); 9] = [
         "The ground of a plot",
         "Commands that destroy something ask first.",
         ground::COMMANDS,
+    ),
+    (
+        "Backups",
+        "They have blocks with contents, biomes and beings. How many are kept and how long, the settings \
+         below `backup` say.",
+        backup::COMMANDS,
     ),
     (
         "Merging",
@@ -256,6 +264,22 @@ const EXTRA: &[(&str, &str)] = &[
     (
         "soulplots.admin.command.setbiome",
         "Changing the biome of other people's plots",
+    ),
+    (
+        "soulplots.admin.command.copy",
+        "Copying other people's plots",
+    ),
+    (
+        "soulplots.admin.command.move",
+        "Moving other people's plots",
+    ),
+    (
+        "soulplots.admin.command.swap",
+        "Swapping other people's plots",
+    ),
+    (
+        "soulplots.admin.backup.other",
+        "Backups of other people's plots, and of plots that were given up",
     ),
     (
         "soulplots.admin.command.merge",

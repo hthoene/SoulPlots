@@ -5,6 +5,7 @@
 //! |---|---|
 //! | `runner` | [`Works`]: which work begins when, and what follows when it is over |
 //! | `listener` | one running work: progress, what it has changed, its end |
+//! | `shelf` | the files of works, and backups |
 //! | `counting` | how many blocks unlinking would destroy |
 //! | `guests` | players on the plots: closes their menus before, lifts them out of blocks after |
 //!
@@ -15,6 +16,7 @@ mod counting;
 mod guests;
 mod listener;
 mod runner;
+mod shelf;
 
 use soulkit::pos::ChunkPos;
 use soulkit_protect_server::{Handlers, Wake};
@@ -23,13 +25,14 @@ use soulkit_server::sdk::prelude::*;
 
 use crate::plugin::SoulPlots;
 pub use runner::Works;
+pub use shelf::Shelf;
 
 /// What the works hear of, each only as long as they need it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Topic {
     /// The entities of a chunk have come. The engine waits for them.
     Entities,
-    /// Chunks are saved. A finished work waits for that.
+    /// Chunks are saved. A work that has changed them waits for that.
     Saved,
 }
 
