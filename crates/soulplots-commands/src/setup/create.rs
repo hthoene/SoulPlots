@@ -230,8 +230,8 @@ fn selected(call: &Call<'_, SoulPlots>) -> Answer<SoulPlots> {
     between(call, corners, places)
 }
 
-/// The area from one corner to the other: plot 1;1 begins at the lowest one, and the highest one lies in the
-/// last plot or beside it.
+/// The area from one corner to the other: plot 1;1 begins at the lowest one, and the highest one lies
+/// in the last plot or beside it.
 fn between(
     call: &Call<'_, SoulPlots>,
     corners: Corners,
