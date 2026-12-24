@@ -127,7 +127,8 @@ fn wants(view: &View, need: Need) -> bool {
         Need::Own(topic) => topic.is_needed(view),
         Need::Movement(topic) => {
             let needs = view.needs();
-            topic.is_needed(needs.refuses, needs.areas)
+            // No flag gives or blocks status effects.
+            topic.is_needed(needs.refuses, needs.areas, false)
         }
         Need::Visit(topic) => topic.is_needed(view),
     }
