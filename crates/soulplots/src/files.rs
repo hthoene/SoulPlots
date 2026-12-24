@@ -1,0 +1,336 @@
+//! The files of the plugin while it runs: settings, areas and plots.
+
+use std::fmt;
+use std::io;
+use std::mem;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, SystemTime};
+
+use souledit_world::{Tables, read_tables};
+use soulkit::files::Problem;
+use soulkit::message::{Message, Tone};
+use soulkit_protect::{Follow, State};
+use soulkit_server::sdk::{Result, error, scheduler};
+use soulkit_server::{Soon, Texts, Wait};
+use soulplots_commands::{Renewed, Saved};
+use soulplots_core::flag::{Reading, StateTable};
+use soulplots_core::settings::{self, Areas, Settings};
+use soulplots_core::store::{Closed, Plan, Planned, Store};
+use soulplots_core::view::View;
+
+/// What has changed is on the disk half a second later.
+const WAIT: Wait = Wait {
+    quiet: Duration::from_millis(500),
+    most: Duration::from_millis(500),
+};
+
+/// See the module. Copies share it.
+#[derive(Clone)]
+pub struct Files {
+    shared: Arc<Shared>,
+    saving: Soon,
+}
+
+impl fmt::Debug for Files {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Files")
+            .field("folder", &self.shared.folder)
+            .finish_non_exhaustive()
+    }
+}
+
+struct Shared {
+    folder: PathBuf,
+    settings: State<Settings>,
+    areas: State<Areas>,
+    store: Store,
+    /// What follows when the changes up to now are on the disk.
+    waiting: Mutex<Vec<Saved>>,
+    /// Read when the first area needs them, else in the background.
+    tables: OnceLock<Tables>,
+    /// Where texts go, as soon as there is something that knows them.
+    texts: OnceLock<Arc<Texts>>,
+    /// One reads files at a time.
+    reading: Mutex<()>,
+}
+
+impl Files {
+    /// The areas of `settings`, which come from the same folder; `plots` is where their plots are
+    /// going to be. The second answer is what is wrong with all of these files.
+    pub fn open(
+        folder: PathBuf,
+        settings: Settings,
+        mut problems: Vec<Problem>,
+        plots: Arc<State<View>>,
+    ) -> (Self, Vec<Problem>) {
+        let mut areas = Areas::load(&folder, &settings.area_defaults, &problems);
+        problems.extend(areas.pin(&folder));
+        problems.extend_from_slice(areas.problems());
+        let shared = Arc::new_cyclic(|this: &std::sync::Weak<Shared>| {
+            let this = this.clone();
+            let report = move |problem| {
+                if let Some(this) = this.upgrade() {
+                    this.log(&[problem]);
+                }
+            };
+            Shared {
+                store: Store::new(plots, folder.clone(), report),
+                folder,
+                settings: State::new(settings),
+                areas: State::new(areas),
+                waiting: Mutex::default(),
+                tables: OnceLock::new(),
+                texts: OnceLock::new(),
+                reading: Mutex::default(),
+            }
+        });
+        let saved = Arc::clone(&shared);
+        let saving = Soon::pieces("plots.log", WAIT, move || saved.save());
+        (Self { shared, saving }, problems)
+    }
+
+    /// The settings go to these texts: colours, and what stands in front of answers.
+    pub fn speak_with(&self, texts: &Arc<Texts>) {
+        self.shared.texts.get_or_init(|| Arc::clone(texts));
+        self.shared.use_looks();
+    }
+
+    /// The settings in force.
+    pub fn settings(&self) -> Arc<Settings> {
+        self.shared.settings.get()
+    }
+
+    /// The settings of the areas in force.
+    pub fn areas(&self) -> Arc<Areas> {
+        self.shared.areas.get()
+    }
+
+    /// The plots as they are now.
+    pub fn plots(&self) -> Arc<View> {
+        self.shared.store.get()
+    }
+
+    /// Blocks and biomes of the server.
+    pub fn tables(&self) -> Result<&Tables> {
+        if let Some(tables) = self.shared.tables.get() {
+            return Ok(tables);
+        }
+        let tables = read_tables()?;
+        Ok(self.shared.tables.get_or_init(|| tables))
+    }
+
+    /// Reads the blocks of the server in the background if no area has needed them yet: too long
+    /// for a command, and WASM plugins are stopped for it. Belongs into `enable`.
+    pub fn read_blocks(&self) -> Result<()> {
+        if self.shared.tables.get().is_none() {
+            let files = self.clone();
+            scheduler::run_async(move || {
+                if let Err(e) = files.tables() {
+                    error!("the blocks of the server cannot be read: {e}");
+                }
+            })?;
+        }
+        Ok(())
+    }
+
+    /// The blocks of the server; `None` while they are not read. Never waits.
+    pub fn states(&self) -> Option<Arc<StateTable>> {
+        let tables = self.shared.tables.get()?;
+        Some(Arc::clone(&tables.states))
+    }
+
+    /// Reads the plots. Belongs into `enable`; until then all areas are closed.
+    pub fn enable(&self, follow: &impl Follow<View>) {
+        let _one = self.reading();
+        let shared = &self.shared;
+        let settings = self.settings();
+        shared.store.keep_copies(copies(&settings));
+        let areas = self.areas();
+        let (plan, mut problems) = self.plan(&settings, &areas);
+        problems.extend(self.load(follow, &plan, areas.is_whole()));
+        let view = shared.store.get();
+        if shared.store.is_read() && view.areas().next().is_some() {
+            let plots: usize = view.areas().map(|(_, area)| area.plots.len()).sum();
+            let what = Message::new("store.loaded").arg(plots.to_string());
+            let what = what.arg(view.areas().count().to_string());
+            problems.push(Problem::of("plots.log", what.tone(Tone::Quiet)));
+        }
+        shared.log(&problems);
+    }
+
+    /// Changes plots and areas; see [`Store::change`]. It is on the disk within a second.
+    pub fn change<R, E: From<Closed>>(
+        &self,
+        follow: &impl Follow<View>,
+        edit: impl FnOnce(&mut View) -> std::result::Result<R, E>,
+    ) -> std::result::Result<R, E> {
+        let result = self.shared.store.change(follow, edit)?;
+        self.saving.ask();
+        Ok(result)
+    }
+
+    /// Runs something off the tick as soon as all changes up to now are on the disk, however long
+    /// that fails. It gets the state that is there. Not at all if the plugin ends before.
+    pub fn saved(&self, then: Saved) {
+        lock(&self.shared.waiting).push(then);
+        self.saving.ask();
+    }
+
+    /// Adds an area with the default settings for a world that asks for its ground without being
+    /// in the file, and writes that there.
+    pub fn set_up(&self, follow: &impl Follow<View>, name: &str) {
+        let shared = &self.shared;
+        let set_up = shared.areas.change(&(), |now| {
+            let mut next = now.clone();
+            let problems = next.set_up(&shared.folder, name, |_| {});
+            Ok::<_, std::convert::Infallible>((next, problems))
+        });
+        let Ok(mut problems) = set_up;
+        let what = Message::new("setup.added").tone(Tone::Quiet);
+        problems.push(Areas::problem(name, None, what));
+        let (plan, wrong) = self.plan(&self.settings(), &self.areas());
+        problems.extend(wrong);
+        if let Some(area) = plan.iter().find(|area| *area.name == *name) {
+            shared.store.put(follow, area);
+            self.saving.ask();
+        }
+        shared.log(&problems);
+    }
+
+    /// Reads everything again, for `/plot reload`. A mistake in the settings changes nothing.
+    pub fn reload(&self, follow: &impl Follow<View>) -> Renewed {
+        let _one = self.reading();
+        let shared = &self.shared;
+        let (settings, mut problems) = settings::read(&shared.folder);
+        let new = Areas::read(&shared.folder, &settings.area_defaults, &problems);
+        problems.extend_from_slice(new.problems());
+        problems.extend(self.plan(&settings, &new).1);
+        if !problems.is_empty() {
+            return Renewed {
+                problems,
+                ..Renewed::default()
+            };
+        }
+        let mut waiting = settings.waiting_for_restart(&self.settings());
+        let (areas, more) = self.areas().renewed(new);
+        waiting.extend(more);
+        let (plan, _) = self.plan(&settings, &areas);
+        let is_whole = areas.is_whole();
+        shared.store.keep_copies(copies(&settings));
+        set(&shared.settings, settings);
+        set(&shared.areas, areas);
+        shared.use_looks();
+        for area in &plan {
+            shared.store.put(follow, area);
+        }
+        Renewed {
+            waiting,
+            plots: self.load(follow, &plan, is_whole),
+            ..Renewed::default()
+        }
+    }
+
+    /// Writes what is not on the disk yet, at the end of the plugin.
+    pub fn disable(&self) {
+        self.saving.finish();
+        if let Err(e) = self.shared.store.finish(now_ms()) {
+            error!("plots.log could not be written, the last changes are lost: {e}");
+        }
+    }
+
+    /// Reads the file with the plots unless that has been done.
+    fn load(&self, follow: &impl Follow<View>, areas: &[Planned], is_whole: bool) -> Vec<Problem> {
+        let plan = Plan { areas, is_whole };
+        let mut reading = Reading {
+            now_ms: now_ms(),
+            ..Reading::default()
+        };
+        if !areas.is_empty() {
+            reading.states = self.tables().ok().map(|tables| &*tables.states);
+        }
+        self.shared.store.load(follow, plan, &reading)
+    }
+
+    fn plan(&self, settings: &Settings, areas: &Areas) -> (Vec<Planned>, Vec<Problem>) {
+        let mut reading = Reading {
+            now_ms: now_ms(),
+            ..Reading::default()
+        };
+        let mut failed = Vec::new();
+        // Whoever has no area needs no tables.
+        if areas.names().next().is_some() {
+            match self.tables() {
+                Ok(tables) => reading.states = Some(&tables.states),
+                Err(e) => {
+                    let what = Message::new("setup.no-tables").arg(e.to_string());
+                    failed.push(Problem::of("worlds.toml", what));
+                }
+            }
+        }
+        let (plan, mut problems) = areas.plan(settings.common(), &reading);
+        problems.splice(0..0, failed);
+        (plan, problems)
+    }
+
+    fn reading(&self) -> MutexGuard<'_, ()> {
+        lock(&self.shared.reading)
+    }
+}
+
+impl Shared {
+    /// Writes what has changed; see [`Store::save`].
+    fn save(&self) -> io::Result<bool> {
+        let due = mem::take(&mut *lock(&self.waiting));
+        // Taken after them, so it has their changes; what is written is at least as new.
+        let view = self.store.get();
+        match self.store.save(now_ms()) {
+            Ok(is_more) => {
+                if !due.is_empty() {
+                    // Fails only while the plugin ends.
+                    let _ =
+                        scheduler::run_async(move || due.into_iter().for_each(|then| then(&view)));
+                }
+                Ok(is_more)
+            }
+            Err(error) => {
+                lock(&self.waiting).splice(0..0, due);
+                Err(error)
+            }
+        }
+    }
+
+    fn use_looks(&self) {
+        if let Some(texts) = self.texts.get() {
+            let settings = self.settings.read();
+            texts.use_palette(settings.colors.palette());
+            texts.use_prefix(settings.messages.prefix());
+        }
+    }
+
+    fn log(&self, problems: &[Problem]) {
+        if let Some(texts) = self.texts.get() {
+            texts.log(problems);
+        }
+    }
+}
+
+fn copies(settings: &Settings) -> usize {
+    settings.storage.daily_copies as usize
+}
+
+fn set<T>(state: &State<T>, next: T) {
+    let Ok(()) = state.change(&(), |_| Ok::<_, std::convert::Infallible>((next, ())));
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The time in milliseconds since 1970.
+pub fn now_ms() -> i64 {
+    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    since.map_or(0, |since| {
+        i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+    })
+}

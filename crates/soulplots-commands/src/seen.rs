@@ -4,6 +4,7 @@
 use std::fmt;
 use std::sync::Arc;
 
+use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulplots_core::flag::StateTable;
@@ -47,6 +48,21 @@ pub trait Server: Send + Sync {
 
     /// The time in milliseconds since 1970.
     fn now_ms(&self) -> i64;
+
+    /// Reads settings, areas and, if it was damaged, the file with the plots again. Touches files,
+    /// so only for work off the tick.
+    fn reload(&self) -> Renewed;
+}
+
+/// What came of reading everything again.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Renewed {
+    /// What is wrong with the settings; then the old ones stay in force.
+    pub problems: Vec<Problem>,
+    /// What waits for the next start.
+    pub waiting: Vec<Problem>,
+    /// What is wrong with the file of the plots, if it had to be read again.
+    pub plots: Vec<Problem>,
 }
 
 /// One step of a change, called once.

@@ -10,11 +10,12 @@ use soulkit_server::Kit;
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, data_dir};
 use soulplots_commands::{COMMANDS, Effect, Seen, Server};
-use soulplots_core::settings::{self, Settings};
+use soulplots_core::settings;
 use soulplots_core::view::View;
 
 use crate::areas::Areas;
 use crate::around::{self, Around};
+use crate::files::Files;
 use crate::generator::Grounds;
 use crate::needs::Handlers;
 use crate::rights::Rights;
@@ -38,11 +39,6 @@ impl ConcurrentPlugin for SoulPlots {
     fn load(load: &mut Load<Self, Concurrent>) -> Result<Self> {
         let folder = data_dir()?;
         let (settings, problems) = settings::load(&folder);
-        let familiar = if settings.commands.familiar_names {
-            Familiar::With
-        } else {
-            Familiar::Without
-        };
         let mut wake = Wake::default();
         handler::register(load, &mut wake)?;
         let rights = Rights {
@@ -50,30 +46,10 @@ impl ConcurrentPlugin for SoulPlots {
             kept: Arc::new(Kept::default()),
         };
         let handlers = Handlers::new(wake, rights.clone());
-        let areas = Areas::new(Arc::clone(&rights.state), handlers);
-        if trial::IS_ON {
-            areas.change(trial::insert)?;
-        }
-        let repeat_after = Duration::from_millis(settings.messages.repeat_after_ms.into());
-
-        // The commands need the ground and the texts, which need the commands' kit.
-        let (known_ground, travel) = (Arc::new(OnceLock::new()), Arc::new(OnceLock::new()));
-        let server = Around {
-            areas: areas.clone(),
-            grounds: Arc::clone(&known_ground),
-            op_permissions: settings.op_permissions,
-        };
-        let kit = commands(&settings, &rights, server, &travel).familiar(familiar);
-        kit.texts().use_palette(settings.colors.palette());
-        kit.log(&problems);
-        let grounds = Grounds::load(&folder, kit.texts())?;
-        known_ground.get_or_init(|| Arc::clone(&grounds));
-        travel.get_or_init(|| Travel {
-            kept: Arc::clone(&rights.kept),
-            texts: Arc::clone(kit.texts()),
-        });
-        kit.load(load)?;
-        nodes::register(load, &settings)?;
+        let state = Arc::clone(&rights.state);
+        let (files, problems) = Files::open(folder, settings, problems, state);
+        let settings = files.settings();
+        let areas = Areas::new(files, handlers);
         load.on::<event::WorldLoad>()
             .priority(Priority::LOWEST)
             .handle(|plugin, _, event| {
@@ -87,15 +63,37 @@ impl ConcurrentPlugin for SoulPlots {
                 plugin.areas.unloaded(event.world());
                 Ok(())
             })?;
+
+        let familiar = if settings.commands.familiar_names {
+            Familiar::With
+        } else {
+            Familiar::Without
+        };
+        // The commands need the texts, which need the commands' kit.
+        let travel = Arc::new(OnceLock::new());
+        let server = Around {
+            areas: areas.clone(),
+            op_permissions: settings.op_permissions,
+        };
+        let kit = commands(server, &travel).familiar(familiar);
+        travel.get_or_init(|| Travel {
+            kept: Arc::clone(&rights.kept),
+            texts: Arc::clone(kit.texts()),
+        });
+        areas.files().speak_with(kit.texts());
+        kit.log(&problems);
+        kit.load(load)?;
+        nodes::register(load, &settings)?;
         if trial::IS_ON {
             trial::let_players_play(load)?;
         }
+        let grounds = Grounds::load(&areas, kit.texts())?;
         Ok(Self {
             kit,
             rights,
             areas,
-            repeat_after,
             grounds,
+            repeat_after: Duration::from_millis(settings.messages.repeat_after_ms.into()),
         })
     }
 
@@ -104,27 +102,26 @@ impl ConcurrentPlugin for SoulPlots {
         self.rights.kept.enable()?;
         self.areas.enable()?;
         self.grounds.load_worlds();
-        self.grounds.read_blocks()
+        self.areas.files().read_blocks()
+    }
+
+    fn disable(&self, _: &Ctx<'_>) -> Result<()> {
+        self.areas.files().disable();
+        Ok(())
     }
 }
 
 /// The commands, tied to the plots and the server.
-fn commands(
-    settings: &Settings,
-    rights: &Rights,
-    server: Around,
-    travel: &Arc<OnceLock<Travel>>,
-) -> Kit<soulplots_commands::SoulPlots> {
-    let state = Arc::clone(&rights.state);
-    let settings = Arc::new(settings.clone());
+fn commands(server: Around, travel: &Arc<OnceLock<Travel>>) -> Kit<soulplots_commands::SoulPlots> {
+    let files = server.areas.files().clone();
     let server: Arc<dyn Server> = Arc::new(server);
     let travel = Arc::clone(travel);
     Kit::with(
         "soulplots",
         COMMANDS,
         move |_| Seen {
-            view: state.get(),
-            settings: Arc::clone(&settings),
+            view: files.plots(),
+            settings: files.settings(),
             server: Arc::clone(&server),
         },
         move |effect, ask| match effect {

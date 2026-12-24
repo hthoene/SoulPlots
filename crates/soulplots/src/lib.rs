@@ -4,6 +4,7 @@
 
 mod areas;
 mod around;
+mod files;
 mod generator;
 mod needs;
 mod nodes;

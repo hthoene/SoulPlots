@@ -5,17 +5,21 @@ mod time;
 mod ways;
 mod worlds;
 
+use std::fs;
 use std::path::Path;
 
-use soulkit::config::{self, ChatStyle, Switch, Whole};
+use soulkit::config::{self, ChatStyle, Section as _, Switch, Text, Whole};
 use soulkit::files::Problem;
-use soulkit::message::Tone;
+use soulkit::message::{Message, Tone};
 use soulkit::palette::{Color, Palette, Style};
 use soulkit::settings;
 
 pub use time::{TimeFormat, Zone};
 pub use ways::{Limit, Teleport};
-pub use worlds::{Areas, GroundSettings, PlotGround, RoadGround, WallGround, WorldGround};
+pub use worlds::{
+    AreaSettings, Areas, Common, Events, FlagText, HomeSettings, PlotGround, RoadGround,
+    SpawnEvents, StrictSettings, WallGround, WorldGround,
+};
 
 /// The name of the file.
 pub const FILE: &str = "config.toml";
@@ -32,6 +36,9 @@ settings! {
         timeformat: TimeFormat,
         messages: Messages,
         colors: Colors,
+        done: Done,
+        storage: Storage,
+        area_defaults: AreaSettings,
     }
 }
 
@@ -46,9 +53,26 @@ settings! {
 
 settings! {
     pub struct Messages {
+        /// The name in brackets in front of answers to players, or a whole prefix with colours, such as
+        /// "<dark_gray>[</dark_gray><gold>Plots</gold><dark_gray>]</dark_gray>". "": none.
+        prefix: String = "Plots".to_owned() => Text,
         /// After how many thousandths of a second a player who is refused something reads the same text
         /// again at the earliest. Another text comes at once. 0: every time. Takes effect after a restart.
         repeat_after_ms: u32 = 5000 => Whole(0, 600_000),
+    }
+}
+
+settings! {
+    pub struct Done {
+        /// Whether nobody can build any more on plots that are marked as done.
+        restrict_building: bool = false => Switch,
+    }
+}
+
+settings! {
+    pub struct Storage {
+        /// How many daily copies of plots.log are kept in the folder copies. 0: none are made.
+        daily_copies: u32 = 7 => Whole(0, 10_000),
     }
 }
 
@@ -101,9 +125,59 @@ impl Colors {
     }
 }
 
+impl Messages {
+    /// What stands in front of answers; `None` if there shall be nothing.
+    pub fn prefix(&self) -> Option<Message> {
+        let name = self.prefix.trim();
+        if name.is_empty() {
+            return None;
+        }
+        if name.contains('<') {
+            return Some(Message::markup(format!("{name} ")));
+        }
+        let frame = |text| Message::text(text).tone(Tone::Line);
+        let name = Message::text(name).tone(Tone::Accent);
+        Some(Message::join([frame("["), name, frame("] ")]))
+    }
+}
+
+impl Settings {
+    /// What of these are rules of every area.
+    pub const fn common(&self) -> Common {
+        Common {
+            done_restricts_building: self.done.restrict_building,
+        }
+    }
+}
+
+impl Settings {
+    /// What differs from the earlier settings and counts only from the next start on.
+    pub fn waiting_for_restart(&self, old: &Self) -> Vec<Problem> {
+        let keys = [
+            ("op-permissions", self.op_permissions != old.op_permissions),
+            ("commands.familiar-names", self.commands != old.commands),
+        ];
+        let changed = keys.iter().filter(|(_, is_changed)| *is_changed);
+        changed
+            .map(|(key, _)| Problem {
+                key: (*key).to_owned(),
+                ..Problem::of(FILE, Message::new("setup.at-start").tone(Tone::Quiet))
+            })
+            .collect()
+    }
+}
+
 /// The settings from the plugin's folder; writes the file if there is none. Touches files.
 pub fn load(folder: &Path) -> (Settings, Vec<Problem>) {
     config::load(&folder.join(FILE), FILE)
+}
+
+/// The same for a file that is there, as somebody has edited it. Adds nothing to it.
+pub fn read(folder: &Path) -> (Settings, Vec<Problem>) {
+    match fs::read_to_string(folder.join(FILE)) {
+        Ok(text) => Settings::parse(FILE, &text),
+        Err(error) => (Settings::default(), vec![Problem::failed(FILE, &error)]),
+    }
 }
 
 #[cfg(test)]

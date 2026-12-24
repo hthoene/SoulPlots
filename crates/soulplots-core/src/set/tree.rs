@@ -87,6 +87,91 @@ impl<T> Tree<T> {
     }
 }
 
+impl<T> Tree<T> {
+    /// Whether both share everything.
+    pub(super) fn is_same(&self, other: &Self) -> bool {
+        match (&self.root, &other.root) {
+            (Some(one), Some(two)) => Arc::ptr_eq(one, two),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
+    /// Shows the entries of this list and an earlier one, by number, except where both share
+    /// them.
+    pub(super) fn compare<'a>(
+        &'a self,
+        old: Option<&'a Self>,
+        show: &mut impl FnMut(Option<&'a T>, Option<&'a T>),
+    ) {
+        let (mut one, mut one_levels) = (self.root.as_ref(), self.levels);
+        let (mut two, mut two_levels) =
+            old.map_or((None, one_levels), |old| (old.root.as_ref(), old.levels));
+        // Beside the lower one the higher one has more branches behind its first. Their entries
+        // come last, so they wait.
+        let mut behind = Vec::new();
+        while one_levels != two_levels {
+            let is_new = one_levels > two_levels;
+            let (place, levels) = if is_new {
+                (&mut one, &mut one_levels)
+            } else {
+                (&mut two, &mut two_levels)
+            };
+            *levels -= 1;
+            let nodes = inner(*place);
+            *place = nodes.and_then(|nodes| nodes[0].as_ref());
+            behind.push((nodes, is_new));
+        }
+        compare(one, two, show);
+        for (nodes, is_new) in behind.into_iter().rev() {
+            for node in nodes.into_iter().flat_map(|nodes| &nodes[1..]) {
+                if is_new {
+                    compare(node.as_ref(), None, show);
+                } else {
+                    compare(None, node.as_ref(), show);
+                }
+            }
+        }
+    }
+}
+
+fn inner<T>(node: Option<&Arc<Node<T>>>) -> Option<&[Option<Arc<Node<T>>>; WIDE]> {
+    match node.map(AsRef::as_ref) {
+        Some(Node::Inner(nodes)) => Some(nodes),
+        _ => None,
+    }
+}
+
+fn compare<'a, T>(
+    one: Option<&'a Arc<Node<T>>>,
+    two: Option<&'a Arc<Node<T>>>,
+    show: &mut impl FnMut(Option<&'a T>, Option<&'a T>),
+) {
+    let is_shared = match (one, two) {
+        (Some(one), Some(two)) => Arc::ptr_eq(one, two),
+        (one, two) => one.is_none() && two.is_none(),
+    };
+    if is_shared {
+        return;
+    }
+    let (nodes, others) = (inner(one), inner(two));
+    if nodes.is_some() || others.is_some() {
+        for at in 0..WIDE {
+            let [one, two] = [nodes, others].map(|nodes| nodes.and_then(|n| n[at].as_ref()));
+            compare(one, two, show);
+        }
+        return;
+    }
+    let entries = |node: Option<&'a Arc<Node<T>>>| match node.map(AsRef::as_ref) {
+        Some(Node::Leaf(entries)) => Some(entries),
+        _ => None,
+    };
+    let (one, two) = (entries(one), entries(two));
+    for at in 0..LEAF {
+        show(one.map(|e| &e[at]), two.map(|e| &e[at]));
+    }
+}
+
 impl<T: Clone + Default> Tree<T> {
     /// The entry to change it. Makes room for it.
     pub(super) fn entry(&mut self, number: usize) -> &mut T {

@@ -1,28 +1,24 @@
 //! The server as the commands see it.
 
 use std::fmt;
-use std::sync::{Arc, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Arc;
 
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulkit_server::sdk::{self, Key, OfflinePlayer, Owner, Player, Uuid, World, scheduler};
 use soulkit_server::{Reply, worlds};
-use soulplots_commands::{BiomeAnswer, Edit, Saved, Server};
+use soulplots_commands::{BiomeAnswer, Edit, Renewed, Saved, Server};
 use soulplots_core::flag::StateTable;
 use soulplots_core::view::WorldKey;
 
 use crate::areas::Areas;
-use crate::generator::Grounds;
-use crate::nodes;
 use crate::rights::key;
+use crate::{files, nodes};
 
 /// Everything commands ask for.
 #[derive(Clone)]
 pub struct Around {
     pub areas: Areas,
-    /// The ground of plot worlds, as soon as it is read.
-    pub grounds: Arc<OnceLock<Arc<Grounds>>>,
     /// Whether operators have all permissions by themselves.
     pub op_permissions: bool,
 }
@@ -41,7 +37,7 @@ impl Server for Around {
     }
 
     fn saved(&self, then: Saved) {
-        self.areas.saved(then);
+        self.areas.files().saved(then);
     }
 
     fn world(&self, id: &str) -> Option<WorldKey> {
@@ -70,7 +66,7 @@ impl Server for Around {
     }
 
     fn states(&self) -> Option<Arc<StateTable>> {
-        self.grounds.get()?.states()
+        self.areas.files().states()
     }
 
     fn has_item(&self, name: &str) -> bool {
@@ -84,9 +80,11 @@ impl Server for Around {
     }
 
     fn now_ms(&self) -> i64 {
-        let since = SystemTime::now().duration_since(UNIX_EPOCH);
-        let since = since.unwrap_or_default().as_millis();
-        i64::try_from(since).unwrap_or(i64::MAX)
+        files::now_ms()
+    }
+
+    fn reload(&self) -> Renewed {
+        self.areas.reload()
     }
 }
 

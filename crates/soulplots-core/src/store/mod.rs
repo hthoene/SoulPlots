@@ -1,0 +1,47 @@
+//! All plots on the disk: `plots.log` and its daily copies.
+//!
+//! | File | For |
+//! |---|---|
+//! | `keep` | [`Store`]: the present [`View`](crate::view::View) and its file, changing and saving |
+//! | `disk` | the file: adding a line, tidying up, copies |
+//! | `load` | reading the file into areas, and what is done with a damaged one |
+//! | `line` | one line: things with their new content and a checksum |
+//! | `record` | a plot as JSON |
+//! | `fault` | what can be wrong |
+//! | `day` | the date in the name of a copy |
+//!
+//! **Nobody has to say what has changed.** The disk remembers the view it has written last and
+//! compares it with the present one, which is quick because both share what is the same. All that
+//! differs goes into one line, so a merge or a sale is there as a whole or not at all.
+//!
+//! **What belongs into the same line** as a change of plots, such as the work that follows it, has
+//! to be part of the view, and gets a kind of its own in `disk`.
+
+mod day;
+mod disk;
+mod fault;
+mod keep;
+mod line;
+mod load;
+mod record;
+#[cfg(test)]
+mod tests;
+
+use fault::Fault;
+pub use keep::{Closed, Store};
+pub use load::{Plan, Planned};
+
+/// The file with all plots.
+pub const FILE: &str = "plots.log";
+/// The folder of its daily copies.
+pub const COPIES: &str = "copies";
+
+/// The kinds of things in the file.
+mod kind {
+    /// How the file is to be read. Its only thing is `version`.
+    pub const FORMAT: &str = "format";
+    /// The ground plan of areas, so that a closed one is known even if its settings are not.
+    pub const AREAS: &str = "areas";
+    /// Plots by area and base id, `plotworld;1;1`.
+    pub const PLOTS: &str = "plots";
+}

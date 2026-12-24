@@ -16,7 +16,7 @@ use soulplots_core::settings::Settings;
 use soulplots_core::view::{Area, AreaNo, Rules, View, WorldKey};
 
 use crate::arrive::Trip;
-use crate::{COMMANDS, Edit, Effect, Saved, Seen, Server, SoulPlots};
+use crate::{COMMANDS, Edit, Effect, Renewed, Saved, Seen, Server, SoulPlots};
 
 /// Who types.
 pub const ANNA: u128 = 1;
@@ -33,15 +33,15 @@ const WORLD: WorldKey = WorldKey {
 const NUMBERED: [&str; 4] = ["plot", "trust", "add", "deny"];
 /// What only admins have.
 const ADMIN: [&str; 9] = [
-    "admin",
-    "admin.command.trust",
-    "admin.command.add",
-    "admin.command.deny",
-    "admin.command.remove",
-    "admin.command.kick",
-    "admin.entry.denied",
-    "admin.visit.untrusted",
-    "set.flag.other",
+    "soulplots.admin",
+    "soulplots.admin.command.trust",
+    "soulplots.admin.command.add",
+    "soulplots.admin.command.deny",
+    "soulplots.admin.command.remove",
+    "soulplots.admin.command.kick",
+    "soulplots.admin.entry.denied",
+    "soulplots.admin.visit.untrusted",
+    "soulplots.set.flag.other",
 ];
 
 /// The texts as players see them.
@@ -62,6 +62,8 @@ struct State {
     at: BTreeMap<u128, BlockPos>,
     /// Has all permissions besides Anna.
     admin: Option<u128>,
+    /// What comes of reading the files again.
+    renewed: Renewed,
 }
 
 impl Town {
@@ -76,6 +78,7 @@ impl Town {
             settings: Settings::default(),
             at: BTreeMap::from([(BEN, BlockPos::new(0, 64, 0))]),
             admin: None,
+            renewed: Renewed::default(),
         })));
         town.stand(ANNA, 1, 1);
         town
@@ -130,6 +133,10 @@ impl Town {
         self.state().admin = Some(player);
     }
 
+    pub fn renews(&self, renewed: Renewed) {
+        self.state().renewed = renewed;
+    }
+
     /// The state as it is.
     pub fn view(&self) -> View {
         self.state().view.clone()
@@ -165,7 +172,7 @@ impl Town {
     pub fn ordinary(&self, number: usize) -> Somebody<SoulPlots> {
         let mut anna = self.anna();
         for node in ADMIN {
-            anna = anna.without(&format!("soulplots.{node}"));
+            anna = anna.without(node);
         }
         for node in NUMBERED {
             anna = anna.without(&format!("soulplots.{node}.*"));
@@ -234,6 +241,10 @@ impl Server for Town {
 
     fn now_ms(&self) -> i64 {
         1_000_000
+    }
+
+    fn reload(&self) -> Renewed {
+        self.state().renewed.clone()
     }
 }
 
