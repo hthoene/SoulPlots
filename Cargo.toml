@@ -10,6 +10,10 @@ license = "Apache-2.0"
 repository = "https://github.com/hthoene/SoulPlots"
 publish = false
 
+# WASM plugins cannot describe worlds yet, so that build is checked and not released.
+[workspace.metadata.release]
+wasm = false
+
 [workspace.dependencies]
 soulplots-core = { path = "crates/soulplots-core" }
 soulplots-commands = { path = "crates/soulplots-commands" }
