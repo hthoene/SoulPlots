@@ -334,8 +334,9 @@ The rule behind all rows: a thing belongs to the plot it is in; the road, walls 
 | **Hopper** | Pulls and pushes only inside its plot; on refusal nothing moves, and nothing breaks **[A]**. A minecart with a hopper takes items as long as it and the container are well inside one plot, whoever pushed it there **[A]**. |
 | **Explosion** | Destroys blocks only with `explosion` true, and only in the (merged) plot where it started: the road, the wall and other plots stay, even if `explosion` is on there, too. Beings and players are hurt only with `pve` true, the owner as well, and only in this plot **[O6]**. TNT, a minecart or a sulfur cube with TNT that moved into another plot after it was lit or put down breaks nothing there **[A]**; a wither breaks no wall [IS 4049]. With `general.always-show-explosions` the effect is seen even if nothing breaks [S]. |
 | **Falling sand, anvils, dripstone, sulfur spikes, icicles** | Fall inside their plot, over a merged plot's former road too. Over the wall, the road or another plot they disappear, without an item **[O6]**; also when they come through a portal. |
-| **Trees, huge mushrooms** | Only the blocks inside the plot grow. *Until Soulshale names the blocks of a growing tree, one that would cross the border does not grow at all.* |
-| **Bone meal, grass, vines, mycelium, sculk, fire** | Spread only inside the plot, each with its own flag (7.3). |
+| **Trees, huge mushrooms** | Only the blocks inside the plot of the sapling grow, also if the next plot has the same owner; a sapling on the road stays one. With bone meal the player also has to be allowed to build there. |
+| **Bone meal** | Lets something grow only inside the plot, however narrow the road is, each block on its own. Both halves of a tall plant grow or none. If nothing may grow, a player keeps the bone meal. |
+| **Grass, vines, mycelium, sculk, fire** | Spread only inside the plot, each with its own flag (7.3). |
 | **Arrow, potion, trident** | The shooter counts at the place of the hit; a cloud belongs to whoever threw it, so it harms nobody whom they may not hurt there **[A]**. |
 | **Mob that walks out** | With `paper-components.entity-pathing` (on by default) mobs plan no way out of their plot [S]. That holds most animals and monsters, not those that fly or drift freely, such as ghasts, bats and squids, nor endermen (tried, section 13.1 of the plan). A mob that gets out in spite of that is removed on the road only if the area says so (17.7). |
 | **Copper golem, jukebox under a chest** | As a hopper. *Waits for events of Soulshale;* until then only `entity-pathing` keeps golems in their plot. |
@@ -1243,7 +1244,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | Areas are not laid over others, and a new world does not take a folder that exists | loss of data |
 | `/plot import`, `/plot regenallroads stop` | additions; moving over |
 | `/plot 3;-2 cluster …`, names for `cluster tp` and `list` in other areas | additions, change nothing else; the console can manage clusters |
-| Trees that would cross a border do not grow; compass and trimming come later | Soulshale, until the gaps are closed |
+| Compass and trimming come later | Soulshale, until the gaps are closed |
 | Commands with a price are refused while no plugin keeps money | loss of data: plots would be given away because another plugin does not start |
 | Payments are written down first, and open ones named after a crash | loss of data |
 | At most 100 comments per box | anybody could fill the storage |
@@ -1334,7 +1335,6 @@ Each has its place already and needs no rebuild:
 |---|---|
 | Augmented worlds and terrain `ore`, `road` in partial areas | generating Vanilla's ground apart from the world, for clearing |
 | `/plot trim`, `auto-trim` | deleting or not saving chosen chunks of a plugin's world |
-| Trees and bone meal over borders | the list of blocks |
 | `/plot target` | compass of one player |
 | Riders of animals at the border | movement of riders |
 | Copper golems and jukeboxes that move items over a border | events for both |

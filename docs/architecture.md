@@ -667,7 +667,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 |---|---|---|
 | A biome that can be read from any thread | PL17 | the placeholder looks it up in the background |
 | Vanilla's ground apart from the world | later | no augmented worlds, no terrain `road`, `ore` |
-| Blocks of a growing tree, of bone meal | PL9 | a tree that could cross the border does not grow |
+| The dispenser whose bone meal grows something | PL9 | the block in front of it counts as its place |
 | Riders of living mounts | PL10 | they are asked once they get off inside and brought back |
 | Which other names a command has | PL10 | `blocked-cmds` knows all names of `/plot` and the names with a plugin in front |
 | A renderer for chat that can remember something, such as the plot | PL10 | plot chat is sent as lines of its own, so it is not signed |

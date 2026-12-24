@@ -25,6 +25,7 @@ class Flags:
         anna.go(300, 300)
         greg.go(302, 300)
         self.machines()
+        self.growing()
         self.breaking()
         self.beings()
         self.caps()
@@ -95,6 +96,38 @@ class Flags:
         self.check(not self.passes("if entity @e[type=pig]"), "and brings no pig")
         self.check(self.passes(f"if block 26 {Y} 8 air") and self.passes(f"if block 28 {Y} 8 air"), "water on the road stands still")
         self.say("fill 4 -60 4 24 -58 23 air", "fill 4 -60 31 50 -58 50 air", f"setblock 27 {Y} 8 air")
+
+    def growing(self):
+        """8: trees and bone meal at the eastern edge of Olga's plot, whose last block is at 23."""
+        olga = self.olga
+        olga.go(20.5, 8.5)
+        olga.holds("bone_meal 64")
+        # As many blocks further along the same edge, where nothing grows.
+        is_clean = f"if blocks 24 {Y - 1} 3 30 {Y + 14} 9 24 {Y - 1} 15 all"
+        for block, at in (("grass_block", -1), ("moss_block", -1), ("oak_sapling[stage=1]", 0)):
+            self.say(f"fill 4 {Y - 1} 4 23 {Y - 1} 14 grass_block", f"fill 4 {Y} 4 23 {Y + 14} 14 air")
+            if at < 0:
+                self.say(f"setblock 23 {Y - 1} 8 {block}")
+                grown = f"unless blocks 17 {Y} 4 23 {Y + 1} 13 17 {Y + 20} 4 all"
+            else:
+                self.say(f"setblock 23 {Y} 8 {block}")
+                grown = f"if block 23 {Y} 8 oak_log"
+            for _ in range(20):
+                olga.do(f"click main 3 {at} 0")
+                if self.passes(grown):
+                    break
+            self.check(self.until(grown), f"bone meal on {block} at the edge lets something grow")
+            self.check(self.passes(is_clean), "and nothing on wall, road and beyond")
+        # By itself, and from a dispenser.
+        meal = 'dispenser[facing=east]{Items:[{Slot:0b,id:"bone_meal",count:4}]}'
+        self.say(f"fill 4 {Y} 4 23 {Y + 14} 14 air", f"setblock 23 {Y} 8 oak_sapling[stage=1]", "gamerule random_tick_speed 300")
+        self.check(self.until(f"if block 23 {Y} 8 oak_log", 60), "a tree grows at the edge by itself")
+        self.say("gamerule random_tick_speed 3")
+        self.check(self.passes(is_clean), "and not over it")
+        self.say(f"fill 4 {Y} 4 23 {Y + 14} 14 air", f"setblock 22 {Y - 1} 8 {meal}", f"setblock 22 {Y} 8 redstone_block")
+        self.check(self.until(f"unless block 22 {Y - 1} 8 " + meal.replace("[facing=east]", "")), "a dispenser uses its bone meal")
+        self.check(self.passes(is_clean), "and nothing grows over the edge")
+        self.say(f"fill 4 {Y} 4 23 {Y + 14} 14 air", f"fill 4 {Y - 1} 4 23 {Y - 1} 14 grass_block")
 
     def breaking(self):
         """Olga breaks grass with her hand in survival."""

@@ -264,7 +264,6 @@ These lie in the server or wait for something in it.
 | **Sticky pistons can pull a block over the edge of a plot, and grass, vines, sculk and fire can cross roads that are narrower than their reach** | do not make roads much narrower than the usual 7 blocks |
 | **Torches and the like fall off** in spite of `disable-physics` | |
 | **Who rides a horse onto a plot that denies them** is brought back only once they get off | |
-| **A tree that would cross the edge does not grow at all** | |
 
 ## When work on a plot fails
 
