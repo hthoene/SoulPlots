@@ -33,7 +33,7 @@ use crate::roads::Roads;
 use crate::travel::Travel;
 use crate::visit::{self, Visits};
 use crate::works::{self, Shelf, Works};
-use crate::{fresh, handler, menu, nodes, trial};
+use crate::{foreign, fresh, handler, menu, nodes, trial};
 
 /// The plugin while it is loaded.
 #[derive(Debug)]
@@ -55,6 +55,8 @@ pub struct SoulPlots {
     /// What is kept of players.
     players: PlayerData<Profile>,
     till: Arc<Till>,
+    /// Everything commands and other plugins ask for.
+    pub(crate) server: Arc<Around>,
 }
 
 impl ConcurrentPlugin for SoulPlots {
@@ -116,7 +118,7 @@ impl ConcurrentPlugin for SoulPlots {
         // The commands need the texts, which need the commands' kit.
         let (travel, archive) = (Arc::new(OnceLock::new()), Arc::new(OnceLock::new()));
         let to_come = Arc::new(OnceLock::new());
-        let server = Around {
+        let server = Arc::new(Around {
             areas: areas.clone(),
             players: players.clone(),
             till: Arc::clone(&till),
@@ -126,8 +128,9 @@ impl ConcurrentPlugin for SoulPlots {
             grounds: Arc::clone(&to_come),
             library: Library::new(areas.files().clone()),
             op_permissions: settings.op_permissions,
-        };
-        let kit = Arc::new(commands(server, &travel, &archive).familiar(familiar));
+        });
+        let kit = commands(&areas, &server, &travel, &archive);
+        let kit = Arc::new(kit.familiar(familiar));
         let wait = settings.messages.repeat_after_ms;
         kit.texts().repeat_after(Duration::from_millis(wait.into()));
         travel.get_or_init(|| Travel {
@@ -155,6 +158,7 @@ impl ConcurrentPlugin for SoulPlots {
         kit.log(&problems);
         kit.load(load)?;
         nodes::register(load, &settings)?;
+        foreign::register(load, areas.files())?;
         if trial::IS_ON {
             trial::let_players_play(load)?;
         }
@@ -182,6 +186,7 @@ impl ConcurrentPlugin for SoulPlots {
             visits,
             players,
             till,
+            server,
         })
     }
 
@@ -210,13 +215,14 @@ impl ConcurrentPlugin for SoulPlots {
 
 /// The commands, tied to the plots and the server.
 fn commands(
-    server: Around,
+    areas: &Areas,
+    server: &Arc<Around>,
     travel: &Arc<OnceLock<Travel>>,
     archive: &Arc<OnceLock<Archive>>,
 ) -> Kit<soulplots_commands::SoulPlots> {
-    let areas = server.areas.clone();
+    let areas = areas.clone();
+    let server: Arc<dyn Server> = server.clone();
     let files = areas.files().clone();
-    let server: Arc<dyn Server> = Arc::new(server);
     let (travel, archive) = (Arc::clone(travel), Arc::clone(archive));
     Kit::with(
         "soulplots",

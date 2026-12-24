@@ -150,6 +150,7 @@ pub fn explain(error: &FormatError) -> Message {
             Message::new("file.old")
         }
         FormatError::TooLarge { .. }
+        | FormatError::TooManyStates { .. }
         | FormatError::TooManyBlockEntities { .. }
         | FormatError::MemoryFull
         | FormatError::DiskFull

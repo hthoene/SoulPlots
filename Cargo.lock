@@ -19,8 +19,8 @@ dependencies = [
 
 [[package]]
 name = "alloc-counter"
-version = "0.5.0"
-source = "git+https://github.com/hthoene/SoulKit?tag=v0.5.0#2d83744e37d5bf81f7de4fd6ef36aca7c938550e"
+version = "0.5.1"
+source = "git+https://github.com/hthoene/SoulKit?tag=v0.5.1#9ff1a2628132096e66b80e81df3c21ec35ad40be"
 
 [[package]]
 name = "alloca"
@@ -302,6 +302,58 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
+name = "jiff"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
+dependencies = [
+ "jiff-core",
+ "jiff-static",
+ "jiff-tzdb-platform",
+ "log",
+ "portable-atomic",
+ "portable-atomic-util",
+ "serde_core",
+ "windows-link",
+]
+
+[[package]]
+name = "jiff-core"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
+dependencies = [
+ "log",
+]
+
+[[package]]
+name = "jiff-static"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
+dependencies = [
+ "jiff-core",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "jiff-tzdb"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
+
+[[package]]
+name = "jiff-tzdb-platform"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc65b284afcfa8f6cf189c7274c805505314a7ab975c60e1f548bff56525420e"
+dependencies = [
+ "jiff-tzdb",
+]
+
+[[package]]
 name = "leb128fmt"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -324,6 +376,15 @@ name = "lz4_flex"
 version = "0.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f56455fff36934a9500d69062aec1c77037179b6f0669e4d5d6b72b84722d6a3"
+
+[[package]]
+name = "market"
+version = "0.1.0"
+dependencies = [
+ "soulkit",
+ "soulkit-server",
+ "soulplots-api",
+]
 
 [[package]]
 name = "memchr"
@@ -390,6 +451,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "portable-atomic"
+version = "1.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
+
+[[package]]
+name = "portable-atomic-util"
+version = "0.2.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715"
+dependencies = [
+ "portable-atomic",
+]
+
+[[package]]
 name = "prettyplease"
 version = "0.2.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -451,6 +527,12 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
 
 [[package]]
 name = "same-file"
@@ -544,19 +626,22 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 [[package]]
 name = "souledit-core"
 version = "0.1.0"
-source = "git+https://github.com/hthoene/SoulEdit?rev=9aca4787e0e04fc644f9fd941752cba30f45cc05#9aca4787e0e04fc644f9fd941752cba30f45cc05"
+source = "git+https://github.com/hthoene/SoulEdit?rev=4c9a0cc5d4c8466f2e3baeaf3ac95eb8f65de9d7#4c9a0cc5d4c8466f2e3baeaf3ac95eb8f65de9d7"
 dependencies = [
  "crc32fast",
  "flate2",
+ "jiff",
  "lz4_flex",
  "png",
+ "ruzstd",
  "soulkit",
+ "twox-hash",
 ]
 
 [[package]]
 name = "souledit-world"
 version = "0.1.0"
-source = "git+https://github.com/hthoene/SoulEdit?rev=9aca4787e0e04fc644f9fd941752cba30f45cc05#9aca4787e0e04fc644f9fd941752cba30f45cc05"
+source = "git+https://github.com/hthoene/SoulEdit?rev=4c9a0cc5d4c8466f2e3baeaf3ac95eb8f65de9d7#4c9a0cc5d4c8466f2e3baeaf3ac95eb8f65de9d7"
 dependencies = [
  "souledit-core",
  "soulkit",
@@ -565,8 +650,8 @@ dependencies = [
 
 [[package]]
 name = "soulkit"
-version = "0.5.0"
-source = "git+https://github.com/hthoene/SoulKit?tag=v0.5.0#2d83744e37d5bf81f7de4fd6ef36aca7c938550e"
+version = "0.5.1"
+source = "git+https://github.com/hthoene/SoulKit?tag=v0.5.1#9ff1a2628132096e66b80e81df3c21ec35ad40be"
 dependencies = [
  "saphyr-parser",
  "serde_json",
@@ -574,9 +659,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulkit-api"
+version = "0.5.1"
+source = "git+https://github.com/hthoene/SoulKit?tag=v0.5.1#9ff1a2628132096e66b80e81df3c21ec35ad40be"
+dependencies = [
+ "soulkit",
+ "soulshale-plugin",
+]
+
+[[package]]
 name = "soulkit-protect"
-version = "0.5.0"
-source = "git+https://github.com/hthoene/SoulKit?tag=v0.5.0#2d83744e37d5bf81f7de4fd6ef36aca7c938550e"
+version = "0.5.1"
+source = "git+https://github.com/hthoene/SoulKit?tag=v0.5.1#9ff1a2628132096e66b80e81df3c21ec35ad40be"
 dependencies = [
  "arc-swap",
  "soulkit",
@@ -584,8 +678,8 @@ dependencies = [
 
 [[package]]
 name = "soulkit-protect-server"
-version = "0.5.0"
-source = "git+https://github.com/hthoene/SoulKit?tag=v0.5.0#2d83744e37d5bf81f7de4fd6ef36aca7c938550e"
+version = "0.5.1"
+source = "git+https://github.com/hthoene/SoulKit?tag=v0.5.1#9ff1a2628132096e66b80e81df3c21ec35ad40be"
 dependencies = [
  "soulkit",
  "soulkit-protect",
@@ -594,11 +688,12 @@ dependencies = [
 
 [[package]]
 name = "soulkit-server"
-version = "0.5.0"
-source = "git+https://github.com/hthoene/SoulKit?tag=v0.5.0#2d83744e37d5bf81f7de4fd6ef36aca7c938550e"
+version = "0.5.1"
+source = "git+https://github.com/hthoene/SoulKit?tag=v0.5.1#9ff1a2628132096e66b80e81df3c21ec35ad40be"
 dependencies = [
  "serde_json",
  "soulkit",
+ "soulkit-api",
  "soulshale-plugin",
  "soulshale-wasm-guest",
 ]
@@ -610,11 +705,21 @@ dependencies = [
  "souledit-core",
  "souledit-world",
  "soulkit",
+ "soulkit-api",
  "soulkit-protect",
  "soulkit-protect-server",
  "soulkit-server",
+ "soulplots-api",
  "soulplots-commands",
  "soulplots-core",
+]
+
+[[package]]
+name = "soulplots-api"
+version = "1.0.0"
+dependencies = [
+ "soulkit",
+ "soulkit-api",
 ]
 
 [[package]]
@@ -769,6 +874,12 @@ name = "toml_writer"
 version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
+
+[[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 
 [[package]]
 name = "unicode-ident"

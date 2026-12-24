@@ -76,6 +76,7 @@ settings! {
         /// a section does not say is as in [auto-clear-defaults], which holds everywhere as long as there
         /// is no such section.
         auto_clear: Named<Expiry> => auto_clear_defaults,
+        api: config::Api,
         area_defaults: AreaSettings,
     }
 }

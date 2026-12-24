@@ -15,6 +15,13 @@ use crate::plot::Plot;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PlotNo(pub(super) u32);
 
+impl PlotNo {
+    /// The number itself.
+    pub const fn number(self) -> u32 {
+        self.0
+    }
+}
+
 /// What a block belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Place {
@@ -126,7 +133,12 @@ impl Plots {
 
     /// All plots, the longest known first.
     pub fn iter(&self) -> impl Iterator<Item = (PlotNo, &Plot)> {
-        let all = self.all.iter();
+        self.iter_from(0)
+    }
+
+    /// The same from a [number](PlotNo::number) on, whether there still is a plot with it or not.
+    pub fn iter_from(&self, number: u32) -> impl Iterator<Item = (PlotNo, &Plot)> {
+        let all = self.all.iter_from(number as usize);
         all.filter_map(|(number, plot)| {
             let number = u32::try_from(number).ok()?;
             Some((PlotNo(number), plot.as_ref()?))

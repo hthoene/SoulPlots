@@ -1,0 +1,203 @@
+//! Asks SoulPlots for plots and flags from another plugin, claims plots and changes them.
+//!
+//! ```no_run
+//! use soulplots_api::sdk::{BlockPos, prelude::*};
+//! use soulplots_api::{ASK, Change, Claim, Fault, Size, change, claim, plot_at};
+//!
+//! struct Shops;
+//!
+//! impl Plugin for Shops {
+//!     fn load(load: &mut Load<Self>) -> Result<Self> {
+//!         // Works without SoulPlots as well: then nobody asks.
+//!         ASK.listen(load, |_, _, asked| {
+//!             if asked.what == "delete" && asked.plot.as_deref() == Some("1;1") {
+//!                 // The market stays.
+//!                 asked.cancel();
+//!             }
+//!             Ok(())
+//!         })?;
+//!         Ok(Self)
+//!     }
+//! }
+//!
+//! /// A plot for a new shop, where the usual limit and price count, and its keeper may be hit.
+//! fn open_shop(ctx: &Ctx<'_>, player: Uuid) -> Result<String, Fault> {
+//!     let got = claim(ctx, Claim::next(player, "plots", Size { x: 1, z: 1 }))?;
+//!     if !got.paying {
+//!         change(ctx, Change::of("plots", &*got.plot).flag("pvp", "true"))?;
+//!     }
+//!     Ok(got.plot)
+//! }
+//!
+//! /// Whether a block lies on the plot of somebody. Without SoulPlots it does not.
+//! fn is_owned(ctx: &Ctx<'_>, at: BlockPos) -> Result<bool, Fault> {
+//!     match plot_at(ctx, "minecraft:plots", at) {
+//!         Ok(place) => Ok(place.is_some_and(|place| place.owned)),
+//!         Err(Fault::Missing(_)) => Ok(false),
+//!         Err(fault) => Err(fault),
+//!     }
+//! }
+//! # fn main() {}
+//! ```
+//!
+//! | | |
+//! |---|---|
+//! | [`plot_at`], [`PLOTS_AT`] | which plot a block belongs to, or each of many |
+//! | [`flag_at`], [`flag_of`], [`FLAGS_AT`] | what flags come to at a block or on a plot |
+//! | [`areas`] | the areas |
+//! | [`plot()`], [`plots`], [`List`] | plots with everything they have |
+//! | [`limit`] | how many plots a player has and may have |
+//! | [`change()`], [`Change`] | flags, people, name, home and owner of a plot |
+//! | [`claim`], [`Claim`] | a plot for a player |
+//! | [`ASK`], [`PLOT`], [`GROUND`], [`CROSSED`] | events |
+//! | [`SOULPLOTS`] | calls the functions, and says whether SoulPlots is there |
+//!
+//! **Whether a player may build, use, hit or enter** asks [`sdk::services::may`], for whole boxes
+//! `may_area`: whichever protection plugins there are answer it.
+//!
+//! **When a call goes wrong,** the [`Fault`] says how: [`Missing`](Fault::Missing) without SoulPlots,
+//! [`Refused`](Fault::Refused) with the reason if the matter does not allow it, and
+//! [`Failed`](Fault::Failed) for a mistake in the call. Nothing has changed in any of these cases,
+//! unless the error [is unclear](Fault::is_unclear): then [`plot()`] says who owns the plot. The same
+//! change can be made again without harm.
+//!
+//! **A handler of [`ASK`]** can ask SoulPlots about the plot, but not change anything: SoulPlots is
+//! in the middle of a change. If SoulPlots is the WASM build, its questions fail there as well, with
+//! `Busy`.
+//!
+//! **A WASM plugin** needs the consent of the operator for everything but [`PLOTS_AT`] and
+//! [`FLAGS_AT`]: `/wasm grant <plugin> plugins.call.soulplots`.
+//!
+//! The crate has no logic: SoulPlots uses the same descriptions. `docs/api.md` in its repository is
+//! made from them, for authors who use another language.
+
+#![forbid(unsafe_code)]
+
+mod change;
+mod events;
+mod here;
+mod plot;
+
+use soulkit_api::Api;
+
+pub use change::{CHANGE, CLAIM, Change, Changed, Claim, Claimed, Size, change, claim};
+pub use events::{
+    ASK, Asked, CROSSED, Crossing, GROUND, PLOT, PlotChanged, Spot, Way, What, Worked,
+};
+pub use here::{
+    At, FLAGS_AT, Flags, MOST_PLACES, On, PLOTS_AT, Place, Places, Values, flag_at, flag_of,
+    plot_at,
+};
+pub use plot::{
+    AREAS, Area, Areas, GET, Ground, Heights, Home, Kind, LIMIT, LIST, Limit, Limited, List, Part,
+    Plot, Which, Who, areas, limit, plot, plots,
+};
+pub use soulkit_api::{Fault, Page, Reason, Refused, sdk, world_id};
+
+/// The version of the interface, not that of the plugin.
+pub const VERSION: (u32, u32) = (1, 0);
+
+/// The functions of SoulPlots.
+pub static SOULPLOTS: Api = Api::new("soulplots", VERSION);
+
+#[cfg(test)]
+mod tests {
+    use soulkit::testing::Reference;
+    use soulkit_api::sdk::calls::Data;
+    use soulkit_api::sdk::{Uuid, data};
+    use soulkit_api::testing::Interface as _;
+    use soulkit_api::{Unknown, Value};
+
+    use super::*;
+
+    const ABOUT: &str = "\
+What other plugins can do with SoulPlots, for authors in any language. Plugins in Rust use the crate \
+`soulplots-api`, whose documentation has an example; `examples/market` is a whole plugin. What works \
+without these functions, such as asking whether a player may build, is in \
+[SoulPlots for other plugins](for-developers.md).
+
+Version 1.0. A plugin calls the functions of the interface `soulplots` as Soulshale's guide for calls \
+between plugins describes it.
+
+- **A plot is named by `area` and `plot`,** its id such as `3;-2`. Any part of a merged plot stands for \
+  the whole, and answers name the lowest one.
+- **Everything answers at once,** from any thread, and what was changed is seen by the next call. Only \
+  a claim that costs money ends a moment after the answer, which says so with `paying`.
+- **A refusal** is an answer with the fields `refused` (a word), `text` (one sentence for a log) and \
+  sometimes more. Nothing has changed then. `not-found`: there is no such area, plot or flag, or nobody \
+  owns the plot that is to be changed. `not-loaded`: the world is not loaded. `closed`: the plots of \
+  the area are not read yet or have a mistake. `limit`: more than allowed. `offline`: the player is not \
+  in the game. `off`: the operator does not want it. For changes also `refused-by-plugin`: a handler of \
+  `soulplots:ask` has cancelled it; `exists`: the plot has an owner, or another plot has the name; \
+  `unreadable`: a value cannot be read; `busy`: work is running on the plot; `changed`: somebody else \
+  was faster, try again; `no-money`; `not-invited`: the plot lies in a closed cluster; `no-room`: no \
+  plot is free; `not-ready`: the server is still reading its blocks; `unfit`: it is not possible there; \
+  `failed`: something went wrong on the server.
+- **Unknown fields and wrong values** are mistakes in the calling plugin: the call fails, and its text \
+  names the field.
+- **An answer has at most about 512 KiB.** `plots.list` has parts anyway.
+- **A WASM plugin** needs the consent of the operator for the restricted functions: \
+  `/wasm grant <plugin> plugins.call.soulplots`.
+- **A handler of `soulplots:ask`** can call the functions that change nothing, to look at the plot in \
+  question. Those that change something answer `BUSY` there, because SoulPlots is in the middle of a \
+  change. **If SoulPlots is the WASM build, all of them answer `BUSY` in such a handler:** the sandbox \
+  lets nobody in a second time. Use what the event says, or what was asked before.";
+
+    const EVENTS: &str = "\
+SoulPlots tells `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and \
+`soulplots:crossed` as lines of `key=value`. \
+[SoulPlots for other plugins](for-developers.md#events) describes them.";
+
+    #[test]
+    fn the_reference_is_up_to_date() {
+        let mut page = Reference::plain("The interface of SoulPlots", ABOUT);
+        page.section("Questions about a place", "");
+        page.function(&PLOTS_AT);
+        page.function(&FLAGS_AT);
+        page.section("Areas and plots", "");
+        page.function(&AREAS);
+        page.function(&GET);
+        page.function(&LIST);
+        page.function(&LIMIT);
+        page.section("Changes", "");
+        page.function(&CHANGE);
+        page.function(&CLAIM);
+        page.section("Events", EVENTS);
+        page.check(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/api.md"));
+    }
+
+    #[test]
+    fn a_change_says_only_what_is_to_change() {
+        let change = Change::of("plots", "1;2").no_alias().no_flag("pvp");
+        let sent = change.trust(Who::Everybody).into_data();
+        let said = data!({
+            "area": "plots", "plot": "1;2", "alias": (), "flags": data!({ "pvp": () }),
+            "trust": data!(["*"])
+        });
+        assert_eq!(sent, said);
+        let read = |data: Data| Change::read(&data, Unknown::Refused);
+        let change = read(said).unwrap();
+        assert!(matches!(change.alias, Some(None)) && change.home.is_none());
+        let wrong = data!({ "area": "plots", "plot": "1;2", "deny": data!(["Kim"]) });
+        assert_eq!(read(wrong).unwrap_err().field(), "deny[0]");
+    }
+
+    #[test]
+    fn places_outside_are_null() {
+        let places = vec![Some(Place::road("plots".to_owned())), None];
+        let data = Places::of_places(places).into_data();
+        let read = Places::read(&data, Unknown::Skipped).unwrap();
+        let places = read.places.unwrap();
+        assert!(places[0].is_some() && places[1].is_none());
+    }
+
+    #[test]
+    fn a_claim_for_the_next_plot_needs_no_size() {
+        let player = "00000000-0000-0000-0000-000000000001";
+        let claim = data!({ "player": player, "area": "plots", "auto": data!({}) });
+        let claim = Claim::read(&claim, Unknown::Refused).unwrap();
+        let Size { x, z } = claim.auto.unwrap();
+        assert!((x, z) == (1, 1) && !claim.free);
+        assert_eq!(Who::from(Uuid::from_u128(1)).to_string(), player);
+    }
+}

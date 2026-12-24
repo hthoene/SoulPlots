@@ -1575,6 +1575,17 @@ How much each value of a plot weighs when a threshold is set. Each is a hundred 
 
 Rules of their own for some worlds, or several for the same: [auto-clear.creative] with worlds = ["creative"] and days = 180. A plot expires as soon as one of them says so. What such a section does not say is as in [auto-clear-defaults], which holds everywhere as long as there is no such section.
 
+### `[api]`
+
+What other plugins may do with this one.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | Whether other plugins may use the functions of this one, and add things to it. Without them it still answers whether something is allowed, fills in placeholders and tells its events. |
+| `denied-plugins` | `[]` | The ids of plugins that may not, each in quotes. |
+| `max-open-orders` | `64` | How many orders of one plugin may wait or run at a time. An order is what takes longer than a moment. |
+| `log-changes` | `false` | Whether each change another plugin makes is a line in the log. |
+
 ### `[area-defaults]`
 
 What shapes the ground (plot, wall, road, and the heights of generation) cannot change any more once the world exists: new chunks would not fit the old ones. Therefore it is written into the section of each area when its world is made. Everything else can change at any time.
