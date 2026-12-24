@@ -3,6 +3,7 @@
 #![deny(unsafe_code)]
 
 mod areas;
+mod around;
 mod generator;
 mod needs;
 mod nodes;
@@ -10,6 +11,7 @@ mod plugin;
 mod protects;
 mod rights;
 mod said;
+mod travel;
 mod trial;
 
 soulkit_server::sdk::export_plugin!(concurrent plugin::SoulPlots);

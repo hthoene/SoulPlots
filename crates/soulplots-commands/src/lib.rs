@@ -6,23 +6,83 @@
 
 #![forbid(unsafe_code)]
 
+pub mod access;
+pub mod arrive;
+#[allow(
+    clippy::module_inception,
+    reason = "the command has the name of its section"
+)]
+mod claim;
 mod find;
+mod flag;
+mod kind;
+mod look;
+mod member;
 #[cfg(test)]
 mod reference;
+pub mod seen;
+#[cfg(test)]
+mod testing;
 
-use std::convert::Infallible;
+use soulkit::command::{self, App, Caller};
+use soulkit::message::Message;
+use soulkit::pos::BlockPos;
 
-use soulkit::command::{self, App};
+use arrive::Trip;
+pub use seen::{Edit, Saved, Seen, Server};
 
 /// The plugin, as its commands and their argument types see it.
 #[derive(Clone, Copy, Debug)]
 pub struct SoulPlots;
 
 impl App for SoulPlots {
-    type Own = ();
-    /// No command wants anything besides an answer yet.
-    type Effect = Infallible;
+    type Own = Seen;
+    type Effect = Effect;
 }
+
+/// What a command can want besides an answer. The plugin does it. Plots are not among it: commands
+/// change them through [`Seen::change`].
+pub enum Effect {
+    /// Tells the sender something and takes players somewhere.
+    Travel {
+        /// What the sender is told at once.
+        lines: Vec<Message>,
+        /// Who goes where.
+        trips: Vec<Trip>,
+    },
+    /// Looks up the biome of a block and answers with it.
+    Biome {
+        /// The name of the world.
+        world: std::sync::Arc<str>,
+        /// The block.
+        at: BlockPos,
+        /// Makes the answer. It gets `None` if the chunk is not loaded.
+        answer: BiomeAnswer,
+    },
+}
+
+/// Makes an answer from the name of a biome.
+pub type BiomeAnswer = Box<dyn FnOnce(Option<String>) -> Vec<Message> + Send>;
+
+impl std::fmt::Debug for Effect {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Travel { lines, trips } => f
+                .debug_struct("Travel")
+                .field("lines", lines)
+                .field("trips", trips)
+                .finish(),
+            Self::Biome { world, at, .. } => f
+                .debug_struct("Biome")
+                .field("world", world)
+                .field("at", at)
+                .finish_non_exhaustive(),
+        }
+    }
+}
+
+/// The sender of a command and the server around them.
+pub type Asker<'a> = &'a dyn Caller<SoulPlots>;
 
 /// A command of SoulPlots.
 pub type Command = command::Command<SoulPlots>;
@@ -42,28 +102,49 @@ const PLOT: Group = Group::new(&["plot", "soulplots"]).familiar(&[
 ]);
 
 /// The commands of each area, which has a folder here and in `lang/`.
-pub const COMMANDS: command::Commands<SoulPlots> = &[find::COMMANDS];
+pub const COMMANDS: command::Commands<SoulPlots> = &[
+    claim::COMMANDS,
+    member::COMMANDS,
+    find::COMMANDS,
+    flag::COMMANDS,
+];
 
 #[cfg(test)]
 mod tests {
-    use soulkit::testing::{English, Somebody, check_commands, check_random_lines};
+    use soulkit::testing::{check_commands, check_random_lines};
 
     use super::*;
-
-    /// The texts as players see them.
-    pub fn english() -> English {
-        English::read(
-            "soulplots",
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../lang"),
-        )
-    }
+    use crate::testing::{Town, english};
 
     #[test]
     fn descriptions_and_texts_are_complete() {
         // The core and the plugin have texts as well.
         let source = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
-        let anna = Somebody::player(());
+        let anna = Town::new().anna();
         check_commands(COMMANDS, &anna, &english(), source);
-        check_random_lines(COMMANDS, &anna, &["plot", "p", "2", "plugin", "version"]);
+        let words = [
+            "plot",
+            "p",
+            "2",
+            "plugin",
+            "1;1",
+            "world;2;1",
+            "-3;0",
+            "*",
+            "Ben,Cleo",
+            "last",
+            "flag",
+            "set",
+            "add",
+            "remove",
+            "use",
+            "stone,#signs",
+            "pvp",
+            "true",
+            "mine",
+            "fuzzy",
+            "home",
+        ];
+        check_random_lines(COMMANDS, &anna, &words);
     }
 }

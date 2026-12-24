@@ -2,6 +2,7 @@
 
 use soulkit_protect::Origin;
 
+use super::Arrival;
 use crate::flag::Defaults;
 
 /// The rules of an area. The defaults are the original's.
@@ -23,6 +24,10 @@ pub struct Rules {
     pub has_things_unowned: bool,
     /// The settings below `strict`.
     pub strict: Strict,
+    /// `home.default`: where one arrives at a plot without a home.
+    pub home: Arrival,
+    /// `home.nonmembers`: the same for strangers.
+    pub guest_home: Arrival,
 }
 
 /// Switches that close gaps of the original.
@@ -49,6 +54,8 @@ impl Default for Rules {
             origins: Origins::of(&[Origin::Plugin]),
             has_things_unowned: false,
             strict: Strict::default(),
+            home: Arrival::Side,
+            guest_home: Arrival::Side,
         }
     }
 }

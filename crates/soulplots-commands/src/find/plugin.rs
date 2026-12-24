@@ -26,14 +26,14 @@ pub const COMMAND: Command = Command::new(&["plugin", "version"], "soulplots.use
 
 #[cfg(test)]
 mod tests {
-    use soulkit::testing::{Somebody, type_line};
+    use soulkit::testing::type_line;
 
     use crate::COMMANDS;
-    use crate::tests::english;
+    use crate::testing::{Town, english};
 
     #[test]
     fn it_names_version_build_and_server_to_those_with_the_permission() {
-        let mut anna = Somebody::player(());
+        let mut anna = Town::new().anna();
         let typed = |line: &str, who: &_| type_line(COMMANDS, line, who, &english()).lines;
         for line in ["/plot plugin", "/soulplots version", "/p plugin", "/2 version"] {
             let told = typed(line, &anna);

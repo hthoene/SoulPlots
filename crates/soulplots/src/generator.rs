@@ -16,9 +16,10 @@ use soulkit::pos::ChunkPos;
 use soulkit_server::sdk::abi::slots::{GenStepMask, gen_step};
 use soulkit_server::sdk::abi::worlds::{WorldCreate, environment, world_create_flag as flag};
 use soulkit_server::sdk::slots::{self, ChunkGenerator, GenChunkView, GenWorldView};
-use soulkit_server::sdk::{self, Error, Result, Vec3, World, raw};
+use soulkit_server::sdk::{self, Error, Result, Vec3, World, raw, scheduler};
 use soulkit_server::{Texts, by_target};
 use soulplots_core::blank::Blank;
+use soulplots_core::flag::StateTable;
 use soulplots_core::settings::{Areas, GroundSettings};
 
 /// What worlds call the generator.
@@ -30,7 +31,7 @@ const IS_POSSIBLE: bool = by_target(true, false);
 pub struct Grounds {
     areas: Areas,
     texts: Arc<Texts>,
-    /// Read when the first area needs them.
+    /// Read when the first area needs them, else in the background.
     tables: OnceLock<Tables>,
     /// By the names of their areas in lower case.
     blanks: Mutex<BTreeMap<String, Arc<Blank>>>,
@@ -125,6 +126,26 @@ impl Grounds {
         })?);
         blanks.insert(name, Arc::clone(&blank));
         Ok(blank)
+    }
+
+    /// Reads the blocks of the server in the background if no area has needed them yet: too long
+    /// for a command, and WASM plugins are stopped for it. Belongs into `enable`.
+    pub fn read_blocks(self: &Arc<Self>) -> Result<()> {
+        if self.tables.get().is_none() {
+            let grounds = Arc::clone(self);
+            scheduler::run_async(move || {
+                if let Err(error) = grounds.tables() {
+                    sdk::error!("the blocks of the server cannot be read: {error}");
+                }
+            })?;
+        }
+        Ok(())
+    }
+
+    /// The blocks of the server; `None` while they are not read. Never waits.
+    pub fn states(&self) -> Option<Arc<StateTable>> {
+        let tables = self.tables.get()?;
+        Some(Arc::clone(&tables.states))
     }
 
     fn tables(&self) -> Result<&Tables> {

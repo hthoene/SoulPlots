@@ -1,15 +1,20 @@
-//! What a player was told last, so that the same text does not follow itself.
+//! What is remembered of a player: what they were told last, so that the same text does not follow
+//! itself, and where they are going.
 
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use soulkit::message::Message;
 
+use crate::travel::Latest;
+
 /// What SoulPlots remembers of a player as long as they are online.
 #[derive(Debug, Default)]
 pub struct Own {
     /// The last text, and when it came.
     last: Mutex<Option<(Message, Instant)>>,
+    /// Where they are being taken.
+    pub trip: Latest,
 }
 
 impl Own {

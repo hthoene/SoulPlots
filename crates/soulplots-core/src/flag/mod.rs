@@ -47,3 +47,6 @@ pub use set::FlagSet;
 pub use table::{Defaults, Flags, Unread};
 pub use value::{Decimal, Kind, MAX_ENTRIES, Reading, Value, Wrong};
 pub use visit::*;
+
+/// The blocks of a server, by which lists of blocks are read.
+pub use souledit_core::common::state::StateTable;

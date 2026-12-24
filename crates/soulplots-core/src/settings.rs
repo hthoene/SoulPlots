@@ -1,6 +1,8 @@
 //! The settings of `config.toml`, and in `worlds` those of areas. A new one is an entry here; the
 //! file, its comments, its checks and the defaults come from that.
 
+mod time;
+mod ways;
 mod worlds;
 
 use std::path::Path;
@@ -11,6 +13,8 @@ use soulkit::message::Tone;
 use soulkit::palette::{Color, Palette, Style};
 use soulkit::settings;
 
+pub use time::{TimeFormat, Zone};
+pub use ways::{Limit, Teleport};
 pub use worlds::{Areas, GroundSettings, PlotGround, RoadGround, WallGround, WorldGround};
 
 /// The name of the file.
@@ -23,6 +27,9 @@ settings! {
         /// nothing about them. false: they need them like everybody else. Takes effect after a restart.
         op_permissions: bool = false => Switch,
         commands: Commands,
+        limit: Limit,
+        teleport: Teleport,
+        timeformat: TimeFormat,
         messages: Messages,
         colors: Colors,
     }

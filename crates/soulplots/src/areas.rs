@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use soulkit_protect::State;
-use soulkit_server::sdk::{Result, World, WorldHandle};
+use soulkit_server::sdk::{Result, World, WorldHandle, scheduler};
+use soulplots_commands::Saved;
 use soulplots_core::view::View;
 
 use crate::needs::Handlers;
@@ -37,6 +38,13 @@ impl Areas {
             let result = edit(&mut next)?;
             Ok((next, result))
         })
+    }
+
+    /// Runs something off the tick with the newest state once all changes up to now are saved.
+    pub fn saved(&self, then: Saved) {
+        let state = Arc::clone(&self.state);
+        // Fails only while the plugin ends.
+        let _ = scheduler::run_async(move || then(&state.get()));
     }
 
     /// Finds the areas of all worlds that are loaded. Belongs into `enable`, when the areas are

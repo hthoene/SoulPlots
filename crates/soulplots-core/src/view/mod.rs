@@ -30,15 +30,18 @@
 //! |---|---|
 //! | `areas` | [`View`], [`Area`]: which areas there are, and in which loaded worlds |
 //! | `rules` | [`Rules`] of an area |
+//! | `arrival` | [`Arrival`]: where visitors arrive at its plots |
 //! | `locks` | [`Locks`]: where work runs |
 //! | `needs` | [`Needs`]: what the areas want to hear of |
 
 mod areas;
+mod arrival;
 mod locks;
 mod needs;
 mod rules;
 
 pub use areas::{Area, AreaNo, Here, NameTaken, View, WorldKey};
+pub use arrival::Arrival;
 pub use locks::{Locked, Locks, WorkNo};
 pub use needs::Needs;
 pub use rules::{Origins, Rules, Strict};

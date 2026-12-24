@@ -7,6 +7,8 @@ import subprocess
 import threading
 import time
 
+from trial_commands import commands
+
 # The player of SoulGuard's tests, built once.
 REV = "88cddd55d3e95714d92af0d49c977377d0f27c6d"
 # The ground of the flat world is one below.
@@ -216,6 +218,7 @@ def test_players(new_server, program, report):
     servers = (
         ("rights", "[messages]\nrepeat-after-ms = 0\n", Trial.everybody),
         ("operators", "op-permissions = true\n", Trial.operators),
+        ("commands", "op-permissions = true\n[messages]\nrepeat-after-ms = 0\n", commands),
     )
     threads = [threading.Thread(target=one, args=args) for args in servers]
     for thread in threads:

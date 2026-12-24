@@ -352,7 +352,7 @@ In partial areas inside an ordinary world the same holds at the outer edge. The 
 ### 7.1 How flags work
 
 - Types: yes/no; number; choice; list of blocks (names, states, tags like `#signs` [VT]); list of words; text; an interval with an amount.
-- `/plot flag set` replaces the value, `add` and `remove <value>` change lists; for all other types `add` is the same as `set`. `remove` without a value deletes the flag from the plot, and the area's default holds again.
+- `/plot flag set` replaces the value, `add` (which begins with the area's list if the plot has none **[A]**) and `remove <value>` change lists; for all other types `add` is the same as `set`. `remove` without a value deletes the flag from the plot, and the area's default holds again.
 - Each flag needs `soulplots.set.flag.<flag>`, and each value `soulplots.set.flag.<flag>.<value>`; `.*` covers all values [F]. For numbers, `soulplots.set.flag.mob-cap.20` allows values up to 20 **[O10]**. For lists each value needs its own permission: `use` with `stone,dirt` fails if only `.stone` is granted **[O10]**.
 - Names have at most 64 characters **[A]**. A flag of another plugin is registered while plugins load (22.4).
 - Flags of the road stand in the area's `road.flags`, defaults for all plots of an area in `flags` [F]. A default counts like a value of the plot, but `info` shows it separately.
@@ -502,25 +502,28 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 >
 > **`/plot kick <player | *>`** (`k`) · `soulplots.kick` · common · plot
 >
-> **`/plot leave`** · `soulplots.leave` **[A]** · rare · player
+> **`/plot leave`** · `[plot]` · `soulplots.leave` **[A]** · rare · player
 
 All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<command>`.
 
 - `soulplots.trust.<n>`, `.add.<n>`, `.deny.<n>` limit how many entries a list may have; `.everyone` is needed for `*` [C]. **Without a number nobody can be added [O10]**, `soulplots.trust` alone is not enough; the packs do not contain the numbers either. Because this is easy to miss, the refusal names the permission.
 - `remove` takes the player out of all three lists at once [RN 7.2.1], whichever alias is used. `remove *` takes out only the entry `*`; those who are named stay **[O3]**.
 - `deny` brings the player out if online. Players with `soulplots.admin.entry.denied` cannot be kept out; the answer says so.
-- `leave` takes oneself off the plot of somebody else [RN 6.1.0].
+- `kick` brings out neither owners nor players with `soulplots.admin.entry.denied`, and `kick *` spares the one who types it **[A]**. Whoever is brought out arrives on the road before the plot, without roads where one appears in the world **[A]**.
+- `leave` takes oneself off the plot of somebody else [RN 6.1.0]. It does not undo a denial.
 
 ## 11. Finding and visiting plots
 
 > **`/plot info [category] [-f]`** (`i`) · `[plot]` · `soulplots.info` · common · plot
 
 - Shows id, alias, owner, biome, size, whether one may build, last time an owner was seen, flags, members, denied players, rating, description, time of claiming. A category shows only that part: `members`, `alias`, `biome`, `seen`, `denied`, `flags`, `id`, `size`, `trusted`, `owner`, `rating` [C].
-- `/plot info 3;-2` works too.
+- `/plot info 3;-2` works too. The biome is asked only where the chunk is loaded.
+- Strangers learn nothing about plots with the flag `hide-info`, except with `-f` and `soulplots.admin.info.force`.
 
 > **`/plot list <filter> [page]`** (`l`, `find`, `search`) · `soulplots.list` and `soulplots.list.<filter>` · common · any
 
 - Filters [C]: `mine`, `shared` (added or trusted), `world`, `area`, `all`, `top` (by rating), `forsale`, `unowned`, `unknown` (owner's name not known), `done`, `expired`, a player's name, a world's name (`soulplots.list.world.<world>`), `fuzzy <text>` (alias, owner, id).
+- The names of players need `soulplots.list.player`. Plots stand by age, the oldest first, those of `top` by their rating, the best first **[A]**.
 - Each entry can be clicked: visit. Lists over 100,000 plots are put together in the background and paged (24).
 
 > **`/plot visit <player | alias | X;Z | area;X;Z> [area] [#]`** (`v`, `tp`, `teleport`, `goto`, `warp`) · `soulplots.visit` · common · player
@@ -528,8 +531,9 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 > **`/plot home [area] [# | alias | X;Z]`** (`h`) · `soulplots.home` · common · player
 
 - `#` counts a player's plots: 1 is the oldest and the default; `-1`, `last` or `n` the newest [C]. A merged plot counts once. With `teleport.per-world-visit` plots are ordered by world first; `teleport.visit-merged-owners` (on) finds merged plots for all their owners [S].
+- A text is read as an id, then as the name of a plot, first in the area one is in, then as the name of a player **[A]**.
 - Permissions for the goal: `soulplots.visit.owned` (one's own), `.shared` (added or trusted), `.other` (strangers'), `.unowned`; `soulplots.admin.visit.untrusted` in spite of `untrusted-visit false` [C].
-- **Where one arrives:** the plot's home, else the area's `home.default`, for strangers `home.nonmembers` [W]. `side` is on the road before the plot, `center`/`middle` its middle at the highest block, or `x,z` / `x,y,z` from the plot's corner. If the place is not safe (in a block, over the void), the nearest safe height is taken.
+- **Where one arrives:** the plot's home, else the area's `home.default`, for strangers `home.nonmembers` [W]. `side` is on the road before the plot, to its north, `center`/`middle` its middle at the highest block, or `x,z` / `x,y,z` from the plot's corner. If the place is not safe (in a block, over the void), the nearest safe height is taken.
 - `teleport.delay` seconds of waiting, cancelled by moving **[A]**; not with `soulplots.teleport.delay.bypass`. `teleport.on-login`, `on-death`: to the own first plot.
 
 > **`/plot middle`** (`center`, `centre`) · `[plot]` · `soulplots.middle` · common · player: to the plot's middle.
@@ -1311,7 +1315,7 @@ Open:
 | deny | d, ban | yes | deny, deny.<n>, .everyone | admin.command.deny |
 | remove | r, untrust, ut, undeny, ud, unban | yes | remove | admin.command.remove |
 | kick | k | yes | kick | admin.command.kick |
-| leave | | | leave | |
+| leave | | yes | leave | |
 | merge | m | yes | merge, merge.<n>, .all, .other, .keeproad | admin.command.merge, .other.offline |
 | unlink | u, unmerge | yes | unlink | admin.command.unlink |
 | sethome | sh, seth, set home | yes | set.home | |
