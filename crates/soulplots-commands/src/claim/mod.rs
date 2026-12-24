@@ -6,16 +6,30 @@ mod schematic;
 use soulkit::command::{Failure, Outcome};
 use soulkit::message::Message;
 use soulplots_core::plot::Plot;
+use soulplots_core::view::WorkNo;
 
 use crate::access::{self, Spot};
-use crate::{Asker, Command, Effect, SoulPlots, arrive, look, pay};
+use crate::{Asker, Command, Effect, SoulPlots, arrive, look, merge, pay};
 
 pub use allowed::has_room;
 
 soulkit::area! { Command: claim, auto, buy, delete, setowner, grant }
 
-/// Tells the new owner, and takes them there if there is a cause for it and no other plugin refuses.
+/// Tells the new owner, takes them there if there is a cause for it and no other plugin refuses, and
+/// joins the plot with theirs beside it if the area does that. `work` is what the claim has begun on
+/// the ground.
 fn done(
+    caller: Asker<'_>,
+    player: u128,
+    (spot, work): (Spot, Option<WorkNo>),
+    cause: Option<&str>,
+    more: Vec<Message>,
+) -> Result<Outcome<SoulPlots>, Failure> {
+    let answer = taken_there(caller, player, spot, cause, more)?;
+    Ok(merge::beside(caller, spot, player, work, answer))
+}
+
+fn taken_there(
     caller: Asker<'_>,
     player: u128,
     spot: Spot,
@@ -410,5 +424,142 @@ mod tests {
         let plot = town.show(1, 1).unwrap();
         assert!(plot.is_owner(ANNA) && !plot.flags.has(flag::PRICE));
         assert!(lines("/plot buy", &town.ordinary(1))[0].contains("yours already"));
+    }
+
+    /// Anna owns 1;1, and what one claims beside it is joined.
+    fn joining() -> Town {
+        let town = Town::new();
+        town.rules(|rules| rules.joins_claimed = true);
+        town.plot(1, 1, ANNA);
+        town
+    }
+
+    fn size(town: &Town, x: i32, z: i32) -> usize {
+        town.show(x, z).unwrap().lots().len()
+    }
+
+    #[test]
+    fn a_claimed_plot_is_joined_with_ones_own_beside_it() {
+        let town = joining();
+        town.plot(3, 1, BEN);
+        assert_eq!(
+            lines("/plot 2;1 claim", &town.ordinary(9)),
+            [
+                "Plot 2;1 is yours now.",
+                "Plot 2;1 consists of 2 plots now."
+            ]
+        );
+        assert_eq!(size(&town, 1, 1), 2);
+        assert_eq!(town.done(), [Order::Frame, Order::Merge]);
+        // Nothing is beside it.
+        assert_eq!(
+            lines("/plot 5;5 claim", &town.ordinary(9)),
+            ["Plot 5;5 is yours now."]
+        );
+        // A square is joined as a whole, though it is being joined itself.
+        town.plot(0, 2, ANNA);
+        town.done();
+        let told = lines("/plot auto 1,2", &town.ordinary(9));
+        assert_eq!(told[1], "Plot 0;0 consists of 5 plots now.", "{told:?}");
+        assert_eq!(town.done()[2..], [Order::Merge, Order::Merge]);
+
+        town.rules(|rules| rules.joins_claimed = false);
+        assert_eq!(
+            lines("/plot 5;4 claim", &town.ordinary(9)),
+            ["Plot 5;4 is yours now."]
+        );
+    }
+
+    #[test]
+    fn the_roads_go_after_the_schematic_is_there() {
+        let town = joining();
+        town.rules(|rules| {
+            rules.schematic = Arc::new(OnClaim {
+                always: Some("start".to_owned()),
+                choice: Vec::new(),
+            });
+        });
+        let told = lines("/plot 2;1 claim", &town.ordinary(9));
+        assert_eq!(told[1], "Plot 2;1 consists of 2 plots now.");
+        let view = town.view();
+        let works: Vec<_> = view.works().iter().collect();
+        let [_, (paste, _), (merge, _)] = works[..] else {
+            panic!("{works:?}")
+        };
+        let by = |town: &Town| {
+            let view = town.view();
+            let locks = &view.area(town.area()).unwrap().locks;
+            [1, 2].map(|x| locks.by(PlotId::new(x, 1)))
+        };
+        assert_eq!(by(&town), [Some(merge), Some(paste)]);
+        town.end(paste);
+        assert_eq!(by(&town), [Some(merge); 2]);
+        town.end(merge);
+        assert_eq!(by(&town), [None; 2]);
+    }
+
+    #[test]
+    fn a_claim_stays_if_joining_is_refused() {
+        const NOT: &str = "It is not joined with your plots beside it.";
+        let refused = |town: &Town, who, why: &str| {
+            assert_eq!(
+                lines("/plot 2;1 claim", who),
+                ["Plot 2;1 is yours now.".to_owned(), format!("{NOT} {why}")]
+            );
+            assert_eq!((size(town, 1, 1), size(town, 2, 1)), (1, 1));
+            assert_eq!(town.done(), [Order::Frame]);
+        };
+        let town = joining();
+        let mut anna = town.ordinary(9);
+        for number in 1..=9 {
+            anna = anna.without(&format!("soulplots.merge.{number}"));
+        }
+        let why = "You cannot join plots. You would need the permission soulplots.merge.2.";
+        refused(&town, &anna, why);
+
+        let town = joining();
+        town.plot(2, 2, ANNA);
+        let mut anna = town.ordinary(9);
+        for number in 3..=9 {
+            anna = anna.without(&format!("soulplots.merge.{number}"));
+        }
+        let why = "Together these would be 3 plots, and you cannot join more than 2. You would \
+                   need the permission soulplots.merge.3.";
+        refused(&town, &anna, why);
+
+        let town = joining();
+        let mut anna = town.ordinary(9);
+        anna.plugins.refuse = vec!["what=merge".to_owned()];
+        refused(&town, &anna, "Another plugin does not allow that.");
+    }
+
+    #[test]
+    fn joining_is_paid_for_itself() {
+        let town = joining();
+        town.pays(130.0);
+        assert_eq!(
+            lines("/plot 2;1 claim", &town.ordinary(9)),
+            [
+                "Plot 2;1 is yours now.",
+                "You have paid $100.",
+                "Plot 2;1 consists of 2 plots now.",
+                "You have paid $30."
+            ]
+        );
+        let paid = |name: &str, amount| (name.to_owned(), amount);
+        assert_eq!(town.payments(), [paid("claim", 100.0), paid("merge", 30.0)]);
+
+        let town = joining();
+        town.pays(110.0);
+        assert_eq!(
+            lines("/plot 2;1 claim", &town.ordinary(9)),
+            [
+                "Plot 2;1 is yours now.",
+                "You have paid $100.",
+                "It is not joined with your plots beside it. This costs $30, and you have $10."
+            ]
+        );
+        assert_eq!((size(&town, 2, 1), town.purse(ANNA)), (1, 10.0));
+        assert_eq!(town.payments(), [paid("claim", 100.0)]);
     }
 }

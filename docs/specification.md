@@ -478,6 +478,7 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 - With `schematic.specify_on_claim` the player may name one of the area's `schematic.schematics`; each needs `soulplots.claim.<schematic>`, or `soulplots.admin.command.schematic`. Without a name and with `schematic.on_claim`, the area's `schematic.file` is pasted [SC]. The plot belongs to the player at once, the schematic follows. If its file is missing or damaged, nothing is claimed.
 - `auto` takes a schematic in the same way, but only for a single plot: several that are joined at once have the size of no schematic, so naming one for them is an error and `schematic.on_claim` does not apply to them **[A]**.
 - Afterwards: the wall's top changes to `wall.block_claimed`, a sign appears (`plot.create_signs`), the player is brought to the plot with `teleport.on-claim` (on), and neighbours with the same owner are joined if `plot.auto_merge` is on, within the limits and for the price of merging [RN 7.0.0].
+- **Joining on claiming** is `/plot merge auto` as a second step, with a payment of its own. It needs `soulplots.merge.<n>` for all of them together, but not `soulplots.merge`, as for a square of `auto`. If limit, money, running work or another plugin is against it, the claim stays and the player reads why. A schematic is laid first, then the roads go. Buying a plot joins nothing **[A]**.
 
 > **`/plot auto [length,width] [schematic]`** (`a`) · `soulplots.auto` · common · player
 

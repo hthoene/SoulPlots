@@ -15,7 +15,7 @@ COMMANDS = {"worlds.toml": f"{AREA} = {{ claim = 0, merge = 100, sell = 0 }}\n"}
 # A payment was under way when the server crashed.
 OPEN = {"number": 7, "at_ms": 5, "from": None, "to": None, "amount": 12.5, "command": "claim", "area": "world", "plot": "9;9"}
 PAYING = {
-    "worlds.toml": f'{AREA} = {{ claim = "100 * {{plots}}", merge = 30, sell = 40 }}\n',
+    "worlds.toml": f'{AREA} = {{ claim = "100 * {{plots}}", merge = 30, sell = 40 }}\nplot.auto_merge = true\n',
     "payments.log": json.dumps(OPEN) + "\n",
 }
 NOBODY = "Nobody can pay here right now, because no plugin on this server knows anything about money. .*"
@@ -232,9 +232,9 @@ class Paying(Commands):
         start = len(olga.heard)
         self.types(greg, "1;1 buy", "Plot 1;1 is yours now.", r"You have paid \$500.")
         olga.wait_for("chat [Plots] Greg has bought your plot 1;1 for $500.", start)
-        self.types(greg, "3;1 claim", "Plot 3;1 is yours now.", r"You have paid \$300.", "You are at plot 3;1.")
+        self.types(greg, "3;1 claim", "Plot 3;1 is yours now.", r"You have paid \$300.", "Plot 3;1 consists of 2 plots now.", r"You have paid \$30.", "You are at plot 3;1.")
         self.types(anna, "grant add Greg", ".*", ".*: 1")
-        self.types(greg, "4;5 claim", r"This costs \$400, and you have \$100.")
+        self.types(greg, "4;5 claim", r"This costs \$400, and you have \$70.")
         self.types(greg, "grant check", ".*: 1")
         self.menu(greg)
         for player in players:

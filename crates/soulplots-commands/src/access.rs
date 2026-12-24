@@ -32,12 +32,23 @@ pub struct Right {
     owner: Option<u128>,
     /// The permission that would do otherwise.
     node: &'static str,
+    /// A work that may run there, as it belongs to the same command.
+    pub before: Option<WorkNo>,
 }
 
 impl Right {
+    /// The right to a plot that a player has got just now, by a command that has begun this work there.
+    pub const fn of_new_owner(player: u128, node: &'static str, before: Option<WorkNo>) -> Self {
+        Self {
+            owner: Some(player),
+            node,
+            before,
+        }
+    }
+
     /// The plot with this id, if the right holds there and nothing keeps it from being changed.
     pub fn check(self, area: &Area, id: PlotId) -> Result<(PlotNo, &Plot), Message> {
-        let (number, plot) = at_rest(area, id)?;
+        let (number, plot) = at_rest_but(area, id, self.before)?;
         if self.owner.is_some_and(|player| !plot.is_owner(player)) {
             let not_yours = Message::new("access.not-yours").arg(look::value(id.to_string()));
             return Err(Message::join([
@@ -52,9 +63,18 @@ impl Right {
 
 /// The plot with this id if it has an owner, its area is open, and no work runs there.
 pub fn at_rest(area: &Area, id: PlotId) -> Result<(PlotNo, &Plot), Message> {
+    at_rest_but(area, id, None)
+}
+
+/// The same if one work does not count.
+fn at_rest_but(area: &Area, id: PlotId, but: Option<WorkNo>) -> Result<(PlotNo, &Plot), Message> {
     is_open(area)?;
     let (number, plot) = owned(area, id)?;
-    let is_locked = |lot: &Lot| area.locks.by(lot.id()).is_some();
+    let is_locked = |lot: &Lot| {
+        area.locks
+            .by(lot.id())
+            .is_some_and(|work| Some(work) != but)
+    };
     if plot.lots().iter().any(is_locked) {
         return Err(working(id));
     }
@@ -222,6 +242,7 @@ pub fn manage(caller: Asker<'_>, spot: Spot, node: &'static str) -> Result<Right
     let right = Right {
         owner: player.filter(|_| !is_free),
         node,
+        before: None,
     };
     right.check(area, spot.id)?;
     Ok(right)

@@ -6,7 +6,7 @@ use soulkit::command::{Caller, Fault, Offers, Optional};
 use soulkit::message::Message;
 use soulplots_core::grid::{Limits, PlotId, Side};
 use soulplots_core::plot::Plot;
-use soulplots_core::view::{Area, AreaNo, View};
+use soulplots_core::view::{Area, AreaNo, View, WorkNo};
 
 use super::allowed::{self, Wish};
 use super::done;
@@ -98,10 +98,11 @@ pub const COMMAND: Command = Command::new(&["auto", "a"], "soulplots.auto", |giv
         caller,
         &wish,
         move |view| {
-            claim(view, spot, size, (player, now_ms))?;
-            schematic::put(view, spot, schematic.as_deref(), asked)
+            let joined = claim(view, spot, size, (player, now_ms))?;
+            let pasted = schematic::put(view, spot, schematic.as_deref(), asked)?;
+            Ok(pasted.or(joined))
         },
-        move |caller, (), more| done(caller, player, spot, cause, more),
+        move |caller, work, more| done(caller, player, (spot, work), cause, more),
     )
 })
 .within(&PLOT)
@@ -149,13 +150,14 @@ fn choose(
     Ok(Spot { area, id })
 }
 
-/// Claims a place and joins its plots. An error if somebody else was faster.
+/// Claims a place and joins its plots, and answers which work that is. An error if somebody else was
+/// faster.
 fn claim(
     view: &mut View,
     spot: Spot,
     size: Size,
     (player, now_ms): (u128, i64),
-) -> Result<(), Message> {
+) -> Result<Option<WorkNo>, Message> {
     let Spot { area, id } = spot;
     for id in ids(id, size) {
         let plot = Plot::new(id, player, now_ms);
@@ -168,11 +170,13 @@ fn claim(
     };
     let joins = ids(id, size).flat_map(|id| [(id, Side::East), (id, Side::South)]);
     let joins: Vec<_> = joins.filter(|(id, side)| end(*id, *side)).collect();
-    if !joins.is_empty() {
-        let merged = view.merge(area, &joins, true, Some(player));
-        merged.map_err(|why| begin::refused(&why, view, spot))?;
+    if joins.is_empty() {
+        return Ok(None);
     }
-    Ok(())
+    let merged = view.merge(area, &joins, true, Some(player));
+    merged
+        .map(Some)
+        .map_err(|why| begin::refused(&why, view, spot))
 }
 
 /// The plots of a square whose lowest id this is.

@@ -303,6 +303,11 @@ impl Town {
         done.map(|work| work.order.clone()).collect()
     }
 
+    /// Ends one work.
+    pub fn end(&self, work: WorkNo) {
+        self.state().view.end_work(work).unwrap();
+    }
+
     /// The plot with this id.
     pub fn show(&self, x: i32, z: i32) -> Option<Plot> {
         let view = self.view();

@@ -1260,6 +1260,7 @@ Blocks are given as one, as several in equal parts ("stone,andesite"), or by wei
 | `floor` | `"minecraft:grass_block"` | The blocks of the floor. |
 | `bedrock` | `true` | Whether the lowest layer of the whole area is bedrock. |
 | `biome` | `"minecraft:forest"` | The biome of the whole area. |
+| `auto_merge` | `false` | Whether a plot is joined with those of the same owner beside it as soon as it is claimed, for economy.prices.merge and with at most as many as the player may join. If that is refused, the plot is claimed all the same. |
 | `create_signs` | `true` | Whether a sign at the corner of each claimed plot names its owner. |
 | `sign_material` | `"minecraft:oak_wall_sign"` | The block of that sign, one that hangs on a wall. |
 
@@ -1387,6 +1388,7 @@ Blocks are given as one, as several in equal parts ("stone,andesite"), or by wei
 | `floor` | `"minecraft:grass_block"` | The blocks of the floor. |
 | `bedrock` | `true` | Whether the lowest layer of the whole area is bedrock. |
 | `biome` | `"minecraft:forest"` | The biome of the whole area. |
+| `auto_merge` | `false` | Whether a plot is joined with those of the same owner beside it as soon as it is claimed, for economy.prices.merge and with at most as many as the player may join. If that is refused, the plot is claimed all the same. |
 | `create_signs` | `true` | Whether a sign at the corner of each claimed plot names its owner. |
 | `sign_material` | `"minecraft:oak_wall_sign"` | The block of that sign, one that hangs on a wall. |
 

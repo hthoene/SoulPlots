@@ -16,6 +16,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - `/plot trust`, `add`, `deny`, `remove`, `kick` and `leave` decide who may build on a plot and who stays outside. How long the lists can be, permissions such as `soulplots.trust.5` say.
 - `/plot flag list`, `info`, `set`, `add` and `remove` show and change what holds on a plot. Each flag and each value can have its own permission.
 - `/plot auto 2,2` claims a square of plots and joins it. Nothing is claimed beyond the border of the world.
+- With `plot.auto_merge = true` in an area, a claimed plot is joined with its owner's plots beside it, within `soulplots.merge.<n>` and for the price of merging. If that is refused, the plot is claimed all the same and the player reads why.
 - `/plot grant add <player>` lets somebody have a plot beyond their limit.
 - Plots can cost money and be sold: `economy.use` and the prices of an area, `/plot flag set price 500` and `/plot buy`. That needs a plugin that keeps the players' money. Every payment is written down first, and the console names those a crash has interrupted.
 - `/plot alias`, `desc`, `sethome`, `done` and `continue` say something about one's plot, `/plot toggle` turns things on and off for oneself.

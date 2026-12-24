@@ -6,6 +6,7 @@
   "soulplots.merge.nobody": "There is no plot beside it that can be joined.",
   "soulplots.merge.nobody-there": "No owner of plot %s is there to agree.",
   "soulplots.merge.not-merged": "Plot %s is not joined with any other.",
+  "soulplots.merge.not-joined": "It is not joined with your plots beside it.",
   "soulplots.merge.server": "The server",
   "soulplots.merge.sure": "%s wants to join plot %s with your plot %s. All of its owners could build, clear and unlink on both. Do you agree?",
   "soulplots.merge.too-many": "Together these would be %s plots, and you cannot join more than %s.",

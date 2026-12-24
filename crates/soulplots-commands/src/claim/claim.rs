@@ -66,7 +66,7 @@ pub const COMMAND: Command = Command::new(&["claim", "c"], "soulplots.claim", |g
             allowed::insert(view, spot, plot, Some(player))?;
             schematic::put(view, spot, schematic.as_deref(), asked)
         },
-        move |caller, (), more| done(caller, player, spot, cause, more),
+        move |caller, work, more| done(caller, player, (spot, work), cause, more),
     )
 })
 .within(&PLOT)
