@@ -18,21 +18,21 @@ wasm = false
 soulplots-core = { path = "crates/soulplots-core" }
 soulplots-commands = { path = "crates/soulplots-commands" }
 # What all plugins share. It brings the SDK of Soulshale and the WASM guest along.
-soulkit = { git = "https://github.com/hthoene/SoulKit", rev = "23733bfcf8545639ef2258513cf05470926562cb", default-features = false }
-soulkit-server = { git = "https://github.com/hthoene/SoulKit", rev = "23733bfcf8545639ef2258513cf05470926562cb" }
+soulkit = { git = "https://github.com/hthoene/SoulKit", rev = "02464d0ac710cfd99985d688d0240b95a1f86901", default-features = false }
+soulkit-server = { git = "https://github.com/hthoene/SoulKit", rev = "02464d0ac710cfd99985d688d0240b95a1f86901" }
 # Protecting places, shared with SoulGuard.
-soulkit-protect = { git = "https://github.com/hthoene/SoulKit", rev = "23733bfcf8545639ef2258513cf05470926562cb" }
-soulkit-protect-server = { git = "https://github.com/hthoene/SoulKit", rev = "23733bfcf8545639ef2258513cf05470926562cb" }
+soulkit-protect = { git = "https://github.com/hthoene/SoulKit", rev = "02464d0ac710cfd99985d688d0240b95a1f86901" }
+soulkit-protect-server = { git = "https://github.com/hthoene/SoulKit", rev = "02464d0ac710cfd99985d688d0240b95a1f86901" }
 # Counts memory in tests and benchmarks.
-alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "23733bfcf8545639ef2258513cf05470926562cb" }
+alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "02464d0ac710cfd99985d688d0240b95a1f86901" }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 crc32fast = "1.5.6"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["raw_value"] }
 # SoulEdit's engine changes the ground. It has to name the same version of SoulKit. A commit until
 # SoulEdit's first release has a tag.
-souledit-core = { git = "https://github.com/hthoene/SoulEdit", rev = "f4f1eef84b0b0456740bfaef39de22cf93450e20" }
-souledit-world = { git = "https://github.com/hthoene/SoulEdit", rev = "f4f1eef84b0b0456740bfaef39de22cf93450e20" }
+souledit-core = { git = "https://github.com/hthoene/SoulEdit", rev = "6e3528183e4501cdcb314c87df503df0e34030bb" }
+souledit-world = { git = "https://github.com/hthoene/SoulEdit", rev = "6e3528183e4501cdcb314c87df503df0e34030bb" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
