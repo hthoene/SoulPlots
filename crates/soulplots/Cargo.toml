@@ -32,5 +32,8 @@ soulplots-api.workspace = true
 soulplots-commands.workspace = true
 soulplots-core.workspace = true
 
+[dev-dependencies]
+soulkit = { workspace = true, features = ["testing"] }
+
 [lints]
 workspace = true
