@@ -7,6 +7,7 @@
   "soulplots.refused.denied": "You are denied on this plot.",
   "soulplots.refused.done": "This plot is done, so nobody builds on it any more.",
   "soulplots.refused.flag": "The flag %s does not allow that here.",
+  "soulplots.refused.chunk-full": "This chunk has no room for more of these. Its limit is the setting %s.",
   "soulplots.refused.full": "The plot has no room for more of these. Its limit is the flag %s.",
   "soulplots.refused.height": "Plots cannot be built on at this height.",
   "soulplots.refused.other": "This is somebody else's plot.",

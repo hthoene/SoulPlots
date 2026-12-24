@@ -100,8 +100,6 @@ const SETTINGS: Names = Names {
         ("ratings.block-7", "purple_wool", LATER),
         ("ratings.block-8", "magenta_wool", LATER),
         ("teleport.sized-based", "true", OURS),
-        ("chunk-processor.max-tiles", "4096", LATER),
-        ("chunk-processor.max-entities", "512", LATER),
         ("tab-completions.cache-expiration", "15", OURS),
         ("queue.initial-batch-size", "5", BLOCKS),
         ("queue.lighting-mode", "1", BLOCKS),

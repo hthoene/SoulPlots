@@ -63,7 +63,7 @@ mod tests;
 mod transfer;
 
 pub use begin::WorkError;
-pub use blocks::{UnusableBlocks, parse_blocks, states_of};
+pub use blocks::{UnusableBlocks, parse_blocks, states_of, states_with_data};
 pub use component::Component;
 pub use condense::{Condensed, Next, Outside};
 pub use job::{Job, JobError, Materials, OpenKept, Which};

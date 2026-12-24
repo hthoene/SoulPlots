@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use souledit_core::common::biome::BiomeTable;
-use souledit_core::common::state::{DataVersion, StateId, StateInfo, StateTableBuilder};
+use souledit_core::common::state::{DataVersion, Fact, StateId, StateInfo, StateTableBuilder};
 use soulkit::command::caller::Sender;
 use soulkit::config::Section as _;
 use soulkit::message::Message;
@@ -554,6 +554,11 @@ impl Server for Town {
             let id = StateId::new(number).unwrap();
             let info = StateInfo {
                 text: name.clone(),
+                facts: name
+                    .ends_with("_sign")
+                    .then_some(Fact::BlockEntity)
+                    .into_iter()
+                    .collect(),
                 ..StateInfo::default()
             };
             builder.add_block(&name, id, id, [info]).unwrap();

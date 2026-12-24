@@ -859,7 +859,12 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 
 ### 17.5 Limits per chunk
 
-- `enabled-components.chunk-processor` (off), `max-tiles` (4096), `max-entities` (512): beyond these numbers players cannot place further blocks with contents, SoulEdit's edits leave them out, and beings do not appear [CH]. The original also deletes surplus ones when a chunk is saved or loaded. We delete **beings only**, never blocks with contents: chests would be lost (difference, section 25). *Later.*
+- `enabled-components.chunk-processor` (off), `max-tiles` (4096), `max-entities` (512): beyond these numbers players cannot place further blocks with contents or data, and beings do not appear [CH]. That holds in plots and on roads of every area; nobody is exempt **[A]**.
+- `/plot set` takes no such blocks while it is on [CH], except from somebody with `soulplots.admin.unsafe`.
+- Beings are what `entity-cap` counts (7.3): neither players nor what lies around **[A]**.
+- The original also deletes surplus ones when a chunk is saved or loaded. We do so on loading only, and with **animals, villagers, monsters and shots only**: those without a name that are neither tame nor on a leash and carry nobody. Blocks with contents, vehicles, stands, frames and paintings stay: what players put up or into them would be lost (difference, section 25).
+- `disable-physics` (off): no block in an area is updated by its neighbours, as with the flag of that name everywhere.
+- **Edits with SoulEdit** are not held back. SoulEdit asks whether a player may change a place, not with which block; its own `max-block-entities` limits each edit. *Later.*
 
 ### 17.6 The rest
 
@@ -1225,7 +1230,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | `ban-deleter` asks staff on entering instead of deleting at once | loss of data: a ban can be a mistake and is often lifted |
 | `purge` asks also with `soulplots.confirm.bypass`, and leaves merged plots that belong to somebody else as well | loss of data: many plots of others at once |
 | `database` has `export`, `backup` and `check` instead of `sqlite` and `mysql` | no database server; own storage |
-| Surplus blocks with contents in a chunk are never deleted, only prevented | loss of data |
+| Surplus blocks with contents, vehicles, stands and frames in a chunk are never deleted, only prevented; of beings those stay that have a name or belong to somebody | loss of data |
 | `build.other` and `destroy.other` work without `interact.other` | the original's documentation names it as a trap; nobody can rely on the opposite |
 | Settings files are TOML instead of YAML, with the same names (*Proposal*, decision 9) | as in SoulEdit and SoulGuard; single values can be written back without losing an admin's comments, and mistakes are found with their line |
 | Budget per tick 10 ms instead of 30 | speed: a tick has 50 ms for everything |
@@ -1323,7 +1328,7 @@ Each has its place already and needs no rebuild:
 | Clusters that shape the ground of partial areas | needs partial areas |
 | Templates, `download world` | rare; the format is not documented |
 | Analysis of plots, `threshold`, calibration | the formula is not documented exactly; off by default |
-| Limits per chunk | off by default; caps per plot are there at once |
+| Limits per chunk for edits with SoulEdit | SoulEdit has to ask about the block, not only the place |
 | Import of backups; `uuidconvert` | need observing; rare |
 | Service and own flags for other plugins | nobody can use it yet |
 | Each plot a world of its own | rare, a project of its own |

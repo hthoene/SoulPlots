@@ -21,7 +21,7 @@ use soulkit::settings;
 
 use crate::backup::Limits;
 use crate::blank::Base;
-pub use acting::{EnabledComponents, PaperComponents, Redstone};
+pub use acting::{ChunkProcessor, EnabledComponents, PaperComponents, Redstone};
 pub use expiry::Expiry;
 pub use presets::{Preset, Presets};
 pub use social::{AreaEconomy, AreaPrices, Claim, Comments, Done, Ratings};
@@ -46,6 +46,7 @@ settings! {
         op_permissions: bool = false => Switch,
         commands: Commands,
         enabled_components: EnabledComponents,
+        chunk_processor: ChunkProcessor,
         paper_components: PaperComponents,
         redstone: Redstone,
         limit: Limit,

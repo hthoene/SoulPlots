@@ -1263,6 +1263,7 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 | `disable-beacon-effect-overflow` | `true` | Whether a beacon acts only on players in its own plot. |
 | `comment-notifier` | `true` | Whether owners hear on entering their plot how many new comments there are, if they have the permission soulplots.comments.notifications.enabled. |
 | `plot-expiry` | `false` | Whether plots of players who stay away expire: [auto-clear-defaults]. |
+| `chunk-processor` | `false` | Whether chunks of plot worlds and areas hold only so many blocks and beings: [chunk-processor]. |
 | `ban-deleter` | `false` | Whether staff are asked about the plots of banned players on entering them, as about expired ones. A plot of several owners counts when all of them are banned. The WebAssembly package has to be allowed to read the list: /wasm grant soulplots server.lists. |
 | `kill-road-mobs` | `false` | Whether animals, villagers and monsters on roads are removed. Looked at is what is near players. Whoever carries a player stays. |
 | `kill-road-items` | `false` | The same for items lying around. |
@@ -1272,6 +1273,16 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 | `kill-road-interval-ticks` | `10` | Ticks between two such looks at the roads. |
 | `external-placeholders` | `true` | Whether placeholders are filled in: those of SoulPlots, such as %soulplots_currentplot_owner%, in the texts of other plugins, and those of other plugins in greetings, farewells and titles of plots. |
 | `plot-crossing-events` | `false` | Whether other plugins hear who comes to plots and leaves them, by the event soulplots:crossed. It is off because the server tells no plugin whether anybody listens. |
+
+### `[chunk-processor]`
+
+What a single chunk may hold, once enabled-components.chunk-processor is on. Roads count as well. The flags for beings, such as entity-cap, limit whole plots and need none of this.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `max-tiles` | `4096` | Blocks with contents or data of their own, such as chests, signs, heads and hoppers. Players cannot place more of them, and /plot set takes none at all. Those there already stay. |
+| `max-entities` | `512` | Animals, monsters, vehicles, armour stands, frames and the like. More do not appear. If a chunk with more is loaded, animals, villagers, monsters and shots go until so many are left: none with a name, tame or on a leash. Items lying around do not count. |
+| `disable-physics` | `false` | Whether blocks are not updated by their neighbours at all, as with the flag disable-physics on every plot and road. |
 
 ### `[paper-components]`
 

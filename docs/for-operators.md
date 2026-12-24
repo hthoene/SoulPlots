@@ -138,7 +138,7 @@ Clearing, merging, pasting and the like run in the background, in slices of a ti
 - **The server stutters meanwhile:** lower `queue.max-iteration-time` (10 ms per tick for all works in a world). They take longer then. When ticks are slow anyway, they take less by themselves.
 - **SoulEdit has a limit of its own** (8 ms); when both work in the same tick, the times add up.
 - **Memory:** a plot takes about 250 bytes, works at most 64 MB together, schematics up to `schematics.max-megabytes` (64). While much ground changes, the server itself needs several hundred MB more, as with its own `/fill`.
-- **Machines and beings** slow servers down more than plots do: `redstone.disable-unoccupied`, `redstone.disable-offline`, and caps such as `flags = { mob-cap = 50, entity-cap = 200, vehicle-cap = 10 }` for an area.
+- **Machines and beings** slow servers down more than plots do: `redstone.disable-unoccupied`, `redstone.disable-offline`, and caps such as `flags = { mob-cap = 50, entity-cap = 200, vehicle-cap = 10 }` for an area. `enabled-components.chunk-processor` limits each chunk instead, blocks such as chests and hoppers as well: `[chunk-processor]`.
 
 How fast it is, and under which conditions that was measured: [architecture, section 13](architecture.md#13-open-assumptions).
 

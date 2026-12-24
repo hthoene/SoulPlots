@@ -745,7 +745,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 |---|---|
 | **PL20** Single plots from a selection | M3, right after; SoulEdit's selection (E1) |
 | **PL21** Managing clusters, *done* | M3; clusters that shape the ground of partial areas come after PL15 |
-| **PL22** `condense` *(done)*, templates, `download world`, analysis of plots, import of backups, `uuidconvert`, limits per chunk | M3; each on its own |
+| **PL22** `condense` and limits per chunk *(done)*, templates, `download world`, analysis of plots, import of backups, `uuidconvert` | M3; each on its own |
 | **PL23** `trim`, `auto-trim` | gaps 5 and 6 |
 | **PL24** Augmented worlds, terrain `road` and `ore` | Vanilla's ground apart from the world, gap 7 |
 | **PL25** Service and flags for other plugins | the first plugin that asks |

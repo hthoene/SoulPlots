@@ -204,7 +204,8 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 | What | State |
 |---|---|
 | Single plots from a selection (`/plot area single`) | right after the first release |
-| `template`, `download world`, `uuidconvert`, taking over PlotSquared's backups, limits for each chunk (`chunk-processor`), analysis of plots (`threshold`) | later |
+| `template`, `download world`, `uuidconvert`, taking over PlotSquared's backups, analysis of plots (`threshold`) | later |
+| `chunk-processor` for edits with SoulEdit | later; until then `max-block-entities` of SoulEdit limits each edit |
 | The settings `worldedit-restrictions`, `per-user-locale` and `default-locale` in `enabled-components`, `always-show-explosions` and `scientific` in `general`, `creature-spawn`, `spawner-spawn` and `cancel-chunk-spawn` in `paper-components` | later. Until then everybody reads the language of their client where there is a file for it |
 | `soulplots.permpack.*` | wait for Soulshale: a permission that is denied cannot be told from one nobody has set |
 | `/plot target` | waits for Soulshale: a compass for a single player |
