@@ -145,7 +145,7 @@ Clearing, merging, pasting and the like run in the background, in slices of a ti
 - **The server stutters meanwhile:** lower `queue.max-iteration-time` (10 ms per tick for all works in a world). They take longer then. When ticks are slow anyway, they take less by themselves.
 - **SoulEdit has a limit of its own** (8 ms); when both work in the same tick, the times add up.
 - **Memory:** a plot takes about 250 bytes, works at most 64 MB together, schematics up to `schematics.max-megabytes` (64). While much ground changes, the server itself needs several hundred MB more, as with its own `/fill`.
-- **Machines and beings** slow servers down more than plots do: `redstone.disable-unoccupied`, `redstone.disable-offline`, and caps such as `flags = { mob-cap = 50, entity-cap = 200, vehicle-cap = 10 }` for an area.
+- **Machines and beings** slow servers down more than plots do: `redstone.disable-unoccupied`, `redstone.disable-offline`, and caps such as `flags = { mob-cap = 50, entity-cap = 200, vehicle-cap = 10 }` for an area. `enabled-components.chunk-processor` limits each chunk instead, blocks such as chests and hoppers as well: `[chunk-processor]`.
 
 How fast it is, and under which conditions that was measured: [architecture, section 13](architecture.md#13-open-assumptions).
 
@@ -282,6 +282,7 @@ Clearing, joining, moving and the like can fail, for example because the disk is
 - **Names another plugin needs:** `commands.familiar-names = false` gives up `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2` and `/plotme` after a restart. `/plot` and `/soulplots` stay.
 - **Commands nobody shall use:** do not give their permission.
 - **What runs now:** `/plot debug` shows areas with their plots, works that wait, run or have failed, what is awake, how many plots are due, and whether everything is saved.
-- **Old plots:** `enabled-components.plot-expiry = true` and `[auto-clear-defaults]`. By default staff decide about each one on entering it; `/plot list expired` shows all of them first. With `confirmation = false` they are deleted by themselves.
+- **Old plots:** `enabled-components.plot-expiry = true` and `[auto-clear-defaults]`. By default staff decide about each one on entering it; `/plot list expired` shows all of them first. With `confirmation = false` they are deleted by themselves. `threshold` spares plots on which much was built: `/plot debugexec analyze` in some plots shows which number tells them from empty ones.
 - **Many plots at once:** `/plot purge owner:Kim`, with `clear:true` also their ground. It names them and asks before.
+- **A world that has become too large:** `/plot condense plotworld info 20` says how many plots lie outside of a radius of 20 plots around 0;0, `start` instead of `info` moves them to free places inside. Tell your players: a plot has another id afterwards.
 - **Plot chat** is in the console, unless `chat.log-plotchat-to-console = false`.

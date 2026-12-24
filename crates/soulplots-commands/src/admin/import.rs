@@ -67,10 +67,11 @@ pub(super) fn take(
     let server = &seen.server;
     let tables = server.read_tables();
     let tables = tables.ok_or_else(|| Message::new("admin.import.no-blocks"))?;
-    let areas = server.areas();
+    let (areas, presets) = (server.areas(), server.presets());
     let now = Now {
         settings: &seen.settings,
         areas: &areas,
+        presets: &presets,
         view: &seen.view,
         tables: &tables,
         now_ms: server.now_ms(),
@@ -112,7 +113,8 @@ pub(super) fn take(
     } else {
         lines.push(look::done(Message::new("admin.import.at-start")));
         let quiet = |key| Message::new(key).tone(Tone::Quiet);
-        if let Some(area) = plan.areas.iter().find(|area| area.settings.is_some()) {
+        let has_world = |area: &&NewArea| area.settings.as_ref().is_some_and(|new| !new.is_partial());
+        if let Some(area) = plan.areas.iter().find(has_world) {
             let world = area.world.to_ascii_lowercase();
             let command =
                 format!("/soulshale config set worlds.minecraft:{world}.generation.switch true");
@@ -142,6 +144,7 @@ fn about(plan: &Plan) -> Vec<Message> {
     let mut lines: Vec<_> = plan.areas.iter().map(area).collect();
     for (key, count) in [
         ("admin.import.clusters", plan.clusters),
+        ("admin.import.presets", plan.presets.iter().count()),
         ("admin.import.players", plan.players.len()),
         ("admin.import.schematics", plan.schematics.len()),
     ] {

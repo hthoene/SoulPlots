@@ -13,6 +13,8 @@ use crate::schematic::{Name, ROADS};
 
 /// The areas, below the folder.
 const WORLDS: &str = "config/worlds.yml";
+/// What `/plot components` offers.
+const COMPONENTS: &str = "config/components.yml";
 /// Where the original keeps its plots.
 const STORAGE: &str = "config/storage.yml";
 /// How deep folders of schematics go.
@@ -23,6 +25,7 @@ const MOST_DEPTH: usize = 8;
 pub struct Old {
     pub(super) settings: Foreign,
     pub(super) worlds: Foreign,
+    pub(super) components: Foreign,
     /// The file with the plots, how it is called in messages, and what stands in front of the names
     /// of its tables.
     database: Option<(PathBuf, String, String)>,
@@ -52,6 +55,7 @@ impl Old {
         };
         let settings = read("config/settings.yml");
         let worlds = read(WORLDS);
+        let components = read(COMPONENTS);
         let storage = read(STORAGE);
         let mut notes = Vec::new();
         let database = database(folder, &shown, &storage, &mut notes);
@@ -72,6 +76,7 @@ impl Old {
             Ok(Self {
                 settings,
                 worlds,
+                components,
                 database,
                 schematics,
                 notes,
@@ -88,6 +93,7 @@ impl Old {
         Ok(Self {
             settings: Foreign::default(),
             worlds,
+            components: Foreign::default(),
             database: None,
             schematics: Vec::new(),
             notes: Vec::new(),

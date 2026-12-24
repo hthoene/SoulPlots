@@ -144,7 +144,7 @@ mod tests {
     use soulplots_core::grid::{Grid, PlotId};
     use soulplots_core::plot::Plot;
     use soulplots_core::set::Plots;
-    use soulplots_core::view::{Area, WorldKey};
+    use soulplots_core::view::{Area, PerChunk, WorldKey};
 
     use super::*;
     use crate::plugin::SoulPlots;
@@ -178,6 +178,10 @@ mod tests {
             Topic::KeepInventory,
             Topic::Caps,
             Topic::Caps,
+            Topic::Chunks,
+            Topic::Chunks,
+            Topic::Chunks,
+            Topic::Chunks,
         ];
         let flags = flags.map(Need::Own).to_vec();
         // Portals have flags of their own.
@@ -190,6 +194,11 @@ mod tests {
         let push = vec![Need::Shared(Shared::Push)];
         assert_eq!(resting(&view), [push, portals.clone(), flags].concat());
         view.acting.needs_member = true;
+        view.acting.chunks = Some(PerChunk {
+            most_blocks: 1,
+            most_beings: 1,
+            is_still: false,
+        });
         let area = view.area_mut(area).unwrap();
         Arc::make_mut(&mut area.rules).strict.pushing_vehicles = true;
         let mut plot = Plot::new(PlotId::new(0, 0), 1, 0);

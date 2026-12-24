@@ -415,6 +415,7 @@ A work is written down as an order ("clear plot 12"), not as a list of what is d
 | **Make roads anew** | one work per region file, for roads only; it begins when no work on plots touches the region, so that both never write the same chunk | each finished one is crossed off like any work. The next begins only while fewer than 32,768 chunks wait to be saved, so the list stays small |
 | **Copy** | **save** the source to a file; write the goal from the file | the file is complete before the first block changes |
 | **Move** | save; empty the source and write the goal side by side | the same |
+| **Condense an area** | none of its own: it stands in the list and begins the next moves, four at a time, as soon as others have arrived | what moves next is worked out from the plots as they are. Plots joined just now wait until the server has saved their road: a crash would bring it back, and it is only made again where they lie |
 | **Swap** | save both; write both side by side | the same |
 
 - **Between saving and writing** stands one line in the storage: `prepared`. Before it, a crash has changed nothing and saving starts over. After it, the files are the truth and are written again. They are deleted when the end of the work is on the disk; what a crash leaves of works nobody knows any more goes at the next start.
@@ -746,7 +747,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 |---|---|
 | **PL20** Single plots from a selection, *done* | M3, right after; SoulEdit's selection (E1) |
 | **PL21** Managing clusters, *done* | M3; clusters that shape the ground of partial areas come after PL15 |
-| **PL22** `condense`, templates, `download world`, analysis of plots, import of backups, `uuidconvert`, limits per chunk | M3; each on its own |
+| **PL22** `condense`, limits per chunk and analysis of plots *(done)*, templates, `download world`, import of backups, `uuidconvert` | M3; each on its own |
 | **PL23** `trim`, `auto-trim` | gaps 5 and 6 |
 | **PL24** Augmented worlds, terrain `road` and `ore` | Vanilla's ground apart from the world, gap 7 |
 | **PL25** Service and flags for other plugins | the first plugin that asks |

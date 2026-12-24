@@ -6,6 +6,7 @@
 //! | `folder` | [`Old`]: the old folder, which is only read |
 //! | `options` | its settings and areas as ours |
 //! | `sqlite` | [`Database`]: whole tables of an `SQLite` file |
+//! | `presets` | the entries of its menu for components |
 //! | `plots` | its tables as plots, clusters, and what is kept of players |
 //! | `lost` | [`Losses`]: what cannot be taken over |
 //! | `plan` | [`Plan`]: all of that together, before anything changes |
@@ -16,6 +17,7 @@ mod lost;
 mod options;
 mod plan;
 mod plots;
+mod presets;
 mod sqlite;
 mod staged;
 #[cfg(test)]

@@ -24,6 +24,19 @@ pub struct Acting {
     pub keeps_mobs: bool,
     /// `enabled-components.kill-road-…`: what does not stay on roads.
     pub roads: Litter,
+    /// `enabled-components.chunk-processor`: what a chunk of an area may hold; `None`: anything.
+    pub chunks: Option<PerChunk>,
+}
+
+/// What a chunk of an area may hold, and whether its blocks react to changes beside them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PerChunk {
+    /// Blocks with contents or data of their own.
+    pub most_blocks: u32,
+    /// Beings and things, without players and what lies around.
+    pub most_beings: u32,
+    /// Blocks are not updated by their neighbours.
+    pub is_still: bool,
 }
 
 /// What is removed from roads. Nothing by default.
@@ -98,7 +111,15 @@ impl Default for Acting {
             keeps_beacons: true,
             keeps_mobs: true,
             roads: Litter::default(),
+            chunks: None,
         }
+    }
+}
+
+impl Acting {
+    /// Whether `chunk-processor.disable-physics` holds.
+    pub fn is_still(&self) -> bool {
+        self.chunks.is_some_and(|chunks| chunks.is_still)
     }
 }
 

@@ -100,6 +100,11 @@ mod tests {
                  need the permission soulplots.admin.unsafe."
             ]
         );
+        town.settings(|settings| {
+            settings.general.invalid_blocks.clear();
+            settings.enabled_components.chunk_processor = true;
+        });
+        assert!(typed("/plot set wall stone,oak_sign")[0].contains("from here on: oak_sign."));
         assert_eq!(town.done(), []);
         lines("/plot set wall oak_sign", &town.anna());
         assert_eq!(town.done().len(), 1);

@@ -37,6 +37,11 @@ const fn counts(harm: Harm) -> [bool; CAPS.len()] {
     }
 }
 
+/// Whether a being or thing counts at all.
+pub const fn is_counted(harm: Harm) -> bool {
+    counts(harm)[0]
+}
+
 impl Beings {
     /// One more.
     pub fn add(&mut self, harm: Harm) {

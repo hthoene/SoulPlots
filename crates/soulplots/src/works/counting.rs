@@ -7,6 +7,7 @@ use souledit_core::engine::{End, Progress, SessionId, Summary, Urgency};
 use souledit_core::op::Operation;
 use souledit_world::{Listener, Order, Start, Work};
 use soulkit::command::Sender;
+use soulkit_server::by_target;
 use soulkit_server::sdk::{Error, Result, WorldHandle};
 use soulplots_commands::access::Spot;
 use soulplots_core::work::{Losses, SignText};
@@ -22,6 +23,9 @@ const SESSION: u128 = 1 << 40;
 #[derive(Debug)]
 struct Over(SyncSender<bool>);
 
+/// As WASM a plugin does one thing at a time: while it waits, nothing is counted.
+const CAN_WAIT: bool = by_target(true, false);
+
 impl Listener for Over {
     fn progress(&mut self, _: &Progress, _: usize) {}
 
@@ -35,7 +39,11 @@ impl Works {
     /// How many blocks players have built between the lots of a plot. Waits for the world, so never
     /// within a tick; `None` if it cannot be found out soon.
     pub fn lost_blocks(&self, spot: Spot) -> Option<u64> {
-        self.count(spot).ok().flatten()
+        if CAN_WAIT {
+            self.count(spot).ok().flatten()
+        } else {
+            None
+        }
     }
 
     fn count(&self, spot: Spot) -> Result<Option<u64>> {

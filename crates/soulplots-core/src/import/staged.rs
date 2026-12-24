@@ -4,7 +4,7 @@
 //! interrupted is made up for by the one after it. Each step does nothing where it was done before.
 //!
 //! The folder holds files of the kinds the plugin has anyway: `config.toml` with the settings that
-//! change, `worlds.toml` with the new areas, `plots.log` with the new plots, and `schematics`.
+//! change, `worlds.toml` with the new areas, `components.toml` with new presets, `plots.log` with the new plots, and `schematics`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -24,7 +24,7 @@ use super::Plan;
 use crate::flag::Reading;
 use crate::profile::Profile;
 use crate::set::ChangeError;
-use crate::settings::{self, AreaSettings, Areas};
+use crate::settings::{self, AreaSettings, Areas, Presets};
 use crate::store::{Closed, Plan as StorePlan, Planned, Store};
 use crate::view::View;
 
@@ -85,6 +85,8 @@ impl Staged {
                 }
             }
         }
+
+        plan.presets.write(&self.folder)?;
 
         let state = Arc::new(State::new(View::default()));
         let store = Store::new(state, self.folder.clone(), |_| {});
@@ -165,7 +167,9 @@ impl Staged {
             .collect();
         // Noted first: an area nobody has compared must not count as compared.
         let mut unchecked = unchecked(&self.own);
-        unchecked.extend(names.iter().cloned());
+        // Nobody makes ground where it is the world's own.
+        let is_made = |name: &&String| new.get(name).is_some_and(|area| !area.is_wild());
+        unchecked.extend(names.iter().filter(is_made).cloned());
         if let Err(error) = set_unchecked(&self.own, &unchecked) {
             problems.push(Problem::failed(UNCHECKED, &error));
         }
@@ -174,6 +178,11 @@ impl Staged {
                 let set = |own: &mut AreaSettings| own.clone_from(settings);
                 problems.extend(areas.set_up(&self.own, &name, set));
             }
+        }
+
+        let presets = Presets::written(&self.folder);
+        if presets.iter().next().is_some() {
+            problems.extend(Presets::add(&self.own, &presets));
         }
 
         let folder = self.own.join(&after.paths.schematics);

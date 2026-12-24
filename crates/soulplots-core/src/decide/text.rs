@@ -29,6 +29,7 @@ impl Why {
             Self::Done(_) => Message::new("refused.done"),
             Self::Flag(flag) => Message::new("refused.flag").arg(value(flag.name())),
             Self::Full(flag) => Message::new("refused.full").arg(value(flag.name())),
+            Self::ChunkFull(setting) => Message::new("refused.chunk-full").arg(value(setting)),
             Self::Area => Message::new("refused.area"),
             Self::Border => Message::new("refused.border"),
             Self::Height => Message::new("refused.height"),

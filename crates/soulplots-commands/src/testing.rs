@@ -8,13 +8,14 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use souledit_core::common::biome::BiomeTable;
-use souledit_core::common::state::{DataVersion, StateId, StateInfo, StateTableBuilder};
+use souledit_core::common::state::{DataVersion, Fact, StateId, StateInfo, StateTableBuilder};
 use soulkit::command::caller::Sender;
 use soulkit::config::Section as _;
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulkit::selection::Selection;
 use soulkit::testing::{English, Somebody, folder, type_line};
+use soulplots_core::analysis::Values;
 use soulplots_core::backup::Backup;
 use soulplots_core::blank::Levels;
 use soulplots_core::expiry::{self, Due, Reason};
@@ -345,7 +346,11 @@ impl Town {
             asks: true,
         });
         let due = due.collect();
-        self.state().found = Some(expiry::Found { due, unsure: 2 });
+        self.state().found = Some(expiry::Found {
+            due,
+            unsure: 2,
+            unmeasured: Vec::new(),
+        });
     }
 
     /// The first work has failed.
@@ -571,6 +576,11 @@ impl Server for Town {
             let id = StateId::new(number).unwrap();
             let info = StateInfo {
                 text: name.clone(),
+                facts: name
+                    .ends_with("_sign")
+                    .then_some(Fact::BlockEntity)
+                    .into_iter()
+                    .collect(),
                 ..StateInfo::default()
             };
             builder.add_block(&name, id, id, [info]).unwrap();
@@ -809,6 +819,9 @@ pub fn lines(line: &str, who: &Somebody<SoulPlots>) -> Vec<String> {
         }
         Some(Effect::Biome { answer, .. }) => answer(Some("minecraft:plains".to_owned())),
         Some(Effect::Beings { answer, .. }) => answer(Some([5, 4, 3, 1, 1, 0])),
+        Some(Effect::Measure { spots, answer }) => {
+            answer(spots.into_iter().map(measured).collect())
+        }
         Some(Effect::Menu { title, buttons }) => {
             let buttons = buttons.into_iter().map(|button| {
                 let text = format!("{} {} ", button.item, button.line);
@@ -869,4 +882,14 @@ pub fn goes_to(town: &Town, line: &str, who: &Somebody<SoulPlots>) -> Option<Str
         .flat_map(|x| limits.clone().map(move |z| PlotId::new(x, z)));
     let is_there = |id: &PlotId| crate::arrive::home(area, *id, trip.player) == trip.to;
     ids.find(is_there).map(|id| id.to_string())
+}
+
+/// The farther to the east, the more was built. Nobody can measure plots west of the middle.
+fn measured(spot: Spot) -> Option<Values> {
+    let changes = i64::from(spot.id.x) * 100;
+    let values = Values {
+        means: [changes, 200, 300, 30_000, 250],
+        spreads: [changes / 2, 0, 0, 0, 10],
+    };
+    (spot.id.x >= 0).then_some(values)
 }

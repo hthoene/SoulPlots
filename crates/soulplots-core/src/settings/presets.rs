@@ -4,8 +4,9 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use soulkit::config::{Choice, Decimal, Id, List, Named, Section as _, Text};
+use soulkit::config::{self, Choice, Decimal, Id, List, Named, Section as _, Text};
 use soulkit::files::{self, Problem};
+use soulkit::message::Message;
 use soulkit::settings;
 
 use crate::work::Component;
@@ -54,6 +55,16 @@ settings! {
     }
 }
 
+impl FromIterator<(String, Preset)> for Presets {
+    fn from_iter<I: IntoIterator<Item = (String, Preset)>>(entries: I) -> Self {
+        let mut all = Self::default();
+        for (name, preset) in entries {
+            all.presets.change(&name, |own| *own = preset);
+        }
+        all
+    }
+}
+
 impl Presets {
     /// Reads the file in the plugin's folder, with what is wrong in it. If there is none, one with
     /// an example is written. Touches files.
@@ -80,6 +91,66 @@ impl Presets {
     pub fn find(&self, name: &str) -> Option<(&str, &Preset)> {
         let mut all = self.iter();
         all.find(|(own, _)| own.eq_ignore_ascii_case(name))
+    }
+
+    /// These with others behind them, where the names are free.
+    #[must_use]
+    pub fn with(&self, others: &Self) -> Self {
+        let mut all = self.clone();
+        for (name, preset) in others.iter() {
+            if self.find(name).is_none() {
+                all.presets.change(name, |own| own.clone_from(preset));
+            }
+        }
+        all
+    }
+
+    /// Those somebody has chosen: none if they are the example.
+    #[must_use]
+    pub fn chosen(&self) -> Self {
+        if *self == Self::example() {
+            Self::default()
+        } else {
+            self.clone()
+        }
+    }
+
+    /// Adds entries to the file in the plugin's folder. The example gives way to them. Answers what
+    /// went wrong. Touches files.
+    pub fn add(folder: &Path, others: &Self) -> Vec<Problem> {
+        let (now, problems) = Self::load(folder);
+        if problems.iter().any(|problem| problem.key.is_empty()) {
+            return problems;
+        }
+        let (file, chosen) = (folder.join(FILE), now.chosen());
+        let next = chosen.with(others);
+        let written = if chosen == now {
+            config::change(&file, &now, &next)
+        } else {
+            files::write(&file, next.text().as_bytes()).map(|()| Vec::new())
+        };
+        match written {
+            Ok(left) => left
+                .into_iter()
+                .map(|key| Problem {
+                    key,
+                    ..Problem::of(FILE, Message::new("common.config.no-place"))
+                })
+                .collect(),
+            Err(error) => vec![Problem::failed(FILE, &error)],
+        }
+    }
+
+    /// Writes a file with only these. Touches files.
+    pub fn write(&self, folder: &Path) -> Result<(), Box<Problem>> {
+        let written = files::write(&folder.join(FILE), self.text().as_bytes());
+        written.map_err(|error| Box::new(Problem::failed(FILE, &error)))
+    }
+
+    /// The entries of a file [`write`](Self::write) has made; none without it. Touches files.
+    pub fn written(folder: &Path) -> Self {
+        let text = fs::read_to_string(folder.join(FILE));
+        text.map_or_else(|_| Self::default(), |text| Self::parse(FILE, &text).0)
     }
 
     fn example() -> Self {

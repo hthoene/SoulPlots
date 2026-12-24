@@ -6,7 +6,8 @@ use soulkit::foreign::{Entry, Foreign, Names, Value, values, with};
 use soulkit::message::Message;
 
 use crate::flag::{self, Flag, Reading};
-use crate::settings::{AreaSettings, FILE, Settings};
+use crate::grid::PlotId;
+use crate::settings::{AreaKind, AreaSettings, FILE, Settings, TERRAIN};
 
 /// Nothing to choose here.
 const OURS: &str = "import.setting.always";
@@ -99,8 +100,6 @@ const SETTINGS: Names = Names {
         ("ratings.block-7", "purple_wool", LATER),
         ("ratings.block-8", "magenta_wool", LATER),
         ("teleport.sized-based", "true", OURS),
-        ("chunk-processor.max-tiles", "4096", LATER),
-        ("chunk-processor.max-entities", "512", LATER),
         ("tab-completions.cache-expiration", "15", OURS),
         ("queue.initial-batch-size", "5", BLOCKS),
         ("queue.lighting-mode", "1", BLOCKS),
@@ -142,12 +141,12 @@ const AREA: Names = Names {
     only_main: &[],
 };
 
-/// A rule by which plots expire. What it says about builds means nothing without its threshold.
+/// A rule by which plots expire.
 const EXPIRY: Names = Names {
     renamed: &[],
     others: &[],
     defaults: &[],
-    silent: &["calibration"],
+    silent: &[],
     only_main: &[],
 };
 
@@ -187,34 +186,21 @@ pub(super) fn settings(old: &Foreign, now: &Settings, lost: &mut Vec<Problem>) -
     keep_own(now, &wanted, lost)
 }
 
-/// The rules by which plots expire. One that spares plots much was built on is left out: without
-/// that condition it would delete them.
+/// The rules by which plots expire. What is measured of a plot is not quite the same here, so staff
+/// decide where a rule asks for that.
 fn expiry(old: &Foreign, wanted: &mut Settings, lost: &mut Vec<Problem>) {
     let tasks = old.part("auto-clear");
     for task in tasks.entries() {
         let part = tasks.part(&task.key);
-        let threshold = part.get(&["threshold"]).and_then(Value::text);
-        if threshold.is_some_and(|threshold| threshold != "-1") {
+        let mut rule = part.over(&wanted.auto_clear_defaults, &EXPIRY, lost);
+        if rule.threshold >= 0 {
+            rule.confirmation = true;
             let what = Message::new("import.setting.threshold");
             lost.push(tasks.problem(&task.key, task.line, what));
-            continue;
         }
-        let rule = part.over(&wanted.auto_clear_defaults, &EXPIRY, lost);
         if rule != wanted.auto_clear_defaults {
             wanted.auto_clear.change(&task.key, |own| *own = rule);
         }
-    }
-    let is_left = wanted.auto_clear.iter().next().is_some();
-    if tasks.entries().is_empty() || is_left || !wanted.enabled_components.plot_expiry {
-        return;
-    }
-    let is_default = tasks.entries().iter().any(|task| {
-        let threshold = tasks.part(&task.key);
-        let threshold = threshold.get(&["threshold"]).and_then(Value::text);
-        threshold.is_none_or(|threshold| threshold == "-1")
-    });
-    if !is_default {
-        wanted.enabled_components.plot_expiry = false;
     }
 }
 
@@ -289,18 +275,78 @@ pub fn areas(
         let part = worlds.part(&world.key);
         let kind = part.get(&["generator", "type"]).and_then(Value::text);
         let kind = kind.unwrap_or("NORMAL").to_ascii_uppercase();
-        if kind != "NORMAL" {
-            let what = Message::new("import.area.kind").arg(kind);
-            lost.push(worlds.problem(&world.key, world.line, what));
-            continue;
+        match &*kind {
+            "NORMAL" => {
+                let own = part.without(&["areas", "generator"]);
+                areas.push(OldArea {
+                    name: world.key.clone(),
+                    settings: area(&own, base, reading, lost),
+                });
+            }
+            "PARTIAL" => areas.extend(partial(&world.key, &part, base, reading, lost)),
+            _ => {
+                let what = Message::new("import.area.kind").arg(kind);
+                lost.push(worlds.problem(&world.key, world.line, what));
+            }
         }
-        let own = part.clone().without(&["areas", "generator"]);
-        areas.push(OldArea {
-            name: world.key.clone(),
-            settings: area(&own, base, reading, lost),
-        });
     }
     areas
+}
+
+/// The areas inside of a world. What stands at the world holds for all of them.
+fn partial(
+    world: &str,
+    old: &Foreign,
+    base: &AreaSettings,
+    reading: &Reading<'_>,
+    lost: &mut Vec<Problem>,
+) -> Vec<OldArea> {
+    let mut found = Vec::new();
+    let areas = old.part("areas");
+    if areas.is_empty() {
+        lost.push(old.problem("areas", 0, Message::new("import.area.none")));
+        return found;
+    }
+    // A ground SoulPlots cannot make must not become another one, so it is not read with the others.
+    let terrain = |part: &Foreign| {
+        let terrain = part.get(&["generator", "terrain"]).and_then(Value::text);
+        terrain.map(str::to_owned)
+    };
+    let common = area(&old.clone().without(&["areas"]), base, reading, lost);
+    for entry in areas.entries() {
+        let own = areas.part(&entry.key);
+        let mut leave_out = |what| lost.push(areas.problem(&entry.key, entry.line, what));
+        let Some((name, min, max)) = limits(&entry.key) else {
+            leave_out(Message::new("import.area.name"));
+            continue;
+        };
+        if let Some(terrain) = terrain(&own).or_else(|| terrain(old))
+            && TERRAIN.parse(&terrain).is_err()
+        {
+            leave_out(Message::new("import.area.terrain").arg(terrain));
+            continue;
+        }
+        let mut settings = area(&own, &common, reading, lost);
+        settings.generator.r#type = AreaKind::Partial;
+        (settings.generator.min, settings.generator.max) = (min, max);
+        found.push(OldArea {
+            name: format!("{world}:{name}"),
+            settings,
+        });
+    }
+    found
+}
+
+/// The name of an area inside of a world, with its lowest and its highest plot: `yard-1;1-6;6`. The
+/// numbers can be below 0.
+fn limits(key: &str) -> Option<(&str, PlotId, PlotId)> {
+    // Everything before a `-`, and everything behind it.
+    let split = |text| str::match_indices(text, '-').map(|(at, _)| (&text[..at], &text[at + 1..]));
+    split(key).find_map(|(name, ids)| {
+        let is_name = !name.is_empty() && !name.contains([':', ';']);
+        let mut ends = split(ids).filter(|_| is_name);
+        ends.find_map(|(min, max)| Some((name, PlotId::parse(min)?, PlotId::parse(max)?)))
+    })
 }
 
 /// The settings of one area.
@@ -343,4 +389,25 @@ fn area(
         });
     }
     area
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_area_is_called_with_its_plots() {
+        let id = PlotId::new;
+        for (key, wanted) in [
+            ("yard-1;1-6;6", Some(("yard", id(1, 1), id(6, 6)))),
+            ("yard--3;-2--1;6", Some(("yard", id(-3, -2), id(-1, 6)))),
+            ("my-yard-2-0;0-1;1", Some(("my-yard-2", id(0, 0), id(1, 1)))),
+            ("yard", None),
+            ("yard-1;1", None),
+            ("-1;1-6;6", None),
+            ("a;b-1;1-6;6", None),
+        ] {
+            assert_eq!(limits(key), wanted, "{key}");
+        }
+    }
 }

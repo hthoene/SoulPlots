@@ -33,7 +33,7 @@ const REFUSES: Duration = Duration::from_secs(1);
 /// The server searches boxes up to twice this length.
 const SIDE: i32 = 1024;
 /// Where the game can have blocks at all.
-const HEIGHT: [i32; 2] = [-2032, 2031];
+pub(super) const HEIGHT: [i32; 2] = [-2032, 2031];
 
 pub(super) fn register(handlers: &mut Handlers<'_>) -> Result<()> {
     handlers.add::<EntitySpawn>(Topic::Caps, appear)?;
@@ -66,12 +66,9 @@ fn appear(plugin: &SoulPlots, ctx: &Ctx<'_>, event: &mut EntitySpawnEvent<'_>) {
     }
 }
 
-/// Things a player puts up are refused before they use up the item.
-fn place(plugin: &SoulPlots, ctx: &Ctx<'_>, event: &mut ActionEvent<'_>) {
-    let player = event.other();
-    let Ok(from) = ctx.entity(player).location() else {
-        return;
-    };
+/// Where something a player puts up will stand; `None` if the player is gone.
+pub(super) fn put_up(ctx: &Ctx<'_>, event: &ActionEvent<'_>) -> Option<(WorldHandle, BlockPos)> {
+    let from = ctx.entity(event.other()).location().ok()?;
     let at = event.pos();
     let side = match event.cause() {
         2 => [0, 0, -1],
@@ -80,20 +77,38 @@ fn place(plugin: &SoulPlots, ctx: &Ctx<'_>, event: &mut ActionEvent<'_>) {
         5 => [1, 0, 0],
         _ => [0; 3],
     };
-    let at = BlockPos::new(at.x, at.y, at.z).offset(side);
+    Some((from.world, BlockPos::new(at.x, at.y, at.z).offset(side)))
+}
+
+/// Tells a player that there is no room for what they put up or place.
+pub(super) fn tell(
+    plugin: &SoulPlots,
+    ctx: &Ctx<'_>,
+    (player, action): (Uuid, Action),
+    (world, at): (WorldHandle, BlockPos),
+    why: Why,
+) {
+    let mut case = Case::new(action, What::Nothing);
+    case.subject = Subject::Player(player.to_u128());
+    let refusal = Refusal {
+        world,
+        case: &case,
+        places: &[at],
+        why,
+    };
+    refuse::report(plugin, ctx, &refusal);
+}
+
+/// Things a player puts up are refused before they use up the item.
+fn place(plugin: &SoulPlots, ctx: &Ctx<'_>, event: &mut ActionEvent<'_>) {
+    let Some(there) = put_up(ctx, event) else {
+        return;
+    };
     let harm = plugin.kept().catalog().harm(event.kind());
     let new = (event.entity(), harm);
-    if let Some(why) = full(plugin, ctx, (from.world, at), new, Duration::ZERO) {
+    if let Some(why) = full(plugin, ctx, there, new, Duration::ZERO) {
         event.cancel();
-        let mut case = Case::new(Action::PlaceThing, What::Nothing);
-        case.subject = Subject::Player(player.to_u128());
-        let refusal = Refusal {
-            world: from.world,
-            case: &case,
-            places: &[at],
-            why,
-        };
-        refuse::report(plugin, ctx, &refusal);
+        tell(plugin, ctx, (event.other(), Action::PlaceThing), there, why);
     }
 }
 
@@ -174,7 +189,7 @@ pub fn count(
 }
 
 /// Boxes the server can search, which together make up the whole.
-fn parts(whole: BlockBox) -> impl Iterator<Item = BlockBox> {
+pub(super) fn parts(whole: BlockBox) -> impl Iterator<Item = BlockBox> {
     let (min, max) = (whole.min(), whole.max());
     let steps = |low: i32, high: i32| {
         (low..=high)
@@ -190,7 +205,7 @@ fn parts(whole: BlockBox) -> impl Iterator<Item = BlockBox> {
     })
 }
 
-fn aabb(blocks: &BlockBox) -> Aabb {
+pub(super) fn aabb(blocks: &BlockBox) -> Aabb {
     let corner = |at: BlockPos, more: f64| Vec3 {
         x: f64::from(at.x) + more,
         y: f64::from(at.y) + more,

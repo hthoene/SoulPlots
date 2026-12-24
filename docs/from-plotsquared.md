@@ -41,7 +41,7 @@ If the server is killed in between, nothing is half there: the next start brings
 
 ## The ground
 
-What you and your players have built stays as it is. Only chunks nobody has visited, and plots that are cleared or given up, are made anew, and they have to fit. After the start SoulPlots compares some old roads and walls with what it would make. If they look different, the console says so, and **clearing, giving up, joining, unlinking and moving plots and making roads is refused in this area.** Mostly the settings in `worlds.toml` differ from those the world was made with: mend them and start again. If it is meant to be so, type `/plot import agree <area>`.
+What you and your players have built stays as it is. Areas inside of a world count only where they lie; that world keeps its generator. Only chunks nobody has visited, and plots that are cleared or given up, are made anew, and they have to fit. After the start SoulPlots compares some old roads and walls with what it would make. If they look different, the console says so, and **clearing, giving up, joining, unlinking and moving plots and making roads is refused in this area.** Mostly the settings in `worlds.toml` differ from those the world was made with: mend them and start again. If it is meant to be so, type `/plot import agree <area>`.
 
 ## What is not taken over
 
@@ -49,10 +49,10 @@ What you and your players have built stays as it is. Only chunks nobody has visi
 |---|---|
 | Plots in MySQL | see step 2 |
 | Backups of plots | not there yet; the old folder keeps them |
-| Areas of the types `PARTIAL` and `AUGMENTED`, which lie in ordinary worlds | not there yet; their plots are left out and named |
+| Areas of the type `AUGMENTED`, and `PARTIAL` ones with the terrain `ORE` or `ROAD` | not there yet; their plots are left out and named |
 | `components.yml` | not taken over: describe your blocks in `components.toml` |
 | `templates/` | not there yet |
-| Rules of `auto-clear` with a `threshold` | SoulPlots cannot tell how much was built. Without that condition the rule would clear all old plots, so it is left out |
+| Rules of `auto-clear` with a `threshold` | SoulPlots counts blocks in its own way, so the same number can spare other plots. The rule keeps threshold and weights, but staff are asked about each plot. `/plot debugexec analyze` shows the numbers |
 | Language files | the texts are SoulPlots' own |
 | `user_cache.db` | names come from the server |
 
@@ -77,11 +77,12 @@ Flags SoulPlots does not know, such as those other plugins have added, are kept 
 | `setup`, `area create`, `single`, `list`, `info`, `tp`, `regen` | the same, without a restart |
 | `components`, `music` | the same |
 | `purge`, `reload`, `debugallowunsafe` | the same |
+| `condense` | the same, also for merged plots, and it goes on after a restart |
 | none | `import`, `import areas`, `import agree`: [step by step](#step-by-step) |
 | `debug` | also shows works and what is awake |
 | `database` | `export`, `backup` and `check` instead of `sqlite` and `mysql` |
-| `target`, `condense`, `trim`, `template`, `uuidconvert` | [not there yet](#not-there-yet) |
-| `save`, `load`, `debugexec`, `debugpaste` and other tools of its developers | [left out](#left-out-for-good) |
+| `target`, `trim`, `template`, `uuidconvert` | [not there yet](#not-there-yet) |
+| `save`, `load`, scripts of `debugexec`, `debugpaste` and other tools of its developers | [left out](#left-out-for-good) |
 
 ## Flags
 
@@ -123,7 +124,8 @@ Operators have no permission by themselves, as with PlotSquared. `op-permissions
 | PlotSquared | SoulPlots |
 |---|---|
 | `config/settings.yml` | `config.toml`, with the same sections and names |
-| `config/worlds.yml` | `worlds.toml`, the same. A section needs only what differs from `[area-defaults]` in `config.toml` |
+| `config/worlds.yml` | `worlds.toml`, the same. A section needs only what differs from `[area-defaults]` in `config.toml`. An area inside of a world, `yard-1;1-6;6` below `world`, is `[worlds."world:yard"]` with `generator.min` and `generator.max` |
+| `config/components.yml` | `components.toml`. Each entry gets a name from the one in the menu, with a number in front if the order needs it. Permissions that begin with `plots.` begin with `soulplots.` |
 | `config/storage.yml`, `storage.db`, MySQL | none: plots are in [`plots.log`](for-operators.md#the-plots-plotslog) |
 | `schematics/`, `GEN_ROAD_SCHEMATIC` | the same folder below `plugins/soulplots` |
 | `timeformat.date-format` | `timeformat.time-format` |
@@ -161,7 +163,7 @@ Everything else is meant to work as you know it. If something does not, please [
 | Admins can bring back a deleted plot for 24 hours | `backup.keep-deleted-hours` |
 | `unlink` says how many blocks on the former road will go, and makes a backup | |
 | Expiry leaves out plots whose owner's last visit nobody knows | after moving to another server every plot would count as expired |
-| A mistake in `auto-clear` switches expiry off, and a `threshold` other than -1 is refused | plots would go that were meant to stay |
+| A mistake in `auto-clear` switches expiry off | plots would go that were meant to stay |
 | `ban-deleter` asks staff on entering the plot | a ban can be a mistake and is often lifted |
 | `purge` asks everybody, and leaves merged plots that also belong to somebody else | it is about many plots of others |
 | With prices on and no plugin that keeps money, buying is refused | plots would be free whenever that plugin does not start |
@@ -202,7 +204,8 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 
 | What | State |
 |---|---|
-| `condense`, `template`, `download world`, `uuidconvert`, taking over PlotSquared's backups, limits for each chunk (`chunk-processor`), analysis of plots (`threshold`) | later |
+| `template`, `download world`, `uuidconvert`, taking over PlotSquared's backups | later |
+| `chunk-processor` for edits with SoulEdit | later; until then `max-block-entities` of SoulEdit limits each edit |
 | The settings `worldedit-restrictions`, `per-user-locale` and `default-locale` in `enabled-components`, `always-show-explosions` and `scientific` in `general`, `creature-spawn`, `spawner-spawn` and `cancel-chunk-spawn` in `paper-components` | later. Until then everybody reads the language of their client where there is a file for it |
 | `soulplots.permpack.*` | wait for Soulshale: a permission that is denied cannot be told from one nobody has set |
 | `/plot target` | waits for Soulshale: a compass for a single player |
@@ -218,7 +221,7 @@ What works only in part on the present Soulshale: [known limits](for-operators.m
 |---|---|
 | MySQL | see above |
 | `/plot save`, `/plot load`, `web` | belong to a web interface PlotSquared has given up |
-| `/plot debugexec`, `allcmd`, `addcmd` | run scripts inside of the plugin |
+| `/plot debugexec` with scripts, `allcmd`, `addcmd`, `remove-flag` | run scripts inside of the plugin. `analyze` and `calibrate-analysis` are there |
 | `/plot debugpaste` | sends settings to a foreign server |
 | `debugsavetest`, `debugloadtest`, `debugimportworlds`, `relight`, `toggle debug` | tools for the developers of PlotSquared |
 | Import from PlotMe | PlotSquared has dropped it, too |

@@ -9,7 +9,7 @@ use souledit_core::common::state::StateId;
 use soulkit::pos::{BlockPos, ChunkPos};
 
 use crate::blank::{Blank, Cover};
-use crate::grid::PlotId;
+use crate::grid::{Plan, PlotId};
 use crate::set::{Place, Plots};
 use crate::view::Area;
 
@@ -43,13 +43,24 @@ impl Likeness {
         let step = plots.len().div_ceil(CHUNKS).max(1);
         let claimed = plots.iter().step_by(step).map(|(_, plot)| plot.id());
         // Somebody may have left all plots.
-        let first = (-1..=1).flat_map(|x| (-1..=1).map(move |z| PlotId::new(x, z)));
+        let extent = grid.extent();
+        let from = extent.map_or(PlotId::new(-1, -1), |_| grid.limits().min);
+        let first = (0..3).flat_map(|x| (0..3).map(move |z| PlotId::new(from.x + x, from.z + z)));
         let ids = claimed.chain(first.filter(|id| grid.limits().has(*id)));
+        // The original leaves chunks at the edge of an area inside of a world as they were.
+        let is_inside = |&(x, z): &(i32, i32)| {
+            extent.is_none_or(|Plan { min, max }| {
+                let chunk = ChunkPos::new(x, z).section(0).bounds();
+                let (first, last) = (chunk.min(), chunk.max());
+                min[0] <= first.x && min[1] <= first.z && last.x <= max[0] && last.z <= max[1]
+            })
+        };
         let chunks: BTreeSet<_> = ids
             .map(|id| {
                 let [x, z] = grid.whole_cell(id).min;
                 (x >> 4, z >> 4)
             })
+            .filter(is_inside)
             .take(CHUNKS)
             .collect();
         Self {

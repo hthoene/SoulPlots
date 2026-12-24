@@ -33,6 +33,10 @@ struct Record {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     height: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    radius: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    moved: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     goal: Option<Spot>,
     /// The player's UUID.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -137,6 +141,8 @@ impl Work {
             file: None,
             part: None,
             height: None,
+            radius: None,
+            moved: None,
             goal: self
                 .goal
                 .as_ref()
@@ -166,6 +172,10 @@ impl Work {
             Order::Roads { part, height } => {
                 record.part = Some([part.min[0], part.min[1], part.max[0], part.max[1]]);
                 record.height = Some(*height);
+            }
+            Order::Condense { radius, moved } => {
+                record.radius = Some(*radius);
+                record.moved = Some(*moved);
             }
             _ => {}
         }
@@ -220,6 +230,10 @@ impl Work {
                     height: record.height.unwrap_or_default(),
                 }
             }
+            ("condense", ..) => Order::Condense {
+                radius: record.radius.ok_or_else(|| wrong("condense"))?,
+                moved: record.moved.unwrap_or_default(),
+            },
             (order, ..) => return Err(wrong(order)),
         };
         let by = |text: String| u128::from_str_radix(&text, 16).map_err(|_| wrong(&text));
