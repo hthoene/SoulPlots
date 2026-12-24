@@ -2,6 +2,9 @@
 
 Plots for [Soulshale](https://soulshale.org) servers, as a native plugin written in Rust. It replaces PlotSquared with the commands, flags and settings its users know, and takes over existing plots. It is not connected to PlotSquared or IntellectualSites.
 
+> [!WARNING]
+> **SoulPlots is still very untested, and its further development is not guaranteed.** It was made so that Soulshale servers have a replacement for an important plugin, PlotSquared. If somebody makes a better fork, that fork could become the new standard.
+
 - **Plot worlds** with plots, roads and walls of any size and any blocks, or with roads from a schematic.
 - **Players claim plots,** build alone or with friends, join plots, and keep out whom they do not want.
 - **Flags** say for each plot what strangers may do and what happens there: doors and buttons, fighting, mobs, redstone, fluids, growth, game mode, time, weather, music, greetings and more.
