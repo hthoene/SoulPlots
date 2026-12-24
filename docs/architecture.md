@@ -1,6 +1,6 @@
 # SoulPlots: architecture plan
 
-Basis: the [behaviour specification](specification.md) ("the specification") with the original as observed in its section 26.2, SoulGuard's [architecture plan](https://github.com/hthoene/SoulGuard/blob/main/docs/architecture.md) with the shared protection (its 2.4 to 2.8), SoulKit's [design](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md), and SoulEdit's code. State: 2026-12-23; Soulshale `dev` at `4bfd22bbe`, SoulKit at `123a259`, SoulGuard at `0afddb1`, SoulEdit at `77a5d54`. Code and documentation were read; nothing of SoulPlots was built, run or measured.
+Basis: the [behaviour specification](specification.md) ("the specification") with the original as observed in its section 26.2, SoulGuard's [architecture plan](https://github.com/hthoene/SoulGuard/blob/main/docs/architecture.md) with the shared protection (its 2.4 to 2.8), SoulKit's [design](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md), and SoulEdit's code. State: 2026-12-23; Soulshale `dev` at `4bfd22bbe`, SoulKit at `123a259`, SoulGuard at `0afddb1`, SoulEdit at `77a5d54`. Code and documentation were read; nothing of SoulPlots was built. What Soulshale does with plot worlds was tried with a throwaway plugin on Soulshale beta.38 (13.1).
 
 **Marks**
 
@@ -8,6 +8,7 @@ Basis: the [behaviour specification](specification.md) ("the specification") wit
 |---|---|
 | **[A]** | Assumption or calculated figure, not measured. Section 13 lists those that matter with the package that confirms them. |
 | **[M]** | Measured with SoulEdit on Soulshale beta.37, on a shared machine: processor times are reliable, wall times rough. |
+| **[PL2]** | Seen or measured in the trial, section 13.1. |
 | ***Proposal*** | Not decided yet; the text says what changes if the answer is another one. |
 | **[O1]** … **[O16]** | Follows from this observation of the original, section 26.2 of the specification. |
 | **T1** … | Targets, section 10. |
@@ -282,7 +283,7 @@ Normal case: a plot world with a region of SoulGuard around the spawn, or plots 
 ### 5.1 Permitting and refusing
 
 - Each plugin hears each event itself and answers for itself. **One refusal is enough.** The second one sees that the event is cancelled and is silent, so the player gets one message.
-- **Asked by others** (SoulEdit): Soulshale asks one provider after the other and stops at the first "allowed" or "denied". SoulGuard answers "allowed" where a region permits it. **SoulPlots therefore registers with the highest priority and only ever says "denied" or "no opinion"** (R6). SoulGuard stays below the highest. Otherwise a region over plots would open them for tools.
+- **Asked by others** (SoulEdit): Soulshale asks one provider after the other and stops at the first "allowed" or "denied". SoulGuard answers "allowed" where a region permits it. **SoulPlots therefore registers with the highest priority and only ever says "denied" or "no opinion"** (R6). SoulGuard stays below the highest. Otherwise a region over plots would open them for tools. Tried with two plugins: the highest priority is asked first, the first "allowed" or "denied" ends it, **of equal priorities the one registered last is asked first**, and a provider that panics counts as "denied" **[PL2]**.
 - A work of SoulPlots (clearing, merging) changes blocks inside a region too, as in the original: it is the plot's owner or staff who asked for it.
 
 ### 5.2 Game mode, time and weather: who restores what
@@ -337,8 +338,12 @@ Normal case: a plot world with a region of SoulGuard around the spawn, or plots 
 | **Merged plots** | the works give the joined cells; their former road counts as plot |
 
 - **The generator** registers one name, `soulplots`; the id behind it is the area. Soulshale calls it on many threads with an empty chunk as an array. It reads the present blank ground of the area without a lock; nothing is allocated per chunk.
-- **Contents of road schematics** (signs, chests) need Soulshale's populate step, which costs more. An area takes part in it only if its schematics contain such things. Whether that can be switched on while the world runs is asked in PL2; otherwise they appear from the next start on.
+- **Contents of road schematics** (signs, chests, item frames) are written in the event that reports the chunk as loaded and newly generated (`CHUNK_LOAD` with `generated`), **inside the handler**. That costs nothing measurable, works for pregenerated chunks too, and can be switched on and off while the world runs **[PL2]**. The handler is armed only while a loaded area has such schematics, and leaves at once if the chunk has none.
+  - *Not in a task started from the handler:* a pregenerated chunk may be unloaded again by then; in the trial 50 of 121 stayed empty.
+  - *Not in Soulshale's populate step:* it makes every chunk of the world four to five times as expensive, also those without contents, and is fixed when the world is loaded.
+  - The generator leaves out blocks that need data (chests, signs), and the handler sets block and data together: such a block written by the generator alone never gets its data (gap 9).
 - **Claims are not known to the generator.** The claimed wall top and the sign are written as a small work after the chunk exists. A question to the plots per generated chunk is thus not needed.
+- **Worlds made at run time** stay on disk but are not loaded at the next start: Soulshale lists them nowhere. SoulPlots therefore loads the worlds of `worlds.toml` that it made itself in `enable`, each time. They are ready in the first global phase after the start; the generator's name in the world's own file wins over the one given **[PL2]**. A player who left in a world that is not loaded comes back in the main world at the same coordinates, so a world that cannot be loaded is reported loudly.
 - **An area whose shape cannot be read** gives no generator, and Soulshale does not start the world. So no wrong chunk is ever written.
 - **What shapes the ground cannot change** while the world is loaded, except road schematics, which `createroadschematic` replaces at once.
 - **Bound:** schematics are kept packed; one that takes more than 64 MB is refused with a message.
@@ -555,7 +560,11 @@ flowchart LR
 - **Comments** keep the sender's name as text, because the original stores no UUID.
 - **Everything ends in one new state and one new file.** If anything fails, nothing has changed. The old folder is only read.
 - **Is the grid the same?** Up to 64 saved chunks per area are compared with the blank ground at roads and walls. If they do not fit, the area starts closed for clearing and unlinking until an admin agrees.
-- **The world's generator** is still the old one. Until Soulshale lets us take it over (11, gap 2), the import prints the lines for the settings of each world.
+- **The world's generator** is still the old one. Three cases **[PL2]**:
+  - *No generator is stored in the world's file:* a world that comes straight from Paper. Loading it with `bukkit:PlotSquared` fails, and a failed start stores nothing. SoulPlots loads the world with its own generator, and Soulshale stores that; the admin does nothing. *Tried with a world whose entry was removed, not with a real one from Paper; PL14 repeats it.*
+  - *Another generator is stored:* the import prints one command per world to click, `/soulshale config set worlds.<dimension>.generation.switch true`. After that SoulPlots loads the world with its own generator, **without a restart**, although the command announces one. From then on the new name is stored and the setting can go again. Until Soulshale lets us take it over (11, gap 2), this click stays.
+  - *The main world* cannot be unloaded; it needs the setting with the generator's name and a restart.
+  - Until then a world whose generator is missing is not loaded; the server and its other worlds start.
 - **Speed:** the plan is made in the background; 100,000 plots in below 30 s (T14).
 
 ---
@@ -571,7 +580,7 @@ From section 24.2 of the specification, on the reference machine. All are goals 
 | **T3** Find the plot at a block | below 50 ns with 10 and with 100,000 plots, for blocks around 100 players; below 200 ns for blocks chosen at random in the whole world, where the processor's caches do not help | benchmark |
 | **T4** One question, from the handler's first line to its answer | 0.3 µs on average, 1 µs at most; no memory requested | benchmark with recorded events; counting allocator |
 | **T5** A step inside the same plot | below 30 ns | benchmark |
-| **T6** Generate a chunk of a flat plot world | at most a quarter slower than Soulshale's own flat world; with road schematics at most twice that | server: 4,096 new chunks, both worlds in turn, several times |
+| **T6** Generate a chunk of a flat plot world | at most a quarter slower than Soulshale's own flat world; with road schematics at most twice that. **Trial: about 0.7 of the flat world's processor time, contents included** (13.1) | server: 4,096 new chunks, both worlds in turn, several times |
 | **T7** Clear 42 × 42 | below 1 s, at most 10 ms of a tick | server |
 | **T8** Clear 512 × 512, built up to half its height | below 40 s, the same limit | server, with and without changing light |
 | **T9** Clear a plot nobody has built on | below 0.1 s in loaded chunks | server |
@@ -596,13 +605,15 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | | Gap | Package | Blocks? |
 |---|---|---|---|
 | **1** | `may_area` says that tools ask it | PL17 | no. One sentence in a document, cheap only while that change is still open; so first |
-| **2** | Taking over the generator of an existing world: today only a setting per world, `generation.switch`, does it | PL14 | no: admins add a line per world. The most noticeable step of moving over |
+| **2** | Taking over the generator of an existing world: today only a setting per world, `generation.switch`, does it | PL14 | no: worlds straight from Paper need nothing, others one command to click, no restart (section 9) |
 | **3** | **New: a number for a payment.** A withdrawal can name an id; asking later tells whether it was carried out | PL11 | no: after a crash, money and plot may differ by the last second (7.6) |
 | **4** | Beings that entered another block, in one batch | PL9, PL16 | no: caps are counted again now and then; mobs that got out stay unnoticed |
 | **5** | Deleting chosen chunks of a plugin's world | later | `/plot trim` only |
 | **6** | Marking a chunk as not to be saved | later | `auto-trim` only |
 | **7** | Populators only for chosen worlds | later | augmented worlds would slow down all others |
-| **8** | A generator that is described instead of called, a grid of ready columns the server repeats; possible for WASM, too | WASM | the WASM package only. If T6 is missed because whole chunks go through arrays, this is also the answer for native and moves up |
+| **8** | A generator that is described instead of called, a grid of ready columns the server repeats; possible for WASM, too | WASM | the WASM package only: native meets T6 with arrays **[PL2]** |
+| **9** | **New, a bug:** chests and signs a generator writes in the terrain steps never get their data; the chest cannot be opened or filled | PL13 | no: we set them when the chunk is loaded (section 6) |
+| **10** | **New:** the populate step copies 3 × 3 chunks for every chunk, also where the plugin has nothing to do | none | no: we do not use it |
 
 **Already reported, and what waits for them**
 
@@ -638,7 +649,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | Package | Goal | Needs |
 |---|---|---|
 | **PL1** Foundation | repository as SoulGuard's: conventions, scripts, native package; three crates; versions of SoulKit and SoulEdit compared by the lint; the plugin loads and answers `/plot plugin`; `cargo check` for WASM stays green | P1, E2, K3 |
-| **PL2** Trial | throwaway plugin: speed of a generator (T6), contents and beings on generation, switching that on later; a world made at run time; taking over a world with a foreign generator by its settings; refusing paths; which event a beacon's effect on a player is; order of the two protection providers | nothing |
+| **PL2** Trial, *done (13.1)* | throwaway plugin: speed of a generator (T6), contents and beings on generation, switching that on later; a world made at run time; taking over a world with a foreign generator by its settings; refusing paths; which event a beacon's effect on a player is; order of the two protection providers | nothing |
 | **PL3** Plots and decision | `grid`, `plot`, `flag`, `set`, `view`, `decide`. **The types land first and alone**; PL5 to PL7 build on them | PL1 |
 | **PL4** Blank ground and generator | `blank`, `generator`; a plot world from the settings of `worlds.toml`; without schematics | PL1; PL2 helps |
 | **PL5** Storage and settings | `store`, `settings` with server, area defaults and areas (8.3), prefix and colours, daily copies, closed areas, `reload` | types of PL3, K3 |
@@ -761,18 +772,57 @@ PL1 is short; the types of PL3 land right after it. With fewer developers the or
 
 | Assumption | Matters for | Confirmed by |
 |---|---|---|
-| A generator that fills arrays is quick enough | T6 | PL2; otherwise gap 8 also for native |
-| Contents on generation can be chosen per world, later too | road schematics with signs and chests | PL2; otherwise from the next start on |
 | About 230 bytes per plot | T13 | PL3 |
 | A change of one plot among 100,000 stays below 50 µs | claims, joining | PL3 |
 | Large copies on disk can be read section by section by several jobs | copying and swapping within 64 MB | E2 |
 | The engine's crate can be separated without changing SoulEdit's speed | 2.2 | E2, with SoulEdit's benchmarks before and after |
-| Refusing paths keeps mobs in their plot | specification, 6 | PL2; swimming and flying ones too |
 | Counting again after 30 seconds is exact enough | caps | PL9 |
 | The own event of 5.2 is answered in the same call | both plugins together | G10 |
 | The original leaves no unfinished journal beside `storage.db` after a normal stop | import | PL14 |
 
 None of them changes the structure.
+
+### 13.1 What the trial showed (PL2)
+
+A throwaway plugin on Soulshale beta.38, 2026-12-24, on the shared machine with a load of 60 to 105. Processor time of the whole server for 4,096 new chunks each, ten pairs in alternating order:
+
+| World | Processor time per chunk | Compared with the flat world |
+|---|---|---|
+| Soulshale's flat world, same layers | 1.3 to 2.0 ms | 1 |
+| Ours: plots, roads, walls through arrays | 0.9 to 1.4 ms, 0.05 ms of it in our code | 0.48 to 0.95, lower in each pair |
+| Ours, contents in one chunk of nine, written when the chunk is loaded | 0.9 to 1.2 ms | five pairs: 0.72 to 0.86 |
+| Ours with the populate step doing nothing | 4.1 to 5.1 ms | five pairs: 2.1 to 3.6 |
+| Ours with contents in the populate step | 4.1 to 5.4 ms | five pairs: 2.0 to 3.8 |
+
+| Question | Answer |
+|---|---|
+| **T6** | Met in each pair. Gap 8 is not needed for native. |
+| **Contents and beings on generation** | Possible in both ways. The populate step breaks T6, the event does not (section 6). |
+| **Switching that on later** | The generator is asked for its steps once per loading of the world: with populate only after unloading and loading it, which is refused while players are inside and never possible for the main world. With the event at any time, for chunks generated from then on. |
+| **World made at run time** | There after a restart, chunks, contents and beings included, but only once a plugin or `[extra-worlds]` loads it (section 6). |
+| **Taking over a world** | Without a stored generator at once, otherwise with `generation.switch`, both while the server runs (section 9). |
+| **Beacon** | `BEACON_APPLY_EFFECT`: one event per player and effect, about every four seconds, with beacon, player, strength and duration. Cancelled, the player gets nothing. `BEACON_EFFECT` is the choice in the beacon's menu. |
+| **Two providers** | Highest priority first (5.1). R6 holds. |
+
+**Refusing paths** (`ENTITY_PATHFIND`, target outside the mob's plot): 39 kinds, six mobs each, five minutes of game time, beside the same number without a guard, on open plots without walls. The copper golem stayed inside either way.
+
+| Kinds | Got out, guarded / unguarded |
+|---|---|
+| Walking: cow, camel, fox, villager, wolf, zombie, rabbit, iron golem | 0 / 99 |
+| Spider, goat, frog: they also leap | 19 / 74 |
+| Zombies and spiders chasing a player who stands on the road | 23 / 133, two and a half minutes |
+| Swimming: cod, salmon, tropical fish, pufferfish, tadpole, drowned, turtle | 1 / 212 |
+| Dolphin, axolotl, guardian, nautilus: they drift or rush out | 36 / 301 |
+| Squid, glow squid | 10 / 13, no effect |
+| Flying: bee, parrot, allay, chicken, blaze, breeze | 1 / 330 |
+| Happy ghast | 4 / 42 |
+| Bat, ghast, phantom, vex | 517 / 577, no effect |
+| Enderman | 359 / 371, no effect: it teleports, which is an event of its own |
+| Slime, magma cube: they never plan a path; twelve each, ten minutes | 59 / 54. With `SLIME_PATHFIND` (turned back four blocks before the border) 0 / 64 |
+
+- **Consequence:** refusing paths, with `SLIME_PATHFIND` for slimes, is what `entity-pathing` does by default. It keeps ordinary animals and monsters in, not those that fly or drift freely, and is no wall.
+- **A wall is possible:** cancelling `ENTITY_MOVE` at the border kept every mob in (one enderman teleported). But it comes for each moving mob in each tick, about 120 per tick for 180 mobs, and mobs that want out stay standing at the border. *Proposal:* a setting, off by default, for servers with ghasts or fish on plots, in PL9.
+- **Not tried:** the wither, the ender dragon, mounts with a rider, mobs in flowing water, merged plots that are not a rectangle (a path between two places of the same plot may lead over the road).
 
 ---
 
