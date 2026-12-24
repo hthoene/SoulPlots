@@ -89,9 +89,9 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 
 ### 2.5 Confirming
 
-- These commands ask first, and `/plot confirm` runs them: `clear`, `delete`, `unlink`, `setowner` **[O7]**; also `purge`, `trim`, `condense`, `regenallroads`, `area regen` and `database` **[A]**. A click on the question does the same.
+- These commands ask first, and `/plot confirm` runs them: `clear`, `delete`, `unlink`, `setowner` **[O7]**; also `purge`, `trim`, `condense`, `regenallroads` and `area regen` **[A]**. A click on the question does the same.
 - **Not asked, as in the original:** `claim`, `auto`, `merge` with one's own plots and `buy`, even when they cost money, and `copy`, `move`, `swap`, `set`, `done` **[O7, O12]**. Nothing is lost by them for good: `copy` and `move` need a free goal, `set` makes a backup first (15.3).
-- Whoever has `soulplots.confirm.bypass` is not asked at all. In the original holders of `plots.*` are not asked **[O7]**; the name of the single permission is not documented, so ours is our own. `soulplots.*` contains it.
+- Whoever has `soulplots.confirm.bypass` is not asked at all, except about `purge` (17.1). In the original holders of `plots.*` are not asked **[O7]**; the name of the single permission is not documented, so ours is our own. `soulplots.*` contains it.
 - The question holds for `confirmation.confirmation-timeout-seconds` (20) [S]. One question per player is open; a new one replaces the old one.
 - **The answer runs what was asked:** if the plot changed its owner, was merged or was unlinked in between, the question no longer holds and the player is told so.
 - Another player's consent (merging with a neighbour, 13.1) works the same way: the question goes to the neighbour.
@@ -478,6 +478,7 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 - With `schematic.specify_on_claim` the player may name one of the area's `schematic.schematics`; each needs `soulplots.claim.<schematic>`, or `soulplots.admin.command.schematic`. Without a name and with `schematic.on_claim`, the area's `schematic.file` is pasted [SC]. The plot belongs to the player at once, the schematic follows. If its file is missing or damaged, nothing is claimed.
 - `auto` takes a schematic in the same way, but only for a single plot: several that are joined at once have the size of no schematic, so naming one for them is an error and `schematic.on_claim` does not apply to them **[A]**.
 - Afterwards: the wall's top changes to `wall.block_claimed`, a sign appears (`plot.create_signs`), the player is brought to the plot with `teleport.on-claim` (on), and neighbours with the same owner are joined if `plot.auto_merge` is on, within the limits and for the price of merging [RN 7.0.0].
+- **Joining on claiming** is `/plot merge auto` as a second step, with a payment of its own. It needs `soulplots.merge.<n>` for all of them together, but not `soulplots.merge`, as for a square of `auto`. If limit, money, running work or another plugin is against it, the claim stays and the player reads why. A schematic is laid first, then the roads go. Buying a plot joins nothing **[A]**.
 
 > **`/plot auto [length,width] [schematic]`** (`a`) · `soulplots.auto` · common · player
 
@@ -813,15 +814,23 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 
 > **`/plot purge <key:value …>`** · `soulplots.admin` · rare · any
 
-- `world:`, `area:`, `id:`, `owner:`, `shared:` (a player among the members), `unknown:true` (owner not known), `clear:true` (also clear the ground) [C]. All conditions must hold; at least one is required. Before the confirmation, the number of plots and the first ten are shown.
+- `world:`, `area:`, `id:`, `owner:`, `shared:` (a player among the members), `unknown:true` (owner not known), `clear:true` (also clear the ground) [C]. All conditions must hold, each can stand there once; at least one that leaves out plots is required. Before the confirmation, the number of plots and the first ten are shown.
+- **Everybody is asked,** also with `soulplots.confirm.bypass`: this is about many plots of other players. If other plots fulfil the conditions by the time of the answer, the question comes again.
+- `owner:` and `unknown:true` mean plots of which **all** owners match. A merged plot that belongs to somebody else as well stays, and the answer counts such plots. `unknown:true` means owners whose name the server does not know.
+- Without `clear:true` plots only lose their owner, and what is built on them stays; with it they go as with `/plot delete`. Nobody is paid anything for them **[A]**.
+- All plots change at once and are written down as one step. Their ground follows as works, which go on after a crash. With `backup.automatic-backups` each plot gets a backup first, as with `/plot delete` (15.3). Plots on which work is running and those of closed areas stay, and the answer says so.
 
 ### 17.2 Expiry
 
 - With `enabled-components.plot-expiry` (off). Any number of tasks under `auto-clear.<name>`, each with: `days` (90) since an owner was last online, `worlds`, `skip-account-age-days` (-1), `delete-if-owner-is-unknown` (false), `required-plots` (-1: always; otherwise only while an area has more plots than this, oldest first), `confirmation` (true), `threshold` and `calibration` (17.3) [S].
 - A plot is expired when **all** its owners were away long enough and no flag `keep` holds. Plots of the server never expire. Whether members count is not documented; we do not count them **[A]**.
-- With `confirmation`, staff with `soulplots.admin.command.autoclear` are asked when they enter an expired plot: delete, keep, later. Without it, plots are deleted one after the other, at low priority.
-- **Never on unsure ground:** if the last time online is unknown (data of players lost, first start after moving over), the plot is not expired; the console counts such cases. The original has the setting for unknown names only. Difference, section 25.
-- `ban-deleter` (off): banning a player deletes the player's plots. We ask staff first, whatever `confirmation` says **[A]**.
+- `worlds` takes worlds and areas, `*` means all. `skip-account-age-days` leaves out owners who came for the first time at least so many days ago **[A]**. Without a task of its own, the settings in `auto-clear-defaults` hold for all worlds; with several, a plot that is due by one of them is due.
+- With `confirmation`, staff with `soulplots.admin.command.autoclear` are asked when they enter an expired plot: delete, keep, or later (the flag `keep` for a day). Without it, plots are deleted one after the other, at low priority. If a plot is due by several tasks, it goes by itself as soon as one of them does not want to be asked. A plot that expires gets a backup first, as with `/plot delete` (15.3).
+- **What never expires:** plots of somebody who is online or was within these days, whatever their file says otherwise; plots with `keep`; plots on which work is running; plots of closed areas and of worlds that are not loaded. Before a plot is deleted, its owners are looked up once more.
+- A round looks at all plots in the background: half a minute after the start, then every hour. It reads the data of 50 owners per second and waits while plots are being changed. `/plot list expired` and `/plot debug` say what it has found.
+- **A mistake in `auto-clear` or `auto-clear-defaults` switches expiry off** until it is mended, also when the rest of the file holds: with a wrong number or a mistyped name more would go than was meant.
+- **Never on unsure ground:** if the last time online is unknown (data of players lost, first start after moving over), the plot is not expired; the console counts such cases. The same goes for data that cannot be read. `delete-if-owner-is-unknown` concerns only owners of whom the server has neither data nor a name. Difference, section 25.
+- `ban-deleter` (off): banning a player deletes the player's plots. We ask staff first, whatever `confirmation` says **[A]**, in the same way as about an expired plot. All owners have to be banned; once a ban is lifted, nobody asks any more. The list of bans is read once a minute.
 
 ### 17.3 Analysing plots, *later*
 
@@ -844,15 +853,15 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 
 > **`/plot reload`** (`rl`) · `soulplots.admin.command.reload` · common · any: settings, areas' rules, texts, presets. What shapes the ground cannot change while the world is loaded; the answer names such values.
 >
-> **`/plot debug`** · `soulplots.admin` · rare · any: versions, areas, number of plots, queue, which handlers are awake.
+> **`/plot debug`** · `soulplots.admin` · rare · any: versions, areas, number of plots, works, which handlers are awake, how many plots are due (17.2), and whether everything is saved. The original's second form, which prints a text of its own in the wording of its texts, is left out: it helps only those who translate it.
 >
-> **`/plot debugallowunsafe`** · `soulplots.debugallowunsafe` · rare · player: until switched off, one may act in a plot while work is running on it **[A]**.
+> **`/plot debugallowunsafe`** · `soulplots.debugallowunsafe` · rare · player: until switched off, one may act in a plot while work is running on it **[A]**. It ends with leaving, too.
 >
 > **`/plot database`**: 21.4.
 
 ### 17.7 Clean roads
 
-- `kill-road-mobs`, `kill-road-items`, `kill-road-vehicles` (off), with `kill-owned-road-mobs` and `kill-named-road-mobs` [S]: beings and things on the road are removed. Looked at are only beings that Soulshale moves anyway, twice a second **[A]**.
+- `kill-road-mobs`, `kill-road-items`, `kill-road-vehicles` (off), with `kill-owned-road-mobs` and `kill-named-road-mobs` [S]: beings and things on the road are removed. Looked at is what is within 128 to 256 blocks of a player, every `kill-road-interval-ticks` (10, ours) **[A]**. The second pair includes tamed or leashed mobs and those with a name. Whoever carries a player stays, and so do things that are no animal, villager, monster, item or vehicle, such as armour stands. What lies in a chest boat goes with it.
 - `redstone.disable-unoccupied` (nobody in the plot) and `disable-offline` (no owner or member online) stop redstone there; plots of the server are excepted from the second [RN].
 
 ## 18. Clusters
@@ -862,7 +871,7 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 > **`/plot cluster <list | info | create <name> <X;Z> <X;Z> | delete | resize | invite | kick | leave | helpers <add | remove> | tp | sethome>`** (`clusters`) · `soulplots.cluster.<command>`, others' clusters `.other` · rare · player
 
 - `soulplots.cluster.<n>` limits their number, `.resize.expand`, `.shrink` the direction [C].
-- Rare, but servers with clusters lose the claiming rule if it is missing. Therefore the first version imports clusters, keeps them and **enforces the claiming rule**; managing them follows.
+- Rare, but servers with clusters lose the claiming rule if it is missing. Therefore the first version imports clusters, keeps them and **enforces the claiming rule**; managing them follows. `/plot claim` names the cluster, `/plot auto` passes over its plots. Its owner, helpers and invited players may claim; no permission gets past the rule. `setowner` and buying are not claiming **[A]**.
 
 ## 19. Economy
 
@@ -1020,7 +1029,11 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 3. Start, `/plot import -n`, read the list, `/plot import`, restart.
 4. Change permissions `plots.` to `soulplots.`.
 
-> **`/plot database <export | backup | check>`** (`convert`) · `soulplots.database` · rare · console: takes the place of the original's conversion between SQLite and MySQL.
+> **`/plot database <export | backup | check>`** (`convert`) · `soulplots.database` · rare · console: takes the place of the original's conversion between SQLite and MySQL. None of the three changes a plot, so none asks first.
+  - `export` writes all plots into one readable JSON file in `exports/`.
+  - `backup` puts a copy of `plots.log` as it is now into `copies/`. It stays until somebody deletes it, whatever `storage.daily-copies` says.
+  - `check` reads the file again, compares it with the plots in memory, and reads all copies to their end. It names the first ten differences and changes nothing.
+  - *Left out:* `sqlite`, `mysql` and `import` of the original. There is no database server to convert to or from (21.1), and reading the original's data is `/plot import`.
 
 - `/plot uuidconvert <online | offline>`: *later*, only for servers that change their mode.
 
@@ -1183,6 +1196,10 @@ All of them are measured on a prepared world, together with a number that shows 
 | Deleted plots can be brought back by admins for 24 hours | loss of data |
 | `unlink` names the blocks that will be lost and makes a backup | loss of data |
 | Expiry leaves out plots whose owner's last visit is unknown | loss of data: after moving over, every plot would be affected |
+| A mistake in `auto-clear` switches expiry off, and a `threshold` other than -1 is refused | loss of data: plots would go that were meant to stay |
+| `ban-deleter` asks staff on entering instead of deleting at once | loss of data: a ban can be a mistake and is often lifted |
+| `purge` asks also with `soulplots.confirm.bypass`, and leaves merged plots that belong to somebody else as well | loss of data: many plots of others at once |
+| `database` has `export`, `backup` and `check` instead of `sqlite` and `mysql` | no database server; own storage |
 | Surplus blocks with contents in a chunk are never deleted, only prevented | loss of data |
 | `build.other` and `destroy.other` work without `interact.other` | the original's documentation names it as a trap; nobody can rely on the opposite |
 | Settings files are TOML instead of YAML, with the same names (*Proposal*, decision 9) | as in SoulEdit and SoulGuard; single values can be written back without losing an admin's comments, and mistakes are found with their line |
@@ -1196,7 +1213,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | WorldEdit is not needed | Soulshale; patterns and schematics come from SoulEdit's core |
 | No commands or iterations of WorldEdit forbidden | SoulEdit's own limits do it |
 | `/plot setup` can take all defaults at once | addition, changes nothing else |
-| `/plot import`, `/plot regenallroads stop`, `/plot database export`, `backup`, `check` | additions; moving over |
+| `/plot import`, `/plot regenallroads stop` | additions; moving over |
 | Trees that would cross a border do not grow; compass and trimming come later | Soulshale, until the gaps are closed |
 | Commands with a price are refused while no plugin keeps money | loss of data: plots would be given away because another plugin does not start |
 | Payments are written down first, and open ones named after a crash | loss of data |

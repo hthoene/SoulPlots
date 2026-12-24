@@ -1,5 +1,7 @@
 //! What is remembered of a player as long as they are in the game.
 
+use std::sync::atomic::AtomicBool;
+
 use crate::contract::LastBiome;
 use crate::menu::Shown;
 use crate::travel::Latest;
@@ -16,4 +18,6 @@ pub struct Own {
     pub biome: LastBiome,
     /// The menu they have open.
     pub menu: Shown,
+    /// Whether they may act where work is running, by `/plot debugallowunsafe`.
+    pub is_unsafe: AtomicBool,
 }

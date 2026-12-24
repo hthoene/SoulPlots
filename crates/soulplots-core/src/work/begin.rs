@@ -142,6 +142,19 @@ impl View {
         has_ground: bool,
         by: Option<u128>,
     ) -> Result<WorkNo, WorkError> {
+        self.merge_after(area, joins, has_ground, by, None)
+    }
+
+    /// The same where another work may still be under way. The roads go when that is done, and until
+    /// then its plots stay locked by it.
+    pub fn merge_after(
+        &mut self,
+        area: AreaNo,
+        joins: &[(PlotId, Side)],
+        has_ground: bool,
+        by: Option<u128>,
+        before: Option<WorkNo>,
+    ) -> Result<WorkNo, WorkError> {
         let place = self.open(area)?;
         let mut bases = BTreeMap::new();
         for id in joins.iter().flat_map(|&(id, side)| [id, id.next(side)]) {
@@ -152,7 +165,7 @@ impl View {
         let signs = bases.keys().copied().collect();
         let mut lots: Lots = bases.into_values().flatten().collect();
         lots.sort_unstable_by_key(|lot| lot.0);
-        place.check_idle(&lots)?;
+        place.check_idle_but(&lots, before)?;
         for &(id, side) in joins {
             place.plots.join(id, side)?;
         }
@@ -292,8 +305,17 @@ impl View {
 
 impl Area {
     pub(super) fn check_idle(&self, lots: &[(PlotId, Joins)]) -> Result<(), WorkError> {
+        self.check_idle_but(lots, None)
+    }
+
+    /// The same if one work does not count.
+    fn check_idle_but(
+        &self,
+        lots: &[(PlotId, Joins)],
+        but: Option<WorkNo>,
+    ) -> Result<(), WorkError> {
         let mut busy = lots.iter().filter_map(|lot| self.locks.by(lot.0));
-        busy.next()
+        busy.find(|work| Some(*work) != but)
             .map_or(Ok(()), |work| Err(WorkError::Busy(work)))
     }
 }

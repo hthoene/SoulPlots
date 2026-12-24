@@ -6,7 +6,7 @@ use soulkit::command::{Caller, Fault, Offers, Optional};
 use soulkit::message::Message;
 use soulplots_core::grid::{Limits, PlotId, Side};
 use soulplots_core::plot::Plot;
-use soulplots_core::view::{Area, AreaNo, View};
+use soulplots_core::view::{Area, AreaNo, View, WorkNo};
 
 use super::allowed::{self, Wish};
 use super::done;
@@ -79,7 +79,7 @@ pub const COMMAND: Command = Command::new(&["auto", "a"], "soulplots.auto", |giv
     let limits = allowed::within_border(caller, area)?;
     let seen = call.own();
     // Others may have claimed plots since this line was typed.
-    let spot = choose(&seen.server.newest(), area, size, limits)?;
+    let spot = choose(&seen.server.newest(), area, size, limits, player)?;
     let chosen: Vec<_> = ids(spot.id, size).map(|id| id.to_string()).collect();
     let mut more = vec![("plots", chosen.join(" "))];
     more.extend(schematic.clone().map(|name| ("schematic", name)));
@@ -98,10 +98,11 @@ pub const COMMAND: Command = Command::new(&["auto", "a"], "soulplots.auto", |giv
         caller,
         &wish,
         move |view| {
-            claim(view, spot, size, (player, now_ms))?;
-            schematic::put(view, spot, schematic.as_deref(), asked)
+            let joined = claim(view, spot, size, (player, now_ms))?;
+            let pasted = schematic::put(view, spot, schematic.as_deref(), asked)?;
+            Ok(pasted.or(joined))
         },
-        move |caller, (), more| done(caller, player, spot, cause, more),
+        move |caller, work, more| done(caller, player, (spot, work), cause, more),
     )
 })
 .within(&PLOT)
@@ -130,23 +131,33 @@ fn check(caller: Asker<'_>, Size([x, z]): Size) -> Result<usize, Message> {
 }
 
 /// The next free place that is large enough, by its lowest id.
-fn choose(view: &View, area: AreaNo, size: Size, limits: Limits) -> Result<Spot, Message> {
+fn choose(
+    view: &View,
+    area: AreaNo,
+    size: Size,
+    limits: Limits,
+    player: u128,
+) -> Result<Spot, Message> {
     let found = view.area(area).ok_or_else(access::no_area)?;
     access::is_open(found)?;
-    let is_free = |id: &PlotId| ids(*id, size).all(|id| limits.has(id) && is_free(found, id));
+    // A plot in a cluster is as good as taken for everybody who is not invited.
+    let is_free =
+        |id: PlotId| limits.has(id) && is_free(found, id) && found.closed_to(id, player).is_none();
+    let is_free = |id: &PlotId| ids(*id, size).all(is_free);
     let mut places = found.plots.free_within(limits).take(TRIED);
     let id = places.find(is_free);
     let id = id.ok_or_else(|| Message::new("claim.none-left"))?;
     Ok(Spot { area, id })
 }
 
-/// Claims a place and joins its plots. An error if somebody else was faster.
+/// Claims a place and joins its plots, and answers which work that is. An error if somebody else was
+/// faster.
 fn claim(
     view: &mut View,
     spot: Spot,
     size: Size,
     (player, now_ms): (u128, i64),
-) -> Result<(), Message> {
+) -> Result<Option<WorkNo>, Message> {
     let Spot { area, id } = spot;
     for id in ids(id, size) {
         let plot = Plot::new(id, player, now_ms);
@@ -159,11 +170,13 @@ fn claim(
     };
     let joins = ids(id, size).flat_map(|id| [(id, Side::East), (id, Side::South)]);
     let joins: Vec<_> = joins.filter(|(id, side)| end(*id, *side)).collect();
-    if !joins.is_empty() {
-        let merged = view.merge(area, &joins, true, Some(player));
-        merged.map_err(|why| begin::refused(&why, view, spot))?;
+    if joins.is_empty() {
+        return Ok(None);
     }
-    Ok(())
+    let merged = view.merge(area, &joins, true, Some(player));
+    merged
+        .map(Some)
+        .map_err(|why| begin::refused(&why, view, spot))
 }
 
 /// The plots of a square whose lowest id this is.

@@ -33,6 +33,7 @@ class Schematics(Works):
         self.joining(olga)
         self.stopping(olga)
         olga.leave()
+        self.joined_by_claiming()
         self.killed()
 
     # What stands on the road west of plot 1;1 and on the crossing beside it, and where that is
@@ -194,6 +195,46 @@ class Schematics(Works):
 
     def stopping(self, olga):
         self.types(olga, "regenallroads stop", "No roads are waiting")
+
+    def joined_by_claiming(self):
+        """A plot is claimed with a schematic beside another one of the same owner. The server is killed
+        when both the schematic and joining them are still to come."""
+        settings, log = (self.server.folder / "plugins/soulplots" / name for name in ("worlds.toml", "plots.log"))
+        table = f"[worlds.{WORLD}.plot]\n"
+        settings.write_text(settings.read_text().replace(table, f"{table}auto_merge = true\n"))
+        self.server.ask("plot reload", "Settings and texts are up to date")
+        olga = Player(self.program, self.server, "Olga")
+        self.go(olga, 20, TOP, 20)
+        self.types(olga, "claim", "1;1 is yours now")
+        self.go(olga, 20, TOP, 20 + CELL)
+        self.idle(WORLD, "1;1")
+        start = log.stat().st_size
+        self.types(olga, "claim house", "1;2 is yours now", "consists of 2 plots")
+        end = time.time() + 10
+        while '"order":"merge"' not in log.read_text()[start:]:
+            self.check_time(end, "joining is written down")
+        self.server.kill()
+        self.server.start()
+        self.server.wait_for(f"Loaded world {WORLD}", 20)
+        self.load(0, 3 * CELL)
+        self.idle(WORLD, "1;1")
+        self.server.ask(f"plot {WORLD};1;2 info owner", "Owner: Olga")
+        self.check(self.block(20, TOP, CELL, "air") and self.block(20, GROUND, CELL, "grass_block"), "claimed and killed: the road between the plots is gone")
+        x, z = 12, 12 + CELL
+        is_there = self.block(x, TOP, z, "bricks") and self.passes(f"if data block {x} {TOP + 9} {z} Items[0]")
+        self.check(is_there and self.stands_on_house(x + 2.5, z + 2.5), "and the schematic is there once")
+        self.server.ask(f"plot {WORLD};1;1 delete", "plot confirm")
+        self.server.ask("plot confirm", "is given up")
+        self.until("the road is back after giving up both", f"if block 20 {TOP} {CELL} chest")
+        self.idle(WORLD, "1;1")
+
+    def stands_on_house(self, x, z):
+        return self.count(f"@e[type=armor_stand,x={x},y={TOP + 9},z={z},distance=..0.4]") == 1
+
+    def check_time(self, end, what):
+        if time.time() > end:
+            self.check(False, what)
+        time.sleep(0.01)
 
     def killed(self):
         """While all roads are made anew. Afterwards that goes on by itself."""

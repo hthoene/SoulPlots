@@ -1,6 +1,7 @@
 //! A small server for the tests of the commands: one world with plots, and Anna who types.
 
 use std::collections::BTreeMap;
+use std::io;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use souledit_core::common::biome::BiomeTable;
@@ -11,6 +12,7 @@ use soulkit::pos::BlockPos;
 use soulkit::testing::{English, Somebody, type_line};
 use soulplots_core::backup::Backup;
 use soulplots_core::blank::Levels;
+use soulplots_core::expiry::{self, Due, Reason};
 use soulplots_core::flag::StateTable;
 use soulplots_core::grid::{Grid, Plan, PlotId};
 use soulplots_core::money::{Payment, Price, Prices};
@@ -19,14 +21,15 @@ use soulplots_core::profile::Profile;
 use soulplots_core::schematic::Name;
 use soulplots_core::set::Plots;
 use soulplots_core::settings::Settings;
+use soulplots_core::store::Checked;
 use soulplots_core::view::{Area, AreaNo, Rules, View, WorkNo, WorldKey};
 use soulplots_core::work::{Order, Tables};
 
 use crate::access::Spot;
 use crate::arrive::Trip;
 use crate::{
-    Bank, COMMANDS, Change, Edit, Effect, Export, Found, Renewed, Saved, Schematics, Seen, Server,
-    SoulPlots, Stand, Unpaid,
+    Bank, COMMANDS, Change, Edit, Effect, Export, Found, Renewed, Running, Saved, Schematics, Seen,
+    Server, SoulPlots, Stand, Unpaid,
 };
 
 /// Who types.
@@ -113,6 +116,10 @@ struct State {
     hidden: Option<u128>,
     /// What comes of reading the files again.
     renewed: Renewed,
+    /// What has expired; `None` if nothing can.
+    found: Option<expiry::Found>,
+    checked: Checked,
+    is_unsafe: bool,
     /// Those of every plot.
     backups: Vec<Backup>,
     schematics: Vec<Found>,
@@ -136,6 +143,13 @@ impl Town {
             border: None,
             hidden: None,
             renewed: Renewed::default(),
+            found: None,
+            checked: Checked {
+                plots: 5,
+                copies: 2,
+                ..Checked::default()
+            },
+            is_unsafe: false,
             backups: Vec::new(),
             schematics: Vec::new(),
         })));
@@ -242,6 +256,23 @@ impl Town {
         self.state().renewed = renewed;
     }
 
+    /// These plots have expired, and of two more nobody knows.
+    pub fn finds(&self, plots: &[(i32, i32)]) {
+        let area = self.area();
+        let due = plots.iter().map(|&(x, z)| Due {
+            area,
+            id: PlotId::new(x, z),
+            reason: Reason::Away,
+            asks: true,
+        });
+        let due = due.collect();
+        self.state().found = Some(expiry::Found { due, unsure: 2 });
+    }
+
+    pub fn checks(&self, checked: Checked) {
+        self.state().checked = checked;
+    }
+
     /// From now on each plot has these.
     pub fn backups(&self, backups: Vec<Backup>) {
         self.state().backups = backups;
@@ -270,6 +301,11 @@ impl Town {
             .into_iter()
             .filter_map(|work| state.view.end_work(work));
         done.map(|work| work.order.clone()).collect()
+    }
+
+    /// Ends one work.
+    pub fn end(&self, work: WorkNo) {
+        self.state().view.end_work(work).unwrap();
     }
 
     /// The plot with this id.
@@ -468,6 +504,36 @@ impl Server for Town {
 
     fn has_item(&self, name: &str) -> bool {
         name == "music_disc_cat"
+    }
+
+    fn due(&self) -> Option<Arc<expiry::Found>> {
+        self.state().found.clone().map(Arc::new)
+    }
+
+    fn running(&self) -> Running {
+        Running {
+            works: [1, 2, 3, 4],
+            handlers: vec!["Build".to_owned()],
+            is_saved: true,
+        }
+    }
+
+    fn toggle_unsafe(&self, _: u128) -> bool {
+        let is_unsafe = &mut self.state().is_unsafe;
+        *is_unsafe = !*is_unsafe;
+        *is_unsafe
+    }
+
+    fn export(&self) -> io::Result<String> {
+        Ok("exports/a.json".to_owned())
+    }
+
+    fn back_up(&self) -> io::Result<String> {
+        Ok("copies/a.log".to_owned())
+    }
+
+    fn check(&self) -> io::Result<Checked> {
+        Ok(self.state().checked.clone())
     }
 
     fn now_ms(&self) -> i64 {

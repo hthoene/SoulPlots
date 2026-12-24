@@ -2,6 +2,7 @@
 //! file, its comments, its checks and the defaults come from that.
 
 mod acting;
+mod expiry;
 mod social;
 mod time;
 mod visit;
@@ -11,7 +12,7 @@ mod worlds;
 use std::fs;
 use std::path::Path;
 
-use soulkit::config::{self, ChatStyle, List, Section as _, Switch, Text, Whole};
+use soulkit::config::{self, ChatStyle, List, Named, Section as _, Switch, Text, Whole};
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
 use soulkit::palette::{Color, Palette, Style};
@@ -20,6 +21,7 @@ use soulkit::settings;
 use crate::backup::Limits;
 use crate::blank::Base;
 pub use acting::{EnabledComponents, PaperComponents, Redstone};
+pub use expiry::Expiry;
 pub use social::{AreaEconomy, AreaPrices, Claim, Comments, Done, Ratings};
 pub use time::{TimeFormat, Zone};
 pub use visit::{Chat, Forcefield, Titles};
@@ -62,6 +64,12 @@ settings! {
         schematics: Schematics,
         paths: Paths,
         downloads: Downloads,
+        auto_clear_defaults: Expiry,
+        /// Rules of their own for some worlds, or several for the same: [auto-clear.creative] with
+        /// worlds = ["creative"] and days = 180. A plot expires as soon as one of them says so. What such
+        /// a section does not say is as in [auto-clear-defaults], which holds everywhere as long as there
+        /// is no such section.
+        auto_clear: Named<Expiry> => auto_clear_defaults,
         area_defaults: AreaSettings,
     }
 }
@@ -421,15 +429,36 @@ impl Settings {
     }
 }
 
+/// A mistake in what decides which plots are deleted switches that off: with the default instead,
+/// plots could go that were meant to stay.
+fn without_doubt((mut settings, mut problems): Read) -> Read {
+    let is_about = |problem: &Problem| {
+        let mut parts = problem.key.split('.');
+        let table = parts.next().unwrap_or_default();
+        let is_read = !problem.is_notice();
+        is_read && (table.is_empty() || matches!(table, "auto-clear" | "auto-clear-defaults"))
+    };
+    if settings.enabled_components.plot_expiry && problems.iter().any(is_about) {
+        settings.enabled_components.plot_expiry = false;
+        problems.push(Problem {
+            key: "enabled-components.plot-expiry".to_owned(),
+            ..Problem::of(FILE, Message::new("setup.no-expiry"))
+        });
+    }
+    (settings, problems)
+}
+
+type Read = (Settings, Vec<Problem>);
+
 /// The settings from the plugin's folder; writes the file if there is none. Touches files.
 pub fn load(folder: &Path) -> (Settings, Vec<Problem>) {
-    config::load(&folder.join(FILE), FILE)
+    without_doubt(config::load(&folder.join(FILE), FILE))
 }
 
 /// The same for a file that is there, as somebody has edited it. Adds nothing to it.
 pub fn read(folder: &Path) -> (Settings, Vec<Problem>) {
     match fs::read_to_string(folder.join(FILE)) {
-        Ok(text) => Settings::parse(FILE, &text),
+        Ok(text) => without_doubt(Settings::parse(FILE, &text)),
         Err(error) => (Settings::default(), vec![Problem::failed(FILE, &error)]),
     }
 }
@@ -443,5 +472,27 @@ mod tests {
     #[test]
     fn every_setting_is_explained_and_reads_its_own_default() {
         check_settings::<Settings>();
+    }
+    #[test]
+    fn a_mistake_about_expiry_switches_it_off() {
+        let read = |text: &str| without_doubt(Settings::parse(FILE, text));
+        let on = "enabled-components.plot-expiry = true\n";
+        let (settings, problems) = read(&format!("{on}[auto-clear.a]\ndays = 5"));
+        assert!(settings.enabled_components.plot_expiry, "{problems:?}");
+        assert_eq!(settings.auto_clear.get("a").unwrap().days, 5);
+        for wrong in [
+            "[auto-clear.a]\ndays = \"many\"",
+            "[auto-clear.a]\nday = 400",
+            "[auto-clear-defaults]\nthreshold = 100",
+            "auto-clear = 5",
+            "[auto-clear.a",
+        ] {
+            let (settings, problems) = read(&format!("{on}{wrong}"));
+            let last = problems.last().unwrap();
+            assert!(!settings.enabled_components.plot_expiry, "{wrong}");
+            assert!(problems.len() > 1 || !wrong.ends_with(']'), "{last:?}");
+        }
+        let (settings, _) = read(&format!("{on}[limit]\nmax-plots = 0"));
+        assert!(settings.enabled_components.plot_expiry);
     }
 }

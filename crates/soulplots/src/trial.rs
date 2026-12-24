@@ -10,7 +10,7 @@ use crate::plugin::SoulPlots;
 pub const IS_ON: bool = option_env!("SOULPLOTS_TRIAL").is_some();
 
 /// What an admin would give to everybody, behind `soulplots.`.
-const EVERYBODY: [&str; 62] = [
+const EVERYBODY: [&str; 63] = [
     "use",
     "claim",
     "auto",
@@ -43,6 +43,7 @@ const EVERYBODY: [&str; 62] = [
     "set.flag.use.stone",
     "set.flag.use.#buttons",
     "merge",
+    "merge.*",
     "delete",
     "buy",
     "alias.set",

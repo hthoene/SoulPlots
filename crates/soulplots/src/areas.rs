@@ -8,9 +8,11 @@ use soulplots_core::store::Closed;
 use soulplots_core::view::View;
 
 use crate::contract::Events;
+use crate::expiry::Expiry;
 use crate::files::Files;
 use crate::needs::Handlers;
 use crate::rights::key;
+use crate::roads::Roads;
 use crate::visit::Visits;
 use crate::works::Works;
 
@@ -22,6 +24,8 @@ pub struct Areas {
     handlers: Arc<Handlers>,
     /// Does what changes leave to do on the ground.
     works: Arc<OnceLock<Works>>,
+    /// What runs in the background as long as a setting asks for it.
+    keepers: Arc<OnceLock<(Expiry, Roads)>>,
 }
 
 impl Areas {
@@ -31,6 +35,7 @@ impl Areas {
             files,
             handlers: Arc::new(handlers),
             works: Arc::default(),
+            keepers: Arc::default(),
         }
     }
 
@@ -42,6 +47,11 @@ impl Areas {
     /// From now on these are told of new works.
     pub fn follow_with(&self, works: Works) {
         self.works.get_or_init(|| works);
+    }
+
+    /// From now on these hear of new settings and worlds.
+    pub fn keep_with(&self, expiry: Expiry, roads: Roads) {
+        self.keepers.get_or_init(|| (expiry, roads));
     }
 
     /// From now on players online get what changes around them.
@@ -67,6 +77,11 @@ impl Areas {
     /// What happens on the ground, once that is known.
     pub fn works(&self) -> Option<&Works> {
         self.works.get()
+    }
+
+    /// What the handlers that are awake are for.
+    pub fn awake(&self) -> Vec<String> {
+        self.handlers.awake()
     }
 
     /// All areas as they are now.
@@ -122,6 +137,10 @@ impl Areas {
             view.acting = acting;
             Ok(())
         });
+        if let Some((expiry, roads)) = self.keepers.get() {
+            expiry.follow();
+            roads.follow();
+        }
     }
 
     /// Adds an area with the default settings; see [`Files::set_up`].
@@ -141,6 +160,9 @@ impl Areas {
             view.load(key(world), name);
             Ok(())
         });
+        if let Some((_, roads)) = self.keepers.get() {
+            roads.follow();
+        }
     }
 
     /// The world is not loaded any more, its areas stay.
@@ -152,5 +174,8 @@ impl Areas {
             view.unload(world.index);
             Ok(())
         });
+        if let Some((_, roads)) = self.keepers.get() {
+            roads.follow();
+        }
     }
 }

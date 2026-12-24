@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use souledit_world::{Tables, read_tables};
+use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
 use soulkit_protect::{Follow, State};
@@ -16,7 +17,7 @@ use soulkit_server::{Soon, Texts, Wait};
 use soulplots_commands::{Renewed, Saved};
 use soulplots_core::flag::{Reading, StateTable};
 use soulplots_core::settings::{self, Areas, Settings};
-use soulplots_core::store::{Closed, Plan, Planned, Store};
+use soulplots_core::store::{Checked, Closed, Plan, Planned, Store};
 use soulplots_core::view::View;
 
 /// What has changed is on the disk half a second later.
@@ -166,6 +167,37 @@ impl Files {
             problems.push(Problem::of("plots.log", what.tone(Tone::Quiet)));
         }
         shared.log(&problems);
+    }
+
+    /// Whether nothing waits to be written.
+    pub fn is_saved(&self) -> bool {
+        self.shared.store.is_saved()
+    }
+
+    /// See [`Store::export`].
+    pub fn export(&self) -> io::Result<String> {
+        self.shared.store.export(now_ms())
+    }
+
+    /// See [`Store::back_up`].
+    pub fn back_up(&self) -> io::Result<String> {
+        self.shared.store.back_up(now_ms())
+    }
+
+    /// See [`Store::check`].
+    pub fn check(&self) -> io::Result<Checked> {
+        let reading = Reading {
+            now_ms: now_ms(),
+            states: self.tables().ok().map(|tables| &*tables.states),
+        };
+        self.shared.store.check(&reading)
+    }
+
+    /// Says something on the console.
+    pub fn say(&self, line: Message) {
+        if let Some(texts) = self.shared.texts.get() {
+            texts.send(Sender::Console, vec![line]);
+        }
     }
 
     /// Changes plots and areas; see [`Store::change`]. It is on the disk within a second.

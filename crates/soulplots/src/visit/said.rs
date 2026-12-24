@@ -1,11 +1,12 @@
 //! What players read when they come to another plot, and what its owners learn.
 
 use soulkit::command::players::KnownPlayer;
-use soulkit::message::{Message, Tone};
+use soulkit::message::{Click, Message, Tone};
 use soulkit_protect_server::Follows as _;
 use soulkit_protect_server::movement::Step;
 use soulkit_server::sdk::{Player, Result, Uuid, services};
 use soulkit_server::who;
+use soulplots_core::expiry::Reason;
 use soulplots_core::plot::{Lot, Plot};
 use soulplots_core::profile::Personal;
 use soulplots_core::settings::Settings;
@@ -14,6 +15,9 @@ use soulplots_core::visit::{self, At, COMMENTS, Title, UNSEEN_ENTRY, UNSEEN_EXIT
 
 use super::{Visits, at};
 use crate::nodes;
+
+/// Decides about plots nobody uses any more.
+const STAFF: &str = "soulplots.admin.command.autoclear";
 
 impl Visits {
     /// Says everything that belongs to this step.
@@ -33,6 +37,7 @@ impl Visits {
             line("arrival.farewell", said.farewell),
             line("arrival.greeting", said.greeting),
             self.comments(&view, to, player, &settings),
+            self.expired(&view, to, player),
         ];
         for line in lines.into_iter().flatten() {
             self.notify(player, &line, &settings);
@@ -69,6 +74,43 @@ impl Visits {
             .arg(value(new.to_string()))
             .arg(value("/plot inbox owner"));
         (new > 0 && nodes::may(player, COMMENTS)).then_some(line)
+    }
+
+    /// Asks staff about a plot nobody uses any more.
+    fn expired(&self, view: &View, to: At, player: u128) -> Option<Message> {
+        let here = view.here(to.world, to.block)?;
+        let (area, plot) = plot_at(view, to)?;
+        let reason = self.expiry.reason(view, here.area, plot.id())?;
+        if !nodes::may(player, STAFF) || !self.is_on(player, Personal::ClearConfirmation) {
+            return None;
+        }
+        let key = match reason {
+            Reason::Away => "arrival.expired",
+            Reason::Banned => "arrival.banned",
+        };
+        let choice = |key: &'static str, about: &'static str, command: &str| {
+            let command = format!("/plot {};{} {command}", area.name, plot.id());
+            let part = Message::new(key).tone(Tone::Command);
+            part.click(Click::Run(command)).hover(Message::new(about))
+        };
+        let line = Message::new(key)
+            .arg(name(plot))
+            .arg(choice(
+                "arrival.expired.delete",
+                "arrival.expired.delete-about",
+                "delete",
+            ))
+            .arg(choice(
+                "arrival.expired.keep",
+                "arrival.expired.keep-about",
+                "flag set keep true",
+            ))
+            .arg(choice(
+                "arrival.expired.later",
+                "arrival.expired.later-about",
+                "flag set keep 1d",
+            ));
+        Some(line)
     }
 
     fn tell_owners(&self, plot: &Plot, key: &'static str, player: u128, settings: &Settings) {
