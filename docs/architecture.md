@@ -642,7 +642,7 @@ From section 24.2 of the specification, on the reference machine. What was measu
 | **T12** Claim | answered in the same tick, chunk loaded or not; on disk within 1 s; `/plot auto` with 100,000 plots below 0.1 ms | benchmark; server with 50 bots claiming in chunks that do not exist |
 | **T13** 100,000 plots | below 25 MB; read in below 1 s | counting allocator, benchmark |
 | **T14** Import of 100,000 plots | below 30 s | benchmark with a made-up `storage.db` |
-| **T15** 100 players building, machines and fluids running | tick time with and without SoulPlots differs by less than 1 ms. **Missed on beta.38, 1.2 ms of it in Soulshale** (13.8) | server with bots |
+| **T15** 100 players building, machines and fluids running | tick time with and without SoulPlots differs by less than 1 ms. **Missed on beta.38 and beta.39, 1.2 ms of it in Soulshale** (13.8) | server with bots |
 | **T16** Both plugins, a region over plots | T4 holds for each of the two | benchmark, server |
 
 - **Hot paths** (`grid`, `decide`, `set`, `blank`, the shared handlers): a change states before and after.
@@ -1064,6 +1064,19 @@ The plugin's release build on Soulshale beta.38, 2026-12-24, on the shared machi
 | An explosion of about 1,000 blocks | 471,488 | 1,172,294 |
 
 SoulPlots needs beside SoulGuard as much for pistons and water as alone (13.4). Instructions say nothing about the 0.3 µs of T4 by themselves; the times are to be taken on a quiet machine.
+
+**Again on beta.39,** the same day, with the release build of 0.1.0, load 23 to 102. What the table above calls met is met and what it calls missed is missed; what differs or matters:
+
+| | beta.39 | Load |
+|---|---|---|
+| **T1** No area | no instruction in 1,200 ticks; 1.75 MB | 67 to 102 |
+| **T2** 100,000 plots, nobody online | 108 instructions per tick | 72 |
+| **T7**, **T9** Clear 42 × 42; a plot nobody has built on | 0.52 to 0.88 s; 0.70 to 0.89 s | 38 |
+| **T8** Clear 519 × 519 up to y 128, three times | 15.0, 18.5 and 34.3 s; whole ticks of 16 to 17 ms in the median, 41 to 186 ms at P99; the server grew by at most 116 MiB per run | 73 to 89 |
+| **T10** Merge two; unlink them; swap two | 0.25 to 0.40 s; 0.75 to 1.06 s; 1.74 s in the median, 2.09 s at most | 37 to 45 |
+| **T14** Import of 100,000 plots | 1.6 s; the start that takes them over 2.3 s | 75 |
+| **T15** Processor time of the thread that ticks | 0.44 ms without the plugin, +1.25 ms with no area, +1.71 ms on plots; a tick is 2.05 ms longer in the median | 39 |
+| **T16** Instructions of a hopper, a piston, water | SoulPlots 2,495, 1,604 and 1,389; SoulGuard 8,834, 6,450 and 1,711 | 23 to 25 |
 
 ---
 
