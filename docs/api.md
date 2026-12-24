@@ -1,0 +1,287 @@
+<!-- Written from the code by a test, see its end for how. Do not edit. -->
+
+# The interface of SoulPlots
+
+What other plugins can do with SoulPlots, for authors in any language. Plugins in Rust use the crate `soulplots-api`, whose documentation has an example; `examples/market` is a whole plugin. What works without these functions, such as asking whether a player may build, is in [SoulPlots for other plugins](for-developers.md).
+
+Version 1.0. A plugin calls the functions of the interface `soulplots` as Soulshale's guide for calls between plugins describes it.
+
+- **A plot is named by `area` and `plot`,** its id such as `3;-2`. Any part of a merged plot stands for the whole, and answers name the lowest one.
+- **Everything answers at once,** from any thread, and what was changed is seen by the next call. Only a claim that costs money ends a moment after the answer, which says so with `paying`.
+- **A refusal** is an answer with the fields `refused` (a word), `text` (one sentence for a log) and sometimes more. Nothing has changed then. `not-found`: there is no such area, plot or flag, or nobody owns the plot that is to be changed. `not-loaded`: the world is not loaded. `closed`: the plots of the area are not read yet or have a mistake. `limit`: more than allowed. `offline`: the player is not in the game. `off`: the operator does not want it. For changes also `refused-by-plugin`: a handler of `soulplots:ask` has cancelled it; `exists`: the plot has an owner, or another plot has the name; `unreadable`: a value cannot be read; `busy`: work is running on the plot; `changed`: somebody else was faster, try again; `no-money`; `not-invited`: the plot lies in a closed cluster; `no-room`: no plot is free; `not-ready`: the server is still reading its blocks; `unfit`: it is not possible there; `failed`: something went wrong on the server.
+- **Unknown fields and wrong values** are mistakes in the calling plugin: the call fails, and its text names the field.
+- **An answer has at most about 512 KiB.** `plots.list` has parts anyway.
+- **A WASM plugin** needs the consent of the operator for the restricted functions: `/wasm grant <plugin> plugins.call.soulplots`.
+- **A handler of `soulplots:ask`** can call the functions that change nothing, to look at the plot in question. Those that change something answer `BUSY` there, because SoulPlots is in the middle of a change. **If SoulPlots is the WASM build, all of them answer `BUSY` in such a handler:** the sandbox lets nobody in a second time. Use what the event says, or what was asked before.
+
+## Questions about a place
+
+### `plots.at`
+
+Which plot a block belongs to. Open: every plugin may call it.
+
+Request:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `world` | a text | not allowed | The id of the world, `minecraft:overworld`. |
+| `at` | a block as `[x, y, z]` |  | One block. |
+| `places` | a list, each a block as `[x, y, z]` |  | Up to 1000 blocks. |
+
+Answer:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `place` | fields |  | With `at`: what is there. Missing outside of all areas. |
+| `place.area` | a text | not allowed | The name of the area. |
+| `place.on` | a word | not allowed | What is there. |
+| `place.plot` | a text |  | The id of the plot, `3;-2`; the same one everywhere in a merged plot. Missing on the road. |
+| `place.owned` | `true` or `false` | not allowed | Whether the plot belongs to somebody, or to the server. |
+| `places` | a list, each fields |  | With `places`: the same for each of the blocks, `null` outside of all areas. |
+| `places[].area` | a text | not allowed | The name of the area. |
+| `places[].on` | a word | not allowed | What is there. |
+| `places[].plot` | a text |  | The id of the plot, `3;-2`; the same one everywhere in a merged plot. Missing on the road. |
+| `places[].owned` | `true` or `false` | not allowed | Whether the plot belongs to somebody, or to the server. |
+
+Words of `place.on`; later versions may have more:
+
+- `plot`: A plot, whether somebody owns it or not. The former road inside of a merged one is part of it.
+- `road`: The road, with walls and crossings.
+
+Words of `places[].on`; later versions may have more:
+
+- `plot`: A plot, whether somebody owns it or not. The former road inside of a merged one is part of it.
+- `road`: The road, with walls and crossings.
+
+### `flags.at`
+
+What flags come to at a place or on a plot. `not-found` if there is no such flag. Open: every plugin may call it.
+
+Request:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `flags` | a list, each a text | not allowed | The names of the flags, such as `pvp`. |
+| `world` | a text |  | The id of the world. |
+| `at` | a block as `[x, y, z]` |  | One block. |
+| `area` | a text |  | The name of the area. |
+| `plot` | a text |  | The id of the plot. It need not have an owner. |
+
+Answer:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `flags` | fields with names of any kind, each a text | not allowed | Each flag by its name, with its value as players type it: that of the plot, or else that of the area, or else the default of the flag. `null` if there is none of them, and everywhere outside of all areas. On roads the settings of the area for roads count. |
+
+## Areas and plots
+
+### `areas.list`
+
+All areas, with their sizes and heights. Restricted.
+
+Request: no fields.
+
+Answer:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `areas` | a list, each fields | not allowed | All of them. |
+| `areas[].area` | a text | not allowed | Its name: that of its world, or `world:name` for one of several there. |
+| `areas[].world` | a text | not allowed | The name of its world. |
+| `areas[].world-id` | a text |  | The id of the world, `minecraft:overworld`, which other functions take. Missing as long as the world is not loaded. |
+| `areas[].kind` | a word | not allowed | What it is in its world. |
+| `areas[].size-x` | a whole number | not allowed | Blocks of a plot in x. |
+| `areas[].size-z` | a whole number | not allowed | Blocks of a plot in z. |
+| `areas[].road` | a whole number | not allowed | Blocks of the road between two plots, walls included. |
+| `areas[].first` | a text | not allowed | The plot with the lowest numbers there can be. |
+| `areas[].last` | a text | not allowed | The plot with the highest numbers there can be. |
+| `areas[].plots` | a whole number | not allowed | How many plots have an owner. A merged one counts once. |
+| `areas[].heights` | fields |  | Heights of its ground. Missing if they are not known. |
+| `areas[].heights.lowest` | a whole number | not allowed | The lowest layer that is not bedrock. |
+| `areas[].heights.floor` | a whole number | not allowed | The floor of the plots. |
+| `areas[].heights.wall` | a whole number | not allowed | The highest layer of the wall without its top. |
+| `areas[].heights.build-from` | a whole number | not allowed | The lowest layer where players may build. |
+| `areas[].heights.build-to` | a whole number | not allowed | The highest layer where players may build. |
+| `areas[].open` | `true` or `false` | not allowed | Whether its plots are known. As long as they are not, everything is refused there. |
+
+Words of `areas[].kind`; later versions may have more:
+
+- `normal`: All of it.
+- `partial`: Some plots in it.
+- `single`: One plot in it, with the ground that was there.
+
+### `plot.get`
+
+A plot with everything it has, also one without an owner. `not-found` if the area has none with this id. Restricted.
+
+Request:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `area` | a text | not allowed | The name of the area, or that of its world if there is no other area. |
+| `plot` | a text | not allowed | The id of the plot or of any part of it. |
+
+Answer:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `area` | a text | not allowed | The name of its area. |
+| `world` | a text | not allowed | The name of its world. |
+| `plot` | a text | not allowed | Its id, `3;-2`; the lowest one of a merged plot. |
+| `plots` | a list, each a text | `[]` | The ids of all its parts. One that is not merged has only itself. |
+| `boxes` | a list, each fields | not allowed | The blocks of each part, in the same order. The event does not say them. |
+| `boxes[].min-x` | a whole number | not allowed | The lowest x. |
+| `boxes[].min-z` | a whole number | not allowed | The lowest z. |
+| `boxes[].max-x` | a whole number | not allowed | The highest x. |
+| `boxes[].max-z` | a whole number | not allowed | The highest z. |
+| `owned` | `true` or `false` | not allowed | Whether it belongs to somebody, or to the server. If not, it has nothing of what follows. |
+| `owners` | a list, each a UUID as text | not allowed | Its owners. A plot of the server has none. |
+| `trusted` | a list, each a UUID as text, or `*` for everybody | `[]` | Who can always build. |
+| `added` | a list, each a UUID as text, or `*` for everybody | `[]` | Who can build while an owner is in the game. |
+| `denied` | a list, each a UUID as text, or `*` for everybody | `[]` | Who has to stay outside. |
+| `claimed` | a whole number |  | When it was claimed, in milliseconds since 1970. |
+| `alias` | a text |  | Its name. |
+| `home` | fields |  | Where one arrives, if somebody has chosen a place. The event does not say yaw and pitch. |
+| `home.x` | a number | not allowed | x, counted from the lowest block of the plot whose id the merged plot has. |
+| `home.y` | a number | not allowed | The height in the world. |
+| `home.z` | a number | not allowed | z, counted like x. |
+| `home.yaw` | a number | not allowed | The direction one looks, in degrees. |
+| `home.pitch` | a number | not allowed | How far down one looks, in degrees. |
+| `ratings` | a whole number | `0` | How many ratings it has. |
+| `flags` | fields with names of any kind, each a text | `{ }` | The flags set on the plot itself: each by its name, with its value as players type it. What they come to with the area says `flags.at`. |
+
+### `plots.list`
+
+The plots that have an owner, in parts, the longest known first. One that is there all the time comes in some part, whatever is claimed or given up meanwhile; one that is merged or taken apart can come twice. Restricted.
+
+Request:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `area` | a text |  | Only those of this area. |
+| `owner` | a UUID as text |  | Only those this player owns or owns a part of. |
+| `member` | a UUID as text |  | Only those this player is trusted on or added to by name. |
+| `after` | a text |  | Where to go on: `next` of the part before. It counts until the plots are read again. |
+| `count` | a whole number | `100` | How many at most, up to 1000. There can be fewer although others follow. |
+| `only` | a list, each a word |  | Only these parts of each plot, besides its place, which saves time. What is left out looks as if the plot had none. Missing: everything. |
+
+Words of `only`; later versions may have more:
+
+- `ground`: `plots` and `boxes`.
+- `owners`: `owners`.
+- `members`: `trusted`, `added` and `denied`.
+- `flags`: `flags`.
+- `rest`: `claimed`, `alias`, `home` and `ratings`.
+
+Answer:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `entries` | a list, each fields | not allowed | The entries. |
+| `entries[].area` | a text | not allowed | The name of its area. |
+| `entries[].world` | a text | not allowed | The name of its world. |
+| `entries[].plot` | a text | not allowed | Its id, `3;-2`; the lowest one of a merged plot. |
+| `entries[].plots` | a list, each a text | `[]` | The ids of all its parts. One that is not merged has only itself. |
+| `entries[].boxes` | a list, each fields | not allowed | The blocks of each part, in the same order. The event does not say them. |
+| `entries[].boxes[].min-x` | a whole number | not allowed | The lowest x. |
+| `entries[].boxes[].min-z` | a whole number | not allowed | The lowest z. |
+| `entries[].boxes[].max-x` | a whole number | not allowed | The highest x. |
+| `entries[].boxes[].max-z` | a whole number | not allowed | The highest z. |
+| `entries[].owned` | `true` or `false` | not allowed | Whether it belongs to somebody, or to the server. If not, it has nothing of what follows. |
+| `entries[].owners` | a list, each a UUID as text | not allowed | Its owners. A plot of the server has none. |
+| `entries[].trusted` | a list, each a UUID as text, or `*` for everybody | `[]` | Who can always build. |
+| `entries[].added` | a list, each a UUID as text, or `*` for everybody | `[]` | Who can build while an owner is in the game. |
+| `entries[].denied` | a list, each a UUID as text, or `*` for everybody | `[]` | Who has to stay outside. |
+| `entries[].claimed` | a whole number |  | When it was claimed, in milliseconds since 1970. |
+| `entries[].alias` | a text |  | Its name. |
+| `entries[].home` | fields |  | Where one arrives, if somebody has chosen a place. The event does not say yaw and pitch. |
+| `entries[].home.x` | a number | not allowed | x, counted from the lowest block of the plot whose id the merged plot has. |
+| `entries[].home.y` | a number | not allowed | The height in the world. |
+| `entries[].home.z` | a number | not allowed | z, counted like x. |
+| `entries[].home.yaw` | a number | not allowed | The direction one looks, in degrees. |
+| `entries[].home.pitch` | a number | not allowed | How far down one looks, in degrees. |
+| `entries[].ratings` | a whole number | `0` | How many ratings it has. |
+| `entries[].flags` | fields with names of any kind, each a text | `{ }` | The flags set on the plot itself: each by its name, with its value as players type it. What they come to with the area says `flags.at`. |
+| `next` | a text |  | Behind which entry the list goes on. Missing in the last part. |
+
+### `player.limit`
+
+How many plots a player has and may have. `offline` if they are not in the game, because the server knows permissions of nobody else. Restricted.
+
+Request:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `player` | a UUID as text | not allowed | Who. They have to be in the game. |
+| `area` | a text | not allowed | The name of the area. |
+
+Answer:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `has` | a whole number | not allowed | How many count for them, in this area or in all of them, as the settings say. Each part of a merged plot counts. |
+| `most` | a whole number |  | How many they may have. Missing without a limit. |
+| `grants` | a whole number | not allowed | How many they can claim beyond that, because somebody has granted them. |
+
+## Changes
+
+### `plot.change`
+
+Changes what a plot has besides its ground, all or nothing. Other plugins are asked about each thing that would be different, with `soulplots:ask`. It counts at once, and the file follows some seconds later. Restricted. It changes something.
+
+Request:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `area` | a text | not allowed | The name of the area. |
+| `plot` | a text | not allowed | The id of the plot or of any part of it. |
+| `flags` | fields with names of any kind, each a text | `{ }` | Values of flags as players type them; `null` takes a flag away. |
+| `remove` | a list, each a UUID as text, or `*` for everybody | `[]` | Who leaves all three lists, before anybody comes into one. Whoever is in none does not matter. |
+| `trust` | a list, each a UUID as text, or `*` for everybody | `[]` | Who can always build from now on. |
+| `add` | a list, each a UUID as text, or `*` for everybody | `[]` | Who can build while an owner is in the game. |
+| `deny` | a list, each a UUID as text, or `*` for everybody | `[]` | Who has to stay outside. Whoever is on the plot is brought away. |
+| `alias` | a text |  | Its name; `null` for none. |
+| `home` | fields |  | Where one arrives; `null` for the usual place. |
+| `home.x` | a number | not allowed | x, counted from the lowest block of the plot whose id the merged plot has. |
+| `home.y` | a number | not allowed | The height in the world. |
+| `home.z` | a number | not allowed | z, counted like x. |
+| `home.yaw` | a number | not allowed | The direction one looks, in degrees. |
+| `home.pitch` | a number | not allowed | How far down one looks, in degrees. |
+| `owner` | a UUID as text |  | Who owns all parts of it from now on. |
+
+Answer:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `differs` | a list, each a text | not allowed | What is different now, by the keys of the event `soulplots:plot`: `owners`, `trusted`, `alias`, `flag.pvp` and so on. Empty if everything was so already. |
+
+### `plot.claim`
+
+Claims a plot for a player as `/plot claim` and `/plot auto` do, with limit and price, but teleports nobody. Restricted. It changes something.
+
+Request:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `player` | a UUID as text | not allowed | Who gets it. |
+| `area` | a text | not allowed | The name of the area. |
+| `plot` | a text |  | The id of the plot, which nobody owns. |
+| `auto` | fields |  | The next free place for so many plots, as `/plot auto` finds it; `{}` for one. Several are joined on their ground afterwards; until `soulplots:ground` tells that this is done, `plot.change` answers `busy`. |
+| `auto.x` | a whole number | `1` | How many in x. |
+| `auto.z` | a whole number | `1` | How many in z. |
+| `free` | `true` or `false` | `false` | Leaves limit and price away. Without it the player has to be in the game. |
+
+Answer:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `plot` | a text | not allowed | The id of the plot, of several the lowest one. |
+| `paying` | `true` or `false` | not allowed | Whether it is being paid right now. A payment is written to the disk first, which no call waits for: limit, money and other plugins have allowed the claim, and a moment later the plot belongs to the player. `soulplots:plot` tells it, and `plot.get` says who owns it. In the rare case that it fails, such as when somebody else is faster, the money is given back. |
+
+## Events
+
+SoulPlots tells `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and `soulplots:crossed` as lines of `key=value`. [SoulPlots for other plugins](for-developers.md#events) describes them.
+
+---
+
+Written with `UPDATE_REFERENCE=1 cargo test --package=soulplots-api reference`.

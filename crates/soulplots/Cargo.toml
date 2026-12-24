@@ -24,9 +24,11 @@ crate-type = ["cdylib"]
 souledit-core.workspace = true
 souledit-world.workspace = true
 soulkit = { workspace = true, features = ["commands", "config"] }
+soulkit-api.workspace = true
 soulkit-protect.workspace = true
 soulkit-protect-server.workspace = true
 soulkit-server.workspace = true
+soulplots-api.workspace = true
 soulplots-commands.workspace = true
 soulplots-core.workspace = true
 

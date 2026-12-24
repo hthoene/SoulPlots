@@ -1165,9 +1165,11 @@ Before and after, where a plugin may refuse the first: claim, automatic claim (a
 - What happened afterwards is told by comparing the plots before and after, so no change can be forgotten, whoever made it.
 - Entering and leaving is told only while another plugin has a handler for it, which Soulshale knows.
 
-### 22.4 Service, *later*
+### 22.4 Functions
 
-Functions that native, WASM and Java plugins call through the server: areas, plot at a place, plots of a player, all data of a plot, claim, clear, set flag, add and remove members, add a flag with type and default; limits given by a plugin follow later [API]. The plan is section 16 of the architecture. The first version already keeps flags in one list with one entry each and passes all changes through one place, so this comes without a rebuild.
+Native, WASM and Java plugins call them through the server [API]: areas, plot at a place, what flags come to, plots of a player, all data of a plot, how many somebody may claim; claim, set flags, name, home and owner, add and remove members. The [reference for authors](api.md) describes them, section 16 of the [architecture plan](architecture.md#16-the-interface-for-other-plugins-pl25) the reasons.
+
+*Later:* clear and the other works on the ground, flags of other plugins with type and default, then limits given by a plugin.
 
 **Java plugins that build on PlotSquared** (HoloPlots, Plot2Dynmap, PlotHider and others) do not find it with SoulPlots. An imitation of its Java interface would be a project of its own (decision 6).
 
@@ -1401,7 +1403,7 @@ Each has its place already and needs no rebuild:
 | What | Why not at once |
 |---|---|
 | Limits per chunk for edits with SoulEdit | SoulEdit has to ask about the block, not only the place |
-| Service and own flags for other plugins | nobody can use it yet |
+| Works on the ground and own flags for other plugins | the functions for reading, claiming and changing plots come first (22.4) |
 | Each plot a world of its own (16.6) | rare; planned, not decided. With many plots it also waits for Soulshale: at most 1,024 different worlds between two starts |
 
 **Waits for Soulshale**

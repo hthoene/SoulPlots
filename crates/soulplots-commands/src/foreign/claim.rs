@@ -9,7 +9,7 @@ use soulplots_core::view::{AreaNo, WorkNo};
 use super::by::{By, Rights, Sent};
 use super::reply::{Refusal, Reply};
 use crate::access::{self, Spot};
-use crate::claim::{self, Getting, Size, Wish};
+use crate::claim::{self, Getting, Limit, Size, Wish};
 use crate::{Asker, merge, pay};
 
 /// A plot for a player.
@@ -32,10 +32,14 @@ pub enum Plots {
     Next(AreaNo, Size),
 }
 
-/// Claims plots as `/plot claim` and `/plot auto` do, for `plugin`, and answers which one, of several
-/// the lowest. Nobody is teleported. If the area joins what is claimed with the plots beside it,
+/// Claims plots as `/plot claim` and `/plot auto` do, for `plugin`, and answers at once which one, of
+/// several the lowest, also if the claim has to wait for the payment. Nobody is teleported. If the area joins what is claimed with the plots beside it,
 /// that happens here as well; whether it does changes nothing about the claim.
-pub fn claim(caller: Asker<'_>, plugin: &Arc<str>, claim: Claim) -> Result<Reply<Spot>, Refusal> {
+pub fn claim(
+    caller: Asker<'_>,
+    plugin: &Arc<str>,
+    claim: Claim,
+) -> Result<(Spot, Reply<Spot>), Refusal> {
     let Claim { player, .. } = claim;
     let by = By {
         plugin: Arc::clone(plugin),
@@ -44,11 +48,7 @@ pub fn claim(caller: Asker<'_>, plugin: &Arc<str>, claim: Claim) -> Result<Reply
     let rights = if claim.is_free {
         Rights::All
     } else {
-        // Of nobody else the server knows how many plots they can have.
-        if !caller.players().iter().any(|online| online.id == player) {
-            return Err(Message::new("claim.offline").into());
-        }
-        Rights::Of(player)
+        of_player(caller, player)?
     };
     let sent = Sent {
         caller,
@@ -59,16 +59,39 @@ pub fn claim(caller: Asker<'_>, plugin: &Arc<str>, claim: Claim) -> Result<Reply
         Plots::At(spot) => {
             let spot = access::spot(&sent, Some(spot))?;
             let (wish, change) = claim::one(&sent, player, spot, None)?;
-            get(&sent, spot, &wish, change)
+            Ok((spot, get(&sent, spot, &wish, change)?))
         }
         Plots::Next(area, size) => {
             if size.0.contains(&0) {
                 return Err(Message::new("claim.not-size").into());
             }
             let (spot, wish, change) = claim::next(&sent, player, area, size, None)?;
-            get(&sent, spot, &wish, change)
+            Ok((spot, get(&sent, spot, &wish, change)?))
         }
     }
+}
+
+/// How many plots a player has in an area and may have there.
+pub fn limit(caller: Asker<'_>, player: u128, area: AreaNo) -> Result<Limit, Refusal> {
+    let by = By {
+        plugin: Arc::default(),
+        player: Some(player),
+    };
+    let sent = Sent {
+        caller,
+        by: &by,
+        rights: of_player(caller, player)?,
+    };
+    Ok(Limit::of(&sent, player, area))
+}
+
+/// Of nobody who is not in the game the server knows how many plots they can have.
+fn of_player(caller: Asker<'_>, player: u128) -> Result<Rights, Message> {
+    let mut online = caller.players().into_iter();
+    let is_online = online.any(|online| online.id == player);
+    is_online
+        .then_some(Rights::Of(player))
+        .ok_or_else(|| Message::new("claim.offline"))
 }
 
 fn get(

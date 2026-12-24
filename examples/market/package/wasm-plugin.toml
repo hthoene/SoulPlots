@@ -1,0 +1,6 @@
+# The manifest of the WASM build. `scripts/package.sh` fills in the version.
+id = "market"
+name = "Market"
+version = "@version@"
+description = "Gives plots to shops. The example of the interface of SoulPlots."
+website = "https://github.com/hthoene/SoulPlots"

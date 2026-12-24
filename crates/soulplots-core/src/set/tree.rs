@@ -69,9 +69,8 @@ impl<T> Tree<T> {
         }
     }
 
-    /// All entries of the leaves there are, with their numbers.
-    pub(super) fn iter(&self) -> impl Iterator<Item = (usize, &T)> {
-        let mut number = 0;
+    /// All entries of the leaves there are from a number on, which is found at once, with theirs.
+    pub(super) fn iter_from(&self, mut number: usize) -> impl Iterator<Item = (usize, &T)> {
         std::iter::from_fn(move || {
             loop {
                 match self.seek(number) {
@@ -253,13 +252,13 @@ mod tests {
                 assert_eq!(value, if at < count { at + 1 } else { 0 });
             }
         }
-        let filled = tree.iter().filter(|(_, value)| **value > 0);
+        let filled = tree.iter_from(0).filter(|(_, value)| **value > 0);
         assert!(filled.map(|(number, _)| number).eq(numbers));
         for number in numbers {
             *tree.entry(number) = 0;
             tree.tidy(number, |&value| value == 0);
         }
-        assert_eq!(tree.iter().count(), 0);
+        assert_eq!(tree.iter_from(0).count(), 0);
         assert_eq!(copies[3].get(16), Some(&3));
     }
 }

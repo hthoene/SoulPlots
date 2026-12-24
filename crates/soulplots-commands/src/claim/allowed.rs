@@ -111,6 +111,31 @@ impl Allowed {
     }
 }
 
+/// How many plots a player has and may have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limit {
+    /// How many count for them.
+    pub has: usize,
+    /// How many they may have; `None` without a limit.
+    pub most: Option<usize>,
+    /// How many they can get beyond that.
+    pub grants: u32,
+}
+
+impl Limit {
+    /// Of a player in an area. The permissions are those of `caller`.
+    pub fn of(caller: Asker<'_>, player: u128, area: AreaNo) -> Self {
+        let seen = caller.own();
+        let allowed = Allowed::new(caller, player);
+        let profile = seen.server.profile(player);
+        Self {
+            has: allowed.has(&seen.view, area),
+            most: allowed.most,
+            grants: profile.map_or(0, |profile| profile.grants),
+        }
+    }
+}
+
 /// Whether a plot that did not count, because it is done, has room again.
 pub fn has_room(caller: Asker<'_>, player: u128, area: AreaNo, lots: usize) -> Result<(), Message> {
     let allowed = Allowed::new(caller, player);

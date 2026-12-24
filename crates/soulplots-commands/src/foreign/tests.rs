@@ -60,7 +60,7 @@ fn asked(
         plots,
         is_free,
     };
-    claim(server, &shop(), wish)
+    claim(server, &shop(), wish).map(|(_, reply)| reply)
 }
 
 fn finish<T>(reply: Result<Reply<T>, Refusal>, server: &Somebody<SoulPlots>) -> Result<T, Word> {
@@ -181,7 +181,8 @@ fn the_next_free_plots_are_claimed_and_joined_with_those_beside_them() {
             plots,
             is_free: true,
         };
-        finish(claim(&server, &shop(), wish), &server)
+        let claimed = claim(&server, &shop(), wish);
+        finish(claimed.map(|(_, reply)| reply), &server)
     };
     let first = next([2, 1]).unwrap().id;
     let size = || town.show(first.x, first.z).unwrap().lots().len();
@@ -365,4 +366,21 @@ fn each_work_begins_as_its_command_does() {
     assert!(town.show(5, 1).unwrap().is_owner(BEN));
     let paste = Deed::Paste(soulplots_core::schematic::Name::parse("house").unwrap());
     assert_eq!(order(1, paste), Err(Word::NotFound));
+}
+
+#[test]
+fn others_learn_how_many_plots_somebody_may_have() {
+    let town = Town::new();
+    town.plot(1, 1, ANNA);
+    town.plot(2, 1, ANNA);
+    permit_plots(&town, ANNA, 5);
+    let told = |player| {
+        let told = limit(&server(&town), player, town.area());
+        told.map_err(|refusal| refusal.word)
+    };
+    let (has, most, grants) = (2, Some(5), 0);
+    assert_eq!(told(ANNA), Ok(Limit { has, most, grants }));
+    // The plugin has every permission, but it is not about the plugin.
+    assert_eq!(told(BEN).map(|limit| limit.most), Ok(Some(0)));
+    assert_eq!(told(CLEO), Err(Word::Offline));
 }

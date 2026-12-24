@@ -7,7 +7,7 @@
 //! |---|---|
 //! | `by` | [`By`]: who calls, in place of a sender |
 //! | `reply` | [`Reply`], and [`Refusal`] with its [`Word`] |
-//! | `claim` | [`claim()`]: a plot for a player |
+//! | `claim` | [`claim()`]: a plot for a player; [`limit()`]: how many they may have |
 //! | `change` | [`change()`]: flags, people, name, home, owner |
 //! | `work` | [`work()`]: an order that changes the ground |
 
@@ -21,10 +21,10 @@ mod work;
 
 pub use by::By;
 pub use change::{Changed, Changes, change};
-pub use claim::{Claim, Plots, claim};
+pub use claim::{Claim, Plots, claim, limit};
 pub use reply::{Job, Refusal, Reply, Word};
 pub use work::{Begun, Deed, work};
 
 /// The arguments of `/plot auto` and `/plot merge`.
-pub use crate::claim::Size;
+pub use crate::claim::{Limit, Size};
 pub use crate::merge::Way;

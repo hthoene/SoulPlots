@@ -1,0 +1,20 @@
+[package]
+name = "market"
+description = "The example of SoulPlots: a plugin that gives plots to shops through its interface."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+soulplots-api.workspace = true
+soulkit = { workspace = true, features = ["commands"] }
+soulkit-server.workspace = true
+
+[lints]
+workspace = true

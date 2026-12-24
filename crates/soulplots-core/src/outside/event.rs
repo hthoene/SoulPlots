@@ -278,16 +278,19 @@ fn data(plot: &Plot, foreign: &ForeignFlags) -> Vec<(String, String)> {
     if ratings > 0 {
         data.push(("ratings".to_owned(), ratings.to_string()));
     }
-    let flags = plot.flags.iter();
-    data.extend(flags.map(|(flag, value)| (format!("flag.{}", flag.name()), value.to_string())));
-    data.extend(plot.foreign().iter().filter_map(|one| {
-        let flag = foreign.find(&one.name).filter(|flag| !flag.is_hidden)?;
-        Some((
-            format!("flag.{}", flag.name),
-            flag.shown(&one.text)?.into_owned(),
-        ))
-    }));
+    let flags = flags(plot, foreign);
+    data.extend(flags.map(|(flag, value)| (format!("flag.{flag}"), value)));
     data
+}
+
+/// The flags set on a plot itself that others are told about, with their values.
+pub fn flags(plot: &Plot, foreign: &ForeignFlags) -> impl Iterator<Item = (String, String)> {
+    let own = plot.flags.iter();
+    let own = own.map(|(flag, value)| (flag.name().to_owned(), value.to_string()));
+    own.chain(plot.foreign().iter().filter_map(|one| {
+        let flag = foreign.find(&one.name).filter(|flag| !flag.is_hidden)?;
+        Some((flag.name.to_string(), flag.shown(&one.text)?.into_owned()))
+    }))
 }
 
 /// The ground is as this work wanted it.

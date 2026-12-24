@@ -1,0 +1,115 @@
+//! What other plugins can do with SoulPlots: the functions that `soulplots-api` describes. Nothing
+//! runs until one of them is called.
+//!
+//! | File | For |
+//! |---|---|
+//! | `here` | what is at a place |
+//! | `list` | areas and plots with everything they have |
+//! | `change` | from what a plugin sends to what the commands do |
+//! | `caller` | the server, as those functions of the commands see it |
+
+mod caller;
+mod change;
+mod here;
+mod list;
+#[cfg(test)]
+mod tests;
+
+use soulkit_api::{Reason, Refused};
+use soulkit_server::api::{Gate, offer};
+use soulkit_server::sdk::prelude::*;
+use soulkit_server::sdk::{Concurrent, World};
+use soulkit_server::worlds;
+use soulplots_api as api;
+use soulplots_commands::foreign::limit;
+use soulplots_commands::{Server as _, access};
+use soulplots_core::grid::PlotId;
+use soulplots_core::settings::Settings;
+use soulplots_core::view::{Area, AreaNo, View, WorldKey};
+
+use crate::files::Files;
+use crate::plugin::SoulPlots;
+use crate::rights::key;
+use caller::Call;
+
+/// Offers the functions. Belongs into `load`.
+pub fn register(load: &mut Load<SoulPlots, Concurrent>, files: &Files) -> Result<()> {
+    let files = files.clone();
+    let gate = Gate::new(
+        move || files.settings(),
+        |settings: &Settings| &settings.api,
+    );
+    offer(load, "soulplots", api::VERSION, &gate)
+        .function(&api::PLOTS_AT, |plugin, _, _, asked| {
+            here::plots_at(&plugin.areas.get(), world(&asked.world)?, &asked)
+        })
+        .function(&api::FLAGS_AT, |plugin, _, _, asked| {
+            let at = asked.world.as_deref().map(world).transpose()?;
+            here::flags_at(&plugin.areas.get(), at, &asked)
+        })
+        .function(&api::AREAS, |plugin, _, _, ()| {
+            let levels = |area| plugin.server.levels(area);
+            let id = |world: WorldKey| worlds::name(world_of(world)).map(|name| name.id);
+            Ok(list::areas(&plugin.areas.get(), &levels, &id))
+        })
+        .function(&api::GET, |plugin, _, _, which| {
+            list::one(&plugin.areas.get(), &which)
+        })
+        .function(&api::LIST, |plugin, _, _, list| {
+            list::some(&plugin.areas.get(), &list)
+        })
+        .function(&api::LIMIT, |plugin, ctx, call, asked| {
+            let caller = Call::new(plugin, Some(ctx), call.caller());
+            let (area, _) = open_area(&caller.view(), &asked.area)?;
+            let limit = limit(&caller, asked.player.to_u128(), area);
+            let limit = limit.map_err(|refusal| caller.refused(&refusal))?;
+            let count = |count| u32::try_from(count).unwrap_or(u32::MAX);
+            let most = limit.most.map(count);
+            Ok(api::Limit::new(count(limit.has), most, limit.grants))
+        })
+        .function(&api::CHANGE, |plugin, ctx, call, change| {
+            change::change(&Call::new(plugin, Some(ctx), call.caller()), change)
+        })
+        .function(&api::CLAIM, |plugin, ctx, call, claim| {
+            change::claim(&Call::new(plugin, Some(ctx), call.caller()), &claim)
+        })
+        .register()?;
+    Ok(())
+}
+
+/// The loaded world with this id.
+fn world(id: &str) -> Result<WorldKey, Refused> {
+    let world = worlds::find(id).map(|world| key(world.0));
+    world.ok_or_else(|| Refused::new(Reason::NotLoaded, format!("the world {id} is not loaded")))
+}
+
+const fn world_of(world: WorldKey) -> World {
+    World(soulkit_server::sdk::WorldHandle {
+        index: world.index,
+        generation: world.generation,
+    })
+}
+
+/// The area with this name, if its plots are known.
+fn open_area<'a>(view: &'a View, name: &str) -> Result<(AreaNo, &'a Area), Refused> {
+    let number = access::find_area(view, name);
+    let area = number.and_then(|number| Some((number, view.area(number)?)));
+    let (number, area) = area.ok_or_else(|| Refused::not_found(&format!("area {name}")))?;
+    is_open(area)?;
+    Ok((number, area))
+}
+
+fn is_open(area: &Area) -> Result<(), Refused> {
+    if area.is_open {
+        return Ok(());
+    }
+    let name = &area.name;
+    let text = format!("the plots of the area {name} are not read yet, or their file is broken");
+    Err(Refused::new(Reason::Closed, text))
+}
+
+/// The id of a plot there can be in an area.
+fn plot_id(area: &Area, text: &str) -> Result<PlotId, Refused> {
+    let id = PlotId::parse(text).filter(|id| area.plots.grid().limits().has(*id));
+    id.ok_or_else(|| Refused::not_found(&format!("plot {text} in the area {}", area.name)))
+}

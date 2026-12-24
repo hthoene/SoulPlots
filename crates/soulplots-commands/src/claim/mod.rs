@@ -11,7 +11,7 @@ use soulplots_core::view::WorkNo;
 use crate::access::{self, Spot};
 use crate::{Asker, Command, Effect, SoulPlots, arrive, look, merge, pay};
 
-pub use allowed::{Getting, Wish, agree, has_room};
+pub use allowed::{Getting, Limit, Wish, agree, has_room};
 pub use auto::{Size, next};
 pub use claim::one;
 

@@ -78,6 +78,13 @@ pub struct Here {
     pub place: Place,
 }
 
+impl AreaNo {
+    /// The number itself. It goes up from area to area.
+    pub const fn number(self) -> u32 {
+        self.0
+    }
+}
+
 /// This area already has the name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NameTaken(pub AreaNo);
