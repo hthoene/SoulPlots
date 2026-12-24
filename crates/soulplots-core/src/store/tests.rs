@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 
+use souledit_core::common::testing::side_by_side;
 use soulkit::testing::{English, Rng, folder};
 use soulkit_protect::State;
 
@@ -90,14 +91,17 @@ impl Trial {
     }
 }
 
+/// The plots of a moment.
+type Saved = Vec<(String, Plot)>;
+
 /// All plots with the names of their areas, whatever their numbers are.
-fn plots(view: &View) -> Vec<(String, Plot)> {
+fn plots(view: &View) -> Saved {
     let all = view.areas().flat_map(|(_, area)| {
         let plots = area.plots.iter();
         plots.map(|(_, plot)| (area.name.to_string(), plot.clone()))
     });
     let mut all: Vec<_> = all.collect();
-    all.sort_by_key(|(area, plot)| (area.clone(), plot.id()));
+    all.sort_by_cached_key(|(area, plot)| (area.clone(), plot.id()));
     all
 }
 
@@ -130,8 +134,8 @@ fn some_change(random: &mut Rng, trial: &Trial) {
 
 #[test]
 fn plots_survive_whenever_the_server_stops() {
-    let folder = folder("store-cut");
-    let trial = open(&folder);
+    let one = folder("store-cut");
+    let trial = open(&one);
     assert_eq!(trial.loaded, Vec::<String>::new());
     let mut random = Rng::new(5);
     // How long the file was with these plots in it.
@@ -141,30 +145,43 @@ fn plots_survive_whenever_the_server_stops() {
             some_change(&mut random, &trial);
         }
         trial.save(0);
-        let len = fs::metadata(file(&folder)).map_or(0, |file| file.len());
+        let len = fs::metadata(file(&one)).map_or(0, |file| file.len());
         states.push((len, plots(&trial.store.get())));
     }
-    let whole = fs::read(file(&folder)).unwrap();
-    for end in 0..=whole.len() {
-        fs::write(file(&folder), &whole[..end]).unwrap();
-        let again = open(&folder);
-        // A line without its end is whole, too.
-        let is_line = end > 0 && end < whole.len() && whole[end] == b'\n';
-        let end = (end + usize::from(is_line)) as u64;
-        let saved = states.iter().rfind(|(len, _)| *len <= end).unwrap();
-        assert_eq!(plots(&again.store.get()), saved.1, "{end}");
-        let is_cut = end != saved.0 && !again.loaded.is_empty();
-        assert_eq!(!again.loaded.is_empty(), is_cut, "{:?}", again.loaded);
-        // And it goes on from there, which one in 37 has to show.
-        if !end.is_multiple_of(37) {
-            continue;
+    let whole = fs::read(file(&one)).unwrap();
+    // Every length, each thread with a folder of its own.
+    side_by_side(0..CUTTERS, |first| {
+        let folder = folder(&format!("store-cut-{first}"));
+        for end in (first..=whole.len()).step_by(CUTTERS) {
+            starts_with_what_was_saved(&folder, &whole, end, &states);
         }
-        again.claim("a", id(-9, -9), 1).unwrap();
-        again.save(0);
-        let last = open(&folder);
-        assert!(last.loaded.is_empty(), "{end} {:?}", last.loaded);
-        assert_eq!(plots(&last.store.get()), plots(&again.store.get()));
+    });
+}
+
+/// How many folders the lengths of a file are shared out to.
+const CUTTERS: usize = 64;
+
+/// Opens the file as it is when the server stops after `end` bytes. `states` are the plots by the
+/// length the file had with them in it.
+fn starts_with_what_was_saved(folder: &Path, whole: &[u8], end: usize, states: &[(u64, Saved)]) {
+    fs::write(file(folder), &whole[..end]).unwrap();
+    let again = open(folder);
+    // A line without its end is whole, too.
+    let is_line = end > 0 && end < whole.len() && whole[end] == b'\n';
+    let end = (end + usize::from(is_line)) as u64;
+    let saved = states.iter().rfind(|(len, _)| *len <= end).unwrap();
+    assert_eq!(plots(&again.store.get()), saved.1, "{end}");
+    let is_cut = end != saved.0 && !again.loaded.is_empty();
+    assert_eq!(!again.loaded.is_empty(), is_cut, "{:?}", again.loaded);
+    // And it goes on from there, which one in 37 has to show.
+    if !end.is_multiple_of(37) {
+        return;
     }
+    again.claim("a", id(-9, -9), 1).unwrap();
+    again.save(0);
+    let last = open(folder);
+    assert!(last.loaded.is_empty(), "{end} {:?}", last.loaded);
+    assert_eq!(plots(&last.store.get()), plots(&again.store.get()));
 }
 
 #[test]

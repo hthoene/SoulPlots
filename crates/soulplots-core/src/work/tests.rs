@@ -14,6 +14,7 @@ use souledit_core::common::nbt::{Compound, EncodedCompound, Tag};
 use souledit_core::common::section::{BlockEntity, SectionContent};
 use souledit_core::common::state::StateId;
 use souledit_core::common::tables::Tables;
+use souledit_core::common::testing::side_by_side;
 use souledit_core::engine::{End, Recorder as _, Summary};
 use souledit_core::op::ColumnOperation as _;
 use souledit_core::sim::{SimClock, SimWorld};
@@ -367,15 +368,15 @@ impl Ground {
 
 #[test]
 fn works_leave_the_ground_the_plots_ask_for() {
-    let mut random = Rng::new(120);
-    for road in [0, 1, 2, 3, 6, 7] {
-        for size in [4, 11] {
-            let mut ground = Ground::new(size, road);
-            for _ in 0..12 {
-                step(&mut ground, &mut random);
-            }
+    let grounds = [0, 1, 2, 3, 6, 7].into_iter();
+    let grounds = grounds.flat_map(|road| [4, 11].map(|size| (size, road)));
+    side_by_side((120..).zip(grounds), |(seed, (size, road))| {
+        let mut random = Rng::new(seed);
+        let mut ground = Ground::new(size, road);
+        for _ in 0..12 {
+            step(&mut ground, &mut random);
         }
-    }
+    });
 }
 
 fn step(ground: &mut Ground, random: &mut Rng) {
