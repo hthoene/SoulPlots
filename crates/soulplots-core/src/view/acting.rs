@@ -169,6 +169,13 @@ impl View {
         here.place != Place::Road && self.here(world, to) != Some(here)
     }
 
+    /// Whether two blocks lie in different plots, or one in a plot and the other on a road or in
+    /// the wilderness.
+    #[inline]
+    pub fn is_apart(&self, world: WorldKey, from: BlockPos, to: BlockPos) -> bool {
+        self.here(world, from) != self.here(world, to)
+    }
+
     /// Whether redstone works there. `is_visited` is asked only if it matters whether a player is
     /// on the plot.
     pub fn has_power(
@@ -203,7 +210,7 @@ fn has_somebody(plot: &Plot, online: &(impl Online + ?Sized)) -> bool {
 mod tests {
     use super::*;
     use crate::flag::Defaults;
-    use crate::grid::{Grid, PlotId};
+    use crate::grid::{Grid, PlotId, Side};
     use crate::set::Plots;
     use crate::view::Area;
     use std::sync::Arc;
@@ -253,6 +260,27 @@ mod tests {
         let rules = &mut view.area_mut(area).unwrap().rules;
         Arc::make_mut(rules).roads = Defaults::new(roads);
         assert_eq!(all(&view, 1, true), [false, false, true]);
+    }
+
+    #[test]
+    fn a_merged_plot_is_not_apart_from_its_former_road() {
+        let mut plots = Plots::new(Grid::new(10, 1, None).unwrap());
+        for x in [1, 2] {
+            plots.insert(Plot::new(PlotId::new(x, 1), 1, 0)).unwrap();
+        }
+        let mut view = View::default();
+        let area = view.insert(Area::new("w", "w", plots)).unwrap();
+        view.load(KEY, "w");
+        let at = |x| BlockPos::new(x, 64, 5);
+        // The road is at 11, the second plot begins behind it.
+        let is_apart = |view: &View| [5, 11, 12].map(|x| view.is_apart(KEY, at(10), at(x)));
+        assert_eq!(is_apart(&view), [false, true, true]);
+        let plots = &mut view.area_mut(area).unwrap().plots;
+        plots.join(PlotId::new(1, 1), Side::East).unwrap();
+        assert_eq!(is_apart(&view), [false; 3]);
+        // Outside of all areas everything is alike.
+        let elsewhere = WorldKey { index: 1, ..KEY };
+        assert!(!view.is_apart(elsewhere, at(5), at(12)));
     }
 
     #[test]

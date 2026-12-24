@@ -172,6 +172,7 @@ mod tests {
         let flags = [
             Topic::Redstone,
             Topic::Physics,
+            Topic::Burst,
             Topic::Drops,
             Topic::InstaBreak,
             Topic::Invincible,
@@ -205,6 +206,7 @@ mod tests {
         plot.flags = Flags::default();
         for flag in [
             flag::DISABLE_PHYSICS,
+            flag::EXPLOSION,
             flag::TILE_DROP,
             flag::INSTABREAK,
             flag::INVINCIBLE,

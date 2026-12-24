@@ -168,7 +168,11 @@ fn owned(
 
 /// Whether a player builds at a height where one may.
 pub(super) fn height(rule: &Rule, case: &Case, rules: &Rules, at: BlockPos) -> Result<(), Why> {
-    if !rule.is_building || !matches!(case.subject, Subject::Player(_)) {
+    // Of bone meal on the ground everything is asked that it could reach, which can lie below the world.
+    if !rule.is_building
+        || case.action == Action::FertilizeGround
+        || !matches!(case.subject, Subject::Player(_))
+    {
         return Ok(());
     }
     if case.action == Action::Break && rules.bedrock.is_some_and(|bedrock| at.y <= bedrock) {

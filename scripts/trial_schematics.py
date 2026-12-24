@@ -252,9 +252,16 @@ class Schematics(Works):
         self.server.ask(f"plot regenallroads {WORLD}", "plot confirm")
         self.server.ask("plot confirm", "are being made anew in")
         near, far = (f"if block {at} {TOP} {at} glowstone" for at in (CELL, FAR))
-        while not self.passes(near):
-            pass
-        is_done = self.passes(far)
+        # Both in the same moment: until a second question is answered, all may be over.
+        is_near = is_done = False
+        while not is_near:
+            start = len(self.server.lines)
+            for condition in (near, far):
+                self.server.say(f"execute in minecraft:{WORLD} {condition}")
+            answers = lambda: [line for line in self.server.lines[start:] if re.search("Test (passed|failed)", line)]
+            while len(answers()) < 2:
+                time.sleep(0.002)
+            is_near, is_done = ("passed" in line for line in answers()[:2])
         self.server.kill()
         self.check(not is_done, "killed while roads are made anew")
         self.server.start()

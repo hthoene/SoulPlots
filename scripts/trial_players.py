@@ -13,8 +13,6 @@ import uuid
 from trial_commands import COMMANDS, PAYING, commands, paying
 from trial_flags import flags
 
-# The player of SoulGuard's tests, built once.
-REV = "8ebfefd6de4cf2aa1827082ad8507297c7538a0d"
 # The ground of the flat world is one below.
 Y = -60
 SECONDS = 20
@@ -38,17 +36,6 @@ PREFIX = "[Plots] "
 ROAD = "This is a road."
 OTHER = "This is somebody else's plot."
 NODES = {"use": "interact", "place": "build", "break": "destroy"}
-
-
-def build_player(root, cache, target):
-    program = cache / f"player-{REV}" / "bin/player"
-    if not program.exists():
-        build = (
-            f"cargo install --debug --locked --root {program.parent.parent} --target-dir {target / 'player'}"
-            f" --git https://github.com/hthoene/SoulGuard --rev {REV} --bin player tester"
-        )
-        subprocess.run(["bash", "-c", f". {root}/scripts/env.sh && {build}"], check=True)
-    return program
 
 
 class Player:

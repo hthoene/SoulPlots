@@ -70,6 +70,8 @@ scripts/server.py run         # a test server with the plugin
 scripts/quick-check.sh        # before every push; needs cargo-deny (cargo install --locked cargo-deny)
 scripts/check.sh              # everything, with both packages
 scripts/server.py test        # both builds on a real server
+scripts/server.py tricks      # the known tricks one by one, on a real server
+scripts/server.py costs       # what plots cost a server
 ```
 
 - [Conventions](docs/CONVENTIONS.md): the rules for code, texts and changes

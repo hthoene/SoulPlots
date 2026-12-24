@@ -361,6 +361,7 @@ fn some_things_nobody_may() {
     assert_eq!(build(&town, -64, Action::Place), Err(Why::Height));
     assert_eq!(build(&town, 321, Action::Place), Err(Why::Height));
     assert_eq!(build(&town, 321, Action::Operate), Ok(()));
+    assert_eq!(build(&town, -66, Action::FertilizeGround), Ok(()));
 
     town.flag(flag::DONE, "5");
     assert_eq!(build(&town, 64, Action::Place), Ok(()));
