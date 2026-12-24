@@ -1476,7 +1476,7 @@ How plots are cleared, deleted, joined and changed. That runs in the background,
 
 ### `[colors]`
 
-The colours of messages: black, dark_blue, dark_green, dark_aqua, dark_red, dark_purple, gold, gray, dark_gray, blue, green, aqua, red, light_purple, yellow, white, any other as "#ffaa00", or "none" for the colour of the message around it. With " bold" behind it the text is bold, such as "red bold".
+The colours of messages: black, dark_blue, dark_green, dark_aqua, dark_red, dark_purple, gold, gray, dark_gray, blue, green, aqua, red, light_purple, yellow, white, any other as "#ffaa00", or "none" for the colour of the message around it. With " bold" behind it the text is bold, such as "red bold". Signs that hang already get another colour when SoulPlots writes them again.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -1489,6 +1489,10 @@ The colours of messages: black, dark_blue, dark_green, dark_aqua, dark_red, dark
 | `command` | `"gold"` | Commands a message offers to type or click. |
 | `heading` | `"gold"` | Titles of lists. |
 | `frame` | `"dark_gray"` | Lines, dashes and brackets of lists and help. "none" leaves out the lines beside a title. |
+| `sign-label` | `"gold"` | On the signs of plots: the words "ID:" and "Owner:". For signs "none" is black. |
+| `sign-id` | `"gray"` | On the signs of plots: the id. |
+| `sign-owner` | `"gray"` | On the signs of plots: the names of the owners. |
+| `sign-claimed` | `"dark_gray"` | On the signs of plots: the last line, "Claimed". |
 
 ### `[storage]`
 

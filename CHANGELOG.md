@@ -10,6 +10,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - `/plot regenallroads` also reaches parts of the world that are not loaded, in both of Soulshale's formats for worlds.
 - Trees and bone meal at an edge grow as far as they may, instead of not at all.
 - **Closed gaps:** sticky pistons pull nothing over the edge of a plot, and grass, vines, sculk and fire do not cross narrow roads. Between two hoppers the one that moves the item is asked, and a crafter that may not fill the container in front of it does not craft.
+- **Signs of plots are coloured** as PlotSquared's are. `colors.sign-label`, `sign-id`, `sign-owner` and `sign-claimed` change that. Signs that hang already follow when SoulPlots writes them again: on a claim, a change of owner, a merge or a clear.
 - Torches and the like stay with `disable-physics`.
 - Schematics, backups and roads of older versions of the game, from Minecraft 1.13 on, are upgraded. `schematics.upgrade-megabytes` limits how large such a file may be.
 - **`enabled-components.plot-crossing-events` is gone:** entering and leaving is told whenever a plugin listens. The line in `config.toml` may stay: it does nothing, and the console notes that.

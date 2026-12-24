@@ -308,7 +308,7 @@ settings! {
     /// The colours of messages: black, dark_blue, dark_green, dark_aqua, dark_red, dark_purple, gold,
     /// gray, dark_gray, blue, green, aqua, red, light_purple, yellow, white, any other as "#ffaa00", or
     /// "none" for the colour of the message around it. With " bold" behind it the text is bold, such as
-    /// "red bold".
+    /// "red bold". Signs that hang already get another colour when SoulPlots writes them again.
     pub struct Colors {
         /// Plain sentences.
         text: Style = Style::of(Color::Gray) => ChatStyle,
@@ -328,6 +328,14 @@ settings! {
         heading: Style = Style::of(Color::Gold) => ChatStyle,
         /// Lines, dashes and brackets of lists and help. "none" leaves out the lines beside a title.
         frame: Style = Style::of(Color::DarkGray) => ChatStyle,
+        /// On the signs of plots: the words "ID:" and "Owner:". For signs "none" is black.
+        sign_label: Style = Style::of(Color::Gold) => ChatStyle,
+        /// On the signs of plots: the id.
+        sign_id: Style = Style::of(Color::Gray) => ChatStyle,
+        /// On the signs of plots: the names of the owners.
+        sign_owner: Style = Style::of(Color::Gray) => ChatStyle,
+        /// On the signs of plots: the last line, "Claimed".
+        sign_claimed: Style = Style::of(Color::DarkGray) => ChatStyle,
     }
 }
 

@@ -156,6 +156,8 @@ class Works:
         self.until("a sign appears", f"if block 3 {TOP} 2 oak_wall_sign")
         text = self.ask(f"data get block 3 {TOP} 2 front_text.messages", "block data|no block entity")
         self.check("1;1" in text and "Olga" in text, f"the sign says whose it is: {text}")
+        colors = re.findall(r'color"?: ?"(\w+)"', text)
+        self.check(sorted(colors) == ["dark_gray", "gold", "gold", "gray", "gray"], f"and is coloured: {colors}")
 
     def fill(self, x, z):
         """Everything that could be left over on a plot that begins here."""
