@@ -62,7 +62,7 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 
 ### 2.1 Names of commands
 
-- One main command, `/plot`, with the aliases `plots`, `p`, `plotsquared`, `p2`, `ps`, `2`, `plotme` [C, O16]. Our own name `/soulplots` is added. `plot2`, `plotz` and `ap` stand only in the original's settings for suggestions [S]; they run nothing there, so we leave them out **[O16]**.
+- One main command, `/plot`, with the aliases `plots` and `p` [C, O16]. Our own name `/soulplots` is added. The original's `plotsquared`, `p2`, `ps`, `2` and `plotme` are left out (section 25). `plot2`, `plotz` and `ap` stand only in the original's settings for suggestions [S]; they run nothing there, so we leave them out **[O16]**.
 - If a plugin that loaded earlier owns one of these names, it keeps it (Soulshale skips the later one), and the console says which.
 - Most subcommands have a second path, and both do the same: `/plot sethome` and `/plot set home`, `/plot setbiome` and `/plot set biome`, `/plot alias set` and `/plot set alias`.
 
@@ -184,7 +184,7 @@ An area with plot size `s` (42) and road width `r` (7) repeats every `s + r` blo
 
 - So an odd road has its extra block on the low side (north and west of the plot). Examples: 42/7 has the plot at 4 to 45 and walls at 3 and 46; 20/6 has it at 3 to 22, walls at 2 and 23. Width 2 is only two walls, width 1 one wall shared by both neighbours, width 0 nothing.
 - **Heights [O1]:** bedrock at -64, `plot.filling` up to 61, `plot.floor` at 62; the wall's body reaches 62, its top lies at 63 (all with the default heights).
-- **The sign** of a claimed plot hangs outside on the north wall at its west end: one block west and two blocks north of the plot's first block, in the layer above the floor (63), facing north **[O1]**.
+- **The sign** of a claimed plot hangs outside on the north wall at its west end: one block west and two blocks north of the plot's first block, in the layer above the floor (63), facing north **[O1]**. Its four lines, on the front only, are `ID: ` in gold with the id in gray, `Owner:` in gold, the owner's name in gray, and `Claimed` in dark gray; nothing is bold and the text does not glow **[O18]**. The colours are settings of ours (`colors.sign-label`, `sign-id`, `sign-owner`, `sign-claimed`).
 - `X` grows to the east, `Z` to the south **[O1]**.
 
 **Finding the plot at a block** is arithmetic plus one look into a table (section 24). It never depends on how many plots exist.
@@ -1184,7 +1184,7 @@ SoulKit is built soon. The first table is what **its design has to allow from th
 | Allowed for from the start | Why |
 |---|---|
 | An optional argument **before** the subcommand, taken only if it fits (`/plot 3;-2 clear`) | nearly every command of SoulPlots; suggestions and help must know it |
-| One root with many names, also a digit (`/2`), and many names per subcommand | 2.1 |
+| One root with many names, and many names per subcommand | 2.1 |
 | Two paths to one subcommand (`sethome`, `set home`) without describing it twice | 2.1 |
 | An argument with several players: commas, `*`, offline names, UUIDs, looked up off the tick, before the command's body runs | 2.4; SoulGuard's owners and members are the same case |
 | **Confirmation** as an outcome of a command: the question, a time limit, a click, and running with the state checked again; also a confirmation **by another player** | 2.5, 13.1 |
@@ -1288,6 +1288,7 @@ All of them are measured on a prepared world, together with a number that shows 
 
 | Difference | Reason |
 |---|---|
+| No `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme` (2.1) | the plugins go by their own names |
 | Permissions `soulplots.*` instead of `plots.*` | own plugin, as with SoulEdit and SoulGuard; a table and one bulk command of the permission plugin help |
 | No MySQL; own storage; the original's data only imported | nothing in the documentation needs a shared database; a server beside the server costs start time and can fail |
 | Unreadable plot data closes the areas instead of showing plots as free | loss of data: strangers could claim and clear |
@@ -1387,6 +1388,7 @@ On 2026-12-23 (O17: 2026-12-24), from outside, with scripted players and by read
 | **O15** | `storage.db`, backups | complete; two tables have swapped names | 21.2 |
 | **O16** | Names of the main command | seven, without `plot2`, `plotz`, `ap` | 2.1 |
 | **O17** | Worlds as plots, on 2026-12-24 | area `*`, a world `X_Z` for each plot, unloaded after 13 to 16 seconds; several commands fail, two end the server | 16.6 |
+| **O18** | Colours of the sign | gold, gray and dark gray, not bold, not glowing; read from the signs in the worlds it saved | 3.2 |
 
 **Not seen** and still assumptions: everything marked **[A]**, the commands for the console in 2.5, sculk sensors, and buckets of strangers.
 

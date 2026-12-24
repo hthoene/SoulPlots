@@ -10,6 +10,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - `/plot regenallroads` also reaches parts of the world that are not loaded, in both of Soulshale's formats for worlds.
 - Trees and bone meal at an edge grow as far as they may, instead of not at all.
 - **Closed gaps:** sticky pistons pull nothing over the edge of a plot, and grass, vines, sculk and fire do not cross narrow roads. Between two hoppers the one that moves the item is asked, and a crafter that may not fill the container in front of it does not craft.
+- **Signs of plots are coloured** as PlotSquared's are. `colors.sign-label`, `sign-id`, `sign-owner` and `sign-claimed` change that. Signs that hang already follow when SoulPlots writes them again: on a claim, a change of owner, a merge or a clear.
 - Torches and the like stay with `disable-physics`.
 - Schematics, backups and roads of older versions of the game, from Minecraft 1.13 on, are upgraded. `schematics.upgrade-megabytes` limits how large such a file may be.
 - **Flags of other plugins:** a plugin can add flags of its own, at any time, which players set and see like all others, with `/plot flag`, `/plot info`, permissions, defaults of an area and placeholders, or hidden ones that only keep something with a plot. Their values stay in the files when the plugin is gone, and count again when it comes back. [How it works](docs/for-developers.md#flags-of-your-own).
@@ -82,7 +83,7 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 
 ### Running a server
 
-- `/plot` is also `/soulplots` and, unless `commands.familiar-names` is false, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2` and `/plotme`. `/plot help` shows what one can do, `/plot plugin` version, build and server.
+- `/plot` is also `/soulplots` and, unless `commands.familiar-names` is false, `/plots` and `/p`. `/plot help` shows what one can do, `/plot plugin` version, build and server.
 - As in PlotSquared, operators have no permission by themselves; `op-permissions = true` changes that.
 - Plots are kept in `plots.log`, where every change is within a second and without the server waiting for it. A damaged file is not touched: all areas are closed, the console names line, reason and the newest copy, and `/plot reload` goes on once it is [mended](docs/for-operators.md#when-the-file-is-damaged). The last seven daily copies stay in `copies/` (`storage.daily-copies`).
 - `/plot reload` reads settings, areas and texts again. If one of the files has a mistake, nothing changes.

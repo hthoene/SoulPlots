@@ -12,7 +12,7 @@ there can be several.
 
 How many plots a player can have, a permission such as `soulplots.plot.5` says.
 
-`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`.
 
 ### `/plot [plot] claim [schematic]`
 
@@ -71,7 +71,7 @@ Lets a player have one plot more than their limit, or shows how many of these ar
 
 Commands that destroy something ask first.
 
-`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`.
 
 ### `/plot [plot] clear`
 
@@ -144,7 +144,7 @@ Agrees to what you were asked last.
 
 The files lie in the folder of the plugin, the settings below `paths` say where.
 
-`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`.
 
 ### `/plot schematic [page]`
 
@@ -200,7 +200,7 @@ Writes a plot into a file to take home: a schematic, or a world for the game.
 
 They have blocks with contents, biomes and beings. How many are kept and how long, the settings below `backup` say.
 
-`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`.
 
 ### `/plot [plot] backup`
 
@@ -235,7 +235,7 @@ Brings back the blocks, biomes and beings of a backup. Members and flags stay as
 
 How many plots a merged one can have, a permission such as `soulplots.merge.4` says.
 
-`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`.
 
 ### `/plot [plot] merge [way] [removes_roads]`
 
@@ -260,7 +260,7 @@ Makes single plots of a merged one again, with the roads between them.
 
 How long each list can be, a permission such as `soulplots.trust.5` says.
 
-`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`.
 
 ### `/plot [plot] trust <players>`
 
@@ -316,7 +316,7 @@ Takes you off somebody else's plot you were added to.
 
 ## Finding and visiting
 
-`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`.
 
 ### `/plot [plot] info [category] [id] [-f]`
 
@@ -403,7 +403,7 @@ Shows version and origin of SoulPlots.
 
 What flags there are, is [below](#flags).
 
-`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`.
 
 ### `/plot flag`
 
@@ -468,7 +468,7 @@ Shows the music discs. The one you click on plays on your plot.
 
 ## Settings of a plot and of a player
 
-`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`.
 
 ### `/plot [plot] alias [what] [name]`
 
@@ -540,7 +540,7 @@ Lets you edit with SoulEdit wherever you may build by hand, too, or no longer.
 
 Whether plots are rated with points or with likes, the section `ratings` of the settings says.
 
-`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`.
 
 ### `/plot [plot] rate [rating]`
 
@@ -594,7 +594,7 @@ Shows what was written about the plot. With delete and a number, or with clear, 
 
 Saved roads are in new chunks at once. Old ones are made anew only by these commands.
 
-`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`.
 
 ### `/plot createroadschematic`
 
@@ -633,7 +633,7 @@ Leaves the roads that are still to be made anew as they are.
 
 A world of plots, or some plots inside of another world.
 
-`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`.
 
 ### `/plot setup [answer]`
 
@@ -720,7 +720,7 @@ Makes the ground of the area you are in anew, if it lies inside of another world
 
 Rectangles of plots in which only their owner, helpers and invited players claim. How many a player can have, a permission such as `soulplots.cluster.2` says.
 
-`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`.
 
 ### `/plot cluster`
 
@@ -836,7 +836,7 @@ Has everybody arrive at the cluster where you stand now. With none they arrive a
 
 ## Administration
 
-`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`.
 
 ### `/plot import [-n] [-f] [folder]`
 
@@ -1287,7 +1287,7 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 
 | Setting | Default | What it does |
 |---|---|---|
-| `familiar-names` | `true` | Whether /plot also answers to the other names players know from elsewhere: /plots, /p, /plotsquared, /p2, /ps, /2 and /plotme. A name another plugin has already taken stays with it. Takes effect after a restart. |
+| `familiar-names` | `true` | Whether /plot also answers to /plots and /p. A name another plugin has already taken stays with it. Takes effect after a restart. |
 
 ### `[enabled-components]`
 
@@ -1476,7 +1476,7 @@ How plots are cleared, deleted, joined and changed. That runs in the background,
 
 ### `[colors]`
 
-The colours of messages: black, dark_blue, dark_green, dark_aqua, dark_red, dark_purple, gold, gray, dark_gray, blue, green, aqua, red, light_purple, yellow, white, any other as "#ffaa00", or "none" for the colour of the message around it. With " bold" behind it the text is bold, such as "red bold".
+The colours of messages: black, dark_blue, dark_green, dark_aqua, dark_red, dark_purple, gold, gray, dark_gray, blue, green, aqua, red, light_purple, yellow, white, any other as "#ffaa00", or "none" for the colour of the message around it. With " bold" behind it the text is bold, such as "red bold". Signs that hang already get another colour when SoulPlots writes them again.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -1489,6 +1489,10 @@ The colours of messages: black, dark_blue, dark_green, dark_aqua, dark_red, dark
 | `command` | `"gold"` | Commands a message offers to type or click. |
 | `heading` | `"gold"` | Titles of lists. |
 | `frame` | `"dark_gray"` | Lines, dashes and brackets of lists and help. "none" leaves out the lines beside a title. |
+| `sign-label` | `"gold"` | On the signs of plots: the words "ID:" and "Owner:". For signs "none" is black. |
+| `sign-id` | `"gray"` | On the signs of plots: the id. |
+| `sign-owner` | `"gray"` | On the signs of plots: the names of the owners. |
+| `sign-claimed` | `"dark_gray"` | On the signs of plots: the last line, "Claimed". |
 
 ### `[storage]`
 

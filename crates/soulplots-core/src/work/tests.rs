@@ -22,6 +22,7 @@ use souledit_core::engine::{End, Recorder as _, Summary};
 use souledit_core::op::ColumnOperation as _;
 use souledit_core::sim::{SimClock, SimWorld};
 use souledit_core::world::{Entity, WorldAccess as _};
+use soulkit::palette::Style;
 use soulkit::pos::{BlockPos, ChunkPos};
 use soulkit::testing::Rng;
 
@@ -203,12 +204,9 @@ impl Ground {
     fn materials<R>(&self, with: impl FnOnce(&Materials<'_>) -> R) -> R {
         let sign = |plot: &Plot| {
             let owner = plot.owners().next().unwrap_or_default();
-            [
-                plot.id().to_string(),
-                owner.to_string(),
-                String::new(),
-                String::new(),
-            ]
+            let line = |text: String| SignLine::new(&text, Style::NONE, "", Style::NONE);
+            let (id, owner) = (line(plot.id().to_string()), line(owner.to_string()));
+            [id, owner, SignLine::default(), SignLine::default()]
         };
         with(&Materials {
             blank: &self.blank,

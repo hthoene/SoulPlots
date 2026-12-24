@@ -182,17 +182,7 @@ pub type Group = command::Group<SoulPlots>;
 
 const OWN_NAMES: usize = 2;
 /// Our own names of the first word, then the familiar ones, which a setting takes away.
-const NAMES: &[&str] = &[
-    "plot",
-    "soulplots",
-    "plots",
-    "p",
-    "plotsquared",
-    "p2",
-    "ps",
-    "2",
-    "plotme",
-];
+const NAMES: &[&str] = &["plot", "soulplots", "plots", "p"];
 
 /// The first word of all commands.
 const PLOT: Group = Group::new(NAMES.split_at(OWN_NAMES).0)
