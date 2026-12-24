@@ -829,6 +829,10 @@ fn a_done_work_is_noted_until_its_chunks_are_saved() {
         changed(&chunks)[0]
     );
     saved(&mut ground, chunks[0], true);
+    // A player has changed something there. A crash must not undo that.
+    saved(&mut ground, [7, 7], true);
+    let left = &ground.view.works().get(work).unwrap().at.left;
+    assert_eq!(left.all(), [chunks[1]].into());
 
     // The server crashes: the first chunk was saved with what a player has built since.
     let text = ground.view.works().get(work).unwrap().write().unwrap();

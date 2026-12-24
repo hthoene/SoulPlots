@@ -4,7 +4,7 @@ use souledit_core::common::nbt::{Compound, EncodedCompound, Tag};
 use souledit_core::common::section::{BlockEntity, SectionContent};
 use souledit_core::common::state::StateId;
 use souledit_core::world::OldWorld;
-use soulkit::palette::Style;
+use soulkit::palette::{Color, Style};
 use soulkit::pos::{BlockPos, ChunkPos};
 
 use super::site::Columns;
@@ -39,24 +39,33 @@ impl SignLine {
         Self(pieces)
     }
 
-    /// The line as the game stores it.
+    /// The line exactly as the game stores it. In another form it would count as changed each time
+    /// it is written, and the work would wait for a chunk the server has no reason to save.
     fn into_tag(self) -> Tag {
         let mut pieces: Vec<_> = self.0.into_iter().map(piece).collect();
-        if pieces.len() == 1 {
-            return pieces.remove(0);
+        match pieces.len() {
+            0 => Tag::String(String::new()),
+            1 => pieces.remove(0),
+            _ => Tag::Compound(Compound::from_iter([
+                (Box::from("text"), Tag::String(String::new())),
+                (Box::from("extra"), Tag::List(pieces)),
+            ])),
         }
-        let mut line = Compound::from_iter([(Box::from("text"), Tag::String(String::new()))]);
-        if !pieces.is_empty() {
-            line.insert("extra", Tag::List(pieces));
-        }
-        Tag::Compound(line)
     }
 }
 
+/// Without a look it is a plain string, and the digits of a colour are capitals.
 fn piece((text, look): (String, Style)) -> Tag {
+    if look == Style::NONE {
+        return Tag::String(text);
+    }
     let mut piece = Compound::from_iter([(Box::from("text"), Tag::String(text))]);
     if let Some(color) = look.color {
-        piece.insert("color", Tag::String(color.to_string()));
+        let color = match color {
+            Color::Rgb(_) => color.to_string().to_uppercase(),
+            _ => color.to_string(),
+        };
+        piece.insert("color", Tag::String(color));
     }
     if look.is_bold {
         piece.insert("bold", Tag::Byte(1));
@@ -126,8 +135,6 @@ impl Signs {
 
 #[cfg(test)]
 mod tests {
-    use soulkit::palette::Color;
-
     use super::*;
 
     #[test]
@@ -155,6 +162,25 @@ mod tests {
             panic!("no compound")
         };
         assert_eq!(own.remove("bold"), Some(Tag::Byte(1)));
-        assert_eq!(Tag::Compound(own), part("Owner:", "#ffaa01"));
+        assert_eq!(Tag::Compound(own), part("Owner:", "#FFAA01"));
+    }
+
+    #[test]
+    fn a_line_without_a_look_is_a_plain_string() {
+        let string = |text: &str| Tag::String(text.to_owned());
+        let gray = Style::of(Color::Gray);
+        // Nobody knows the name of an owner who has never been here.
+        let nobody = SignLine::new("\0", gray, "", gray).into_tag();
+        assert_eq!(nobody, string(""));
+        let plain = SignLine::new("Claimed", Style::NONE, "", gray).into_tag();
+        assert_eq!(plain, string("Claimed"));
+        let Tag::Compound(both) = SignLine::new("ID: \0", Style::NONE, "1;2", gray).into_tag()
+        else {
+            panic!("no compound")
+        };
+        let Some(Tag::List(parts)) = both.get("extra") else {
+            panic!("no pieces")
+        };
+        assert_eq!(parts[0], string("ID: "));
     }
 }
