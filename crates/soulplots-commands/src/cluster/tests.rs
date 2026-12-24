@@ -2,7 +2,7 @@ use soulplots_core::grid::PlotId;
 use soulplots_core::view::Cluster;
 
 use crate::arrive::Goal;
-use crate::testing::{ANNA, BEN, CLEO, Town, lines, trips};
+use crate::testing::{ANNA, BEN, CLEO, Town, confirmed, lines, trips};
 
 /// 1;1 and 2;2 are Anna's, 2;1 is Ben's.
 fn town() -> Town {
@@ -264,4 +264,21 @@ fn other_plugins_can_refuse_it() {
     let anna = town.anna();
     lines("/plot cluster invite Ben", &anna);
     assert_eq!(anna.plugins.heard().len(), 0);
+}
+
+#[test]
+fn an_area_inside_of_a_world_has_clusters_up_to_its_ends() {
+    let town = Town::new();
+    town.clear_world();
+    town.select("cuboid minecraft:overworld 0,0,0 19,5,19");
+    let typed = |line: &str| lines(line, &town.anna());
+    typed("/plot area create world:a size=10 gap=0 terrain=all");
+    confirmed("/plot area create selection", &town.anna());
+    town.put(ANNA, 5, 5);
+    let told = typed("/plot cluster create market 1;1 3;1");
+    assert_eq!(told[0], "There is no plot 3;1 here.");
+    assert!(typed("/plot cluster create market 1;1 2;1")[0].contains("made of 2 plots"));
+    assert!(typed("/plot cluster resize 1;1 2;2")[0].contains("from 1;1 to 2;2"));
+    // Its ground is what the area has.
+    assert_eq!(town.done(), []);
 }
