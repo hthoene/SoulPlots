@@ -59,6 +59,14 @@ impl Limits {
 }
 
 impl Plan {
+    /// Whether both have blocks in common.
+    pub const fn meets(&self, other: &Self) -> bool {
+        self.min[0] <= other.max[0]
+            && other.min[0] <= self.max[0]
+            && self.min[1] <= other.max[1]
+            && other.min[1] <= self.max[1]
+    }
+
     /// The same from one height to another.
     pub fn between(&self, low: i32, high: i32) -> BlockBox {
         BlockBox::new(
@@ -116,6 +124,20 @@ impl Grid {
     /// Blocks from one cell to the next.
     pub const fn cell(&self) -> i32 {
         self.cell
+    }
+
+    /// The blocks of all cells, half the road around the outermost plots included. `None` if some
+    /// lie beyond the numbers there are.
+    pub fn extent(&self) -> Option<Plan> {
+        let Limits { min, max } = self.limits;
+        let is_far = |id: PlotId| {
+            let far = |at: i32| at.unsigned_abs() > (EDGE / self.cell).unsigned_abs();
+            far(id.x) || far(id.z)
+        };
+        (!is_far(min) && !is_far(max)).then(|| Plan {
+            min: self.whole_cell(min).min,
+            max: self.whole_cell(max).max,
+        })
     }
 
     /// Which ids there are.

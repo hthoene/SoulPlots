@@ -21,6 +21,8 @@ settings! {
         /// Whether plots can cost money. It needs a plugin that provides an economy, and economy.use of
         /// the area.
         economy: bool = false => Switch,
+        /// Whether /plot components offers the entries of components.toml.
+        component_presets: bool = true => Switch,
         /// Whether a beacon acts only on players in its own plot.
         disable_beacon_effect_overflow: bool = true => Switch,
     }

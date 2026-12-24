@@ -14,7 +14,7 @@ use soulkit::command::Sender;
 use soulkit::message::Message;
 use soulkit::pos::{ChunkPos, SectionPos};
 use soulplots_core::view::WorkNo;
-use soulplots_core::work::Work;
+use soulplots_core::work::{Order, Work};
 
 use super::Works;
 
@@ -81,7 +81,11 @@ impl Listener for Follow {
         }
         self.next = Some(running + self.works.pause());
         let percent = progress.done * 100 / progress.chunks.max(1);
-        let what = Message::new("work.progress");
+        let what = Message::new(if self.work.order == Order::Ground {
+            "work.progress-area"
+        } else {
+            "work.progress"
+        });
         let what = what
             .arg(percent.to_string())
             .arg(running.as_secs().to_string());

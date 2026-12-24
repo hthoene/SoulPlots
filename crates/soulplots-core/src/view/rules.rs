@@ -15,6 +15,8 @@ pub struct Rules {
     pub flags: Defaults,
     /// The setting `road.flags`. On the road only what stands here is permitted.
     pub roads: Defaults,
+    /// `generator.terrain`: whose ground the plots stand on.
+    pub terrain: Terrain,
     /// `world.min_height` and `world.max_height`: where players may build, both included.
     pub heights: [i32; 2],
     /// The lowest layer if it is bedrock (`plot.bedrock`), which nobody breaks.
@@ -35,6 +37,16 @@ pub struct Rules {
     pub prices: Option<Arc<Prices>>,
 }
 
+/// Whose ground an area has.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Terrain {
+    /// Its own, as its settings say.
+    #[default]
+    None,
+    /// The world's. Plots are only borders in it, and nothing brings back what was there.
+    All,
+}
+
 /// Switches that close gaps of the original.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Strict {
@@ -53,6 +65,7 @@ impl Default for Rules {
         Self {
             flags: Defaults::default(),
             roads: Defaults::default(),
+            terrain: Terrain::None,
             heights: [-63, 320],
             bedrock: Some(-64),
             done_restricts_building: false,

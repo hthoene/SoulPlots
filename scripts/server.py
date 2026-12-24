@@ -28,6 +28,7 @@ import urllib.request
 
 from project import ID, ROOT, TARGET, VERSION
 from trial_players import build_player, test_players
+from trial_setup import test_setup
 from trial_works import test_works
 
 RELEASE = "0.1.0-beta.38"
@@ -222,6 +223,11 @@ def test():
         start = lambda files: Server(wasm, trial="-works", files=files)
         test_works(start, player, lambda ok, what: report(ok, "native", what))
 
+    def areas(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda files: Server(wasm, trial="-setup", files=files)
+        test_setup(start, player, lambda ok, what: report(ok, build, what), wasm)
+
     def one(trial, wasm):
         try:
             trial(wasm)
@@ -229,7 +235,7 @@ def test():
             failed.append(end)
             report("FAILED", "WASM:" if wasm else "native:", end)
 
-    trials = [(trial, wasm) for trial in (test_build, test_files, rights) for wasm in (False, True)]
+    trials = [(trial, wasm) for trial in (test_build, test_files, rights, areas) for wasm in (False, True)]
     trials.append((works, False))
     threads = [threading.Thread(target=one, args=trial) for trial in trials]
     for thread in threads:

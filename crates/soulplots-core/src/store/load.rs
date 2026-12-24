@@ -179,7 +179,7 @@ pub(super) fn read(
 }
 
 /// The name of the area in that of a plot.
-fn area_of(key: &str) -> &str {
+pub(super) fn area_of(key: &str) -> &str {
     let mut parts = key.rsplitn(3, ';');
     let (_, _) = (parts.next(), parts.next());
     parts.next().unwrap_or_default()

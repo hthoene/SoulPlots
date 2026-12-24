@@ -91,7 +91,7 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 
 - These commands ask first, and `/plot confirm` runs them: `clear`, `delete`, `unlink`, `setowner` **[O7]**; also `purge`, `trim`, `condense`, `regenallroads`, `area regen` and `database` **[A]**. A click on the question does the same.
 - **Not asked, as in the original:** `claim`, `auto`, `merge` with one's own plots and `buy`, even when they cost money, and `copy`, `move`, `swap`, `set`, `done` **[O7, O12]**. Nothing is lost by them for good: `copy` and `move` need a free goal, `set` makes a backup first (15.3).
-- Whoever has `soulplots.confirm.bypass` is not asked at all. In the original holders of `plots.*` are not asked **[O7]**; the name of the single permission is not documented, so ours is our own. `soulplots.*` contains it.
+- Whoever has `soulplots.confirm.bypass` is not asked at all. In the original holders of `plots.*` are not asked **[O7]**; the name of the single permission is not documented, so ours is our own. `soulplots.*` contains it. Only `setup`, `area create` and `area regen` ask in spite of it when they make new ground in a world, because nothing brings back what stood there.
 - The question holds for `confirmation.confirmation-timeout-seconds` (20) [S]. One question per player is open; a new one replaces the old one.
 - **The answer runs what was asked:** if the plot changed its owner, was merged or was unlinked in between, the question no longer holds and the player is told so.
 - Another player's consent (merging with a neighbour, 13.1) works the same way: the question goes to the neighbour.
@@ -153,7 +153,9 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 The first three names are the original's area types [JD]. Its **terrain** says what lies inside: `none` (only what the settings say), `ore` (the same with Vanilla's ores), `road` (Vanilla's landscape with roads through it), `all` (Vanilla's landscape, plots are only borders) [JD].
 
 - A world can hold several `partial` areas. Each has a name, an own set of settings, and a lowest and highest plot id. Areas in one world must not overlap **[A]**.
-- An area has a full name: the world, or `world:id` for areas inside a world [C].
+- An area has a full name: the world, or `world:id` for areas inside a world [C]. Whoever names `world:id` in `/plot area create` means `partial`.
+- **Nothing outside of a partial area changes,** neither blocks nor beings nor biomes. Its box ends with its outermost cells, each with its half of the road.
+- **Terrain `all`** leaves the ground as it is, for good: there are no walls, roads and signs, `merge` and `unlink` change only the data, `clear` and `regen` are refused, and `delete` gives the plot up with everything on it. Ground nobody has written down cannot be made again until Soulshale gives us Vanilla's (section 11 of the plan).
 
 ### 3.2 The grid
 
@@ -592,11 +594,12 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 > **`/plot components`** · `soulplots.components`, others' plots `soulplots.admin.components.other` · common · player
 
-- A menu with presets from `components.toml`: component, pattern, name, icon, description, price, permission [CP]. **A preset needs no permission for its component:** offering what players may not do freely is its purpose. Not visible without its own permission.
+- A menu with presets from `components.toml`: component, pattern, name, icon, description, price, permission [CP]. **A preset needs no permission for its component:** offering what players may not do freely is its purpose. Not visible without its own permission. The entries stand in the order of their names, at most 54.
+- `/plot components <preset>` does the same as a click **(addition)**: a menu has to type something, and so does the console of a client without one.
 
 > **`/plot setbiome [biome]`** (`biome`, `sb`, `setb`, `b`) · `[plot]` · `soulplots.set.biome` · common · plot: without a name, a list. Clearing gives the area's biome back [C].
 >
-> **`/plot music`** · `[plot]` · `soulplots.music`, `soulplots.admin.music.other` · rare · player: a menu of discs; sets the flag `music`.
+> **`/plot music`** · `[plot]` · `soulplots.music`, `soulplots.admin.music.other` · rare · player: a menu of discs; sets the flag `music`, without the permission for the flag. `/plot music <disc | none>` does the same as a click **(addition)**.
 >
 > **`/plot flag [list | info <flag> | set <flag> <value> | add <flag> <value> | remove <flag> [value]]`** (`setflag`, `f`) · `[plot]` · `soulplots.flag`, `.list`, `.info`, `.add`, `.remove`, `soulplots.set.flag` · common · plot: section 7. Other people's plots: `soulplots.set.flag.other`.
 
@@ -712,18 +715,22 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 > **`/plot setup`** (`create`) · `soulplots.admin.command.setup` · common · player
 
-- A guided setup: generator, kind of area, for partial areas its name and lowest and highest plot id, terrain, then the values of 16.2 one after the other, at last the world's name. Each step shows the default and takes `/plot setup <value>`; `back` and `cancel` are possible. At the end the world exists and the player stands in it [I].
+- A guided setup: kind of area, for partial areas its name and lowest and highest plot id, terrain, then the values of 16.2 one after the other, at last the world's name. Each step shows the default and takes `/plot setup <value>`; `back` and `cancel` are possible. At the end the world exists and the player stands in it [I]. The original asks for the generator first [I]; there is only ours, so this question is left out.
+- An answer that does not fit is explained, and the question stays open. The answers of a player are kept until they leave the game.
+- For a partial area the last step asks whether everything between its ends may give way; then its ground is made as a work in the background (2.8). It goes on after a crash.
+- **Refused:** an area whose name exists, one that overlaps another, heights the world does not have, and a new world whose folder exists already. A name whose plots are still in the storage, because its section was taken out of `worlds.toml`, is refused, too: the old plots would come back at the next start.
 - **Our addition:** a click on "use all defaults" after the choice of the kind, because most servers change only size and road.
 - A world made by other means (Soulshale's settings, a multi-world plugin) with SoulPlots as its generator gets the default values, as in the original.
 - **As the server's first world:** the generator is named in Soulshale's settings before the world is made; the documentation shows the lines. The original needs the same step in `bukkit.yml` [I].
 
 > **`/plot area create [world[:id]] [key=value …]`** (`world`) · `soulplots.area.create` · rare · player for partial areas, otherwise any
 
-- Keys: `size`, `gap`, `height`, `type`, `terrain`, `main`, `floor`, `wall`, `border`; for `type` and `terrain` also the numbers older guides show [FO]. For partial areas the command then asks for two corners (`/plot area create pos1`, `pos2`) and a confirmation [FO]. The rectangle is widened to whole plots.
+- Keys: `size`, `gap`, `height`, `type`, `terrain`, `main`, `floor`, `wall`, `border`; for `type` and `terrain` also the numbers older guides show [FO]. For partial areas the command then asks for two corners (`/plot area create pos1`, `pos2`) and a confirmation [FO]. The rectangle is widened to whole plots. `height` holds for plot, wall and road. `/plot area create selection` takes the corners from SoulEdit's selection **(addition)**.
+- `/plot area` alone lists these commands **(`soulplots.area`, [A])**.
 
 > **`/plot area <list [page] | info [area] | tp <area> | regen>`** · `soulplots.area.list`, `.info`, `.tp`, `.regen` · rare · any, `tp` and `regen` player
 
-- `regen` makes the ground of a partial area anew, after confirmation. `info` shows number of plots, share of claimed ones, and settings.
+- `regen` makes the ground of the partial area one stands in anew, after confirmation. Plots keep owner, members and flags. `info` shows number of plots, share of claimed ones, and settings.
 
 > **`/plot area single <name>`** · `soulplots.area.single` **[A]** · rare · player · *later, right after the first version*
 
@@ -886,7 +893,7 @@ Needs a plugin that answers Soulshale's economy contract. Off by default (`enabl
 | `texts/<language>` | messages |
 
 - **Names and defaults are the original's**; commented files are ours. Files of the original are read as they are (21.2).
-- `/plot setup` and `/plot area` write into `worlds.toml`; comments and order of a file edited by hand stay.
+- `/plot setup` and `/plot area` write into `worlds.toml`; comments and order of a file edited by hand stay. What they add counts at once. An area somebody writes into the file while the server runs counts from the next start on; `/plot reload` says so.
 - ***Proposal*** (decision 9): our files are TOML like those of SoulEdit and SoulGuard, not YAML; reasons in the architecture plan (8.3). Files of the original, and pieces copied from a guide, are taken over with `/plot import`.
 - **Whatever an operator might want different is a setting,** the original's value its default: limits, times, budgets, what is stored how long, colours, and switching off whole parts such as ratings, comments, plot chat, menus or backups. Each has an explanation in the file and is checked when it is read; a mistake names file, line and key. Not adjustable is only what protects data and items.
 - **Four places:** the server; defaults for all areas; the area, which only needs what differs; permissions for groups and players, as in the original. A changed default never changes the ground of an area that exists.
@@ -1178,6 +1185,11 @@ All of them are measured on a prepared world, together with a number that shows 
 | WorldEdit is not needed | Soulshale; patterns and schematics come from SoulEdit's core |
 | No commands or iterations of WorldEdit forbidden | SoulEdit's own limits do it |
 | `/plot setup` can take all defaults at once | addition, changes nothing else |
+| `/plot setup` does not ask for a generator | there is only one |
+| `/plot components <preset>`, `/plot music <disc>` and `/plot area create selection` | additions; what a click on a menu does can also be typed |
+| New ground inside of a world is confirmed even with `soulplots.confirm.bypass` | loss of data: a whole piece of a world would be gone by one mistyped line |
+| Terrain `ore` and `road`, augmented worlds; clearing with terrain `all` | Soulshale, until Vanilla's ground can be had apart from the world |
+| Areas are not laid over others, and a new world does not take a folder that exists | loss of data |
 | `/plot import`, `/plot regenallroads stop`, `/plot database export`, `backup`, `check` | additions; moving over |
 | Trees that would cross a border do not grow; compass and trimming come later | Soulshale, until the gaps are closed |
 | Commands with a price are refused while no plugin keeps money | loss of data: plots would be given away because another plugin does not start |

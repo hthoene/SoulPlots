@@ -2,6 +2,7 @@
 //! file, its comments, its checks and the defaults come from that.
 
 mod acting;
+mod presets;
 mod social;
 mod time;
 mod ways;
@@ -17,12 +18,13 @@ use soulkit::palette::{Color, Palette, Style};
 use soulkit::settings;
 
 pub use acting::{EnabledComponents, PaperComponents, Redstone};
+pub use presets::{Preset, Presets};
 pub use social::{AreaEconomy, AreaPrices, Claim, Comments, Done, Ratings};
 pub use time::{TimeFormat, Zone};
 pub use ways::{Limit, Teleport};
 pub use worlds::{
-    AreaSettings, Areas, Common, Events, FlagText, HomeSettings, PlotGround, RoadGround,
-    SpawnEvents, StrictSettings, WallGround, WorldGround,
+    AreaKind, AreaSettings, Areas, Common, Events, FlagText, Generation, HomeSettings, Names,
+    PlotGround, RoadGround, SpawnEvents, StrictSettings, TERRAIN, WallGround, WorldGround,
 };
 
 /// The name of the file.

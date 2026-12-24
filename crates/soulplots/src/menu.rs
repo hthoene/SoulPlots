@@ -11,12 +11,11 @@ use soulplots_commands::Button;
 use crate::plugin::SoulPlots;
 use crate::travel::Travel;
 
-/// One row: nine buttons.
-const ROWS: u32 = 1;
-const SLOTS: u32 = ROWS * 9;
-const TYPE: &str = "minecraft:generic_9x1";
-/// Nobody takes the items or puts others there.
-const LOCKED: LockedSlots = LockedSlots::top(SLOTS);
+/// Buttons in a row, and rows at most.
+const ROW: u32 = 9;
+const ROWS: u32 = 6;
+/// The menus of chests, in front of the number of their rows.
+const TYPE: &str = "minecraft:generic_9x";
 
 /// The lines behind the slots of the menu a player has open; none without one.
 #[derive(Debug, Default)]
@@ -43,11 +42,18 @@ impl Shown {
 pub fn open(travel: &Travel, player: u128, title: &Message, buttons: Vec<Button>) -> Result<()> {
     let uuid = Uuid::from_u128(player);
     let texts = &travel.texts;
-    let mut menu = Menu::chest(ROWS, texts.text(title, Some(uuid)));
+    let count = u32::try_from(buttons.len()).unwrap_or(u32::MAX);
+    let rows = count.div_ceil(ROW).clamp(1, ROWS);
+    let mut menu = Menu::chest(rows, texts.text(title, Some(uuid)));
     let mut lines = Vec::new();
-    for (button, slot) in buttons.into_iter().zip(0..SLOTS) {
+    for (button, slot) in buttons.into_iter().zip(0..rows * ROW) {
         let name = texts.text(&button.name, Some(uuid));
-        menu = menu.set(slot, ItemStack::of(&button.item, 1)?.with_name(&name)?);
+        let lore = button.lore.iter().map(|line| texts.text(line, Some(uuid)));
+        let about = ItemMeta::new().lore(lore);
+        let item = ItemStack::of(&button.item, 1)?
+            .with_name(&name)?
+            .with(&about)?;
+        menu = menu.set(slot, item);
         lines.push(button.line);
     }
     let kept = Arc::clone(&travel.kept);
@@ -66,18 +72,18 @@ pub fn open(travel: &Travel, player: u128, title: &Message, buttons: Vec<Button>
 pub fn follow(load: &mut Load<SoulPlots, Concurrent>) -> Result<()> {
     load.on::<event::InventoryDrag>()
         .handle(|plugin, _, event| {
-            if is_ours(plugin, event.player(), event.flags(), event.menu_type()) {
-                LOCKED.guard_drag(event);
+            if let Some(locked) = ours(plugin, event.player(), event.flags(), event.menu_type()) {
+                locked.guard_drag(event);
             }
             Ok(())
         })?;
     load.on::<event::InventoryClick>()
         .handle(|plugin, _, event| {
             let player = event.player();
-            if !is_ours(plugin, player, event.flags(), event.menu_type()) {
+            let Some(locked) = ours(plugin, player, event.flags(), event.menu_type()) else {
                 return Ok(());
-            }
-            LOCKED.guard_click(event);
+            };
+            locked.guard_click(event);
             let online = plugin.rights.kept.players.get(player.to_u128());
             let line = online.and_then(|online| online.own.menu.line(event.slot()));
             let Some(line) = line else {
@@ -94,7 +100,7 @@ pub fn follow(load: &mut Load<SoulPlots, Concurrent>) -> Result<()> {
     load.on::<event::InventoryClose>()
         .handle(|plugin, _, event| {
             let player = event.player();
-            if is_ours(plugin, player, event.flags(), event.menu_type())
+            if ours(plugin, player, event.flags(), event.menu_type()).is_some()
                 && let Some(online) = plugin.rights.kept.players.get(player.to_u128())
             {
                 online.own.menu.set(Vec::new());
@@ -104,10 +110,14 @@ pub fn follow(load: &mut Load<SoulPlots, Concurrent>) -> Result<()> {
     Ok(())
 }
 
-fn is_ours(plugin: &SoulPlots, player: Uuid, flags: u32, menu_type: &str) -> bool {
-    let is_like_ours = flags & menu_flag::PLUGIN != 0 && menu_type == TYPE;
-    let online = is_like_ours.then(|| plugin.rights.kept.players.get(player.to_u128()));
-    online
-        .flatten()
-        .is_some_and(|online| online.own.menu.is_open())
+/// The slots of one of our menus, all locked: nobody takes the items or puts others there. `None`
+/// for a menu of somebody else.
+fn ours(plugin: &SoulPlots, player: Uuid, flags: u32, menu_type: &str) -> Option<LockedSlots> {
+    if flags & menu_flag::PLUGIN == 0 {
+        return None;
+    }
+    let rows: u32 = menu_type.strip_prefix(TYPE)?.parse().ok()?;
+    let online = plugin.rights.kept.players.get(player.to_u128())?;
+    let is_open = online.own.menu.is_open();
+    is_open.then(|| LockedSlots::top(rows * ROW))
 }

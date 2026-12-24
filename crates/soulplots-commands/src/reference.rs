@@ -3,13 +3,15 @@
 use soulkit::testing::Reference;
 use soulplots_core::decide::Pass;
 use soulplots_core::flag::{Concerns, Flag, Kind};
-use soulplots_core::settings::{AreaSettings, Settings};
+use soulplots_core::settings::{AreaSettings, Preset, Settings};
 
 use crate::testing::english;
-use crate::{COMMANDS, Command, admin, claim, find, flag, ground, member, merge, setting, social};
+use crate::{
+    COMMANDS, Command, admin, claim, find, flag, ground, member, merge, setting, setup, social,
+};
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 9] = [
+const AREAS: [(&str, &str, &[&Command]); 10] = [
     (
         "Getting and giving up plots",
         "How many plots a player can have, a permission such as `soulplots.plot.5` says.",
@@ -41,6 +43,11 @@ const AREAS: [(&str, &str, &[&Command]); 9] = [
         "Ratings and comments",
         "Whether plots are rated with points or with likes, the section `ratings` of the settings says.",
         social::COMMANDS,
+    ),
+    (
+        "Setting up areas",
+        "A world of plots, or some plots inside of another world.",
+        setup::COMMANDS,
     ),
     ("Administration", "", admin::COMMANDS),
 ];
@@ -86,6 +93,14 @@ const EXTRA: &[(&str, &str)] = &[
     (
         "soulplots.admin.economy.bypass",
         "Paying nothing for claiming and joining plots",
+    ),
+    (
+        "soulplots.admin.components.other",
+        "Using `/plot components` on other people's plots",
+    ),
+    (
+        "soulplots.admin.music.other",
+        "Choosing the music of other people's plots",
     ),
     (
         "soulplots.merge.<number>",
@@ -388,6 +403,10 @@ They are in `plugins/soulplots/worlds.toml`, below the name of the world: `[worl
 `plot.size = 42`, or `[worlds.plotworld.plot]`, then `size = 42`. A world with a mistake in its
 settings is not loaded.";
 
+const PRESETS: &str = "\
+They are in `plugins/soulplots/components.toml`, below a name of your own for each entry:
+`[presets.oak]`. A new file has one as an example. `/plot reload` reads it again.";
+
 #[test]
 fn the_reference_is_up_to_date() {
     let listed: usize = AREAS.iter().map(|(_, _, commands)| commands.len()).sum();
@@ -428,6 +447,8 @@ fn the_reference_is_up_to_date() {
     page.settings::<Settings>();
     page.section("Settings of plot worlds", AREAS_OF_WORLDS);
     page.settings::<AreaSettings>();
+    page.section("The menu of `/plot components`", PRESETS);
+    page.settings::<Preset>();
     page.check(format!("{root}/docs/reference.md"));
 }
 

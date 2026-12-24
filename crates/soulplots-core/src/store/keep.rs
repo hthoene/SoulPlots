@@ -12,7 +12,7 @@ use soulkit_protect::{Follow, State};
 
 use super::disk::Disk;
 use super::load::{self, any_grid};
-use super::{Plan, Planned};
+use super::{Plan, Planned, kind};
 use crate::flag::Reading;
 use crate::set::Plots;
 use crate::view::{Area, View};
@@ -179,6 +179,14 @@ impl Store {
         });
         // Only plots can be refused.
         let _ = done;
+    }
+
+    /// Whether the file has plots of an area with this name that is not there now. They would be
+    /// back with the next start.
+    pub fn has_old_plots(&self, area: &str) -> bool {
+        let disk = self.disk();
+        let mut plots = disk.others.keys().filter(|(kind, _)| kind == kind::PLOTS);
+        plots.any(|(_, key)| load::area_of(key).eq_ignore_ascii_case(area))
     }
 
     /// Whether something still has to be written.

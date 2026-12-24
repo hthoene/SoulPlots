@@ -1,0 +1,255 @@
+//! `/plot area create`: an area from one line, and for one inside of a world from two corners.
+
+use soulkit::arguments;
+use soulkit::command::kind::{Kind, Rest};
+use soulkit::command::run::{Answer, Call};
+use soulkit::command::{Caller, Fault, Offers, Optional};
+use soulkit::message::Message;
+use soulkit::pos::BlockPos;
+use soulkit::selection::{Area, Selection};
+use soulplots_core::grid::{Grid, PlotId};
+use soulplots_core::settings::{AreaKind, AreaSettings, TERRAIN};
+
+use super::draft::{self, Corners};
+use super::make;
+use crate::{Command, PLOT, SoulPlots, look};
+
+/// The keys, each with the settings it changes.
+const KEYS: [(&str, &[&str]); 9] = [
+    ("size", &["plot.size"]),
+    ("gap", &["road.width"]),
+    ("height", &["plot.height", "wall.height", "road.height"]),
+    ("type", &["generator.type"]),
+    ("terrain", &["generator.terrain"]),
+    ("main", &["plot.filling"]),
+    ("floor", &["plot.floor"]),
+    ("wall", &["wall.filling"]),
+    ("border", &["wall.block"]),
+];
+
+/// Everything behind the command.
+#[derive(Debug)]
+struct Wanted;
+
+impl Kind<SoulPlots> for Wanted {
+    type Value = String;
+
+    fn parse(&self, text: &str, _: &dyn Caller<SoulPlots>) -> Result<String, Fault> {
+        Ok(text.to_owned())
+    }
+
+    fn suggest(&self, _: &dyn Caller<SoulPlots>, offers: &mut Offers<'_>) {
+        let start = offers.typed.rfind(' ').map_or(0, |space| space + 1);
+        offers.from(start);
+        if start == 0 {
+            for word in ["pos1", "pos2", "selection"] {
+                offers.add(word);
+            }
+        }
+        for (key, _) in KEYS {
+            offers.add(&format!("{key}="));
+        }
+    }
+
+    fn explain(&self) -> Message {
+        Message::new("setup.kind.wanted")
+    }
+
+    fn rest(&self) -> Rest {
+        Rest::All
+    }
+}
+
+arguments! {
+    struct Input for SoulPlots {
+        wanted: Option<String> = Optional(Wanted),
+    }
+}
+
+pub const COMMAND: Command = Command::new(
+    &["area create", "world create"],
+    "soulplots.area.create",
+    |given, call| {
+        let wanted = Input::read(given)?.wanted.unwrap_or_default();
+        let words: Vec<&str> = wanted.split_whitespace().collect();
+        match words[..] {
+            [] => Err(Message::new("setup.create.how").into()),
+            ["pos1"] => first(call),
+            ["pos2"] => second(call),
+            ["selection"] => selected(call),
+            _ => begin(call, &words),
+        }
+    },
+)
+.within(&PLOT)
+.takes(Input::PARAMS)
+.text("setup.create");
+
+fn begin(call: &Call<'_, SoulPlots>, words: &[&str]) -> Answer<SoulPlots> {
+    let (seen, caller) = (call.own(), call.caller());
+    let (name, words) = match words {
+        [name, rest @ ..] if !name.contains('=') => (Some(*name), rest),
+        _ => (None, words),
+    };
+    let mut settings = seen.settings.area_defaults.clone();
+    if name.is_some_and(|name| name.contains(':')) {
+        settings.generator.r#type = AreaKind::Partial;
+    }
+    for word in words {
+        settings = set(&settings, word)?;
+    }
+    if !settings.is_partial() {
+        let name = make::read_name(name.ok_or_else(|| Message::new("setup.create.how"))?)?;
+        make::check(caller, &name, &settings)?;
+        return Ok(make::make(name, settings));
+    }
+    let player = call.player()?;
+    let (world, id) = match name {
+        Some(name) => name
+            .rsplit_once(':')
+            .map_or((name, None), |(world, id)| (world, Some(id))),
+        None => ("", None),
+    };
+    let world = if world.is_empty() {
+        call.world(None)?
+    } else {
+        world.to_owned()
+    };
+    let found = seen.server.loaded_world(&world);
+    let found = found.ok_or_else(|| make::no_world(&world))?;
+    let name = match id {
+        Some(id) => format!("{}:{}", found.name, make::read_name(id)?),
+        None => found.name,
+    };
+    make::check_ground(caller, &name, &settings).map_err(|(key, what)| make::wrong(key, what))?;
+    if seen.server.areas().get(&name).is_some() {
+        return Err(Message::new("setup.name-taken").arg(name).into());
+    }
+    let corners = Corners {
+        name: name.clone(),
+        settings,
+        first: None,
+    };
+    draft::change(seen, player, |draft| draft.corners = Some(corners.clone()));
+    let mut lines = vec![
+        Message::new("setup.create.corners")
+            .arg(look::value(name))
+            .arg(click("pos1")),
+    ];
+    if seen.server.selection(player).is_some() {
+        lines.push(Message::new("setup.create.selection").arg(click("selection")));
+    }
+    Ok(lines.into())
+}
+
+/// One of the words with a `=`.
+fn set(settings: &AreaSettings, word: &str) -> Result<AreaSettings, Message> {
+    let (key, value) = word.split_once('=').unwrap_or((word, ""));
+    let known = KEYS.iter().find(|(own, _)| own.eq_ignore_ascii_case(key));
+    let Some((name, keys)) = known else {
+        let all = look::list(KEYS.map(|(key, _)| Message::text(key)));
+        let what = Message::new("setup.create.unknown").arg(look::value(key));
+        return Err(what.arg(all));
+    };
+    let value = match *name {
+        "type" => AreaKind::NAMES
+            .parse_numbered(value)
+            .map(|kind| AreaKind::NAMES.of(kind)),
+        "terrain" => TERRAIN
+            .parse_numbered(value)
+            .map(|terrain| TERRAIN.of(terrain)),
+        _ => Ok(value),
+    };
+    let wrong = |what| make::wrong(name, what);
+    let value = value.map_err(wrong)?;
+    keys.iter().try_fold(settings.clone(), |settings, key| {
+        settings.with(key, value).map_err(wrong)
+    })
+}
+
+fn click(corner: &str) -> Message {
+    let command = format!("/plot area create {corner}");
+    let explained = Message::new("setup.create.click");
+    look::runs(look::value(command.clone()), command, explained)
+}
+
+/// The area whose corners are to be chosen, and where the player stands in its world.
+fn standing(call: &Call<'_, SoulPlots>) -> Result<(Corners, BlockPos), Message> {
+    let corners = waiting(call)?;
+    let server = &call.own().server;
+    let here = server.world(&call.world(None)?);
+    let world = server.loaded_world(corners.settings.world_of(&corners.name));
+    if here.is_none() || here != world.map(|world| world.key) {
+        let world = corners.settings.world_of(&corners.name).to_owned();
+        return Err(Message::new("setup.create.other-world").arg(look::value(world)));
+    }
+    Ok((corners, call.position()?))
+}
+
+fn waiting(call: &Call<'_, SoulPlots>) -> Result<Corners, Message> {
+    let corners = draft::get(call.own(), call.player()?).corners;
+    corners.ok_or_else(|| Message::new("setup.create.first-area"))
+}
+
+fn first(call: &Call<'_, SoulPlots>) -> Answer<SoulPlots> {
+    let (corners, at) = standing(call)?;
+    let id = cell(&corners.settings, at)?;
+    draft::change(call.own(), call.player()?, |draft| {
+        if let Some(corners) = &mut draft.corners {
+            corners.first = Some(at);
+        }
+    });
+    Ok(Message::new("setup.create.first")
+        .arg(look::value(id.to_string()))
+        .arg(click("pos2"))
+        .into())
+}
+
+fn second(call: &Call<'_, SoulPlots>) -> Answer<SoulPlots> {
+    let (corners, at) = standing(call)?;
+    let first = corners.first;
+    let first = first.ok_or_else(|| Message::new("setup.create.no-first").arg(click("pos1")))?;
+    between(call, corners, [first, at])
+}
+
+/// The corners of what the player has selected with SoulEdit.
+fn selected(call: &Call<'_, SoulPlots>) -> Answer<SoulPlots> {
+    let corners = waiting(call)?;
+    let server = &call.own().server;
+    let selection = server.selection(call.player()?);
+    let Some(Selection::Area {
+        world,
+        area: Area::Cuboid(places),
+    }) = selection
+    else {
+        return Err(Message::new("setup.create.no-selection").into());
+    };
+    let own = server.loaded_world(corners.settings.world_of(&corners.name));
+    if own.map(|world| world.key) != server.world(&world) {
+        return Err(Message::new("setup.create.no-selection").into());
+    }
+    between(call, corners, places)
+}
+
+/// The plot a block belongs to, with its half of the road.
+fn cell(settings: &AreaSettings, at: BlockPos) -> Result<PlotId, Message> {
+    let grid = Grid::new(settings.plot.size, settings.road.width, None).ok();
+    let found = grid.and_then(|grid| grid.find(at.x, at.z));
+    let (id, _) = found.ok_or_else(|| Message::new("setup.no-plots"))?;
+    Ok(id)
+}
+
+/// The area from one corner to the other, with all plots the corners lie in.
+fn between(
+    call: &Call<'_, SoulPlots>,
+    corners: Corners,
+    places: [BlockPos; 2],
+) -> Answer<SoulPlots> {
+    let Corners { name, mut settings, .. } = corners;
+    let [one, two] = [cell(&settings, places[0])?, cell(&settings, places[1])?];
+    settings.generator.min = PlotId::new(one.x.min(two.x), one.z.min(two.z));
+    settings.generator.max = PlotId::new(one.x.max(two.x), one.z.max(two.z));
+    make::check(call.caller(), &name, &settings)?;
+    make::sure(call, &name, &settings)?;
+    Ok(make::make(name, settings))
+}

@@ -124,6 +124,7 @@ fn menu(caller: Asker<'_>, spot: Spot, points: &[u8]) -> Outcome<SoulPlots> {
     let buttons = buttons.map(|(item, point): (&str, u8)| Button {
         item: item.to_owned(),
         name: Message::new("social.rate.points").arg(point).arg(score::MOST_EACH),
+        lore: Vec::new(),
         line: format!("/plot {id} rate {before}{point}"),
     });
     Outcome::Own(Effect::Menu {

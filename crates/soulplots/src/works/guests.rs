@@ -16,6 +16,7 @@ const ARM: i32 = 10;
 /// The players within `far` blocks of the plots of a work.
 fn near(work: &Work, grid: &Grid, world: WorldHandle, far: i32) -> Result<Vec<Player>> {
     let mut players = Player::positions()?;
+    let plans = work.plans(grid);
     players.retain(|player| {
         let at = worlds::block(player.pos);
         let is_near = |low: i32, high: i32, at: i32| {
@@ -23,8 +24,7 @@ fn near(work: &Work, grid: &Grid, world: WorldHandle, far: i32) -> Result<Vec<Pl
         };
         let is_at = key(player.world) == key(world);
         is_at
-            && work.lots.iter().any(|&(id, _)| {
-                let plan = grid.whole_cell(id);
+            && plans.iter().any(|plan| {
                 is_near(plan.min[0], plan.max[0], at.x) && is_near(plan.min[1], plan.max[1], at.z)
             })
     });

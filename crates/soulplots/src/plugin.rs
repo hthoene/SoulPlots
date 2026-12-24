@@ -74,6 +74,7 @@ impl ConcurrentPlugin for SoulPlots {
             .priority(Priority::LOWEST)
             .handle(|plugin, _, event| {
                 plugin.areas.loaded(event.world());
+                plugin.grounds.loaded();
                 plugin.works.look();
                 plugin.borders.read_soon(event.world())
             })?;
@@ -94,11 +95,14 @@ impl ConcurrentPlugin for SoulPlots {
         };
         // The commands need the texts, which need the commands' kit.
         let travel = Arc::new(OnceLock::new());
+        let to_come = Arc::new(OnceLock::new());
         let server = Around {
             areas: areas.clone(),
             players: players.clone(),
             till: Arc::clone(&till),
             borders: borders.clone(),
+            kept: Arc::clone(&rights.kept),
+            grounds: Arc::clone(&to_come),
             op_permissions: settings.op_permissions,
         };
         let kit = Arc::new(commands(server, &travel).familiar(familiar));
@@ -116,6 +120,7 @@ impl ConcurrentPlugin for SoulPlots {
             trial::let_players_play(load)?;
         }
         let grounds = Grounds::load(&areas, kit.texts())?;
+        to_come.get_or_init(|| Arc::clone(&grounds));
         let wake = works::register(load)?;
         let works = Works::new(
             areas.clone(),

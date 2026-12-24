@@ -1,0 +1,231 @@
+use soulplots_core::grid::PlotId;
+use soulplots_core::view::Terrain;
+use soulplots_core::work::Order;
+
+use crate::arrive::Goal;
+use crate::testing::{ANNA, BEN, Town, confirmed, lines, trips};
+
+#[test]
+fn a_world_comes_from_answers_and_defaults() {
+    let town = Town::new();
+    let typed = |line: &str| lines(line, &town.anna());
+    let asked = typed("/plot setup");
+    assert_eq!(asked[0], "Setting up an area: question 1 of 19");
+    assert!(asked[2].ends_with("normal, partial"), "{asked:?}");
+    let asked = typed("/plot setup 0");
+    assert!(asked[1].starts_with("How many blocks long"), "{asked:?}");
+    assert_eq!(asked[2], "As it is now: 42");
+    // Whoever types a wrong answer is asked the same again.
+    typed("/plot setup huge");
+    assert_eq!(
+        typed("/plot setup 30")[0],
+        "Setting up an area: question 3 of 19"
+    );
+    assert_eq!(typed("/plot setup back")[2], "As it is now: 30");
+    let asked = typed("/plot setup defaults");
+    assert_eq!(asked[0], "Setting up an area: question 19 of 19");
+    assert!(typed("/plot setup world")[0].starts_with("There is a world world"));
+    assert!(typed("/plot setup a:b")[0].starts_with("A name consists"));
+    let trips = trips("/plot setup fields", &town.anna());
+    let world = "fields".into();
+    assert_eq!(trips[0].to, Goal::Spawn { world });
+    let written = town.written();
+    assert!(written.contains("[worlds.fields.plot]"), "{written}");
+    assert!(written.contains("size = 30"), "{written}");
+    assert!(!written.contains("min = "), "{written}");
+    assert_eq!(town.done(), []);
+    assert_eq!(typed("/plot setup cancel"), ["Nothing is being set up."]);
+}
+
+#[test]
+fn a_height_that_does_not_fit_is_asked_again() {
+    let town = Town::new();
+    let typed = |line: &str| lines(line, &town.anna());
+    typed("/plot setup normal");
+    typed("/plot setup 30");
+    // It would fit if the last question had another answer.
+    typed("/plot setup 400");
+    assert!(typed("/plot setup stome")[0].starts_with("Cannot be read as blocks"));
+    typed("/plot setup defaults");
+    let told = typed("/plot setup fields");
+    assert_eq!(
+        told[0],
+        "plot.height: Must be a whole number from -63 to 319."
+    );
+    assert_eq!(told[1], "Setting up an area: question 3 of 19");
+    assert_eq!(town.written(), "");
+}
+
+#[test]
+fn an_area_inside_a_world_is_asked_for_its_place_and_confirmed() {
+    let town = Town::new();
+    town.clear_world();
+    let typed = |line: &str| lines(line, &town.anna());
+    typed("/plot setup partial");
+    assert!(typed("/plot setup defaults")[0].starts_with("Please say first"));
+    for answer in ["town", "-1;0", "2;1"] {
+        typed(&format!("/plot setup {answer}"));
+    }
+    assert!(typed("/plot setup ore")[0].contains("cannot do \"ore\" yet"));
+    typed("/plot setup none");
+    typed("/plot setup defaults");
+    assert_eq!(typed("/plot setup moon"), ["No world moon is loaded."]);
+    let asked = typed("/plot setup world");
+    assert!(
+        asked[0].starts_with(
+            "Lay the area world:town with 8 plots, from -1;0 to 2;1, into the world? \
+             Everything from -98, -49 to 97, 48,"
+        ),
+        "{asked:?}"
+    );
+    assert_eq!(town.written(), "");
+    let done = "The area world:town is there. Its ground is being made.";
+    let told = confirmed("/plot setup world", &town.anna());
+    assert_eq!(told.last().unwrap(), done);
+    let view = town.view();
+    let (_, area) = view.find("world:town").unwrap();
+    assert_eq!(&*area.world, "world");
+    assert_eq!(area.plots.grid().limits().min, PlotId::new(-1, 0));
+    assert!(area.locks.by(PlotId::new(0, 0)).is_some());
+    assert!(town.written().contains("[worlds.\"world:town\".generator]"));
+    assert_eq!(town.done(), [Order::Ground]);
+}
+
+#[test]
+fn one_line_and_two_corners_make_an_area() {
+    let town = Town::new();
+    town.clear_world();
+    let typed = |line: &str| lines(line, &town.anna());
+    assert!(typed("/plot area create pos1")[0].starts_with("Please say first which area"));
+    assert!(typed("/plot area create world:a colour=red")[0].starts_with("There is no colour"));
+    assert_eq!(
+        typed("/plot world create world:a size=0"),
+        ["size: Must be a whole number from 1 to 1000000."]
+    );
+    let told = typed("/plot world create world:a size=10 gap=0 terrain=3 height=70");
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(typed("/plot area create pos2")[0].starts_with("The first corner is missing"));
+    town.put(ANNA, 25, 9);
+    assert!(typed("/plot area create pos1")[0].starts_with("The first corner is plot 3;1"));
+    town.put(ANNA, -1, 10);
+    let asked = confirmed("/plot area create pos2", &town.anna());
+    assert!(
+        asked[0].ends_with("over the ground from -10, 0 to 29, 19? The ground stays as it is."),
+        "{asked:?}"
+    );
+    assert_eq!(asked.last().unwrap(), "The area world:a is there.");
+    assert_eq!(town.done(), []);
+    let view = town.view();
+    let (number, area) = view.find("world:a").unwrap();
+    assert_eq!(area.rules.terrain, Terrain::All);
+    // There is room beside it, but not in it.
+    town.select("cuboid minecraft:overworld 0,0,0 5,5,5");
+    typed("/plot area create world:b size=10 gap=0");
+    assert_eq!(
+        typed("/plot area create selection"),
+        ["There are plots of the area world:a in this place already."]
+    );
+    town.select("cuboid minecraft:overworld 30,0,0 41,5,5");
+    let asked = typed("/plot area create selection");
+    assert!(
+        asked[0].contains("with 2 plots, from 4;1 to 5;1"),
+        "{asked:?}"
+    );
+
+    // Nothing brings back ground nobody knows.
+    town.put(ANNA, 5, 5);
+    town.change_in(number, |area| {
+        let plot = soulplots_core::plot::Plot::new(PlotId::new(1, 1), ANNA, 0);
+        area.plots.insert(plot).unwrap();
+    });
+    assert!(typed("/plot clear")[0].starts_with("The ground of this area is the world's own"));
+    assert!(typed("/plot area regen")[0].starts_with("The ground of this area"));
+    assert_eq!(
+        typed("/plot delete"),
+        ["Plot world:a;1;1 is given up. What is built on it stays."]
+    );
+}
+
+#[test]
+fn a_new_world_needs_the_native_build_and_a_free_name() {
+    let town = Town::new();
+    let typed = |line: &str| lines(line, &town.console());
+    assert_eq!(
+        typed("/plot area create fields type=augmented"),
+        ["type: SoulPlots cannot do \"augmented\" yet."]
+    );
+    assert!(typed("/plot area create world:a")[0].contains("player"));
+    assert_eq!(
+        typed("/plot area create fields size=9"),
+        ["The area fields is there."]
+    );
+    assert_eq!(
+        typed("/plot area create Fields"),
+        ["There is an area Fields already."]
+    );
+    town.without_worlds();
+    let native = ["Plot worlds need the native package of SoulPlots."];
+    assert_eq!(typed("/plot area create other"), native);
+    assert_eq!(lines("/plot setup normal", &town.anna()), native);
+    assert_eq!(lines("/plot setup defaults", &town.anna()), native);
+}
+
+#[test]
+fn areas_are_listed_and_described() {
+    let town = Town::new();
+    town.clear_world();
+    town.put(ANNA, 500, 0);
+    let typed = |line: &str| lines(line, &town.anna());
+    typed("/plot area create world:a size=10 gap=4");
+    typed("/plot area create pos1");
+    town.put(ANNA, 540, 0);
+    confirmed("/plot area create pos2", &town.anna());
+    assert_eq!(
+        typed("/plot area regen"),
+        ["Work is still running in this area. Please wait until it is done."]
+    );
+    town.done();
+    let (number, _) = town.view().find("world:a").unwrap();
+    town.change_in(number, |area| {
+        let plot = soulplots_core::plot::Plot::new(PlotId::new(37, 1), BEN, 0);
+        area.plots.insert(plot).unwrap();
+    });
+    assert_eq!(
+        typed("/plot area list"),
+        [
+            "Areas: 2",
+            "world – plots with an owner: 0",
+            "world:a – plots with an owner: 1"
+        ]
+    );
+    assert_eq!(
+        typed("/plot area info"),
+        [
+            "Area world:a",
+            "Kind: partial, ground: none",
+            "It has 4 plots, from 36;1 to 39;1.",
+            "Claimed: 1, that is 25%",
+            "Size of a plot: 10, width of the road: 4, height of the floor: 62",
+            "Floor: minecraft:grass_block, below it: minecraft:stone, biome: minecraft:forest",
+            "Wall: minecraft:stone, on top of it: minecraft:stone_slab, of claimed plots: \
+             minecraft:sandstone_slab, road: minecraft:quartz_block",
+        ]
+    );
+    assert_eq!(
+        typed("/plot area info world")[3],
+        "Claimed: 0. There is no end to its plots."
+    );
+    let asked = confirmed("/plot area regen", &town.anna());
+    assert!(
+        asked[0].contains("also on the 1 plots with an owner"),
+        "{asked:?}"
+    );
+    assert_eq!(town.done(), [Order::Ground]);
+    let to = |line: &str| trips(line, &town.anna()).remove(0).to;
+    assert!(matches!(to("/plot area tp world"), Goal::Spawn { .. }));
+    let Goal::Column { at, .. } = to("/plot area tp world:a") else {
+        panic!("no column");
+    };
+    // On the road at plot 37;1.
+    assert!((506.0..516.0).contains(&at[0]) && at[1] < 2.0, "{at:?}");
+}

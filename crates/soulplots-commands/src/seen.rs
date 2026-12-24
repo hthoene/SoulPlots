@@ -7,16 +7,18 @@ use std::sync::Arc;
 use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
+use soulkit::selection::Selection;
 use soulplots_core::flag::StateTable;
 use soulplots_core::grid::Plan;
 use soulplots_core::plot::Plot;
 use soulplots_core::profile::Profile;
-use soulplots_core::settings::Settings;
+use soulplots_core::settings::{AreaSettings, Areas, Presets, Settings};
 use soulplots_core::view::{View, WorldKey};
 use soulplots_core::work::Tables;
 
 use crate::access::{self, Right, Spot};
 use crate::pay::Bank;
+use crate::setup::Draft;
 
 /// What commands need of the server around them. The plugin implements it, and tests do.
 pub trait Server: Send + Sync {
@@ -86,12 +88,50 @@ pub trait Server: Send + Sync {
     /// Whether there is an item with this name.
     fn has_item(&self, name: &str) -> bool;
 
+    /// The names of all music discs, without `minecraft:`.
+    fn discs(&self) -> Vec<String>;
+
+    /// What `/plot components` offers.
+    fn presets(&self) -> Arc<Presets>;
+
+    /// The settings of all areas in force.
+    fn areas(&self) -> Arc<Areas>;
+
+    /// A loaded world by its name or the id of its dimension.
+    fn loaded_world(&self, name: &str) -> Option<LoadedWorld>;
+
+    /// Whether the plugin can make worlds of plots.
+    fn makes_worlds(&self) -> bool;
+
+    /// Adds an area, which the settings name from then on, and makes its world if it has one of its
+    /// own. Touches files and waits for the world, so only off the tick. After an error the area
+    /// is not there, unless the error says otherwise.
+    fn add_area(&self, name: &str, settings: &AreaSettings) -> Result<(), Message>;
+
+    /// Shows or changes what a player has answered so far to be given an area; `false` if they are
+    /// not in the game. `change` must not ask the server for anything.
+    fn draft(&self, player: u128, change: &mut dyn FnMut(&mut Draft)) -> bool;
+
+    /// What a player has selected with SoulEdit; `None` without it.
+    fn selection(&self, player: u128) -> Option<Selection>;
+
     /// The time in milliseconds since 1970.
     fn now_ms(&self) -> i64;
 
     /// Reads settings, areas and, if it was damaged, the file with the plots again. Touches files,
     /// so only for work off the tick.
     fn reload(&self) -> Renewed;
+}
+
+/// A world of the server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoadedWorld {
+    /// Its number.
+    pub key: WorldKey,
+    /// Its name, as areas have it.
+    pub name: String,
+    /// The lowest and the highest layer with blocks.
+    pub heights: [i32; 2],
 }
 
 /// What came of reading everything again.

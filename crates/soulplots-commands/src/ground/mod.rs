@@ -2,7 +2,7 @@
 
 use crate::Command;
 
-soulkit::area! { Command: clear, set, setbiome, confirm }
+soulkit::area! { Command: clear, set, setbiome, components, confirm }
 
 #[cfg(test)]
 mod tests {
@@ -104,12 +104,58 @@ mod tests {
     }
 
     #[test]
+    fn a_preset_needs_no_permission_for_its_component() {
+        let town = Town::new();
+        town.plot(1, 1, ANNA);
+        town.offer(
+            "[presets.dirt]\ncomponent = \"floor\"\npattern = \"dirt\"\ncost = 20\n\
+             name = \"&6Soil\"\ndescription = [\"Brown.\"]\n\
+             [presets.vip]\npermission = \"soulplots.confirm.bypass\"\n\
+             [presets.broken]\npattern = \"stome\"",
+        );
+        let anna = || town.ordinary(1).without("soulplots.set.floor");
+        let typed = |line: &str| lines(line, &anna());
+        assert_eq!(
+            typed("/plot components"),
+            [
+                "Blocks for plot 1;1",
+                "minecraft:stone_slab /plot 1;1 components broken broken",
+                "minecraft:stone_slab /plot 1;1 components dirt &6Soil | Brown.",
+            ]
+        );
+        assert_eq!(
+            typed("/plot components vip"),
+            ["There is no vip to choose."]
+        );
+        assert!(typed("/plot components broken")[0].starts_with("The blocks of broken"));
+        assert_eq!(
+            typed("/plot components dirt"),
+            ["New blocks for floor of plot 1;1 are on the way."]
+        );
+        assert_eq!(town.done().len(), 1);
+        town.pays(30.0);
+        assert!(typed("/plot components")[2].ends_with("| Costs $20"));
+        assert_eq!(typed("/plot components dirt").len(), 2);
+        assert_eq!(town.done().len(), 1);
+        assert!(typed("/plot components dirt")[0].contains("$20"));
+        assert_eq!(town.payments(), [("components".to_owned(), 20.0)]);
+        town.stand(ANNA, 2, 1);
+        town.plot(2, 1, BEN);
+        assert!(typed("/plot components dirt")[0].ends_with("soulplots.admin.components.other."));
+        town.settings(|settings| settings.enabled_components.component_presets = false);
+        assert_eq!(
+            typed("/plot components"),
+            ["There is no choice of blocks here."]
+        );
+    }
+
+    #[test]
     fn a_biome_is_one_of_the_server() {
         let town = Town::new();
         town.plot(1, 1, ANNA);
         assert_eq!(
             lines("/plot biome", &town.anna()),
-            ["Biomes: desert, plains"]
+            ["Biomes: desert, forest, plains"]
         );
         assert_eq!(
             lines("/plot set biome desert", &town.anna()),

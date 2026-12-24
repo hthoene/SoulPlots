@@ -19,6 +19,9 @@ pub const COMMAND: Command =
         let caller = call.caller();
         let spot = access::spot(caller, Input::read(given)?.plot)?;
         let right = access::manage(caller, spot, "soulplots.admin.command.clear")?;
+        if access::area(&call.own().view, spot)?.is_wild() {
+            return Err(Message::new("access.wild").into());
+        }
         let id = begin::name(caller, spot);
         let sure = Message::new("ground.clear.sure").arg(id.clone());
         begin::sure(caller, &call.agreement(), spot, sure)?;

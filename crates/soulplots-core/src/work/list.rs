@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::Component;
-use crate::grid::{Joins, PlotId};
+use crate::grid::{Grid, Joins, Plan, PlotId};
 use crate::view::{View, WorkNo};
 
 /// What a work does. Roads, walls and signs around its plots follow by themselves.
@@ -35,6 +35,8 @@ pub enum Order {
     },
     /// Changes the biome to the one with this name.
     Biome(Box<str>),
+    /// Makes the ground of the whole area, roads and unowned plots included.
+    Ground,
 }
 
 /// Something to do on the ground of some plots.
@@ -68,6 +70,18 @@ impl Order {
     /// nothing inside of them do without.
     pub const fn locks(&self) -> bool {
         !matches!(self, Self::Frame | Self::Signs)
+    }
+}
+
+impl Work {
+    /// Where it changes something in this grid: its cells.
+    pub fn plans(&self, grid: &Grid) -> Vec<Plan> {
+        if self.order == Order::Ground {
+            grid.extent().into_iter().collect()
+        } else {
+            let ids = self.lots.iter().map(|(id, _)| *id);
+            ids.map(|id| grid.whole_cell(id)).collect()
+        }
     }
 }
 
@@ -124,6 +138,10 @@ impl View {
         if let Some(area) = area.and_then(|area| self.area_mut(area))
             && work.order.locks()
         {
+            if work.order == Order::Ground {
+                // As below.
+                let _ = area.locks.lock_all(number);
+            }
             for &(id, _) in &work.lots {
                 // Two works on a plot can only come from a file somebody has edited. The one
                 // that has it keeps it.
@@ -160,7 +178,7 @@ impl View {
         let concerns = |(number, work): &(WorkNo, &Arc<Work>)| {
             let is_here = self
                 .find(&work.area)
-                .is_some_and(|area| *area.1.world == *world);
+                .is_some_and(|area| area.1.world.eq_ignore_ascii_case(world));
             is_here && is_settled(*number)
         };
         let settled: Vec<_> = self

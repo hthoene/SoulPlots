@@ -14,9 +14,9 @@ use soulkit_protect::Origin;
 
 use super::social::AreaEconomy;
 use crate::flag::{Defaults, Flag, Flags, Reading, Value, Wrong};
-use crate::grid::{Grid, MAX_SIZE};
+use crate::grid::{Grid, Limits, MAX_SIZE, Plan, PlotId};
 use crate::store::Planned;
-use crate::view::{Arrival, Origins, Rules, Strict};
+use crate::view::{Arrival, Origins, Rules, Strict, Terrain};
 
 /// The name of the file.
 const FILE: &str = "worlds.toml";
@@ -34,7 +34,11 @@ const BUILDING: Whole<i32> = Whole(-2032, 2032);
 const FLAGS: Table<FlagText> = Table(FlagText, 200);
 
 /// What shapes the ground. A world that exists keeps these values, whatever the files say later.
-const GROUND: [&str; 15] = [
+const GROUND: [&str; 19] = [
+    "generator.type",
+    "generator.terrain",
+    "generator.min",
+    "generator.max",
     "plot.size",
     "plot.height",
     "plot.filling",
@@ -51,6 +55,8 @@ const GROUND: [&str; 15] = [
     "world.min_gen_height",
     "world.max_gen_height",
 ];
+/// Those of [`GROUND`] that mean something only for areas inside of another world.
+const LIMITS: [&str; 2] = ["generator.min", "generator.max"];
 /// All other settings and tables of an area. They can change at any time, and a mistake in one
 /// does no harm to the ground. Any other key may be a mistyped one of the ground.
 const RULES: [&str; 14] = [
@@ -84,6 +90,7 @@ settings! {
         misc_spawn_unowned: bool = false => Switch,
         /// Flags for all plots that do not say otherwise, such as { pvp = true, use = "stone_button" }.
         flags: BTreeMap<String, String> = BTreeMap::new() => FLAGS,
+        generator: Generation,
         plot: PlotGround,
         wall: WallGround,
         road: RoadGround,
@@ -92,6 +99,23 @@ settings! {
         event: Events,
         economy: AreaEconomy,
         strict: StrictSettings,
+    }
+}
+
+settings! {
+    /// Where the area lies.
+    #[underscores]
+    pub struct Generation {
+        /// "normal" for a world of its own, which has the name of the area. "partial" for some plots in
+        /// a world that is there already; such an area is called [worlds."world:name"].
+        r#type: AreaKind = AreaKind::Normal => AreaKind::RULE,
+        /// "none": the ground is what the settings below say. "all": it stays as the world has it, and
+        /// the plots are only borders in it. Only for "partial".
+        terrain: Terrain = Terrain::None => TERRAIN,
+        /// The lowest plot of a "partial" area.
+        min: PlotId = PlotId::new(1, 1) => PlotRule,
+        /// Its highest plot.
+        max: PlotId = PlotId::new(1, 1) => PlotRule,
     }
 }
 
@@ -212,9 +236,107 @@ settings! {
 settings! {
     /// The areas of SoulPlots, each with a world of the same name: [worlds.plotworld]. A section says
     /// only what differs from [area-defaults] in config.toml, where all settings are explained. If the
-    /// world does not exist, it is made at the next start.
+    /// world does not exist, it is made at the next start. An area inside of another world has
+    /// generator.type = "partial" and is called [worlds."world:name"]. /plot setup and /plot area create
+    /// write their areas here.
     struct File {
         worlds: Named<AreaSettings>,
+    }
+}
+
+/// What an area is in its world.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AreaKind {
+    /// All of it. The world consists of plots without end.
+    #[default]
+    Normal,
+    /// Some plots in it.
+    Partial,
+}
+
+impl AreaKind {
+    /// With the original's number for each.
+    pub const NAMES: Names<Self> = Names(&[
+        ("normal", Some(Self::Normal)),
+        ("augmented", None),
+        ("partial", Some(Self::Partial)),
+    ]);
+    const RULE: Names<Self> = Self::NAMES;
+}
+
+/// The original's names for the [`Terrain`] of an area, each at the place of its number.
+pub const TERRAIN: Names<Terrain> = Names(&[
+    ("none", Some(Terrain::None)),
+    ("ore", None),
+    ("road", None),
+    ("all", Some(Terrain::All)),
+]);
+
+/// Names the original has, with what they mean here; `None` if SoulPlots cannot do it yet. In a
+/// file it is a rule for them.
+#[derive(Clone, Copy, Debug)]
+pub struct Names<T: 'static>(&'static [(&'static str, Option<T>)]);
+
+impl<T: Copy + PartialEq> Names<T> {
+    /// Those that can be chosen.
+    pub fn all(self) -> impl Iterator<Item = &'static str> {
+        let known = self.0.iter().filter(|(_, value)| value.is_some());
+        known.map(|(name, _)| *name)
+    }
+
+    /// The name of a value.
+    pub fn of(self, value: T) -> &'static str {
+        let mut all = self.0.iter();
+        let found = all.find(|(_, known)| *known == Some(value));
+        found.map_or("", |(name, _)| name)
+    }
+
+    /// Reads a name.
+    pub fn parse(self, text: &str) -> Result<T, Message> {
+        let mut all = self.0.iter();
+        let found = all.find(|(name, _)| name.eq_ignore_ascii_case(text));
+        match found {
+            Some((_, Some(value))) => Ok(*value),
+            Some((name, None)) => Err(Message::new("setup.name-later").arg(*name)),
+            None => {
+                let names: Vec<_> = self.all().map(|name| format!("\"{name}\"")).collect();
+                Err(Message::new("common.not-in-list").arg(names.join(", ")))
+            }
+        }
+    }
+
+    /// The same, or the number older guides show.
+    pub fn parse_numbered(self, text: &str) -> Result<T, Message> {
+        let number = text.parse().ok().and_then(|at: usize| self.0.get(at));
+        self.parse(number.map_or(text, |(name, _)| name))
+    }
+}
+
+impl<T: Copy + PartialEq> Rule for Names<T> {
+    type Value = T;
+
+    fn read(&self, value: &config::Value<'_>) -> Result<T, Message> {
+        self.parse(value.as_str().unwrap_or_default())
+    }
+
+    fn write(&self, value: &T) -> String {
+        format!("\"{}\"", self.of(*value))
+    }
+}
+
+/// The rule for a [`PlotId`].
+struct PlotRule;
+
+impl Rule for PlotRule {
+    type Value = PlotId;
+
+    fn read(&self, value: &config::Value<'_>) -> Result<PlotId, Message> {
+        let id = value.as_str().and_then(PlotId::parse);
+        id.ok_or_else(|| Message::new("setup.not-plot"))
+    }
+
+    fn write(&self, id: &PlotId) -> String {
+        format!("\"{id}\"")
     }
 }
 
@@ -257,9 +379,67 @@ impl Rule for FlagText {
 }
 
 impl AreaSettings {
+    /// Whether it is some plots in a world that is there without it.
+    pub fn is_partial(&self) -> bool {
+        self.generator.r#type == AreaKind::Partial
+    }
+
+    /// Whether the ground is the world's own.
+    pub fn is_wild(&self) -> bool {
+        self.generator.terrain == Terrain::All
+    }
+
+    /// The name of the world an area with this name lies in.
+    pub fn world_of<'a>(&self, name: &'a str) -> &'a str {
+        match name.rsplit_once(':') {
+            Some((world, _)) if self.is_partial() => world,
+            _ => name,
+        }
+    }
+
+    /// The same with one setting as somebody has typed it, or what is wrong with that.
+    pub fn with(&self, key: &str, typed: &str) -> Result<Self, Message> {
+        let is_text = self.value(key).is_none_or(|value| value.starts_with('"'));
+        let is_plain = typed.parse::<bool>().is_ok() || typed.parse::<i64>().is_ok();
+        let value = if is_text || !is_plain {
+            Text.write(&typed.to_owned())
+        } else {
+            typed.to_owned()
+        };
+        let (settings, problems) = Self::read_over(self, "", &format!("{key} = {value}"));
+        match problems.into_iter().next() {
+            Some(problem) => Err(problem.what),
+            None => Ok(settings),
+        }
+    }
+
+    /// A setting as somebody would type it.
+    pub fn shown(&self, key: &str) -> String {
+        let value = self.value(key).unwrap_or_default();
+        value.trim_matches('"').to_owned()
+    }
+
+    /// A setting as TOML; `None` if there is none.
+    fn value(&self, key: &str) -> Option<String> {
+        self.parts("").into_iter().find_map(|part| {
+            let entries = part.entries.iter();
+            let mut entries = entries.filter(|entry| match key.rsplit_once('.') {
+                Some((table, name)) => part.path == table && entry.name == name,
+                None => part.path.is_empty() && entry.name == key,
+            });
+            entries.next().map(|entry| entry.value.clone())
+        })
+    }
+
+    /// The blocks an area takes in its world; `None` for all of them, or if it has no plots.
+    pub fn extent(&self) -> Option<Plan> {
+        self.grid().filter(|_| self.is_partial())?.extent()
+    }
+
     /// These rules with the ground of another area.
     fn on_ground_of(&self, other: &Self) -> Self {
         Self {
+            generator: other.generator.clone(),
             plot: PlotGround {
                 create_signs: self.plot.create_signs,
                 sign_material: self.plot.sign_material.clone(),
@@ -282,9 +462,11 @@ impl AreaSettings {
         }
     }
 
-    /// Where the cells lie.
-    fn grid(&self) -> Option<Grid> {
-        Grid::new(self.plot.size, self.road.width, None).ok()
+    /// Where the cells lie; `None` if there is no such grid.
+    pub fn grid(&self) -> Option<Grid> {
+        let Generation { min, max, .. } = self.generator;
+        let limits = self.is_partial().then_some(Limits { min, max });
+        Grid::new(self.plot.size, self.road.width, limits).ok()
     }
 
     /// The rules, ready for decisions, or what is wrong with which setting.
@@ -317,7 +499,8 @@ impl AreaSettings {
                 flags,
                 roads,
                 heights: [world.min_height, world.max_height],
-                bedrock: self.plot.bedrock.then_some(world.min_gen_height),
+                terrain: self.generator.terrain,
+                bedrock: (self.plot.bedrock && !self.is_wild()).then_some(world.min_gen_height),
                 done_restricts_building: common.done_restricts_building,
                 origins: Origins::of(&origins),
                 has_things_unowned: self.misc_spawn_unowned,
@@ -431,6 +614,33 @@ impl Areas {
                 }
             }
         }
+        let mut refuse = |name: &str, key, what| {
+            problems.push(config::mistake(FILE, &text, &path(name, Some(key)), what));
+        };
+        let areas: Vec<_> = file.worlds.iter().collect();
+        for (at, (name, area)) in areas.iter().enumerate() {
+            if !area.is_partial() {
+                if area.is_wild() {
+                    refuse(
+                        name,
+                        "generator.terrain",
+                        Message::new("setup.only-partial"),
+                    );
+                }
+                continue;
+            }
+            if area.extent().is_none() {
+                refuse(name, "generator.max", Message::new("setup.no-plots"));
+            }
+            // Of two inside a world both are in doubt, and a plot world is itself without them.
+            let others = areas.iter().enumerate().filter(|(other, _)| *other != at);
+            let mut others = others.filter(|(_, (other, _))| !other.eq_ignore_ascii_case(name));
+            if let Some((_, (other, _))) = others.find(|(_, other)| overlap((name, area), **other))
+            {
+                let what = Message::new("setup.overlap").arg((*other).to_owned());
+                refuse(name, "generator.min", what);
+            }
+        }
         let of_base = base_problems.iter().filter(|problem| {
             let is_base = problem.key.is_empty() || problem.key.starts_with(BASE);
             is_base && !problem.is_notice()
@@ -466,6 +676,25 @@ impl Areas {
         let mut areas = self.file.worlds.iter();
         let found = areas.find(|(own, _)| own.eq_ignore_ascii_case(name));
         found.map(|(_, area)| area)
+    }
+
+    /// Why there cannot be such an area besides the others; `None` if there can.
+    pub fn refusal(&self, name: &str, new: &AreaSettings) -> Option<Message> {
+        if !self.is_whole {
+            return Some(Message::new("setup.unreadable"));
+        }
+        if self.get(name).is_some() {
+            return Some(Message::new("setup.name-taken").arg(name.to_owned()));
+        }
+        let other = self.overlapped(name, new)?;
+        Some(Message::new("setup.overlaps").arg(other.to_owned()))
+    }
+
+    /// The area that has blocks a new one with this name would take as well.
+    fn overlapped(&self, name: &str, new: &AreaSettings) -> Option<&str> {
+        let mut areas = self.file.worlds.iter();
+        let found = areas.find(|&other| overlap((name, new), other));
+        found.map(|(name, _)| name)
     }
 
     /// Whether it is certain what the ground of an area looks like.
@@ -529,7 +758,7 @@ impl Areas {
             let is_ground_known = self.is_ground_known(name);
             Planned {
                 name: name.into(),
-                world: name.into(),
+                world: area.world_of(name).into(),
                 grid: area.grid().filter(|_| is_ground_known),
                 is_sound: rules.is_ok() && self.wrong_keys(name).is_empty(),
                 rules: rules.unwrap_or_default().into(),
@@ -545,7 +774,7 @@ impl Areas {
         self.write(folder, |areas| {
             for name in names {
                 if areas.is_ground_known(&name) {
-                    areas.file.worlds.pin(&name, &GROUND);
+                    areas.pin_ground(&name);
                 }
             }
         })
@@ -564,8 +793,17 @@ impl Areas {
         }
         self.write(folder, |areas| {
             areas.file.worlds.change(name, change);
-            areas.file.worlds.pin(name, &GROUND);
+            areas.pin_ground(name);
         })
+    }
+
+    fn pin_ground(&mut self, name: &str) {
+        let is_partial = self.get(name).is_some_and(AreaSettings::is_partial);
+        let keys = GROUND.into_iter();
+        let keys: Vec<_> = keys
+            .filter(|key| is_partial || !LIMITS.contains(key))
+            .collect();
+        self.file.worlds.pin(name, &keys);
     }
 
     fn write(&mut self, folder: &Path, change: impl FnOnce(&mut Self)) -> Vec<Problem> {
@@ -630,6 +868,19 @@ impl Areas {
             key: path(name, key),
             ..Problem::of(FILE, what)
         }
+    }
+}
+
+/// Whether two areas have blocks in common.
+fn overlap(one: (&str, &AreaSettings), two: (&str, &AreaSettings)) -> bool {
+    let [world, other] = [one, two].map(|(name, area)| area.world_of(name));
+    if !world.eq_ignore_ascii_case(other) {
+        return false;
+    }
+    match (one.1.extent(), two.1.extent()) {
+        (Some(one), Some(two)) => one.meets(&two),
+        // One of them fills the world, or nobody knows where it is.
+        _ => true,
     }
 }
 
@@ -715,6 +966,73 @@ mod tests {
         );
         let broken = parse("[worlds.plain");
         assert!(!broken.is_whole() && !broken.is_ground_known("plain"));
+    }
+
+    #[test]
+    fn areas_inside_a_world_have_ends_and_do_not_overlap() {
+        let partial = |name: &str, min: &str, max: &str| {
+            format!(
+                "[worlds.\"{name}\".generator]\ntype = \"partial\"\nmin = \"{min}\"\nmax = \"{max}\"\n"
+            )
+        };
+        let text = [
+            partial("world:a", "0;0", "2;2"),
+            partial("World:b", "2;2", "3;3"),
+            partial("world:c", "3;0", "4;1"),
+            partial("other:d", "0;0", "2;2"),
+            partial("plain:e", "0;0", "2;2"),
+            partial("world:f", "9;9", "8;10"),
+            "[worlds.plain]\n[worlds.wild]\ngenerator.terrain = \"all\"\n".to_owned(),
+            "[worlds.ores]\ngenerator.terrain = \"ore\"\n".to_owned(),
+        ]
+        .concat();
+        let areas = parse(&text);
+        let known = areas.names().filter(|name| areas.is_ground_known(name));
+        assert_eq!(known.collect::<Vec<_>>(), ["other:d", "plain"]);
+        // `world:f` lies nowhere, so it may be where `world:c` is.
+        assert!(!areas.is_ground_known("world:c"));
+        let areas = parse(&text.replace("9;9", "8;8"));
+        assert!(areas.is_ground_known("world:c"));
+        let (plan, _) = plan(&areas);
+        let found = plan.iter().find(|area| &*area.name == "world:c").unwrap();
+        assert_eq!(&*found.world, "world");
+        assert_eq!(found.grid.unwrap().limits().max, PlotId::new(4, 1));
+        let new = areas.get("world:c").unwrap();
+        assert_eq!(areas.overlapped("world:new", new), Some("world:c"));
+        assert_eq!(areas.overlapped("WORLD:new", new), Some("world:c"));
+        assert_eq!(areas.overlapped("moon:new", new), None);
+        assert_eq!(areas.overlapped("plain:new", new), Some("plain"));
+        assert_eq!(
+            areas.overlapped("world", &AreaSettings::default()),
+            Some("World:b")
+        );
+    }
+
+    #[test]
+    fn a_setting_is_typed_without_quotes() {
+        let area = AreaSettings::default();
+        let area = area.with("plot.size", "30").unwrap();
+        let area = area.with("plot.floor", "stone:5,dirt").unwrap();
+        let area = area.with("wall.place_top_block", "false").unwrap();
+        let area = area.with("generator.max", "4;-4").unwrap();
+        let area = area.with("generator.type", "Partial").unwrap();
+        let shown = ["plot.size", "plot.floor", "wall.place_top_block"].map(|key| area.shown(key));
+        assert_eq!(shown, ["30", "stone:5,dirt", "false"]);
+        assert_eq!(area.generator.max, PlotId::new(4, -4));
+        assert!(area.is_partial());
+        for (key, typed) in [
+            ("plot.size", "0"),
+            ("plot.size", "5\nplot.height = 3"),
+            ("plot.size", "big"),
+            ("plot.bedrock", "7"),
+            ("generator.terrain", "ore"),
+            ("generator.type", "strange"),
+        ] {
+            assert!(area.with(key, typed).is_err(), "{key} = {typed}");
+        }
+        assert_eq!(AreaKind::NAMES.parse_numbered("2"), Ok(AreaKind::Partial));
+        assert_eq!(TERRAIN.parse_numbered("3"), Ok(Terrain::All));
+        assert!(TERRAIN.parse_numbered("1").is_err());
     }
 
     #[test]

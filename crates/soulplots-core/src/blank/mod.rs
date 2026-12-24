@@ -59,8 +59,14 @@ pub enum BlankError {
 impl BlankError {
     /// The mistake as the log shows it, for the area with this name.
     pub fn problem(&self, area: &str) -> Problem {
+        let (key, what) = self.about();
+        Areas::problem(area, Some(key), what)
+    }
+
+    /// The setting that is wrong, and what is wrong with it.
+    pub fn about(&self) -> (&'static str, Message) {
         let whole = |min: i64, max: i64| Message::new("common.config.not-whole").arg(min).arg(max);
-        let (key, what) = match self {
+        match self {
             Self::Grid(GridError::Road) => ("road.width", whole(0, MAX_SIZE.into())),
             Self::Grid(_) => ("plot.size", whole(1, MAX_SIZE.into())),
             Self::Blocks { key, from } => {
@@ -72,7 +78,6 @@ impl BlankError {
                 ("plot.biome", what)
             }
             Self::Height { key, min, max } => (*key, whole((*min).into(), (*max).into())),
-        };
-        Areas::problem(area, Some(key), what)
+        }
     }
 }

@@ -32,8 +32,9 @@ pub(super) struct Repaint {
     /// New walls continue those beside them, so far away at most.
     beside: i32,
     signs: Signs,
-    chunks: BTreeSet<[i32; 2]>,
-    heights: [i32; 2],
+    /// None if there is no list of them, only what lies around them.
+    chunks: Option<BTreeSet<[i32; 2]>>,
+    within: BlockBox,
 }
 
 impl Repaint {
@@ -52,6 +53,8 @@ impl Repaint {
             heights = [wall.min(floor) + 1, wall.max(floor) + 1];
         }
         chunks.extend(signs.chunks());
+        let within =
+            area_box(&site, scope).unwrap_or_else(|| around(&chunks, heights[0], heights[1]));
         // From the middle of the road to its wall.
         let beside = site.grid().road() / 2 + 1;
         let beside = if continues_walls && scope == Scope::Changed && beside <= MOST_BESIDE {
@@ -66,8 +69,8 @@ impl Repaint {
             is_renewed: tops == Scope::Walls,
             beside,
             signs,
-            chunks,
-            heights,
+            chunks: (scope != Scope::Area).then_some(chunks),
+            within,
         }
     }
 
@@ -78,6 +81,7 @@ impl Repaint {
             Scope::Whole | Scope::Changed => {
                 (column.is_inside || column.is_beside) && column.was != column.now
             }
+            Scope::Area => column.is_in_area,
             Scope::Walls | Scope::Signs => false,
         }
     }
@@ -126,11 +130,11 @@ impl Repaint {
 
 impl ColumnOperation for Repaint {
     fn bounds(&self) -> BlockBox {
-        around(&self.chunks, self.heights[0], self.heights[1])
+        self.within
     }
 
     fn chunks(&self) -> Option<Vec<ChunkPos>> {
-        let chunks = self.chunks.iter();
+        let chunks = self.chunks.as_ref()?.iter();
         Some(chunks.map(|&[x, z]| ChunkPos::new(x, z)).collect())
     }
 
@@ -152,10 +156,11 @@ impl ColumnOperation for Repaint {
         // The body and top of the walls that are built, and the tops of those that stay.
         let walls = [false, true].map(|is_claimed| {
             let wall = |column: &Column| {
-                column.now == Cover::Wall && column.is_beside && column.is_claimed == is_claimed
+                let is_ours = column.is_beside || (column.is_in_area && self.scope == Scope::Area);
+                column.now == Cover::Wall && is_ours && column.is_claimed == is_claimed
             };
             let is_built = |column: &Column| match self.scope {
-                Scope::Whole => true,
+                Scope::Whole | Scope::Area => true,
                 Scope::Changed => column.was != Cover::Wall,
                 Scope::Walls | Scope::Signs => false,
             };
@@ -182,6 +187,12 @@ impl ColumnOperation for Repaint {
         }
         self.signs.put(at, &columns, &self.blank, old, new);
     }
+}
+
+/// The whole area, for a work on all of it.
+pub(super) fn area_box(site: &Site, scope: Scope) -> Option<BlockBox> {
+    let extent = site.extent().filter(|_| scope == Scope::Area)?;
+    Some(extent.between(HEIGHTS[0], HEIGHTS[1]))
 }
 
 /// The columns of a whole section, for operations that change nothing else.

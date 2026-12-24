@@ -14,12 +14,12 @@ use soulkit::pos::{BlockBox, ChunkPos};
 use super::beings::Leaving;
 use super::blocks::{UnusableBlocks, parse_blocks};
 use super::component::{SetBiome, SetComponent};
-use super::repaint::{HEIGHTS, Repaint};
+use super::repaint::{HEIGHTS, Repaint, area_box};
 use super::sign::Signs;
 use super::site::{Scope, Site, around};
 use super::{Order, SignText, Work};
 use crate::blank::{Blank, Cover};
-use crate::plot::Plot;
+use crate::plot::{Lot, Plot};
 use crate::view::Area;
 
 /// What works are made with.
@@ -66,7 +66,9 @@ impl ColumnOperation for Only {
     }
 
     fn chunks(&self) -> Option<Vec<ChunkPos>> {
-        let mut chunks = self.blocks.chunks()?;
+        let chunks = self.blocks.chunks();
+        let own = || self.chunks.iter().map(|&[x, z]| ChunkPos::new(x, z));
+        let mut chunks = chunks.unwrap_or_else(|| own().collect());
         chunks.retain(|chunk| self.chunks.contains(&[chunk.x, chunk.z]));
         Some(chunks)
     }
@@ -97,19 +99,31 @@ impl Work {
 
     fn whole_job(&self, area: &Area, with: &Materials<'_>) -> Result<Job, UnusableBlocks> {
         let plots = &area.plots;
+        // Its plots are only borders. What a player asks for with their own blocks is done.
+        let is_wild = area.is_wild();
         let [scope, tops] = match self.order {
+            _ if is_wild => [Scope::Signs; 2],
+            Order::Ground => [Scope::Area, Scope::Signs],
             Order::Clear | Order::Delete => [Scope::Whole, Scope::Signs],
             Order::Merge | Order::Unlink => [Scope::Changed, Scope::Signs],
             Order::Release => [Scope::Changed, Scope::Walls],
             Order::Frame => [Scope::Signs, Scope::Walls],
             _ => [Scope::Signs; 2],
         };
-        let lots = self.lots.iter().map(|&(id, was)| match self.order {
-            // Nothing keeps these plots as they were when it began.
-            Order::Frame | Order::Signs => (id, plots.joins(id).unwrap_or_default()),
-            _ => (id, was),
-        });
-        let site = Arc::new(Site::new(plots, &lots.collect::<Vec<_>>()));
+        let lots: Vec<_> = if self.order == Order::Ground {
+            let all = plots.iter().flat_map(|(_, plot)| plot.lots());
+            let ids = all.map(Lot::id);
+            ids.map(|id| (id, plots.joins(id).unwrap_or_default()))
+                .collect()
+        } else {
+            let lots = self.lots.iter().map(|&(id, was)| match self.order {
+                // Nothing keeps these plots as they were when it began.
+                Order::Frame | Order::Signs => (id, plots.joins(id).unwrap_or_default()),
+                _ => (id, was),
+            });
+            lots.collect()
+        };
+        let site = Arc::new(Site::new(plots, &lots));
         let levels = with.blank.levels();
         let height = |[low, high]: [i32; 2]| {
             u64::from(high.min(levels.highest).abs_diff(low.max(levels.lowest))) + 1
@@ -143,10 +157,11 @@ impl Work {
                 let size = site.count(scope) * height(HEIGHTS) + site.count(tops);
                 let clears = matches!(
                     order,
-                    Order::Clear | Order::Delete | Order::Unlink | Order::Release
-                );
+                    Order::Clear | Order::Delete | Order::Unlink | Order::Release | Order::Ground
+                ) && !is_wild;
                 let leaving = || {
-                    let within = around(&site.chunks(scope), HEIGHTS[0], HEIGHTS[1]);
+                    let within = area_box(&site, scope)
+                        .unwrap_or_else(|| around(&site.chunks(scope), HEIGHTS[0], HEIGHTS[1]));
                     let site = Arc::clone(&site);
                     Leaving::new(site, scope, within, self.unsaved.clone())
                 };
@@ -167,7 +182,12 @@ impl Work {
 
     fn sign_texts(&self, area: &Area, with: &Materials<'_>) -> Signs {
         let mut signs = Signs::default();
-        for &id in &self.signs {
+        if area.is_wild() {
+            return signs;
+        }
+        let bases = area.plots.iter().map(|(_, plot)| plot.id());
+        let bases = bases.filter(|_| self.order == Order::Ground);
+        for id in self.signs.iter().copied().chain(bases) {
             let plot = area.plots.at(id).and_then(|plot| area.plots.get(plot));
             let own = plot.filter(|plot| plot.id() == id);
             signs.put_at(with.blank.sign_place(id), own.map(with.sign));

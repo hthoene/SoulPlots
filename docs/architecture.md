@@ -344,6 +344,9 @@ Normal case: a plot world with a region of SoulGuard around the spawn, or plots 
 - **Bound:** schematics are kept packed; one that takes more than 64 MB is refused with a message.
 - **Heights, block entities and biomes** come from the same function, so `clear` also gives back the area's biome.
 
+- **Partial areas** need no generator: their ground is a work like clearing, with the same columns (7). It writes only between the ends of the area; the rest of a chunk on the edge is left alone, biomes included. While it runs, all plots of the area are locked.
+- **An area that is added while the server runs** is written into `worlds.toml` first, together with everything that shapes its ground, then put into the state. For a world of its own the command waits in the background until Soulshale has loaded it, at most 30 seconds.
+
 **Not possible yet:** terrain `road` and `ore`, augmented worlds. They need Vanilla's ground apart from the world (section 11). `blank` then gets a second source for the columns below; nothing else changes.
 
 ---
@@ -766,7 +769,7 @@ PL1 is short; the types of PL3 land right after it. With fewer developers the or
 | `core/blank`, `plugin/generator` | PL4 | | PL13 |
 | `core/{store,settings}` | PL5 | on their own | on their own |
 | `core/rule`, `plugin/{handler,needs}` | PL7 | PL9 | PL16 adds files |
-| `core/work`, `plugin/works` | | PL8 | PL12, PL13 one file each |
+| `core/work`, `plugin/works` | | PL8 | PL12, PL13 one file each, PL15 the ground of an area |
 | `core/import` | | | PL14 |
 | `plugin/visit` | | PL10 | |
 | `plugin/contract` | | PL11: `economy` | PL17 |
@@ -774,6 +777,7 @@ PL1 is short; the types of PL3 land right after it. With fewer developers the or
 | `commands/{ground,merge}` | | PL8 | PL12 |
 | `commands/social` | | PL11 | |
 | `commands/{file,setup,admin}` | | | PL13, PL15, PL16 |
+| `commands/ground/components`, `commands/flag/music` | | | PL15 |
 
 ### 12.8 Growing: how something new is added
 

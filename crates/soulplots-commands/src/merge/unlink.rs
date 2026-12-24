@@ -21,11 +21,11 @@ pub const COMMAND: Command = Command::new(
     "soulplots.unlink",
     |given, call| {
         let (input, caller) = (Input::read(given)?, call.caller());
-        let creates_roads = input.creates_roads.unwrap_or(true);
         let spot = access::spot(caller, input.plot)?;
         let right = access::manage(caller, spot, "soulplots.admin.command.unlink")?;
         let area = access::area(&call.own().view, spot)?;
         let (_, plot) = right.check(area, spot.id)?;
+        let creates_roads = input.creates_roads.unwrap_or(true) && !area.is_wild();
         if !plot.is_merged() {
             let id = begin::name(caller, spot);
             return Err(Message::new("merge.not-merged").arg(id).into());

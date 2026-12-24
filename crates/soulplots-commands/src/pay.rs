@@ -88,6 +88,14 @@ pub fn price(
     price.map_err(|_| Message::new("pay.no-price"))
 }
 
+/// What something with a price of its own costs a player; 0 where nothing costs anything.
+pub fn fixed(caller: Asker<'_>, area: &Area, amount: f64) -> f64 {
+    if prices(caller, area).is_none() || access::may(caller, FREE) {
+        return 0.0;
+    }
+    amount
+}
+
 /// Changes something for money, and goes on with what came of it and a line about the payment. If
 /// the change fails, the money goes back.
 pub fn run<R: Send + 'static>(

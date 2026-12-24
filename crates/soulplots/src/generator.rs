@@ -6,7 +6,9 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::Path;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::Duration;
 
 use soulkit::files::Problem;
 use soulkit::message::Message;
@@ -25,7 +27,9 @@ use crate::files::Files;
 /// What worlds call the generator.
 const NAME: &str = "soulplots";
 /// WASM plugins cannot describe worlds.
-const IS_POSSIBLE: bool = by_target(true, false);
+pub const IS_POSSIBLE: bool = by_target(true, false);
+/// How long somebody waits for a new world.
+const PATIENCE: Duration = Duration::from_secs(30);
 
 /// The ground of all areas.
 pub struct Grounds {
@@ -33,6 +37,8 @@ pub struct Grounds {
     texts: Arc<Texts>,
     /// By the names of their areas in lower case.
     blanks: Mutex<BTreeMap<String, Arc<Blank>>>,
+    /// Tells of each world that is loaded.
+    loaded: (Mutex<()>, Condvar),
 }
 
 impl fmt::Debug for Grounds {
@@ -50,6 +56,7 @@ impl Grounds {
             areas: areas.clone(),
             texts: Arc::clone(texts),
             blanks: Mutex::default(),
+            loaded: Default::default(),
         });
         if IS_POSSIBLE {
             let asked = Arc::clone(&grounds);
@@ -63,7 +70,7 @@ impl Grounds {
     pub fn load_worlds(&self) {
         let areas = self.files().areas();
         for name in areas.names() {
-            if World::find(name).is_ok() {
+            if areas.get(name).is_none_or(AreaSettings::is_partial) || World::find(name).is_ok() {
                 continue;
             }
             if !IS_POSSIBLE {
@@ -79,6 +86,45 @@ impl Grounds {
                 self.log(settings::Areas::problem(name, None, what));
             }
         }
+    }
+
+    /// Adds an area. One with a world of its own waits until that is there. Touches files, and must
+    /// not run within a tick.
+    pub fn add(&self, name: &str, settings: &AreaSettings) -> std::result::Result<(), Message> {
+        let own = || name.to_owned();
+        if !settings.is_partial() && has_folder(self.files().folder(), name) {
+            return Err(Message::new("setup.folder-there").arg(own()));
+        }
+        self.areas.add(name, settings)?;
+        if settings.is_partial() {
+            if let Ok(world) = World::find(settings.world_of(name)) {
+                self.areas.loaded(world.0);
+            }
+            return Ok(());
+        }
+        self.load_world(name).map_err(|error| {
+            let what = Message::new("setup.not-made").arg(own());
+            what.arg(error.to_string())
+        })?;
+        let (lock, loaded) = &self.loaded;
+        let is_missing = |(): &mut ()| {
+            let view = self.areas.get();
+            let area = view.find(name);
+            area.is_none_or(|(area, _)| view.world_of(area).is_none())
+        };
+        let held = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let waited = loaded.wait_timeout_while(held, PATIENCE, is_missing);
+        if waited.unwrap_or_else(PoisonError::into_inner).1.timed_out() {
+            return Err(Message::new("setup.too-slow").arg(own()));
+        }
+        Ok(())
+    }
+
+    /// The areas of a world that was loaded count now.
+    pub fn loaded(&self) {
+        let (lock, loaded) = &self.loaded;
+        drop(lock.lock().unwrap_or_else(PoisonError::into_inner));
+        loaded.notify_all();
     }
 
     fn load_world(&self, name: &str) -> Result<()> {
@@ -143,6 +189,12 @@ impl Grounds {
             self.areas.set_up(area);
         }
         let areas = self.files().areas();
+        if areas.get(area).is_some_and(AreaSettings::is_partial) {
+            let what = Message::new("setup.no-area");
+            return Err(refuse(
+                what.arg(world.name().to_owned()).arg(area.to_owned()),
+            ));
+        }
         if !areas.is_ground_known(area) {
             let what = Message::new("setup.closed");
             return Err(refuse(what.arg(world.name().to_owned())));
@@ -171,6 +223,24 @@ impl Grounds {
     fn log(&self, problem: Problem) {
         self.texts.log(&[problem]);
     }
+}
+
+/// Whether there is a folder where the server keeps a world of this name, or kept it earlier. It
+/// would be loaded instead of a new world, with ground of its own.
+fn has_folder(plugin: &Path, name: &str) -> bool {
+    let world = World::find("minecraft:overworld");
+    let found =
+        world.and_then(|world| raw::strings(|out| world.info(|info| out(&info.dimension_dir))));
+    // Without an answer only the other place is looked at.
+    let overworld = found.unwrap_or_default().pop().unwrap_or_default();
+    // plugins/soulplots
+    let Some(server) = plugin.parent().and_then(Path::parent) else {
+        return false;
+    };
+    let beside = server
+        .join(&overworld)
+        .with_file_name(name.to_ascii_lowercase());
+    server.join(name).exists() || (!overworld.is_empty() && beside.exists())
 }
 
 /// The ground of one world.

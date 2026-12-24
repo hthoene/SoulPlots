@@ -13,6 +13,10 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - All flags for blocks, beings, nature and machines work, among them `redstone`, `disable-physics`, `tile-drop`, `instabreak`, `invincible`, `keep-inventory`, `beacon-effects` and `deny-portals`. `entity-cap`, `mob-cap`, `animal-cap`, `hostile-cap`, `misc-cap` and `vehicle-cap` limit what a plot holds, a merged plot as one.
 - Mobs plan no way out of their plot (`paper-components.entity-pathing`), beacons act only in theirs (`enabled-components.disable-beacon-effect-overflow`), and `redstone.disable-unoccupied` and `redstone.disable-offline` stop machines while nobody is there.
 - `/plot claim` and `/plot auto` take plots, as many as a permission such as `soulplots.plot.5` allows, and bring the player there. `/plot info`, `list`, `visit`, `home` and `middle` find plots; `/plot 3;-2 <command>` is about that plot from anywhere.
+- `/plot setup` makes a world of plots, one question after the other, and takes you there without a restart. `/plot area create fields size=30` does it in one line; `/plot area list`, `info` and `tp` find areas.
+- Plots inside of a world that exists: `/plot area create world:town` and two corners, or `selection` for what is selected with SoulEdit. Nothing outside of the area changes. With `terrain=all` the ground stays, and the plots are only borders in it. `/plot area regen` makes the ground anew.
+- `/plot components` is a menu of blocks for the parts of a plot, which `components.toml` describes; `/plot music` is one of music discs.
+- The WASM build has areas inside of worlds, but cannot make worlds of plots.
 - `/plot trust`, `add`, `deny`, `remove`, `kick` and `leave` decide who may build on a plot and who stays outside. How long the lists can be, permissions such as `soulplots.trust.5` say.
 - `/plot flag list`, `info`, `set`, `add` and `remove` show and change what holds on a plot. Each flag and each value can have its own permission.
 - `/plot auto 2,2` claims a square of plots and joins it. Nothing is claimed beyond the border of the world.

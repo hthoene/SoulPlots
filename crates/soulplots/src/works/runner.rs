@@ -156,7 +156,7 @@ impl Works {
             let kind = usize::from(known.is_large);
             free[kind] = free[kind].saturating_sub(1);
         }
-        let mut busy: BTreeMap<&str, HashSet<PlotId>> = BTreeMap::new();
+        let mut busy: BTreeMap<&str, Busy> = BTreeMap::new();
         for (number, work) in view.works().iter() {
             let phase = state.known.get(&number).map(|known| known.phase);
             if phase == Some(Phase::Settled) {
@@ -164,8 +164,7 @@ impl Works {
             }
             // Works that touch each other go one after another, also those that lock nothing.
             let busy = busy.entry(&*work.area).or_default();
-            let is_free = !work.lots.iter().any(|(id, _)| busy.contains(id));
-            busy.extend(work.lots.iter().flat_map(|&(id, _)| around(id)));
+            let is_free = busy.take(work);
             let is_waiting = phase.is_none_or(|phase| phase == Phase::Waiting);
             let Some((number_of_area, area)) = view.find(&work.area) else {
                 continue;
@@ -360,7 +359,12 @@ impl Works {
         };
         error!("work {} in area {}: {why}", number.0, follow.work.area);
         if is_last {
-            self.tell(follow, Message::new("work.failed").tone(Tone::Error));
+            let key = if follow.work.order == work::Order::Ground {
+                "work.failed-area"
+            } else {
+                "work.failed"
+            };
+            self.tell(follow, Message::new(key).tone(Tone::Error));
             // Others may have waited for the place it had in the engine.
             return self.look();
         }
@@ -393,7 +397,19 @@ impl Works {
         if let Err(error) = self.lift(follow) {
             error!("players could not be lifted out of blocks: {error}");
         }
+        let is_wild = {
+            let view = self.0.areas.get();
+            let area = view.find(&follow.work.area);
+            area.is_some_and(|(_, area)| area.is_wild())
+        };
         let key = match follow.work.order {
+            work::Order::Ground => {
+                let name = Message::new("work.ground").arg(follow.work.area.to_string());
+                return self.tell(follow, name.tone(Tone::Done));
+            }
+            work::Order::Delete if is_wild => "work.given-up",
+            // There are no roads and walls that could change.
+            work::Order::Merge | work::Order::Unlink if is_wild => return,
             work::Order::Clear => "work.cleared",
             work::Order::Delete => "work.deleted",
             work::Order::Merge => "work.merged",
@@ -535,6 +551,32 @@ impl Works {
             }
             Ok(())
         });
+    }
+}
+
+/// What the works that go first touch in an area.
+#[derive(Default)]
+struct Busy {
+    plots: HashSet<PlotId>,
+    /// One makes the ground of the whole area.
+    is_all: bool,
+}
+
+impl Busy {
+    /// Has a work wait for those before, and those after it wait for this one. Whether there is
+    /// none before that touches it.
+    fn take(&mut self, work: &Work) -> bool {
+        let takes_all = work.order == work::Order::Ground;
+        let is_free = !self.is_all
+            && if takes_all {
+                self.plots.is_empty()
+            } else {
+                !work.lots.iter().any(|(id, _)| self.plots.contains(id))
+            };
+        self.is_all |= takes_all;
+        self.plots
+            .extend(work.lots.iter().flat_map(|&(id, _)| around(id)));
+        is_free
     }
 }
 
