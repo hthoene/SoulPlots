@@ -227,7 +227,11 @@ class Works:
         for id in ("2;1", "1;2", "1;1", "2;2"):
             self.go(olga, FIRST + 10 + CELL * (int(id[0]) - 1), TOP + 10, FIRST + 10 + CELL * (int(id[2]) - 1))
             self.types(olga, "delete", f"{id} is given up", "free for somebody else")
-        self.check(self.is_untouched((0, 0), 2 * CELL), "without owners all is as new, walls and roads too")
+        # The walls are a work of their own, after the player has read that the plot is free.
+        end = time.time() + SECONDS
+        while not (is_new := self.is_untouched((0, 0), 2 * CELL)) and time.time() < end:
+            time.sleep(0.1)
+        self.check(is_new, "without owners all is as new, walls and roads too")
         self.nothing_left("given up")
 
     def corner(self, id, cell=CELL):
@@ -249,10 +253,16 @@ class Works:
 
     def has_all(self, what, ids, count, world=WORLD, size=SIZE, cell=CELL):
         """Whether these plots, and nothing else in the world, have so many beings each."""
+        wanted = [count] * len(ids)
         for kind in ("chest_minecart", "armor_stand"):
-            found = [self.count(kind, self.corner(id, cell), size, world) for id in ids]
-            everywhere = self.count(kind, world=world)
-            wanted = [count] * len(ids)
+            # After a start the beings of a chunk come later than its blocks.
+            end = time.time() + SECONDS
+            while True:
+                found = [self.count(kind, self.corner(id, cell), size, world) for id in ids]
+                everywhere = self.count(kind, world=world)
+                if everywhere >= sum(wanted) or time.time() > end:
+                    break
+                time.sleep(0.1)
             self.check(found == wanted and everywhere == sum(wanted), f"{what}: {kind} {found} of {everywhere}")
         self.check(self.count("item", world=world) == 0, f"{what}: nothing lies around")
 
