@@ -3,6 +3,7 @@
 use soulkit::testing::Reference;
 use soulplots_core::decide::Pass;
 use soulplots_core::flag::{Concerns, Flag, Kind};
+use soulplots_core::outside;
 use soulplots_core::settings::{AreaSettings, Settings};
 
 use crate::testing::english;
@@ -480,6 +481,11 @@ fn whatever_gets_past_a_refusal_is_listed() {
     }
 }
 
+const PLACEHOLDERS: &str = "\
+What other plugins can write into their texts, such as those for chat, tab list or scoreboard. Each
+is there as `%plotsquared_…%` too, so that texts made for the original stay as they are.
+[For developers](for-developers.md) says more about them.";
+
 const SETTINGS: &str = "They are in `plugins/soulplots/config.toml`.";
 
 const AREAS_OF_WORLDS: &str = "\
@@ -522,6 +528,13 @@ fn the_reference_is_up_to_date() {
         ]
     });
     page.table(["Flag", "Values", "Default", "Concerns", "Effect"], rows);
+
+    page.section("Placeholders", PLACEHOLDERS);
+    let rows = outside::about().into_iter().map(|(name, about)| {
+        let name = name.replace('|', "\\|");
+        [format!("`%soulplots_{name}%`"), about.to_owned()]
+    });
+    page.table(["Placeholder", "Value"], rows);
 
     page.section("Settings", SETTINGS);
     page.settings::<Settings>();

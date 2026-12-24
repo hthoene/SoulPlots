@@ -9,6 +9,7 @@ pub mod decide;
 pub mod flag;
 pub mod grid;
 pub mod money;
+pub mod outside;
 pub mod plot;
 pub mod profile;
 pub mod rule;

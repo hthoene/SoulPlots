@@ -4,6 +4,7 @@
 //! |---|---|
 //! | `judge` | the order of the questions for one place |
 //! | `ground` | [`Protection`]: answers the questions of [`soulkit_protect`] with it |
+//! | `area` | how far a tool may edit a whole box |
 //! | `why` | [`Why`] not, and which permission gets past it |
 //! | `text` | the same in words |
 //!
@@ -34,6 +35,7 @@
 //! assert_eq!(ask(7, 0), Err(Why::Road));
 //! ```
 
+mod area;
 mod ground;
 mod judge;
 #[cfg(test)]
@@ -43,5 +45,6 @@ mod tests;
 mod text;
 mod why;
 
+pub use area::{Reach, Tool};
 pub use ground::{Near, Protection};
 pub use why::{Pass, Whose, Why};

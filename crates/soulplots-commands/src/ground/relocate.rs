@@ -6,7 +6,7 @@ use soulkit::message::Message;
 
 use crate::access::{self, Spot};
 use crate::kind::{Goal, OneGoal, OnePlot};
-use crate::{Command, PLOT, SoulPlots, begin, look};
+use crate::{Command, PLOT, SoulPlots, ask, begin, look};
 
 arguments! {
     struct Input for SoulPlots {
@@ -22,6 +22,7 @@ pub const COMMAND: Command = Command::new(&["move"], "soulplots.move", |given, c
     let right = access::manage(caller, from, "soulplots.admin.command.move")?;
     begin::is_level(caller, from, goal)?;
     let asked = begin::asked(caller);
+    ask::with_goal(caller, "move", from, goal)?;
     call.own().change(|view| {
         let (plot, _) = right.check(access::area(view, from)?, from.id)?;
         let moved = view.move_plot((from.area, plot), (goal.area, goal.id), asked);

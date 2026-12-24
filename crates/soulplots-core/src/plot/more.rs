@@ -86,6 +86,20 @@ impl More {
         *self == Self::default()
     }
 
+    /// The sum of what each player gives on average, and how many they are.
+    pub fn points(&self) -> (f64, u32) {
+        let mut all = (0.0, 0);
+        for rating in &self.ratings {
+            let count = u32::try_from(rating.points.len()).unwrap_or(u32::MAX);
+            if count > 0 {
+                let points: u32 = rating.points.iter().map(|&point| u32::from(point)).sum();
+                all.0 += f64::from(points) / f64::from(count);
+                all.1 += 1;
+            }
+        }
+        all
+    }
+
     /// Adds a comment; the oldest ones of a box with more than so many go. No box holds more than
     /// [`MAX_COMMENTS`].
     pub fn comment(&mut self, comment: Comment, most: usize) {

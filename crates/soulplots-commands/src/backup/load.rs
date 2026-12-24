@@ -10,7 +10,7 @@ use soulplots_core::work::shape_at;
 use super::{about, backups, right};
 use crate::access::{self, Right, Spot};
 use crate::kind::OnePlot;
-use crate::{Asker, Command, PLOT, SoulPlots, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, ask, begin, look};
 
 arguments! {
     struct Input for SoulPlots {
@@ -62,6 +62,7 @@ fn load(
         let sure = sure.arg(about(caller, backup));
         agreement.confirm(begin::question(caller, sure, &[spot], &backup.file)?)?;
     }
+    ask::others(caller, "load", spot, &[])?;
     let asked = begin::asked(caller);
     seen.change(|view| {
         fits(view)?;

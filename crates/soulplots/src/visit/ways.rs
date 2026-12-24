@@ -6,8 +6,9 @@ use soulkit_protect_server::movement::Place;
 use soulkit_server::sdk::event::RespawnLocationEvent;
 use soulkit_server::sdk::{Ctx, Owner, Player, Uuid, World, error, scheduler};
 use soulkit_server::worlds;
-use soulplots_commands::arrive::{self, Goal, Trip};
+use soulplots_commands::arrive::{self, Goal, TELEPORT, Trip};
 use soulplots_core::decide::Why;
+use soulplots_core::outside;
 use soulplots_core::set::PlotNo;
 use soulplots_core::visit;
 
@@ -68,9 +69,16 @@ impl Visits {
     }
 
     /// Takes a player to their oldest plot, if they have one.
-    pub(super) fn go_home(&self, player: u128) {
-        let trip = arrive::at_own(&self.view(), &self.files.settings(), player);
-        if let Some(trip) = trip {
+    pub(super) fn go_home(&self, ctx: &Ctx<'_>, player: u128, cause: &str) {
+        let view = self.view();
+        let Some((spot, trip)) = arrive::at_own(&view, &self.files.settings(), player) else {
+            return;
+        };
+        let Some(area) = view.area(spot.area) else {
+            return;
+        };
+        let asked = outside::ask(TELEPORT, Some(player), area, spot.id).with("cause", cause);
+        if !self.events.is_refused(ctx, &asked) {
             self.take(trip);
         }
     }
@@ -82,8 +90,8 @@ impl Visits {
         }
         let this = self.clone();
         // They are in no world yet.
-        let soon = scheduler::run_on(Owner::of_entity(Uuid::from_u128(player)), 1, move |_| {
-            this.go_home(player);
+        let soon = scheduler::run_on(Owner::of_entity(Uuid::from_u128(player)), 1, move |ctx| {
+            this.go_home(ctx, player, "login");
             Ok(())
         });
         if let Err(error) = soon {
