@@ -1,0 +1,17 @@
+{
+  "soulplots.merge.done": "Plot %s consists of %s plots now.",
+  "soulplots.merge.merge.help": "Joins a plot with its neighbours of the same owner, or with that of another player who agrees. Without a direction, it is the one you look at.",
+  "soulplots.merge.no-number": "You cannot join plots.",
+  "soulplots.merge.no-view": "Please say where to: n, e, s, w or all.",
+  "soulplots.merge.nobody": "There is no plot beside it that can be joined.",
+  "soulplots.merge.nobody-there": "No owner of plot %s is there to agree.",
+  "soulplots.merge.not-merged": "Plot %s is not joined with any other.",
+  "soulplots.merge.server": "The server",
+  "soulplots.merge.sure": "%s wants to join plot %s with your plot %s. All of its owners could build, clear and unlink on both. Do you agree?",
+  "soulplots.merge.too-many": "Together these would be %s plots, and you cannot join more than %s.",
+  "soulplots.merge.unlink.done": "The parts of plot %s are single plots again.",
+  "soulplots.merge.unlink.help": "Makes single plots of a merged one again, with the roads between them.",
+  "soulplots.merge.unlink.lost": "The roads come back, and %s blocks built there will be gone for good.",
+  "soulplots.merge.unlink.lost-unknown": "The roads come back, and whatever is built there will be gone for good.",
+  "soulplots.merge.unlink.sure": "Make single plots of plot %s again?"
+}

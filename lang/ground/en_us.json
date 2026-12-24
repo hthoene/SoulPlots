@@ -1,0 +1,18 @@
+{
+  "soulplots.ground.brought-out": "You were brought off plot %s, because its ground is being put back.",
+  "soulplots.ground.clear.begun": "Plot %s is being cleared.",
+  "soulplots.ground.clear.help": "Puts the ground of a plot back as it was before anybody built on it.",
+  "soulplots.ground.clear.sure": "Clear plot %s? Everything built on it will be gone for good. Members and flags stay.",
+  "soulplots.ground.confirm.help": "Agrees to what you were asked last.",
+  "soulplots.ground.kind.biome": "the name of a biome",
+  "soulplots.ground.kind.blocks": "blocks such as stone,andesite or stone:50,andesite:30",
+  "soulplots.ground.no-names": "The blocks of the server cannot be read. Please tell an admin.",
+  "soulplots.ground.set.begun": "New blocks for %s of plot %s are on the way.",
+  "soulplots.ground.set.forbidden": "One of these blocks cannot be used on plots, from here on: %s.",
+  "soulplots.ground.set.help": "Gives a part of a plot other blocks.",
+  "soulplots.ground.set.no-blocks": "These are no blocks from here on: %s. Possible are for example stone, stone,andesite and stone:50,andesite:30.",
+  "soulplots.ground.setbiome.all": "Biomes: %s",
+  "soulplots.ground.setbiome.begun": "Plot %s is getting the biome %s.",
+  "soulplots.ground.setbiome.help": "Gives a plot another biome. Without one, all biomes are listed.",
+  "soulplots.ground.setbiome.unknown": "There is no biome %s."
+}

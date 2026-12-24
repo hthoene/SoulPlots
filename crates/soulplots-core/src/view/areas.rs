@@ -9,6 +9,7 @@ use super::{Locks, Needs, Rules};
 use crate::plot::Plot;
 use crate::rule;
 use crate::set::{Place, Plots};
+use crate::work::Works;
 
 /// The server's number for a loaded world. An unloaded world's index is used again, with another
 /// generation.
@@ -30,6 +31,8 @@ pub struct View {
     areas: Vec<Option<Arc<Area>>>,
     /// The loaded worlds with areas, by index.
     worlds: Vec<Option<World>>,
+    /// What still has to happen on the ground of plots.
+    pub(crate) works: Works,
 }
 
 #[derive(Clone, Debug)]
@@ -122,6 +125,11 @@ impl View {
         all.filter_map(|(number, area)| Some((number, area.as_deref()?)))
     }
 
+    /// The works that are not done yet.
+    pub const fn works(&self) -> &Works {
+        &self.works
+    }
+
     /// The area with this full name; upper and lower case do not matter.
     pub fn find(&self, name: &str) -> Option<(AreaNo, &Area)> {
         let mut areas = self.areas();
@@ -155,6 +163,14 @@ impl View {
     pub fn world(&self, key: WorldKey) -> Option<&[AreaNo]> {
         let world = self.worlds.get(key.index as usize)?.as_ref()?;
         (world.key == key).then_some(&*world.areas)
+    }
+
+    /// The loaded world an area lies in.
+    pub fn world_of(&self, area: AreaNo) -> Option<WorldKey> {
+        let mut worlds = self.worlds.iter().flatten();
+        worlds
+            .find(|world| world.areas.contains(&area))
+            .map(|world| world.key)
     }
 
     /// The areas of all loaded worlds.

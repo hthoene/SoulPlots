@@ -19,6 +19,7 @@ soulkit-protect.workspace = true
 [dev-dependencies]
 alloc-counter.workspace = true
 criterion.workspace = true
+souledit-core = { workspace = true, features = ["testing"] }
 soulkit = { workspace = true, features = ["commands", "testing"] }
 soulkit-protect = { workspace = true, features = ["testing"] }
 

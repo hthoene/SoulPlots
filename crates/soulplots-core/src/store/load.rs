@@ -21,7 +21,8 @@ use crate::flag::Reading;
 use crate::grid::{Grid, PlotId};
 use crate::plot::Plot;
 use crate::set::Plots;
-use crate::view::{Area, Rules, View};
+use crate::view::{Area, Rules, View, WorkNo};
+use crate::work::Work;
 
 /// So many mistakes are named one by one.
 const NAMED: usize = 10;
@@ -58,6 +59,7 @@ pub struct Plan<'a> {
 struct Content {
     /// With the line and the name of each.
     plots: Vec<(usize, String, Plot)>,
+    works: BTreeMap<WorkNo, Work>,
     rests: HashMap<String, Rest>,
     shapes: BTreeMap<String, String>,
     others: BTreeMap<(String, String), Box<str>>,
@@ -152,6 +154,14 @@ pub(super) fn read(
     for (number, set) in sets {
         if let Some(area) = view.area_mut(number) {
             area.plots = set;
+        }
+    }
+    for (number, work) in content.works {
+        // Those of areas that are not there wait like their plots.
+        if let Err(work) = view.restore_work(number, work)
+            && let Ok(json) = work.write()
+        {
+            others.insert((kind::WORKS.to_owned(), number.0.to_string()), json.into());
         }
     }
     disk.rests = content.rests;
@@ -326,6 +336,13 @@ fn content(
             kind::AREAS if Shape::read(json).is_some() => {
                 content.shapes.insert(name.into_owned(), json.to_owned());
             }
+            kind::WORKS => match (name.parse(), Work::read(json)) {
+                (Ok(number), Ok(work)) => {
+                    content.works.insert(WorkNo(number), work);
+                }
+                (Err(_), _) => fail(Fault::Work),
+                (_, Err(error)) => fail(Fault::Form(error.to_string())),
+            },
             kind::PLOTS => found.push((line, name, json)),
             _ => {
                 let key = (kind.into_owned(), name.into_owned());

@@ -6,7 +6,7 @@ use super::free::{KNOWN, Taken};
 use super::index::{self, Index};
 use super::tree::Tree;
 use crate::flag::FlagSet;
-use crate::grid::{Grid, PlotId, nth, runs};
+use crate::grid::{Grid, Joins, PlotId, nth, runs};
 use crate::plot::Plot;
 
 /// The number of a plot in its [`Plots`], until the server stops. It stays the same when the plot
@@ -108,6 +108,11 @@ impl Plots {
     /// The plot that has this id.
     pub fn at(&self, id: PlotId) -> Option<PlotNo> {
         self.cells.get(id).map(|(plot, _)| PlotNo(plot))
+    }
+
+    /// Which parts of the road around it belong to an id; `None` if nobody owns it.
+    pub(crate) fn joins(&self, id: PlotId) -> Option<Joins> {
+        self.cells.get(id).map(|(_, joins)| joins)
     }
 
     /// All plots, the longest known first.

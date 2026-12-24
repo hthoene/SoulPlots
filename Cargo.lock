@@ -590,6 +590,7 @@ dependencies = [
 name = "soulplots"
 version = "0.1.0"
 dependencies = [
+ "souledit-core",
  "souledit-world",
  "soulkit",
  "soulkit-protect",

@@ -253,7 +253,7 @@ fn what_this_version_does_not_know_stays() {
     let owner = "00000000-0000-0000-0000-000000000007";
     // Three areas, of which the settings know one, and that one ends early.
     let text = format!(
-        r#"{{"works":{{"1":[1,2]}},"plots":{{"a;1;1":{{"owner":"{owner}","color":"red"}},"a;9;9":{{"owner":"{owner}"}},"c;1;1":{{"owner":"{owner}","color":"blue"}}}}}}"#
+        r#"{{"later":{{"1":[1,2]}},"plots":{{"a;1;1":{{"owner":"{owner}","color":"red"}},"a;9;9":{{"owner":"{owner}"}},"c;1;1":{{"owner":"{owner}","color":"blue"}}}}}}"#
     );
     fs::write(file(&folder), text).unwrap();
     let limits = Limits {
@@ -289,7 +289,7 @@ fn what_this_version_does_not_know_stays() {
     }
     let text = fs::read_to_string(file(&folder)).unwrap();
     assert!(text.lines().count() < 90, "{}", text.lines().count());
-    assert!(text.contains(r#""works":{"1":[1,2]}"#));
+    assert!(text.contains(r#""later":{"1":[1,2]}"#));
     let all = open_as(&folder, &[area("a"), area("c")], true);
     assert!(all.loaded.is_empty(), "{:?}", all.loaded);
     assert_eq!(plots(&all.store.get()).len(), 3);
@@ -466,4 +466,79 @@ fn changes_during_a_new_file_are_in_it() {
         }
     }
     assert!(pieces > 25, "{pieces}");
+}
+
+#[test]
+fn works_are_saved_with_the_plots_they_follow() {
+    let folder = folder("store-works");
+    let trial = open(&folder);
+    let works = |view: &View| -> Vec<_> {
+        let works = view.works().iter();
+        works
+            .map(|(number, work)| (number, (**work).clone()))
+            .collect()
+    };
+    let begun = |area: &str, at: PlotId| {
+        let plot = trial.claim(area, at, 7).unwrap();
+        trial.store.change(&(), |view| {
+            let (number, _) = view.find(area).ok_or(Closed)?;
+            view.delete(number, plot, Some(7)).map_err(|_| Closed)
+        })
+    };
+    trial.claim("a", id(4, 4), 8).unwrap();
+    let first = begun("a", id(1, 1)).unwrap();
+    begun("a", id(5, 5)).unwrap();
+    let elsewhere = begun("b", id(1, 1)).unwrap();
+    trial.save(DAY);
+    let all = works(&trial.store.get());
+    let text = fs::read_to_string(file(&folder)).unwrap();
+    assert_eq!(
+        text.lines().count(),
+        2,
+        "one line for the plots and their works"
+    );
+
+    let again = open(&folder);
+    assert_eq!(works(&again.store.get()), all);
+    let view = again.store.get();
+    let locks = view.find("a").unwrap().1.locks.by(id(1, 1));
+    assert_eq!(locks, Some(first), "its plot is locked again");
+
+    // Done, but not in all chunks; then in all.
+    let change = |edit: &dyn Fn(&mut View)| {
+        let done: Result<(), Closed> = again.store.change(&(), |view| {
+            edit(view);
+            Ok(())
+        });
+        assert_eq!(done, Ok(()));
+        again.save(DAY);
+        works(&open(&folder).store.get())
+    };
+    let left = change(&|view| view.settle_work(first, [[3, 4]].into()));
+    assert_eq!(left[0].1.unsaved, Some([[3, 4]].into()));
+    let left = change(&|view| drop(view.end_work(first)));
+    assert_eq!(left, all[1..]);
+
+    // A new file and a missing area keep them, a copy does not have them.
+    for n in 0..200 {
+        again.claim("a", id(2, 2), 1).unwrap();
+        again
+            .edit("a", |plots| {
+                plots.remove(plots.at(id(2, 2)).unwrap()).unwrap()
+            })
+            .unwrap();
+        again.save(DAY + n);
+    }
+    assert!(fs::read_to_string(file(&folder)).unwrap().lines().count() < 200);
+    let one = open_as(&folder, &[area("a")], true);
+    assert_eq!(works(&one.store.get()).len(), 1);
+    one.claim("a", id(3, 3), 1).unwrap();
+    one.save(3 * DAY);
+    let both = works(&open(&folder).store.get());
+    assert_eq!(both, all[1..]);
+    assert_eq!(both[1].0, elsewhere);
+    for copy in fs::read_dir(folder.join(COPIES)).unwrap() {
+        let text = fs::read_to_string(copy.unwrap().path()).unwrap();
+        assert!(!text.contains("\"works\""), "{text}");
+    }
 }

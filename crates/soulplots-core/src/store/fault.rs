@@ -16,6 +16,8 @@ pub(super) enum Fault {
     Form(String),
     /// Its name is none of an area with an id.
     Key,
+    /// The name of a work is not its number.
+    Work,
     /// It has neither an owner nor lots, or both.
     Owner,
     /// Its lots are no plot.
@@ -41,6 +43,7 @@ impl Fault {
                 Message::new("store.form").arg(why.clone())
             }
             Self::Key => Message::new("store.key"),
+            Self::Work => Message::new("store.work"),
             Self::Owner => Message::new("store.owner"),
             Self::Shape(ShapeError::Empty) => Message::new("store.no-lots"),
             Self::Shape(ShapeError::Twice(id)) | Self::Place(ChangeError::Taken(id)) => {

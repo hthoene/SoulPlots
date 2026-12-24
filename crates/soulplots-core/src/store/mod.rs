@@ -44,4 +44,6 @@ mod kind {
     pub const AREAS: &str = "areas";
     /// Plots by area and base id, `plotworld;1;1`.
     pub const PLOTS: &str = "plots";
+    /// What is still to do on the ground, by number.
+    pub const WORKS: &str = "works";
 }

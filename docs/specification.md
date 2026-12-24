@@ -95,7 +95,7 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 - The question holds for `confirmation.confirmation-timeout-seconds` (20) [S]. One question per player is open; a new one replaces the old one.
 - **The answer runs what was asked:** if the plot changed its owner, was merged or was unlinked in between, the question no longer holds and the player is told so.
 - Another player's consent (merging with a neighbour, 13.1) works the same way: the question goes to the neighbour.
-- Without the permission `soulplots.confirm` the original asks, but does not let anybody confirm [C, O7]. Its permission pack contains it, so we grant it together with `soulplots.use` **[A]**.
+- Without the permission `soulplots.confirm` the original asks, but does not let anybody confirm [C, O7]. It is the same here, so whoever may clear or delete needs it, too.
 - The console confirms, too.
 
 ### 2.6 Permissions and operators
@@ -727,7 +727,7 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 | `plot.filling`, `plot.floor` | `stone`, `grass_block` | below the floor; the floor |
 | `plot.bedrock` | true | lowest layer of bedrock |
 | `plot.biome` | `forest` | biome of the whole world |
-| `plot.create_signs`, `plot.sign_material` | true, `oak_wall_sign` | sign at the corner of a claimed plot |
+| `plot.create_signs`, `plot.sign_material` | true, `oak_wall_sign` | sign at the corner of a claimed plot. It hangs on the wall over the road, so there is none if the road is narrower than 3 |
 | `plot.auto_merge` | false | join neighbours of the same owner on claiming |
 | `wall.filling`, `wall.height` | `stone`, 62 | body of the wall |
 | `wall.block`, `wall.block_claimed` | `stone_slab`, `sandstone_slab` | its top, unowned and claimed |

@@ -6,9 +6,9 @@ use soulplots_core::plot::Plot;
 use soulplots_core::view::View;
 
 use crate::access::{self, Spot};
-use crate::{Asker, Command, Effect, SoulPlots, arrive, look};
+use crate::{Asker, Command, Effect, SoulPlots, arrive, begin, look};
 
-soulkit::area! { Command: claim, auto }
+soulkit::area! { Command: claim, auto, delete, setowner }
 
 /// Says how many plots a player can have.
 const NODE: &str = "soulplots.plot";
@@ -65,16 +65,23 @@ impl Allowed {
     fn insert(self, view: &mut View, spot: Spot) -> Result<(), Message> {
         access::area(view, spot)?;
         self.check(view, spot)?;
-        let area = view.area_mut(spot.area).ok_or_else(access::no_area)?;
-        if area.locks.by(spot.id).is_some() {
-            return Err(access::working(spot.id));
-        }
-        let inserted = area
-            .plots
-            .insert(Plot::new(spot.id, self.player, self.now_ms));
-        inserted.map_err(|why| access::refused(&why, area))?;
-        Ok(())
+        let plot = Plot::new(spot.id, self.player, self.now_ms);
+        insert(view, spot, plot, Some(self.player))
     }
+}
+
+/// Puts in a plot nobody has owned until now, and has its walls and sign follow.
+fn insert(view: &mut View, spot: Spot, plot: Plot, by: Option<u128>) -> Result<(), Message> {
+    access::area(view, spot)?;
+    let area = view.area_mut(spot.area).ok_or_else(access::no_area)?;
+    if let Some(work) = area.locks.by(spot.id) {
+        return Err(access::busy(view, work, spot.id));
+    }
+    let inserted = area.plots.insert(plot);
+    inserted.map_err(|why| access::refused(&why, area))?;
+    let framed = view.frame(spot.area, &[spot.id], by);
+    framed.map_err(|why| begin::refused(&why, view, spot))?;
+    Ok(())
 }
 
 /// Tells the new owner, and takes them there if the settings say so.
@@ -105,8 +112,9 @@ fn done(
 mod tests {
     use soulplots_core::grid::PlotId;
     use soulplots_core::view::WorkNo;
+    use soulplots_core::work::Order;
 
-    use crate::testing::{ANNA, BEN, Town, goes_to, lines};
+    use crate::testing::{ANNA, BEN, CLEO, Town, confirmed, goes_to, lines};
 
     #[test]
     fn a_claimed_plot_is_ones_own_at_once() {
@@ -175,5 +183,50 @@ mod tests {
         let before = town.anna();
         town.plot(0, 1, BEN);
         assert_eq!(lines("/plot auto", &before), ["Plot -1;1 is yours now."]);
+    }
+
+    #[test]
+    fn a_plot_given_up_is_free_when_its_ground_is_done() {
+        let town = Town::new();
+        lines("/plot claim", &town.anna());
+        assert_eq!(town.done(), [Order::Frame]);
+        let told = confirmed("/plot delete", &town.ordinary(1));
+        assert!(told[0].starts_with("Give up plot 1;1? "), "{told:?}");
+        assert!(told[2].starts_with("Plot 1;1 is given up."), "{told:?}");
+        assert!(town.show(1, 1).is_none());
+        assert!(lines("/plot claim", &town.anna())[0].starts_with("Work is still running"));
+        assert_eq!(town.done(), [Order::Delete]);
+        assert_eq!(
+            lines("/plot claim", &town.anna()),
+            ["Plot 1;1 is yours now."]
+        );
+    }
+
+    #[test]
+    fn admins_give_plots_to_others() {
+        let town = Town::new();
+        town.plot(1, 1, ANNA);
+        lines("/plot setowner Ben", &town.ordinary(1));
+        assert!(town.show(1, 1).unwrap().is_owner(ANNA));
+        let admin = town.anna().without("soulplots.confirm.bypass");
+        let told = confirmed("/plot setowner Cleo", &admin);
+        assert_eq!(told[0], "Give plot 1;1 to Cleo?");
+        assert_eq!(told[2], "Plot 1;1 belongs to Cleo now.");
+        assert!(town.show(1, 1).unwrap().is_owner(CLEO));
+        assert_eq!(town.done(), [Order::Signs]);
+        assert_eq!(
+            lines("/plot 5;5 setowner Ben", &town.anna()),
+            [
+                "Plot 5;5 belongs to Ben now.",
+                "To 2: Plot 5;5 is yours now."
+            ]
+        );
+        assert_eq!(town.done(), [Order::Frame]);
+        assert_eq!(
+            lines("/plot setowner none", &town.anna()),
+            ["Nobody owns plot 1;1 any more."]
+        );
+        assert!(town.show(1, 1).is_none());
+        assert_eq!(town.done(), [Order::Frame]);
     }
 }

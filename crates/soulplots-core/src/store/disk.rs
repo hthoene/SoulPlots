@@ -19,7 +19,8 @@ use super::{COPIES, FILE, kind, record};
 use crate::grid::{Grid, Limits, PlotId};
 use crate::plot::Plot;
 use crate::set::PlotNo;
-use crate::view::{Area, AreaNo, View};
+use crate::view::{Area, AreaNo, View, WorkNo};
+use crate::work::Work;
 
 /// How the file is to be read. A later version that writes something this one would misread
 /// raises it.
@@ -293,6 +294,18 @@ impl Disk {
                 }
             }
         }
+        let (was, is) = (old.works(), new.works());
+        if !was.is_same(is) {
+            for (number, work) in is.iter() {
+                let is_known = |old: &Arc<Work>| Arc::ptr_eq(old, work) || old == work;
+                if !was.get(number).is_some_and(is_known) {
+                    put_work(&mut line, number, work)?;
+                }
+            }
+            for (number, _) in was.iter().filter(|(number, _)| is.get(*number).is_none()) {
+                line.put(kind::WORKS, &number.0.to_string(), None);
+            }
+        }
         Ok(Difference { line, gone, shapes })
     }
 
@@ -308,7 +321,11 @@ impl Disk {
     /// Begins a new file if one is due.
     fn begin(&mut self, now: &Arc<View>, now_ms: i64) -> io::Result<()> {
         let plots = now.areas().map(|(_, area)| area.plots.len());
-        let live = plots.sum::<usize>() + self.others.len() + self.shapes.len() + 1;
+        let live = plots.sum::<usize>()
+            + now.works().iter().count()
+            + self.others.len()
+            + self.shapes.len()
+            + 1;
         let is_due = self.is_foreign || self.things > 2 * live + FEW;
         let goal = match &self.to_copy {
             _ if is_due => Goal::Present,
@@ -347,7 +364,11 @@ impl Disk {
             line.put(kind::AREAS, area, Some(shape));
             line
         });
-        let others = self.others.iter().map(|((kind, name), content)| {
+        // Not in a copy: whoever goes back to it later would have the ground changed again.
+        let has_works = goal == Goal::Present;
+        let others = self.others.iter();
+        let others = others.filter(|((kind, _), _)| has_works || kind != kind::WORKS);
+        let others = others.map(|((kind, name), content)| {
             let mut line = Line::default();
             line.put(kind.clone(), name, Some(content));
             line
@@ -356,6 +377,14 @@ impl Disk {
         for line in areas.chain(others) {
             things += line.count;
             write(&mut file, line)?;
+        }
+        if has_works {
+            for (number, work) in view.works().iter() {
+                let mut line = Line::default();
+                put_work(&mut line, number, work)?;
+                things += line.count;
+                write(&mut file, line)?;
+            }
         }
         let left: Vec<_> = view
             .areas()
@@ -521,6 +550,13 @@ pub(super) fn copy_date(name: &str) -> Option<&str> {
 /// How a plot is called in the file.
 pub(super) fn name(area: &Area, id: PlotId) -> String {
     format!("{};{id}", area.name)
+}
+
+fn put_work(line: &mut Line, number: WorkNo, work: &Work) -> io::Result<()> {
+    let content = work.write();
+    let content = content.map_err(|error| io::Error::new(ErrorKind::InvalidData, error))?;
+    line.put(kind::WORKS, &number.0.to_string(), Some(&content));
+    Ok(())
 }
 
 /// The first line of a file.
