@@ -26,7 +26,132 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 
 | Permission | Default | Allows |
 |---|---|---|
+| `soulplots.admin.build.heightlimit` | operators | Building above and below the heights of the area |
+| `soulplots.admin.build.other` | operators | Building on other people's plots |
+| `soulplots.admin.build.road` | operators | Building on roads |
+| `soulplots.admin.build.unowned` | operators | Building on plots without an owner |
+| `soulplots.admin.destroy.groundlevel` | operators | Breaking the lowest layer |
+| `soulplots.admin.destroy.other` | operators | Breaking on other people's plots |
+| `soulplots.admin.destroy.road` | operators | Breaking on roads |
+| `soulplots.admin.destroy.unowned` | operators | Breaking on plots without an owner |
+| `soulplots.admin.interact.other` | operators | Using blocks, beings and things on other people's plots |
+| `soulplots.admin.interact.road` | operators | Using blocks, beings and things on roads |
+| `soulplots.admin.interact.unowned` | operators | Using blocks, beings and things on plots without an owner |
+| `soulplots.admin.projectile.other` | operators | Shooting, throwing and fishing on other people's plots |
+| `soulplots.admin.projectile.road` | operators | Shooting, throwing and fishing on roads |
+| `soulplots.admin.projectile.unowned` | operators | Shooting, throwing and fishing on plots without an owner |
+| `soulplots.admin.pve.other` | operators | Hurting beings on other people's plots |
+| `soulplots.admin.pve.road` | operators | Hurting beings on roads |
+| `soulplots.admin.pve.unowned` | operators | Hurting beings on plots without an owner |
+| `soulplots.admin.pvp` | operators | Hurting players where it is off |
+| `soulplots.admin.vehicle.break.other` | operators | Breaking boats and minecarts on other people's plots |
+| `soulplots.admin.vehicle.break.road` | operators | Breaking boats and minecarts on roads |
+| `soulplots.admin.vehicle.break.unowned` | operators | Breaking boats and minecarts on plots without an owner |
 | `soulplots.use` | operators | `/plot plugin` |
+
+## Flags
+
+What holds on a plot besides who belongs to it. `true` or `false` is what holds where neither the
+plot nor its area says anything.
+
+| Flag | Values | Default | Concerns | Effect |
+|---|---|---|---|---|
+| `break` | blocks and tags, such as `stone,#signs` | none | strangers | Blocks strangers may break. |
+| `place` | blocks and tags, such as `stone,#signs` | none | strangers | Blocks strangers may place. |
+| `use` | blocks and tags, such as `stone,#signs` | none | strangers | Blocks strangers may use. |
+| `edit-sign` | `true`, `false` | false | strangers | Strangers may write on signs and dye them. |
+| `device-interact` | `true`, `false` | false | strangers | Strangers may step on pressure plates. |
+| `sculk-sensor-interact` | `true`, `false` | false | strangers | Strangers may set off sculk sensors. |
+| `interaction-interact` | `true`, `false` | false | strangers | Strangers may use interaction entities. |
+| `lectern-read-book` | `true`, `false` | false | strangers | Strangers may not take books from lecterns, only read them. |
+| `hanging-place` | `true`, `false` | false | strangers | Strangers may put up paintings, frames and leash knots. |
+| `hanging-break` | `true`, `false` | false | strangers | Strangers may take down paintings, frames and leash knots. |
+| `misc-place` | `true`, `false` | false | strangers | Strangers may put down armour stands and the like. |
+| `misc-interact` | `true`, `false` | false | strangers | Strangers may use armour stands and the like, and turn what is in a frame. |
+| `misc-break` | `true`, `false` | false | strangers | Strangers may break armour stands and the like. |
+| `vehicle-place` | `true`, `false` | false | strangers | Strangers may put down boats and minecarts. |
+| `vehicle-use` | `true`, `false` | false | strangers | Strangers may use boats and minecarts. |
+| `vehicle-break` | `true`, `false` | false | strangers | Strangers may break boats and minecarts. |
+| `animal-attack` | `true`, `false` | false | strangers | Strangers may hurt animals. |
+| `animal-interact` | `true`, `false` | false | strangers | Strangers may feed, breed, shear and milk animals. |
+| `tamed-attack` | `true`, `false` | false | strangers | Strangers may hurt tamed animals. |
+| `tamed-interact` | `true`, `false` | false | strangers | Strangers may use tamed animals. |
+| `hostile-attack` | `true`, `false` | false | strangers | Strangers may hurt monsters. |
+| `hostile-interact` | `true`, `false` | false | strangers | Strangers may use monsters, such as naming them. |
+| `villager-interact` | `true`, `false` | false | strangers | Strangers may trade with villagers. |
+| `player-interact` | `true`, `false` | false | strangers | Strangers may right-click players. |
+| `projectiles` | `true`, `false` | false | strangers | Strangers may shoot and throw. |
+| `wind-charge` | `true`, `false` | false | strangers | Strangers may throw wind charges, if they may shoot. |
+| `fishing` | `true`, `false` | false | strangers | Strangers may fish. |
+| `prevent-creative-copy` | `true`, `false` | false | strangers | Strangers may not copy blocks with their contents. |
+| `drop-protection` | `true`, `false` | false | strangers | Strangers may not pick up items. |
+| `pvp` | `true`, `false` | false | everybody | Players may hurt each other. |
+| `pve` | `true`, `false` | false | everybody | Strangers may hurt beings, and explosions do. |
+| `invincible` | `true`, `false` | false | everybody | Players take no damage. |
+| `keep-inventory` | `true`, `false` | false | everybody | Nothing is lost on dying. |
+| `explosion` | `true`, `false` | false | everybody | Explosions break blocks. |
+| `block-burn` | `true`, `false` | false | everybody | Fire destroys blocks. |
+| `block-ignition` | `true`, `false` | true | everybody | Fire can be lit. |
+| `mob-break` | `true`, `false` | false | everybody | Beings break blocks. |
+| `mob-place` | `true`, `false` | false | everybody | Beings place blocks. |
+| `entity-change-block` | `true`, `false` | false | everybody | Beings change blocks. |
+| `projectile-change-block` | `true`, `false` | false | everybody | What is shot or thrown changes blocks. |
+| `tile-drop` | `true`, `false` | true | everybody | Broken blocks drop items. |
+| `item-drop` | `true`, `false` | true | everybody | Players may drop items. |
+| `instabreak` | `true`, `false` | false | everybody | Blocks break at once in survival. |
+| `beacon-effects` | `true`, `false` | true | everybody | Beacons act. |
+| `weaving-death-place` | `true`, `false` | false | everybody | Whoever dies with the effect "weaving" leaves cobwebs. |
+| `redstone` | `true`, `false` | true | everybody | Redstone works. |
+| `disable-physics` | `true`, `false` | false | everybody | Blocks are not updated by their neighbours. |
+| `liquid-flow` | `default`, `enabled`, `disabled` | none | everybody | Whether water and lava flow. |
+| `crop-grow` | `true`, `false` | true | everybody | Crops grow. |
+| `grass-grow` | `true`, `false` | true | everybody | Grass spreads. |
+| `kelp-grow` | `true`, `false` | true | everybody | Kelp grows. |
+| `mycel-grow` | `true`, `false` | true | everybody | Mycelium spreads. |
+| `vine-grow` | `true`, `false` | true | everybody | Vines grow. |
+| `concrete-harden` | `true`, `false` | true | everybody | Concrete powder hardens in water. |
+| `leaf-decay` | `true`, `false` | true | everybody | Leaves without a tree decay. |
+| `copper-oxide` | `true`, `false` | false | everybody | Copper weathers. |
+| `coral-dry` | `true`, `false` | false | everybody | Coral dies without water. |
+| `soil-dry` | `true`, `false` | false | everybody | Farmland dries. |
+| `ice-form` | `true`, `false` | false | everybody | Ice forms. |
+| `ice-melt` | `true`, `false` | false | everybody | Ice melts. |
+| `snow-form` | `true`, `false` | false | everybody | Snow settles. |
+| `snow-melt` | `true`, `false` | true | everybody | Snow melts. |
+| `entity-cap` | a whole number | none | everybody | Most beings and things of all kinds. |
+| `mob-cap` | a whole number | none | everybody | Most animals, villagers and monsters together. |
+| `animal-cap` | a whole number | none | everybody | Most animals and villagers. |
+| `hostile-cap` | a whole number | none | everybody | Most monsters. |
+| `misc-cap` | a whole number | none | everybody | Most projectiles, hanging and other things. |
+| `vehicle-cap` | a whole number | none | everybody | Most boats and minecarts. |
+| `greeting` | a text | none | everybody | A message on entering. |
+| `farewell` | a text | none | everybody | A message on leaving. |
+| `plot-title` | two texts in quotes | none | everybody | The title and the line below it on entering, both in quotes. |
+| `titles` | `none`, `true`, `false` | none | everybody | Whether a title is shown on entering; none: as the server's settings say. |
+| `notify-enter` | `true`, `false` | false | everybody | Owners are told who comes. |
+| `notify-leave` | `true`, `false` | false | everybody | Owners are told who goes. |
+| `gamemode` | `survival`, `creative`, `adventure`, `spectator` | none | everybody | The game mode of everybody here. |
+| `guest-gamemode` | `survival`, `creative`, `adventure`, `spectator` | none | strangers | The game mode of strangers here. |
+| `fly` | `default`, `enabled`, `disabled` | none | everybody | Whether one can fly. |
+| `time` | a whole number | none | everybody | The time of day players see. |
+| `weather` | `clear`, `rain` | none | everybody | The weather players see. |
+| `music` | an item | none | everybody | The disc that is played. |
+| `feed` | seconds and an amount, such as `10 1` | none | everybody | Food every so many seconds. |
+| `heal` | seconds and an amount, such as `10 1` | none | everybody | Health every so many seconds. |
+| `deny-exit` | `true`, `false` | false | everybody | Nobody but owners can leave. |
+| `forcefield` | `true`, `false` | false | everybody | Strangers near an owner or a member are pushed away. |
+| `untrusted-visit` | `true`, `false` | true | strangers | Strangers may visit by command. |
+| `deny-teleport` | `members`, `nonmembers`, `trusted`, `nontrusted`, `nonowners` | none | everybody | Who cannot teleport here. |
+| `deny-portals` | `true`, `false` | false | everybody | No portals are made. |
+| `deny-portal-travel` | `true`, `false` | false | everybody | Nobody travels through portals. |
+| `blocked-cmds` | words with a comma in between | none | strangers | Commands strangers cannot use here. |
+| `chat` | `true`, `false` | true | everybody | Plot chat is allowed. |
+| `description` | a text | none | everybody | Shown by the command info. |
+| `price` | a number | none | everybody | The plot is for sale. |
+| `hide-info` | `true`, `false` | false | strangers | Strangers learn nothing from the command info. |
+| `no-worldedit` | `true`, `false` | false | everybody | Nobody edits with SoulEdit. |
+| `server-plot` | `true`, `false` | false | everybody | The plot belongs to the server. |
+| `keep` | `true`, or a time such as `5w3h` | none | everybody | The plot does not expire, for a time or forever. |
 
 ## Settings
 

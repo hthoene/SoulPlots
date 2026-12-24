@@ -1,6 +1,7 @@
 //! `docs/reference.md`: written from the descriptions of everything, and compared with them.
 
 use soulkit::testing::Reference;
+use soulplots_core::flag::{Concerns, Flag, Kind};
 use soulplots_core::settings::Settings;
 
 use crate::tests::english;
@@ -20,6 +21,86 @@ const PERMISSIONS: &str = "\
 As shipped nobody has any of them by themselves. \"operators\" holds only with
 `op-permissions = true`.";
 
+/// Permissions no command asks for: they get past a refusal.
+const EXTRA: &[(&str, &str)] = &[
+    ("soulplots.admin.build.road", "Building on roads"),
+    (
+        "soulplots.admin.build.unowned",
+        "Building on plots without an owner",
+    ),
+    (
+        "soulplots.admin.build.other",
+        "Building on other people's plots",
+    ),
+    ("soulplots.admin.destroy.road", "Breaking on roads"),
+    (
+        "soulplots.admin.destroy.unowned",
+        "Breaking on plots without an owner",
+    ),
+    (
+        "soulplots.admin.destroy.other",
+        "Breaking on other people's plots",
+    ),
+    (
+        "soulplots.admin.interact.road",
+        "Using blocks, beings and things on roads",
+    ),
+    (
+        "soulplots.admin.interact.unowned",
+        "Using blocks, beings and things on plots without an owner",
+    ),
+    (
+        "soulplots.admin.interact.other",
+        "Using blocks, beings and things on other people's plots",
+    ),
+    (
+        "soulplots.admin.projectile.road",
+        "Shooting, throwing and fishing on roads",
+    ),
+    (
+        "soulplots.admin.projectile.unowned",
+        "Shooting, throwing and fishing on plots without an owner",
+    ),
+    (
+        "soulplots.admin.projectile.other",
+        "Shooting, throwing and fishing on other people's plots",
+    ),
+    ("soulplots.admin.pve.road", "Hurting beings on roads"),
+    (
+        "soulplots.admin.pve.unowned",
+        "Hurting beings on plots without an owner",
+    ),
+    (
+        "soulplots.admin.pve.other",
+        "Hurting beings on other people's plots",
+    ),
+    (
+        "soulplots.admin.vehicle.break.road",
+        "Breaking boats and minecarts on roads",
+    ),
+    (
+        "soulplots.admin.vehicle.break.unowned",
+        "Breaking boats and minecarts on plots without an owner",
+    ),
+    (
+        "soulplots.admin.vehicle.break.other",
+        "Breaking boats and minecarts on other people's plots",
+    ),
+    (
+        "soulplots.admin.build.heightlimit",
+        "Building above and below the heights of the area",
+    ),
+    (
+        "soulplots.admin.destroy.groundlevel",
+        "Breaking the lowest layer",
+    ),
+    ("soulplots.admin.pvp", "Hurting players where it is off"),
+];
+
+const FLAGS: &str = "\
+What holds on a plot besides who belongs to it. `true` or `false` is what holds where neither the
+plot nor its area says anything.";
+
 const SETTINGS: &str = "They are in `plugins/soulplots/config.toml`.";
 
 #[test]
@@ -36,9 +117,50 @@ fn the_reference_is_up_to_date() {
 
     page.section("Permissions", PERMISSIONS);
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-    page.permissions(COMMANDS, &[], "soulplots", format!("{root}/crates"));
+    page.permissions(COMMANDS, EXTRA, "soulplots", format!("{root}/crates"));
+
+    page.section("Flags", FLAGS);
+    let rows = Flag::all().filter(|flag| !flag.is_internal()).map(|flag| {
+        let default = match flag.kind() {
+            Kind::Switch => flag.is_on_by_default().to_string(),
+            _ => "none".to_owned(),
+        };
+        let concerns = match flag.concerns() {
+            Concerns::Guests => "strangers",
+            Concerns::All => "everybody",
+        };
+        [
+            format!("`{}`", flag.name()),
+            values(flag.kind()),
+            default,
+            concerns.to_owned(),
+            flag.help().to_owned(),
+        ]
+    });
+    page.table(["Flag", "Values", "Default", "Concerns", "Effect"], rows);
 
     page.section("Settings", SETTINGS);
     page.settings::<Settings>();
     page.check(format!("{root}/docs/reference.md"));
+}
+
+fn values(kind: Kind) -> String {
+    let text = match kind {
+        Kind::Switch => "`true`, `false`",
+        Kind::Whole => "a whole number",
+        Kind::Decimal => "a number",
+        Kind::Choice(choices) => {
+            let names = choices.iter().map(|names| format!("`{}`", names[0]));
+            return names.collect::<Vec<_>>().join(", ");
+        }
+        Kind::Text => "a text",
+        Kind::TwoTexts => "two texts in quotes",
+        Kind::Item => "an item",
+        Kind::Blocks => "blocks and tags, such as `stone,#signs`",
+        Kind::Words => "words with a comma in between",
+        Kind::Interval => "seconds and an amount, such as `10 1`",
+        Kind::Until => "`true`, or a time such as `5w3h`",
+        Kind::Moment => "a time",
+    };
+    text.to_owned()
 }
