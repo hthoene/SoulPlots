@@ -279,12 +279,14 @@ class Flags:
 
         # Mobs at the edge of an open plot stay in it.
         for number in range(16):
-            self.say(f"summon {'pig' if number % 2 else 'cow'} {20 - number % 4 * 4} {Y} {6 + number // 4 * 4}")
-        self.say(f"summon slime 20 {Y} 12 {{Size:1}}", f"summon slime 20 {Y} 16 {{Size:1}}")
+            self.say(f"summon {'pig' if number % 2 else 'cow'} {20 - number % 4 * 4} {Y} {6 + number // 4 * 4} {{Tags:[ours]}}")
+        self.say(*(f"summon slime 20 {Y} {z} {{Size:1,Tags:[ours]}}" for z in (12, 16)))
         self.server.ask("tick sprint 40s", "(?i)sprint")
         self.server.wait_for("(?i)sprint (completed|finished)|completed", 60, len(self.server.lines) - 1)
-        inside = "x=4,y=-64,z=4,dx=19,dy=60,dz=19"
-        out = {kind: self.count(kind) - self.count(kind, inside) for kind in ("pig", "cow", "slime")}
+        # Others can have walked here from far away.
+        ours, inside = "tag=ours", "tag=ours,x=4,y=-64,z=4,dx=19,dy=60,dz=19"
+        out = {kind: self.count(kind, ours) - self.count(kind, inside) for kind in ("pig", "cow", "slime")}
+        self.check(self.count("cow", ours) == 8, "the cows are still there")
         self.check(not any(out.values()), f"mobs that got out: {out}")
         self.say("kill @e[type=pig]", "kill @e[type=cow]", "kill @e[type=slime]")
 
