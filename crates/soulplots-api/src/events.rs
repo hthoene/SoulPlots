@@ -64,6 +64,8 @@ record! {
         /// With `changed`: what is different, by the keys `owners`, `trusted`, `alias`, `flag.pvp` and so
         /// on.
         differs: Vec<String>,
+        /// The id of the plugin that has changed it. `None` for commands and files.
+        by: Option<String>,
         /// With `joined`: the plot it is a part of now. With `parted`: the one it was a part of.
         other: Option<String>,
         /// The plot, unless it is about all of them.
@@ -79,6 +81,8 @@ record! {
         work: String,
         /// The player who wanted it.
         player: Option<Uuid>,
+        /// The id of the plugin that has ordered it.
+        by: Option<String>,
         /// The name of the area.
         area: String,
         /// The name of the world.
@@ -184,6 +188,7 @@ fn changed(lines: &Lines<'_>) -> Result<PlotChanged, Wrong> {
     Ok(PlotChanged {
         change: What::from(lines.need("change")?.as_str()),
         differs: words(lines, "differs"),
+        by: lines.get("by"),
         other: lines.get("into").or_else(|| lines.get("from")),
         plot: plot.transpose()?,
         area,
@@ -233,6 +238,7 @@ fn worked(lines: &Lines<'_>) -> Result<Worked, Wrong> {
     Ok(Worked {
         work: lines.need("work")?,
         player: player(lines)?,
+        by: lines.get("by"),
         area: lines.need("area")?,
         world: lines.need("world")?,
         plots: words(lines, "plots"),
@@ -304,10 +310,11 @@ mod tests {
         let text = format!(
             "change=changed\n{place}differs=alias flag.greeting\nplots=1;2 1;3\nowners={ID}\n\
              trusted=*,{ID}\nadded=\ndenied=\nclaimed=1700000000000\nalias=Inn\nhome=1.5,64,-2\n\
-             ratings=3\nflag.greeting=Hi\\nyou\n"
+             ratings=3\nflag.greeting=Hi\\nyou\nby=my-shop\n"
         );
         let told = changed(&lines(&text)).unwrap();
         assert_eq!((told.change, told.differs.len()), (What::Changed, 2));
+        assert_eq!(told.by.as_deref(), Some("my-shop"));
         let plot = told.plot.unwrap();
         assert!(plot.owned && plot.is_owner(Uuid::from_u128(1)));
         assert_eq!(plot.plots, ["1;2", "1;3"]);

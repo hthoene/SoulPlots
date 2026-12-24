@@ -79,7 +79,7 @@ impl ConcurrentPlugin for SoulPlots {
             kept: Arc::new(Kept::default()),
             players: players.clone(),
         };
-        let events = Events::new(load)?;
+        let events = Events::new()?;
         let handlers = Handlers::new(wake, rights.clone(), events);
         let state = Arc::clone(&rights.state);
         let (temp, shelf) = (folder.join("temp"), Shelf::new(&folder));
@@ -121,6 +121,7 @@ impl ConcurrentPlugin for SoulPlots {
         // The commands need the texts, which need the commands' kit.
         let (travel, archive) = (Arc::new(OnceLock::new()), Arc::new(OnceLock::new()));
         let to_come = Arc::new(OnceLock::new());
+        let flags = foreign::register(load, &areas)?;
         let server = Arc::new(Around {
             areas: areas.clone(),
             players: players.clone(),
@@ -130,6 +131,7 @@ impl ConcurrentPlugin for SoulPlots {
             expiry: expiry.clone(),
             grounds: Arc::clone(&to_come),
             library: Library::new(areas.files().clone()),
+            flags,
             op_permissions: settings.op_permissions,
         });
         let kit = commands(&areas, &server, &travel, &archive);
@@ -161,7 +163,6 @@ impl ConcurrentPlugin for SoulPlots {
         kit.log(&problems);
         kit.load(load)?;
         nodes::register(load, &settings)?;
-        foreign::register(load, areas.files())?;
         if trial::IS_ON {
             trial::let_players_play(load)?;
         }
@@ -195,11 +196,13 @@ impl ConcurrentPlugin for SoulPlots {
         })
     }
 
-    fn enable(&self, _: &Ctx<'_>) -> Result<()> {
+    fn enable(&self, ctx: &Ctx<'_>) -> Result<()> {
         self.kit.send(Sender::Console, self.till.left_open());
         self.rights.kept.enable()?;
         self.players.enable()?;
         self.borders.enable()?;
+        // Before the plots are read, or the console would call these flags unknown.
+        self.server.flags.look(ctx);
         self.areas.enable()?;
         self.areas.files().take_import(&self.players);
         movement::enable(&self.visits)?;
@@ -237,6 +240,7 @@ fn commands(
             view: files.plots(),
             settings: files.settings(),
             server: Arc::clone(&server),
+            by: None,
         },
         move |effect, ask| match effect {
             Effect::Travel { lines, trips } => {

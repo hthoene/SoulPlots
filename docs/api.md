@@ -455,9 +455,51 @@ Words of `work`; later versions may have more:
 - `set`: Gives its `component` other `blocks`.
 - `biome`: Gives it another `biome`.
 
+## Flags of your own
+
+A plugin adds flags by offering a small interface itself: `<its id>:soulplots`, version 1.0, with the one function below. SoulPlots finds it, whichever of the two starts first and whichever is loaded anew, and asks once each time. In Rust `add_flags` does that.
+
+- **They are flags like all others:** `/plot flag` with suggestions, `/plot info`, the permissions `soulplots.set.flag.<flag>`, defaults of an area in `worlds.toml`, `soulplots:plot` and `%soulplots_currentplot_flag_<flag>%`.
+- **SoulPlots does nothing with them.** Ask with `flags.at` when it matters.
+- **`hidden` flags** only keep something for your plugin. `plot.change` sets them and `flags.at` reads them; they go with the plot when somebody gives it up.
+- **All values of such flags of a plot** together have at most 32 KiB. More is refused.
+- **What is wrong with a flag** is a line on the console, and the others count all the same: a name that is none, is one of SoulPlots' own or belongs to another plugin with another kind; a kind there is not; a default that does not fit.
+- **Two plugins with the same flag** share it if the kind is the same. Default and help are those of whoever came first.
+- **The function is open,** so no grant is needed. Only if both plugins are WASM builds and yours has the grant `plugins.call.soulplots`, SoulPlots needs one in return: `/wasm grant soulplots plugins.call.<plugin>`, and then `/plot reload`.
+
+### `describe`
+
+What the plugin adds. Open: every plugin may call it.
+
+Request: no fields.
+
+Answer:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `flags` | a list, each fields | not allowed | The flags, at most 256. |
+| `flags[].name` | a text | not allowed | Its name: 1 to 64 small ASCII letters, digits, `-` and `_`. Begin it with the name of your plugin. |
+| `flags[].kind` | a word | not allowed | What values it has. |
+| `flags[].default` | a text |  | What holds where neither the plot nor its area says anything, as players type it. |
+| `flags[].help` | a text | `""` | What it is about, in one sentence for players, at most 256 letters. |
+| `flags[].hidden` | `true` or `false` | `false` | Whether your plugin only keeps something in it. Then no command shows or sets it and no event tells it; `flags.at` and `plot.change` know it by its name. |
+
+Words of `flags[].kind`; later versions may have more:
+
+- `switch`: `true` or `false`.
+- `whole`: A whole number from 0 on.
+- `decimal`: A number from 0 on, `0.5`.
+- `text`: Any text.
+- `words`: Words with commas between them, kept in lower case and each once. Those of two plots that are joined are taken together.
+- `blocks`: Blocks, states of blocks and tags with commas between them: `stone,oak_door[open=true],#logs`. Those of two plots that are joined are taken together.
+
 ## Other events
 
 SoulPlots tells also `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and `soulplots:crossed` as lines of `key=value`. [SoulPlots for other plugins](for-developers.md#events) describes them.
+
+- **Only SoulPlots can publish them.** A plugin can still fire an event with such a name, so look at the source the server names, or subscribe with the flag `GENUINE`. The crate `soulplots-api` does it.
+- **SoulPlots prepares them only while somebody listens.**
+- **`by` is the id of the plugin** whose call has caused it. A plugin hears of its own changes, too, but is not asked about them.
 
 ---
 

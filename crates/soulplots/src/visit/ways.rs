@@ -77,8 +77,8 @@ impl Visits {
         let Some(area) = view.area(spot.area) else {
             return;
         };
-        let asked = outside::ask(TELEPORT, Some(player), area, spot.id).with("cause", cause);
-        if !self.events.is_refused(ctx, &asked) {
+        let asked = || outside::ask(TELEPORT, Some(player), area, spot.id).with("cause", cause);
+        if !self.events.is_refused(ctx, asked) {
             self.take(trip);
         }
     }

@@ -5,13 +5,14 @@ use std::sync::{Arc, OnceLock, Weak};
 use soulkit::message::Message;
 use soulkit_server::sdk::{Result, World, WorldHandle};
 use soulplots_commands::Renewed;
+use soulplots_core::flag::Foreign;
 use soulplots_core::settings::AreaSettings;
 use soulplots_core::store::Closed;
 use soulplots_core::view::View;
 
 use crate::contract::Events;
 use crate::expiry::Expiry;
-use crate::files::Files;
+use crate::files::{Described, Files};
 use crate::needs::Handlers;
 use crate::rights::key;
 use crate::roads::Roads;
@@ -98,10 +99,25 @@ impl Areas {
         &self,
         edit: impl FnOnce(&mut View) -> std::result::Result<R, E>,
     ) -> std::result::Result<R, E> {
+        self.change_by(None, edit)
+    }
+
+    /// The same for another plugin, which others are told.
+    pub fn change_by<R, E: From<Closed>>(
+        &self,
+        by: Option<&Arc<str>>,
+        edit: impl FnOnce(&mut View) -> std::result::Result<R, E>,
+    ) -> std::result::Result<R, E> {
         let mut has_work = false;
+        // Without a listener nobody wants to know.
+        let by = by.filter(|_| self.events().tells_plots());
         let result = self.files.change(&*self.handlers, |view| {
             let before = view.works().clone();
+            let old = by.map(|plugin| (plugin, view.clone()));
             let result = edit(view)?;
+            if let Some((plugin, old)) = old {
+                self.handlers.note(plugin, &old, view);
+            }
             has_work = !view.works().is_same(&before);
             Ok::<_, E>(result)
         })?;
@@ -109,6 +125,11 @@ impl Areas {
             works.look();
         }
         Ok(result)
+    }
+
+    /// Takes in the flags a plugin adds; see [`Files::describe`].
+    pub fn describe(&self, plugin: &str, flags: Vec<Foreign>) -> Described {
+        self.files.describe(&*self.handlers, plugin, flags)
     }
 
     /// Reads the plots, and finds the areas of all worlds that are loaded. Belongs into `enable`.
