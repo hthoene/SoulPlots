@@ -17,7 +17,7 @@ use soulkit_protect::{Follow, State};
 use soulkit_server::sdk::{Result, error, scheduler};
 use soulkit_server::{PlayerData, Soon, Texts, Wait};
 use soulplots_commands::{Renewed, Saved};
-use soulplots_core::flag::{Reading, StateTable};
+use soulplots_core::flag::{Foreign, NoFlag, Reading, StateTable};
 use soulplots_core::import::{self, Staged};
 use soulplots_core::original::Originals;
 use soulplots_core::profile::Profile;
@@ -33,6 +33,9 @@ const WAIT: Wait = Wait {
 
 /// What an import could not take over.
 const REPORT: &str = "import-report.txt";
+
+/// The names of flags that are new, and why others cannot be used.
+pub type Described = (Vec<Arc<str>>, Vec<(Arc<str>, NoFlag)>);
 
 /// See the module. Copies share it.
 #[derive(Clone)]
@@ -312,6 +315,35 @@ impl Files {
         let result = self.shared.store.change(follow, edit)?;
         self.saving.ask();
         Ok(result)
+    }
+
+    /// Takes in the flags a plugin adds, which stand in no file. What areas say about them counts
+    /// from now on, and the console names what of it does not fit.
+    pub fn describe(
+        &self,
+        follow: &impl Follow<View>,
+        plugin: &str,
+        flags: Vec<Foreign>,
+    ) -> Described {
+        let shared = &self.shared;
+        let added = shared.store.change(follow, |view| {
+            let before = view.foreign().clone();
+            let refused = view.foreign_mut().add(plugin, flags);
+            Ok::<_, Closed>((before, view.foreign().clone(), refused))
+        });
+        // It touches no plots, so nothing can be closed.
+        let Ok((before, now, refused)) = added else {
+            return Described::default();
+        };
+        if shared.store.is_read() {
+            let areas = self.areas();
+            let known = areas.unknown_flags(&before);
+            let mut problems = areas.unknown_flags(&now);
+            problems.retain(|problem| !known.contains(problem));
+            shared.log(&problems);
+        }
+        let new = now.iter().filter(|flag| before.find(&flag.name).is_none());
+        (new.map(|flag| Arc::clone(&flag.name)).collect(), refused)
     }
 
     /// Runs something off the tick as soon as all changes up to now are on the disk, however long

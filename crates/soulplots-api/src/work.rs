@@ -373,8 +373,7 @@ pub const WORK: Function<Work, Taken<Done>> = Function::change(
 
 /// How far an order is; [`progress`] calls it.
 pub const PROGRESS: Function<Order, Progress> = Function::restricted(
-    // In two parts: the check of texts in SoulKit 0.5.1 would take it for the key of a text.
-    concat!("work", ".get"),
+    "work.get",
     "How far an order of the calling plugin is, or how it ended. The last 1,024 that are over are \
      remembered for each plugin, also when the server is started anew. `not-found` for all others.",
 );

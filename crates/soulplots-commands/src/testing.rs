@@ -465,6 +465,7 @@ impl Town {
             view: Arc::new(state.view.clone()),
             settings: Arc::new(state.settings.clone()),
             server: Arc::new(self.clone()),
+            by: None,
         });
         if let Some((_, view)) = anna.body {
             anna.body = state.at.get(&ANNA).map(|at| (*at, view));
@@ -506,7 +507,7 @@ impl Town {
 }
 
 impl Server for Town {
-    fn change(&self, edit: Edit<'_>) -> Result<(), Message> {
+    fn change(&self, _: Option<&Arc<str>>, edit: Edit<'_>) -> Result<(), Message> {
         let is_stopping = self.state().is_stopping;
         assert!(!is_stopping, "the server stops");
         let mut state = self.state();

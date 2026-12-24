@@ -176,6 +176,7 @@ pub fn beside(
         view: seen.server.newest(),
         settings: Arc::clone(&seen.settings),
         server: Arc::clone(&seen.server),
+        by: seen.by.clone(),
     };
     let right = Right::of_new_owner(player, ADMIN, before);
     match join(&WithOwn { caller, own }, spot, right) {

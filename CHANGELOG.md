@@ -14,6 +14,8 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - **After a crash** a finished `/plot move`, `copy` or `swap` no longer puts chunks back that players have changed and the server has saved since.
 - Torches and the like stay with `disable-physics`.
 - Schematics, backups and roads of older versions of the game, from Minecraft 1.13 on, are upgraded. `schematics.upgrade-megabytes` limits how large such a file may be.
+- **Flags of other plugins:** a plugin can add flags of its own, at any time, which players set and see like all others, with `/plot flag`, `/plot info`, permissions, defaults of an area and placeholders, or hidden ones that only keep something with a plot. Their values stay in the files when the plugin is gone, and count again when it comes back. [How it works](docs/for-developers.md#flags-of-your-own).
+- **Events in SoulPlots' own name:** the server lets no other plugin publish `soulplots:ask`, `soulplots:plot` and the others that way. With the crate `soulplots-api` a plugin hears only genuine ones; [others look at the source](docs/for-developers.md#events). `soulplots:plot` and `soulplots:ground` name in `by` the plugin that has caused them. Without a listener SoulPlots prepares none of them.
 - **`enabled-components.plot-crossing-events` is gone:** entering and leaving is told whenever a plugin listens. The line in `config.toml` may stay: it does nothing, and the console notes that.
 
 ## 0.1.0

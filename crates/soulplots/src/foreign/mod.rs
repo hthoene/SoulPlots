@@ -1,5 +1,5 @@
-//! What other plugins can do with SoulPlots: the functions that `soulplots-api` describes. Nothing
-//! runs until one of them is called.
+//! What other plugins can do with SoulPlots: the functions that `soulplots-api` describes, which rest
+//! until one of them is called, and flags of their own.
 //!
 //! | File | For |
 //! |---|---|
@@ -7,10 +7,12 @@
 //! | `list` | areas and plots with everything they have |
 //! | `change` | from what a plugin sends to what the commands do |
 //! | `orders` | works, from their order to the news that they are over |
+//! | `flags` | which flags other plugins add |
 //! | `caller` | the server, as those functions of the commands see it |
 
 mod caller;
 mod change;
+mod flags;
 mod here;
 mod list;
 mod orders;
@@ -20,7 +22,7 @@ mod tests;
 use std::sync::Arc;
 
 use soulkit_api::{Reason, Refused};
-use soulkit_server::api::{Gate, offer};
+use soulkit_server::api::{Extensions, Gate, offer};
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, World};
 use soulkit_server::worlds;
@@ -31,15 +33,19 @@ use soulplots_core::grid::PlotId;
 use soulplots_core::settings::Settings;
 use soulplots_core::view::{Area, AreaNo, View, WorldKey};
 
-use crate::files::Files;
+use crate::areas::Areas;
 use crate::plugin::SoulPlots;
 use crate::rights::key;
 use caller::Call;
 pub use orders::Orders;
 
-/// Offers the functions. Belongs into `load`.
-pub fn register(load: &mut Load<SoulPlots, Concurrent>, files: &Files) -> Result<()> {
-    let files = files.clone();
+/// Offers the functions and listens for plugins that add flags, which are the answer. Belongs into
+/// `load`.
+pub fn register(
+    load: &mut Load<SoulPlots, Concurrent>,
+    areas: &Areas,
+) -> Result<Extensions<api::NewFlags>> {
+    let files = areas.files().clone();
     let gate = Arc::new(Gate::new(
         move || files.settings(),
         |settings: &Settings| &settings.api,
@@ -87,7 +93,7 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>, files: &Files) -> Result
             orders::progress(plugin, call.caller(), order.id)
         })
         .register()?;
-    Ok(())
+    flags::listen(load, areas, &gate)
 }
 
 /// The loaded world with this id.

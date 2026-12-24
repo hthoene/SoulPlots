@@ -9,13 +9,17 @@
 //! - `/neighbour grant <player> <permission>`; it ends when the player leaves
 //! - `/neighbour select <text>` answers this from now on when somebody asks for a selection of
 //!   SoulEdit, if that is not there
+//! - `/neighbour forge <event> <key=value|key=value…>` fires an event of another plugin
+//!
+//! It adds flags as a plugin does that has no library for it: one of its own, one it shares with
+//! `examples/market`, and wrong ones.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::services::{self, Action, ServicePriority};
 use soulkit_server::sdk::{
-    BlockPos, Concurrent, ConcurrentPlugin, World, export_plugin, info, raw,
+    BlockPos, Concurrent, ConcurrentPlugin, Ctx, World, data, export_plugin, info, raw,
 };
 
 /// What SoulPlots asks before it does something.
@@ -37,7 +41,7 @@ struct Neighbour {
 }
 
 impl Neighbour {
-    fn answer(&self, line: &str) -> Result<String> {
+    fn answer(&self, ctx: &Ctx<'_>, line: &str) -> Result<String> {
         let (what, rest) = line.split_once(' ').unwrap_or((line, ""));
         let (first, second) = rest.split_once(' ').unwrap_or((rest, ""));
         match what {
@@ -54,6 +58,11 @@ impl Neighbour {
             "select" => {
                 rest.clone_into(&mut open(&self.selected));
                 Ok(format!("selects {rest}"))
+            }
+            "forge" => {
+                let kind = raw::events::kind_of(first)?;
+                ctx.fire(kind, second.replace('|', "\n").as_bytes())?;
+                Ok(format!("forged {first}"))
             }
             _ => Ok(format!("unknown: {what}")),
         }
@@ -102,7 +111,10 @@ impl ConcurrentPlugin for Neighbour {
     fn load(load: &mut Load<Self, Concurrent>) -> Result<Self> {
         for name in TOLD {
             load.on_custom(name)?.handle(move |_, _, event| {
-                heard(name, event.data());
+                // Whoever else fires it is not to be believed.
+                if event.source() == "soulplots" {
+                    heard(name, event.data());
+                }
                 Ok(())
             })?;
         }
@@ -115,12 +127,25 @@ impl ConcurrentPlugin for Neighbour {
             Ok(())
         })?;
         let line =
-            Command::argument("line", ArgType::GreedyString).executes(|this: &Self, _, given| {
-                let text = this.answer(given.string("line").unwrap_or_default())?;
+            Command::argument("line", ArgType::GreedyString).executes(|this: &Self, ctx, given| {
+                let text = this.answer(ctx, given.string("line").unwrap_or_default())?;
                 given.reply(&Text::plain(format!("neighbour: {text}")))?;
                 Ok(1)
             });
         load.command(Command::literal("neighbour").requires_level(2).then(line))?;
+        let flag = |name, kind| data!({ "name": name, "kind": kind });
+        let flags = data!([
+            data!({ "name": "neighbour-note", "kind": "text", "default": "none", "help": "A note." }),
+            data!({ "name": "market-tax", "kind": "whole", "default": "5" }),
+            flag("neighbour-note", "whole"),
+            flag("pvp", "switch"),
+            flag("Note", "text"),
+        ]);
+        load.offer("neighbour:soulplots", (1, 0))
+            .open("describe", move |_, _, _| {
+                Ok(data!({ "flags": flags.clone() }))
+            })
+            .register()?;
         let selected = Arc::new(Mutex::new(String::new()));
         let answers = Arc::clone(&selected);
         services::register_placeholders("souledit", ServicePriority::Low, move |_, what| {

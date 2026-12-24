@@ -7,6 +7,7 @@ What a plugin on a Soulshale server can use of SoulPlots. Everything here goes t
 - [Placeholders](#placeholders)
 - [Events](#events)
 - [Reading, claiming, changing and working on plots](#reading-claiming-changing-and-working-on-plots)
+- [Flags of your own](#flags-of-your-own)
 - [The WASM build](#the-wasm-build)
 
 ## What plots protect by themselves
@@ -69,6 +70,10 @@ Events of a plugin have a name and some bytes. SoulPlots' bytes are UTF-8, a lin
 
 ```rust
 load.on_custom("soulplots:ask")?.handle(|_, _, event| {
+    // The server says who fired it.
+    if event.source() != "soulplots" {
+        return Ok(());
+    }
     let text = String::from_utf8_lossy(event.data());
     if text.lines().any(|line| line == "what=claim") {
         event.cancel();
@@ -84,6 +89,8 @@ load.on_custom("soulplots:ask")?.handle(|_, _, event| {
 | `soulplots:cluster` | clusters have changed | changes nothing |
 | `soulplots:ground` | a work on the ground of a plot is done | changes nothing |
 | `soulplots:crossed` | a player has come to a plot or left one | changes nothing |
+
+**Only SoulPlots can publish these events,** but any plugin can fire one with the same name. So look at the source, as above, or subscribe with the flag `GENUINE`. The crate `soulplots-api` does it by itself. SoulPlots prepares an event only while somebody listens to it.
 
 ### `soulplots:ask`
 
@@ -142,8 +149,9 @@ It comes a moment after the change, on the server's global thread, whichever com
 | `claimed` | when, in milliseconds since 1970 |
 | `alias`, `home`, `ratings` | name, block `x,y,z`, number of ratings; each missing if there is none |
 | `flag.<flag>` | value of a flag, for each one that is set on the plot |
+| `by` | id of the plugin that has changed it with a call; missing for commands and files. If a plugin and a player have changed it at the same moment, the plugin is named |
 
-For `removed` and `joined` the values are the last ones. With `all` there is only the area: it was read from the files, has gone, or very many of its plots have changed at once.
+For `removed` and `joined` the values are the last ones. With `all` there is only the area, and no `by`: it was read from the files, has gone, or very many of its plots have changed at once.
 
 ### `soulplots:cluster`
 
@@ -165,6 +173,7 @@ It comes like `soulplots:plot`, whose `all` stands for the clusters of the area 
 |---|---|
 | `work` | `clear`, `delete`, `merge`, `unlink`, `release` (given up without clearing), `set`, `biome`, `copy`, `move`, `swap`, `paste`, `save`, `load`, `note` (the ground of a single plot is written down for later), `frame` (only the wall), `signs`, `ground` (the whole area; `plots` is empty) |
 | `player` | who wanted it, or empty |
+| `by` | id of the plugin that has ordered it with `plot.work`; missing otherwise |
 | `area`, `world`, `plots` | where |
 | `to-area`, `to-world`, `to-plots` | only with `copy`, `move` and `swap`: the other place |
 
@@ -172,7 +181,7 @@ The plots are free for players again by then. After a crash a work can be told t
 
 ### `soulplots:crossed`
 
-A player has come to another plot, or to none. SoulPlots makes this event only while another plugin has a handler for it.
+A player has come to another plot, or to none. Players are followed for it only while another plugin has a handler for it.
 
 | Key | Value |
 |---|---|
@@ -214,6 +223,35 @@ let id = Work::clear("plotworld", "3;-2").start(ctx, |ctx, outcome| match outcom
 - **A work that cannot write its files goes on trying,** as one of a player does. `progress` calls it `failing`, with the reason and the time of the next try.
 - **Nothing has to be undone:** what `failed` has changed nothing.
 
+## Flags of your own
+
+A plugin can add flags: what a sale costs on this plot, whether pets may roam, what is sold here. Players set them like all others, with `/plot flag`, suggestions and permissions, and see them in `/plot info`; admins give them a default for an area in `worlds.toml`. SoulPlots only keeps them. What they do is up to your plugin, which asks when it matters.
+
+```rust
+use soulplots_api::{Change, Flag, add_flags, change};
+
+const TAX: Flag<u32> = Flag::new("shops-tax", "What a sale on this plot costs.").default("5");
+const SOLD: Flag<u32> = Flag::new("shops-sold", "How much was sold here.").hidden();
+
+// In `load`; works without SoulPlots as well.
+add_flags(load, "shops", [TAX.describe(), SOLD.describe()])?;
+
+// Later, at a block or for a plot:
+let tax = TAX.at(ctx, "minecraft:plotworld", at)?.unwrap_or(0);
+let sold = SOLD.of(ctx, "plotworld", "3;-2")?.unwrap_or(0);
+change(ctx, Change::of("plotworld", "3;-2").flag(SOLD.name(), (sold + 1).to_string()))?;
+```
+
+**In another language** offer the interface `<your id>:soulplots`, version 1.0, with the open function `describe`, whose answer [the reference](api.md#flags-of-your-own) describes, and ask with `flags.at`.
+
+- **Kinds of values:** `switch` (true, false), `whole`, `decimal`, `text`, `words` and `blocks`. In Rust the type says which: `bool`, `u32`, `f64`, `String`, `Vec<String>`, `Blocks`.
+- **Begin the name with that of your plugin,** in small letters. Two plugins with the same name and kind share a flag, with the default and help of whoever came first. Another kind, or a name of SoulPlots' own, is refused with a line on the console.
+- **`hidden` flags keep something with a plot** that only your plugin needs. No command shows or sets them, no event tells them, and they go with the plot when somebody gives it up. All values of other plugins' flags on a plot together have at most 32 KiB.
+- **When two plots become one,** `words` and `blocks` of both are taken together. Of other kinds the value of the plot that takes in the other one stays.
+- **It does not matter which plugin starts first,** and either can be loaded anew at any time.
+- **Without your plugin** its flags are there until the server stops. After the next start nobody knows them: the console names those in `worlds.toml`, and all values stay in the files for the day your plugin comes back.
+- **The operator** shuts a plugin out with `denied-plugins` in the section `[api]`; flags it has added already stay until the next start.
+
 ## The WASM build
 
 SoulPlots' WASM build answers `services::may`, `may_area` and placeholders only with the grant `services.provide` in `plugins/wasm/permissions.toml`:
@@ -226,3 +264,5 @@ soulplots = ["services.provide", "commands.watch"]
 Without it plots are protected as before, but nobody who asks gets an answer, SoulEdit included. Placeholders without a player are not answered by this build.
 
 **A handler of `soulplots:ask` cannot call functions of this build.** They answer `BUSY`, since Soulshale lets nobody into a sandbox that is running already. The native build answers those that change nothing.
+
+**Flags of other plugins are missing after `/wasm reload soulplots` until `/plot reload`,** because Soulshale does not yet let a WASM plugin call others while it is switched on. At the start of the server they are found a moment after the plots are read, so the console can name them in `worlds.toml` as unknown first.

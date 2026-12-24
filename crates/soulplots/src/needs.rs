@@ -1,10 +1,11 @@
 //! Which handlers the areas need.
 
 use std::collections::BTreeSet;
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use soulkit_protect::{Action, Follow};
 use soulkit_protect_server::{Contract, Wake, handler, movement};
+use soulplots_core::outside::Authors;
 use soulplots_core::view::View;
 
 use crate::contract::Events;
@@ -55,6 +56,8 @@ pub struct Handlers {
     events: Events,
     /// The state other plugins know. It shares everything with the newest one.
     told: Mutex<View>,
+    /// Which plugins have changed plots since then.
+    authors: Mutex<Authors>,
 }
 
 impl Handlers {
@@ -65,12 +68,22 @@ impl Handlers {
             visits: OnceLock::new(),
             events,
             told: Mutex::default(),
+            authors: Mutex::default(),
         }
     }
 
     /// What tells other plugins.
     pub const fn events(&self) -> Events {
         self.events
+    }
+
+    /// Notes that a plugin has changed plots, in the step that does it.
+    pub fn note(&self, plugin: &Arc<str>, before: &View, now: &mut View) {
+        self.authors().note(plugin, before, now);
+    }
+
+    fn authors(&self) -> MutexGuard<'_, Authors> {
+        self.authors.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// From now on players online get what changes around them.
@@ -115,7 +128,8 @@ impl Follow<View> for Handlers {
             movement::look(visits, now.needs().areas);
         }
         let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
-        self.events.changed(&told, now);
+        let by = self.authors().take(now);
+        self.events.changed(&told, now, &by);
         told.clone_from(now);
     }
 }
@@ -136,8 +150,6 @@ fn wants(view: &View, need: Need) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use soulkit_protect_server::Handlers as Taken;
     use soulkit_protect_server::handler::Topic as Shared;
     use soulplots_core::flag::{self, Flags, Value};

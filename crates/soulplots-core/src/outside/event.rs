@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use soulkit::uuid;
 
+use super::Authors;
 use crate::flag::ForeignFlags;
 use crate::grid::PlotId;
 use crate::plot::{Plot, Role};
@@ -51,6 +52,12 @@ impl Lines {
     }
 }
 
+impl AsRef<str> for Lines {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
 /// `what` is about to happen to a plot, whoever owns it. `by` is the player who wants it, `None`
 /// for the console. What else there is to say stands behind it.
 pub fn ask(what: &str, by: Option<u128>, area: &Area, id: PlotId) -> Lines {
@@ -87,16 +94,18 @@ pub fn players(players: impl IntoIterator<Item = u128>) -> String {
 }
 
 /// What is different in the plots of all areas, one text for each plot. An area with more than
-/// `most` of them gets a single one that stands for all, as does one that has just been read. As
+/// `most` of them gets a single one that stands for all, as does one that has just been read. `by`
+/// names the plugins that have changed them. As
 /// quick as [`Plots::changed_since`](crate::set::Plots::changed_since), and a look at each area if
 /// nothing has changed.
-pub fn changes(old: &View, new: &View, most: usize) -> Vec<Lines> {
+pub fn changes(old: &View, new: &View, most: usize, by: &Authors) -> Vec<Lines> {
     let mut told = Vec::new();
     for (number, area) in new.areas() {
         match old.area(number) {
             Some(before) if before.is_open && area.is_open => {
                 if !area.plots.is_same(&before.plots) {
-                    told.extend(within(before, area, most, new.foreign()));
+                    let by = |id| by.of(number, id);
+                    told.extend(within([before, area], most, new.foreign(), by));
                 }
             }
             before if area.is_open || before.is_some_and(|before| before.is_open) => {
@@ -182,14 +191,26 @@ fn all(area: &Area) -> Lines {
         .with("world", &area.world)
 }
 
-fn within(old: &Area, new: &Area, most: usize, flags: &ForeignFlags) -> Vec<Lines> {
+fn within<'a>(
+    [old, new]: [&Area; 2],
+    most: usize,
+    flags: &ForeignFlags,
+    by: impl Fn(PlotId) -> Option<&'a str>,
+) -> Vec<Lines> {
     let changed = new.plots.changed_since(Some(&old.plots));
     if changed.len() > most {
         return vec![all(new)];
     }
     let changed = changed.into_iter();
     changed
-        .filter_map(|(was, is)| one(old, new, was, is, flags))
+        .filter_map(|(was, is)| {
+            let lines = one(old, new, was, is, flags)?;
+            let by = is.or(was).and_then(|plot| by(plot.id()));
+            Some(match by {
+                Some(plugin) => lines.with("by", plugin),
+                None => lines,
+            })
+        })
         .collect()
 }
 
@@ -304,7 +325,10 @@ pub fn ground_done(work: &Work, view: &View) -> Lines {
             .with(&format!("{to}world"), world.unwrap_or_default())
             .with(&format!("{to}plots"), ids.join(" "));
     }
-    lines
+    match &work.ordered {
+        Some(order) => lines.with("by", &order.plugin),
+        None => lines,
+    }
 }
 
 /// A player has come from one place to another; `None` if that is about no plot with an owner.
@@ -364,7 +388,7 @@ mod tests {
         let mut new = old.clone();
         let (number, _) = new.find("town").unwrap();
         edit(new.area_mut(number).unwrap());
-        let told = changes(old, &new, 3);
+        let told = changes(old, &new, 3, &Authors::default());
         (
             new,
             told.iter().map(|one| one.as_str().to_owned()).collect(),
@@ -391,6 +415,41 @@ mod tests {
               trusted=00000000-0000-0000-0000-000000000002\nadded=\ndenied=*\nclaimed=5\n\
               flag.greeting=Hi \\\\o/\n"]
         );
+    }
+
+    #[test]
+    fn a_change_of_a_plugin_names_it_whatever_is_told_with_it() {
+        let old = town();
+        let (number, _) = old.find("town").unwrap();
+        let mut authors = Authors::default();
+        let name = |view: &mut View, x, alias| {
+            let area = view.area_mut(number).unwrap();
+            let plot = area.plots.at(PlotId::new(x, 0)).unwrap();
+            let edit = |plot: &mut Plot| plot.set_alias(Some(alias)).unwrap();
+            area.plots.change(plot, edit).unwrap();
+        };
+        let by_plugin = |authors: &mut Authors, before: &View, x, alias| {
+            let mut now = before.clone();
+            name(&mut now, x, alias);
+            authors.note(&"shop".into(), before, &mut now);
+            now
+        };
+        // This one was refused in the end.
+        by_plugin(&mut authors, &old, 1, "never");
+        let mut first = by_plugin(&mut authors, &old, 0, "inn");
+        // Somebody types, and only then others are told.
+        name(&mut first, 1, "bar");
+        // The next one comes while they are.
+        let second = by_plugin(&mut authors, &first, 1, "pub");
+        let mut told = |old: &View, new: &View| {
+            let by = authors.take(new);
+            let told = changes(old, new, 3, &by);
+            let by = told.iter().map(|one| one.as_str().contains("\nby=shop\n"));
+            by.collect::<Vec<_>>()
+        };
+        assert_eq!(told(&old, &first), [true, false]);
+        assert_eq!(told(&first, &second), [true]);
+        assert_eq!(authors, Authors::default());
     }
 
     #[test]

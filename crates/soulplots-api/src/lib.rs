@@ -1,4 +1,4 @@
-//! Asks SoulPlots for plots and flags from another plugin, claims plots and changes them.
+//! Asks SoulPlots for plots and flags from another plugin, claims plots, changes them and adds flags.
 //!
 //! ```no_run
 //! use soulplots_api::sdk::{BlockPos, prelude::*};
@@ -44,6 +44,7 @@
 //! |---|---|
 //! | [`plot_at`], [`PLOTS_AT`] | which plot a block belongs to, or each of many |
 //! | [`flag_at`], [`flag_of`], [`FLAGS_AT`] | what flags come to at a block or on a plot |
+//! | [`Flag`], [`add_flags`] | flags of your own, which players set like all others, or which only keep something for you |
 //! | [`areas`] | the areas |
 //! | [`plot()`], [`plots`], [`List`] | plots with everything they have |
 //! | [`limit`] | how many plots a player has and may have |
@@ -76,6 +77,7 @@
 
 mod change;
 mod events;
+mod flag;
 mod here;
 mod plot;
 mod work;
@@ -86,6 +88,7 @@ pub use change::{CHANGE, CLAIM, Change, Changed, Claim, Claimed, Size, change, c
 pub use events::{
     ASK, Asked, CROSSED, Crossing, GROUND, PLOT, PlotChanged, Spot, Way, What, Worked,
 };
+pub use flag::{Blocks, FLAGS_VERSION, Flag, FlagKind, FlagValue, NewFlag, NewFlags, add_flags};
 pub use here::{
     At, FLAGS_AT, Flags, MOST_PLACES, On, PLOTS_AT, Place, Places, Values, flag_at, flag_of,
     plot_at,
@@ -109,6 +112,7 @@ pub static SOULPLOTS: Api = Api::new("soulplots", VERSION);
 #[cfg(test)]
 mod tests {
     use soulkit::testing::Reference;
+    use soulkit_api::extension::describe;
     use soulkit_api::sdk::calls::Data;
     use soulkit_api::sdk::{Uuid, data};
     use soulkit_api::testing::Interface as _;
@@ -164,10 +168,37 @@ event `soulplots:done` tells the end.
 - **How many orders of a plugin can be open** says `api.max-open-orders`; one more is refused with \
   `limit`.";
 
+    const ADDING: &str = "\
+A plugin adds flags by offering a small interface itself: `<its id>:soulplots`, version 1.0, with the one \
+function below. SoulPlots finds it, whichever of the two starts first and whichever is loaded anew, and \
+asks once each time. In Rust `add_flags` does that.
+
+- **They are flags like all others:** `/plot flag` with suggestions, `/plot info`, the permissions \
+  `soulplots.set.flag.<flag>`, defaults of an area in `worlds.toml`, `soulplots:plot` and \
+  `%soulplots_currentplot_flag_<flag>%`.
+- **SoulPlots does nothing with them.** Ask with `flags.at` when it matters.
+- **`hidden` flags** only keep something for your plugin. `plot.change` sets them and `flags.at` reads \
+  them; they go with the plot when somebody gives it up.
+- **All values of such flags of a plot** together have at most 32 KiB. More is refused.
+- **What is wrong with a flag** is a line on the console, and the others count all the same: a name that \
+  is none, is one of SoulPlots' own or belongs to another plugin with another kind; a kind there is \
+  not; a default that does not fit.
+- **Two plugins with the same flag** share it if the kind is the same. Default and help are those of \
+  whoever came first.
+- **The function is open,** so no grant is needed. Only if both plugins are WASM builds and yours has \
+  the grant `plugins.call.soulplots`, SoulPlots needs one in return: \
+  `/wasm grant soulplots plugins.call.<plugin>`, and then `/plot reload`.";
+
     const EVENTS: &str = "\
 SoulPlots tells also `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and \
 `soulplots:crossed` as lines of `key=value`. \
-[SoulPlots for other plugins](for-developers.md#events) describes them.";
+[SoulPlots for other plugins](for-developers.md#events) describes them.
+
+- **Only SoulPlots can publish them.** A plugin can still fire an event with such a name, so look at \
+  the source the server names, or subscribe with the flag `GENUINE`. The crate `soulplots-api` does it.
+- **SoulPlots prepares them only while somebody listens.**
+- **`by` is the id of the plugin** whose call has caused it. A plugin hears of its own changes, too, but \
+  is not asked about them.";
 
     #[test]
     fn the_reference_is_up_to_date() {
@@ -187,6 +218,8 @@ SoulPlots tells also `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `so
         page.function(&WORK);
         page.function(&PROGRESS);
         page.event(&DONE);
+        page.section("Flags of your own", ADDING);
+        page.function(&describe::<NewFlags>());
         page.section("Other events", EVENTS);
         page.check(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/api.md"));
     }
