@@ -612,7 +612,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **6** | Marking a chunk as not to be saved | later | `auto-trim` only |
 | **7** | Populators only for chosen worlds | later | augmented worlds would slow down all others |
 | **8** | A generator that is described instead of called, a grid of ready columns the server repeats; possible for WASM, too | WASM | the WASM package only: native meets T6 with arrays **[PL2]** |
-| **9** | **New, a bug:** chests and signs a generator writes in the terrain steps never get their data; the chest cannot be opened or filled | PL12 | no: we set them when the chunk is loaded (section 6) |
+| **9** | **New, a bug:** chests and signs a generator writes in the terrain steps never get their data; the chest cannot be opened or filled | PL13 | no: we set them when the chunk is loaded (section 6) |
 | **10** | **New:** the populate step copies 3 × 3 chunks for every chunk, also where the plugin has nothing to do | none | no: we do not use it |
 
 **Already reported, and what waits for them**
