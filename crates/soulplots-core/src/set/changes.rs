@@ -189,6 +189,7 @@ impl Plots {
                 if known != Some((id, joins)) {
                     self.cells.put(id, Some((plot.0, joins)));
                     self.taken.put(number(id), true);
+                    self.reach = self.reach.max(self.grid().reach(id));
                 }
             }
         }

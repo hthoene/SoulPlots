@@ -108,7 +108,7 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 ### 2.7 Messages
 
 - All texts are ours, in language files with MiniMessage markup, English by default, the client's language with `enabled-components.per-user-locale` (off by default, as in the original [S]). Placeholders stand in braces.
-- Texts players write themselves (greeting, farewell, description, plot title, alias, comments) may use colours; the click actions of `chat.click-event-actions-to-remove` are taken out, by default all of them [S].
+- Texts players write themselves (greeting, farewell, description, plot title, alias, comments) may use colours; clicks never work, as with the original's default for `chat.click-event-actions-to-remove` [S].
 - When an action is refused, the player gets a message in the chat that names the missing permission. **The same text as the one before is not repeated for 5 seconds; another text comes at once [O8].** This holds for every message of the plugin, answers to commands included. Refusals for things a player does not start knowingly (pressure plates, picking up items) are silent.
 - **Colours as in the original by default** (seen on 2026-12-23), all of them changeable in one place, and in each single text by its markup:
 
@@ -423,7 +423,7 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 
 | Flag | Type, default | Effect |
 |---|---|---|
-| `greeting`, `farewell` | text | message on entering, leaving; placeholders of other plugins work [PH] |
+| `greeting`, `farewell` | text | message on entering, leaving, with the name of the plot in front; colours and placeholders of other plugins work [PH] |
 | `plot-title` | two texts in quotes | title and subtitle on entering instead of the usual ones |
 | `titles` | `true`, `false`, none | show the title; none follows `titles.display-titles` |
 | `notify-enter`, `notify-leave` | no | owners online are told who comes, goes; not for players with `soulplots.flag.notify-enter.bypass` or `-leave.bypass` |
@@ -433,12 +433,12 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 | `weather` | `rain`, `clear` | the weather players see |
 | `music` | item name of a disc | plays the disc |
 | `feed`, `heal` | seconds, amount | food, health at this interval; amount missing: 1 point **[O11]**; interval 0 is refused |
-| `deny-exit` | no | nobody can leave, except owners and `exit.denied` **[A]** |
-| `forcefield` | no | strangers near an owner or member are pushed away |
+| `deny-exit` | no | nobody can leave on foot, riding, with a pearl or through a portal, except owners and `soulplots.admin.exit.denied` **[A]**. Commands and other plugins do get players out, or nobody could help them **[A]** |
+| `forcefield` | no | strangers near an owner or member are pushed away, by default within 5 blocks (`forcefield.radius`, `forcefield.strength`) **[A]**; not with `soulplots.admin.entry.forcefield` |
 | `untrusted-visit` | yes | *false*: only trusted players may visit by command [RN 6.1.0] |
-| `deny-teleport` | `members`, `nonmembers`, `trusted`, `nontrusted`, `nonowners` | this group cannot teleport here |
+| `deny-teleport` | `members`, `nonmembers`, `trusted`, `nontrusted`, `nonowners` | this group cannot teleport here; pearls and chorus fruit count as walking in **[A]** |
 | `deny-portals`, `deny-portal-travel` | no | no portals made; no travel through portals |
-| `blocked-cmds` | list | commands strangers cannot use here; aliases count too |
+| `blocked-cmds` | list | commands strangers cannot use here, also with the plugin's name in front. Of `/plot` all names count; the other names of other commands not yet, since Soulshale does not say which belong together |
 | `chat` | yes **[O11]** | *false*: no plot chat here |
 
 ### 7.5 About the plot
@@ -459,12 +459,15 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 
 - **Entering** means that the feet reach a block of another (merged) plot. Everything in this section happens once per change of plot, not per step.
 - **Order on entering:** denied? then the player goes back to the last allowed place. Otherwise: farewell and restored settings of the old plot, then game mode, flying, time, weather, music, title, greeting and notices of the new one.
+- **Told once:** `greeting`, `farewell` and the notices come in the chat, or above the hotbar with `chat.notification-as-actionbar`. Nobody is greeted for joining on a plot **[A]**.
 - **Taking back:** on leaving, game mode, flying, time, weather and music return to what the world gives. The original stores a flight state for players who leave the server [JD]; we do the same for flight and game mode, so nobody comes back in creative mode after a crash.
-- **Title:** plot id or alias and owner, for `titles-fade-in`, `-stay`, `-fade-out` ticks (10, 50, 20) [S]; as action bar with `titles-as-actionbar`. Not on unowned plots; on plots of the server only with `display-default-on-server-plot`. `/plot toggle titles` switches it off for oneself.
-- **Denied while standing there** (`/plot deny`, `*`): the player is brought out at once. So is everybody who is online in the plot and denied by `*`. Who was denied while away is brought out on joining, and nobody respawns in a plot that denies them [IS 3070].
+- **Title:** plot id or alias and owner, for `titles-fade-in`, `-stay`, `-fade-out` ticks (10, 50, 20) [S]; as action bar with `titles-as-actionbar`. Not on unowned plots; on plots of the server only with `display-default-on-server-plot`. A plot's own `plot-title` is shown in any case. `/plot toggle titles` switches it off for oneself.
+- **Denied while standing there** (`/plot deny`, `*`): the player is brought out at once. So is everybody who is online in the plot and denied by `*`. Who was denied while away is brought out on joining, and nobody respawns in a plot that denies them [IS 3070]: they appear at the spawn of the world instead. The way out leads to the road north of the plot.
 - **Kick:** `/plot kick` sends a player to the road beside the plot or, if that is not possible, to the world's spawn **[A]**.
-- **Riders** of boats and minecarts are stopped at the border with the vehicle. Riders of horses and other animals are not reported by Soulshale yet; until then they are asked once they have stepped in, and brought back.
-- **World border:** with `world.border` the border follows the plot claimed farthest from the centre, plus `border_size` plots [WR, RN 7.2.0]. It grows with claims and shrinks on a restart **[A]**. Permission to pass it: `soulplots.admin.border.bypass`; the original has one, too [RN 6.1.4], but its pages do not name it.
+- **Riders** of boats and minecarts are stopped at the border with the vehicle. Riders of horses and other animals are not reported by Soulshale yet; until then they are asked once they get off inside, and brought back.
+- **On joining and after death:** with `teleport.on-login` and `teleport.on-death` (both off) players come to their oldest plot, without `teleport.delay`. Whoever has none stays.
+- **Closed areas** (2.9) let nobody in from outside; who is there can move and leave.
+- **World border:** with `world.border` the border follows the plot claimed farthest from the centre, plus `border_size` plots [WR, RN 7.2.0]. It grows with claims and shrinks on a restart **[A]**. Players see it as Minecraft's border, each for themselves, and no step, vehicle or teleport leads across; whoever is outside already can come back. Claiming is not limited by it: `/plot auto` makes it grow. Permission to pass it: `soulplots.admin.border.bypass`; the original has one, too [RN 6.1.4], but its pages do not name it.
 
 ## 9. Getting and giving up plots
 
@@ -653,7 +656,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 ### 14.1 Plot chat
 
-- `/plot toggle chat`, or `chat.forced` of the area: messages go only to players in the same plot. `chat.enabled` of the area allows it at all, `chat` false on the plot forbids it.
+- `/plot toggle chat`, or `chat.forced` of the area: messages go only to players in the same plot, with its name in front. Plugins that mute somebody are asked first. Links and clicks in what players write never work, so there is nothing like the original's `chat.click-event-actions-to-remove` to set. `chat.enabled` of the area allows it at all, `chat` false on the plot forbids it.
 - `/plot toggle chatspy` lets staff read along. `chat.log-plotchat-to-console` (on). `soulplots.admin.chat.bypass` writes to everybody in spite of `forced` **[A]**.
 
 ### 14.2 Comments
@@ -781,7 +784,7 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 | `natural_mob_spawning`, `mob_spawner_spawning` | false | mobs appear by themselves; from spawners |
 | `misc_spawn_unowned` | false | things (frames, armour stands) may appear on unowned plots |
 | `event.spawn.egg`, `.breeding`, `.custom` | false, false, true | spawn eggs, breeding, beings made by plugins |
-| `world.gamemode` | creative | game mode of the world |
+| `world.gamemode` | creative | game mode of the area; `none` leaves everybody their own |
 | `world.border`, `border_size` | false, 1 | section 8 |
 | `flags`, `road.flags` | none | 7.1 |
 | `home.default`, `home.nonmembers` | `side` | section 11 |
@@ -789,7 +792,7 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 | `schematic.*` | off | section 9 |
 | `economy.*` | off, 100 each | section 19 |
 
-- `gamemode` is set when a player comes into the world, except with `soulplots.gamemode.bypass` **[A]**.
+- `gamemode` holds as long as a player is in the area, except with `soulplots.gamemode.bypass`. On leaving, on quitting and after a crash the own one is back, as with the flag. In a world of plots only, this is what the original does; where an area is a part of a world, nobody takes creative mode out of it. Whoever changes a player's mode in the area by command changes it for the time there.
 
 ### 16.5 Templates
 
@@ -1184,6 +1187,10 @@ All of them are measured on a prepared world, together with a number that shows 
 | Payments are written down first, and open ones named after a crash | loss of data |
 | At most 100 comments per box | anybody could fill the storage |
 | No plot worlds in the WASM build | Soulshale |
+| The game mode of an area is given back on leaving it, as that of a plot | loss of items otherwise: creative mode would last outside; and a region of SoulGuard inside a plot world works |
+| Commands and plugins get players out of plots with `deny-exit` | the documentation says nothing; staff could not help otherwise |
+| `chat.click-event-actions-to-remove` is not taken over | nothing to remove: clicks in players' texts never work |
+| Other names of blocked commands of other plugins are not known | Soulshale, until it names them |
 | `use *` and similar are refused instead of stored as `air` | the original's value does nothing; nobody can rely on it |
 | Claiming never waits for a chunk | clearly better speed: the original can hold up the server for seconds |
 

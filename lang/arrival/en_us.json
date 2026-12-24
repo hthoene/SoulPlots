@@ -1,0 +1,14 @@
+{
+  "soulplots.arrival.brought-out": "You are denied on plot %s, so you were brought out.",
+  "soulplots.arrival.chat.said": "[Plot %s] %s: %s",
+  "soulplots.arrival.chat.spied": "[Plot chat %s] %s: %s",
+  "soulplots.arrival.command": "The command %s does not work on this plot.",
+  "soulplots.arrival.comments": "New comments on your plot %s: %s. They are shown by %s.",
+  "soulplots.arrival.entered": "%s enters your plot %s.",
+  "soulplots.arrival.farewell": "[%s] %s",
+  "soulplots.arrival.greeting": "[%s] %s",
+  "soulplots.arrival.left": "%s leaves your plot %s.",
+  "soulplots.arrival.title.name": "Plot %s",
+  "soulplots.arrival.title.owner": "Owner: %s",
+  "soulplots.arrival.title.server": "Owner: the server"
+}

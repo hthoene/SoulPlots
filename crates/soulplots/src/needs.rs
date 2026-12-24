@@ -1,11 +1,14 @@
 //! Which handlers the areas need.
 
+use std::sync::OnceLock;
+
 use soulkit_protect::{Action, Follow};
-use soulkit_protect_server::{Contract, Wake, handler};
+use soulkit_protect_server::{Contract, Wake, handler, movement};
 use soulplots_core::view::View;
 
 use crate::handler::Topic;
 use crate::rights::{self, Rights};
+use crate::visit::{self, Visits};
 
 /// What a handler is for: those shared with other plugins and our own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,6 +17,16 @@ pub enum Need {
     Shared(handler::Topic),
     /// Only SoulPlots has it.
     Own(Topic),
+    /// Follows players from place to place.
+    Movement(movement::Topic),
+    /// What else happens to them there.
+    Visit(visit::Topic),
+}
+
+impl From<movement::Topic> for Need {
+    fn from(topic: movement::Topic) -> Self {
+        Self::Movement(topic)
+    }
 }
 
 impl From<handler::Topic> for Need {
@@ -35,6 +48,8 @@ pub struct Handlers {
     wake: Wake<Need>,
     /// Answers other plugins as long as there are plots.
     contract: Contract<Rights>,
+    /// Follows players through the areas, once it is there.
+    visits: OnceLock<Visits>,
 }
 
 impl Handlers {
@@ -42,6 +57,19 @@ impl Handlers {
         Self {
             wake,
             contract: rights::contract(rights),
+            visits: OnceLock::new(),
+        }
+    }
+
+    /// From now on players online get what changes around them.
+    pub fn follow_with(&self, visits: Visits) {
+        self.visits.get_or_init(|| visits);
+    }
+
+    /// Something else holds for this player.
+    pub fn look_at(&self, player: u128) {
+        if let Some(visits) = self.visits.get() {
+            movement::look_at(visits, player);
         }
     }
 }
@@ -59,6 +87,9 @@ impl Follow<View> for Handlers {
             self.contract.rest();
         }
         self.wake.rest(|need| wants(now, need));
+        if let Some(visits) = self.visits.get() {
+            movement::look(visits, now.needs().areas);
+        }
     }
 }
 
@@ -67,6 +98,11 @@ fn wants(view: &View, need: Need) -> bool {
     match need {
         Need::Shared(topic) => topic.actions().iter().any(|&action| view.asks(action)),
         Need::Own(topic) => topic.is_needed(view),
+        Need::Movement(topic) => {
+            let needs = view.needs();
+            topic.is_needed(needs.refuses, needs.areas)
+        }
+        Need::Visit(topic) => topic.is_needed(view),
     }
 }
 

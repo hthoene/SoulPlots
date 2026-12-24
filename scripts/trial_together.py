@@ -1,0 +1,83 @@
+"""SoulGuard and SoulPlots on one server: `SOULGUARD=<folder> server.py test`, where the folder has
+soulguard.soul and soulguard.wasm. Both refuse for themselves, and the place entered last decides the
+game mode.
+"""
+
+import json
+
+from trial_players import OLGA, Trial
+from trial_visit import Visits, west
+
+ADVENTURE, SURVIVAL, CREATIVE = 2, 0, 1
+BOX = "type: cuboid, min: {{x: {}, y: -64, z: 0}}, max: {{x: {}, y: 99, z: 29}}"
+# One inside of the first plot, one that begins on the road before the third one and ends inside.
+REGIONS = f"""regions:
+  core: {{{BOX.format(10, 15)}, flags: {{game-mode: survival, time-lock: '6000'}}}}
+  gate: {{{BOX.format(52, 62)}, flags: {{game-mode: survival}}}}
+"""
+PLOTS = {
+    "world;1;1": {"owner": OLGA, "flags": {"gamemode": "adventure", "time": "18000"}},
+    "world;2;1": {"owner": OLGA},
+    "world;3;1": {"owner": OLGA, "flags": {"gamemode": "adventure"}},
+}
+FILES = {
+    "worlds.toml": '[worlds.world]\nplot.size = 20\nworld.gamemode = "none"\n',
+    "plots.log": json.dumps({"plots": PLOTS}),
+    "config.toml": "[messages]\nrepeat-after-ms = 0\n",
+}
+
+
+class Together(Visits):
+    def run(self):
+        greg, olga = self.trial.join("Greg"), self.trial.join("Olga")
+        olga.go(-40, 20)
+        self.stands(greg, west(1) - 1)
+        self.check(self.mode(greg) == CREATIVE, "Greg is in creative mode")
+        for x, mode, where in (
+            (6, ADVENTURE, "the plot"),
+            (12, SURVIVAL, "a region in it"),
+            (18, ADVENTURE, "the plot again"),
+            (26, CREATIVE, "the road"),
+            (53, SURVIVAL, "a region on the road"),
+            (60, ADVENTURE, "a plot in it"),
+            (68, ADVENTURE, "the plot without the region"),
+            (80, CREATIVE, "the road behind"),
+        ):
+            self.stands(greg, x)
+            self.until(f"{where} decides the game mode", lambda: self.mode(greg) == mode)
+        # Whoever comes to both at once gets that of either.
+        self.stands(greg, 53)
+        self.until("Greg is in the region", lambda: self.mode(greg) == SURVIVAL)
+        self.stands(greg, 60)
+        self.until("Greg is in both", lambda: self.mode(greg) == ADVENTURE)
+        self.server.ask("save-all flush", "Saved")
+        self.server.kill()
+        greg.process.kill()
+        olga.process.kill()
+        self.server.start()
+        greg, olga = self.trial.join("Greg"), self.trial.join("Olga")
+        self.stands(greg, 80)
+        self.until("after a crash the own game mode is back outside", lambda: self.mode(greg) == CREATIVE)
+
+        self.stands(olga, 13)
+        olga.holds("stone")
+        told = self.answer(olga, "click main 1 -1 0")
+        self.check(self.trial.block(14, 13, "air") and "Protected!" in told[0], f"the region refuses the owner of the plot: {told}")
+        self.stands(olga, 40)
+        olga.do("click main 1 -1 0")
+        self.until("without one the plot is Olga's", lambda: self.trial.block(41, 13, "stone"))
+        self.stands(greg, 40)
+        told = self.answer(greg, "break 1 -1 2")
+        self.check("somebody else's plot" in told[0], f"and nobody else's: {told}")
+        greg.leave()
+        olga.leave()
+
+
+def test_together(server, program, report):
+    def check(is_right, what):
+        if not is_right:
+            raise ValueError(what)
+        report("ok ", what)
+
+    Together(Trial(server, program, check)).run()
+    server.stop()

@@ -1,6 +1,6 @@
 //! The areas as they are now, and the worlds they lie in.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, Weak};
 
 use soulkit_server::sdk::{Result, World, WorldHandle};
 use soulplots_commands::Renewed;
@@ -10,6 +10,7 @@ use soulplots_core::view::View;
 use crate::files::Files;
 use crate::needs::Handlers;
 use crate::rights::key;
+use crate::visit::Visits;
 use crate::works::Works;
 
 /// All areas. Whoever claims, sets a flag or reads files changes them here: the handlers follow,
@@ -40,6 +41,21 @@ impl Areas {
     /// From now on these are told of new works.
     pub fn follow_with(&self, works: Works) {
         self.works.get_or_init(|| works);
+    }
+
+    /// From now on players online get what changes around them.
+    pub fn follow_players(&self, visits: Visits) {
+        self.handlers.follow_with(visits);
+    }
+
+    /// The handlers, for what they themselves have.
+    pub fn handlers(&self) -> Weak<Handlers> {
+        Arc::downgrade(&self.handlers)
+    }
+
+    /// Something else holds for this player.
+    pub fn look_at(&self, player: u128) {
+        self.handlers.look_at(player);
     }
 
     /// What happens on the ground, once that is known.

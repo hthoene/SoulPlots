@@ -7,8 +7,9 @@ usage: server.py run [--wasm]                     starts it with its console; `s
        server.py measure [--wasm] <command>...    tick time and peak memory after each command
 
 Builds the packages first; SKIP_BUILD=1 uses those in dist/. For `test` they have to be built with
-SOULPLOTS_TRIAL=1: such a package gives permissions away and is for nothing else. By starting the
-server you accept Minecraft's EULA (https://aka.ms/MinecraftEULA). `measure` needs Linux.
+SOULPLOTS_TRIAL=1: such a package gives permissions away and is for nothing else. With
+SOULGUARD=<folder with its packages> SoulGuard is tried beside it. By starting the server you accept
+Minecraft's EULA (https://aka.ms/MinecraftEULA). `measure` needs Linux.
 """
 
 import atexit
@@ -28,6 +29,8 @@ import urllib.request
 
 from project import ID, ROOT, TARGET, VERSION
 from trial_players import build_player, test_players
+from trial_together import FILES, REGIONS, test_together
+from trial_visit import test_visits
 from trial_works import test_works
 
 RELEASE = "0.1.0-beta.38"
@@ -100,9 +103,10 @@ def free_port():
 class Server:
     """A running server; its console output is kept in console.log and in `lines`."""
 
-    def __init__(self, wasm, console=False, trial="", files=None, has_money=False):
+    def __init__(self, wasm, console=False, trial="", files=None, beside=None, has_money=False):
         """Servers side by side are a `trial` each. `files` are those of the plugin by name, such as
-        config.toml. With `has_money`, there is a plugin that keeps the players' money."""
+        config.toml. `beside` is the package of another plugin with its files. With `has_money`,
+        there is a plugin that keeps the players' money."""
         kind = ("wasm" if wasm else "native") + trial
         self.folder = TARGET / "server" / kind
         # Minecraft's data stays unpacked for the next start, everything else is new.
@@ -111,13 +115,18 @@ class Server:
                 shutil.rmtree(entry) if entry.is_dir() else entry.unlink()
         plugins = self.folder / "plugins" / "wasm" if wasm else self.folder / "plugins"
         plugins.mkdir(parents=True)
-        shutil.copy(ROOT / "dist" / f"{ID}.{'wasm' if wasm else 'soul'}", plugins)
-        (plugins / ID).mkdir()
-        for name, text in (files or {}).items():
-            (plugins / ID / name).write_text(text)
+        both = {ROOT / "dist" / f"{ID}.{'wasm' if wasm else 'soul'}": files or {}, **(beside or {})}
+        for package, files in both.items():
+            shutil.copy(package, plugins)
+            for name, text in {"": "", **files}.items():
+                file = plugins / package.stem / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                if name:
+                    file.write_text(text)
         if wasm:
-            # Without it other plugins get no answers.
-            (plugins / "permissions.toml").write_text(f'[grants]\n{ID} = ["services.provide"]\n')
+            # Without them other plugins get no answers, and plots block no commands.
+            grants = "".join(f'{package.stem} = ["commands.watch", "services.provide"]\n' for package in both)
+            (plugins / "permissions.toml").write_text(f"[grants]\n{grants}")
         if has_money:
             purses = self.folder / "plugins/purses"
             purses.mkdir()
@@ -218,6 +227,18 @@ def test():
         start = lambda name, files: Server(wasm, trial=f"-{name}", files=files, has_money=name == "paying")
         test_players(start, player, lambda ok, what: report(ok, build, what))
 
+    def visits(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
+        test_visits(start, player, lambda ok, what: report(ok, build, what))
+
+    def together(wasm):
+        build = "WASM" if wasm else "native"
+        package = pathlib.Path(os.environ["SOULGUARD"]) / f"soulguard.{'wasm' if wasm else 'soul'}"
+        beside = {package: {"worlds/world/regions.yml": REGIONS}}
+        server = Server(wasm, trial="-together", files=FILES, beside=beside)
+        test_together(server, player, lambda ok, what: report(ok, build, what))
+
     def works(wasm):
         start = lambda files: Server(wasm, trial="-works", files=files)
         test_works(start, player, lambda ok, what: report(ok, "native", what))
@@ -229,8 +250,10 @@ def test():
             failed.append(end)
             report("FAILED", "WASM:" if wasm else "native:", end)
 
-    trials = [(trial, wasm) for trial in (test_build, test_files, rights) for wasm in (False, True)]
+    trials = [(trial, wasm) for trial in (test_build, test_files, rights, visits) for wasm in (False, True)]
     trials.append((works, False))
+    if os.environ.get("SOULGUARD"):
+        trials += [(together, False), (together, True)]
     threads = [threading.Thread(target=one, args=trial) for trial in trials]
     for thread in threads:
         thread.start()

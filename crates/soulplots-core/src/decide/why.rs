@@ -1,6 +1,6 @@
 //! Why something may not be.
 
-use crate::flag::Flag;
+use crate::flag::{self, Flag};
 use crate::rule::Deed;
 use crate::set::PlotNo;
 use crate::view::WorkNo;
@@ -37,6 +37,8 @@ pub enum Why {
     Full(Flag),
     /// A rule of the area forbids it to everybody.
     Area,
+    /// It is beyond the border of the world.
+    Border,
     /// It is higher or lower than one may build.
     Height,
     /// It is the lowest layer.
@@ -64,9 +66,31 @@ pub enum Pass {
     HeightLimit,
     /// Breaking the lowest layer.
     GroundLevel,
+    /// Entering a plot where one is denied.
+    Entry,
+    /// Leaving a plot that lets nobody out.
+    Exit,
+    /// Going beyond the border.
+    Border,
+    /// Not being pushed away.
+    Forcefield,
+    /// Flying where a plot forbids it.
+    Flight,
+    /// Keeping the game mode one has.
+    GameMode,
 }
 
 impl Why {
+    /// The permission that gets past it for whoever comes or goes; `None` if none does.
+    pub fn pass_on_the_way(self) -> Option<Pass> {
+        match self {
+            Self::Denied(_) | Self::Flag(flag::DENY_TELEPORT) => Some(Pass::Entry),
+            Self::Flag(flag::DENY_EXIT) => Some(Pass::Exit),
+            Self::Border => Some(Pass::Border),
+            _ => None,
+        }
+    }
+
     /// The permission that gets past it for this deed; `None` if none does.
     pub const fn pass(self, deed: Option<Deed>) -> Option<Pass> {
         let whose = match self {
@@ -84,7 +108,8 @@ impl Why {
             | Self::Closed
             | Self::Working(_)
             | Self::Crosses
-            | Self::Area => return None,
+            | Self::Area
+            | Self::Border => return None,
         };
         match deed {
             Some(deed) => Some(Pass::Deed(deed, whose)),
@@ -108,6 +133,12 @@ impl Pass {
         let single = [
             Self::HeightLimit,
             Self::GroundLevel,
+            Self::Entry,
+            Self::Exit,
+            Self::Border,
+            Self::Forcefield,
+            Self::Flight,
+            Self::GameMode,
             Self::Deed(Deed::Pvp, Whose::Other),
         ];
         let at_places = AT_PLACES
@@ -131,6 +162,12 @@ impl Pass {
         match self {
             Self::HeightLimit => "soulplots.admin.build.heightlimit",
             Self::GroundLevel => "soulplots.admin.destroy.groundlevel",
+            Self::Entry => "soulplots.admin.entry.denied",
+            Self::Exit => "soulplots.admin.exit.denied",
+            Self::Border => "soulplots.admin.border.bypass",
+            Self::Forcefield => "soulplots.admin.entry.forcefield",
+            Self::Flight => "soulplots.admin.flight",
+            Self::GameMode => "soulplots.gamemode.bypass",
             Self::Deed(Deed::Build, Road) => "soulplots.admin.build.road",
             Self::Deed(Deed::Build, Unowned) => "soulplots.admin.build.unowned",
             Self::Deed(Deed::Build, Other) => "soulplots.admin.build.other",
