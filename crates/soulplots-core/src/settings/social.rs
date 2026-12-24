@@ -18,6 +18,8 @@ settings! {
         counts_towards_limit: bool = true => Switch,
         /// Whether nobody can build any more on them.
         restrict_building: bool = false => Switch,
+        /// Whether players can download only such plots.
+        required_for_download: bool = false => Switch,
     }
 }
 

@@ -47,4 +47,4 @@ pub use areas::{Area, AreaNo, Here, NameTaken, View, WorldKey};
 pub use arrival::Arrival;
 pub use locks::{Locked, Locks, WorkNo};
 pub use needs::Needs;
-pub use rules::{Chat, Origins, Rules, Strict};
+pub use rules::{Chat, OnClaim, Origins, Rules, Strict};

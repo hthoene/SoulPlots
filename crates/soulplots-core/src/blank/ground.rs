@@ -9,11 +9,12 @@ use souledit_core::common::state::{Block, StateId};
 use souledit_core::common::tables::Tables;
 use souledit_core::parse::Context;
 use souledit_core::pattern::Pattern;
-use souledit_core::world::OldWorld;
+use souledit_core::world::{Entity, OldWorld};
 use soulkit::pos::{BlockBox, BlockIndex, BlockPos, ChunkPos, SectionPos};
 
+use super::design::{Base, Designs, Laid, Misfit};
 use super::{BlankError, bucket};
-use crate::grid::{Grid, PlotId};
+use crate::grid::{Grid, Plan, PlotId};
 use crate::settings::AreaSettings;
 
 /// The narrowest road with room for a sign between the walls.
@@ -47,8 +48,13 @@ pub struct Blank {
     levels: Levels,
     /// The wall's top while nobody owns the plot, and as soon as somebody does.
     tops: [Arc<dyn Pattern>; 2],
+    /// Whether walls have a top at all.
+    has_tops: bool,
     /// What says whose a plot is; `None` if there are no signs.
     sign: Option<StateId>,
+    air: StateId,
+    /// The schematics over all of that.
+    laid: Option<Laid>,
 }
 
 /// The heights of an area. Each layer named here is included.
@@ -143,7 +149,8 @@ impl Blank {
             let blocks = blocks.map_err(|from| BlankError::Blocks { key, from })?;
             Ok(Arc::from(blocks))
         };
-        let air = blocks(0, "", "air")?;
+        let air: Arc<dyn Pattern> = blocks(0, "", "air")?;
+        let empty = air.only_state().unwrap_or(StateId::KEEP);
         let bedrock = blocks(0, "plot.bedrock", "bedrock")?;
         let filling = blocks(1, "plot.filling", &plot.filling)?;
         let floor = blocks(2, "plot.floor", &plot.floor)?;
@@ -188,9 +195,65 @@ impl Blank {
                 highest: high,
             },
             tops: [if wall.place_top_block { top } else { air }, claimed],
+            has_tops: wall.place_top_block,
             sign: sign.transpose()?.filter(|_| road.width >= SIGN_ROAD),
             stacks,
+            air: empty,
+            laid: None,
         })
+    }
+
+    /// The same with these schematics instead of those it has.
+    pub fn with_designs(
+        self,
+        name: &str,
+        designs: &Designs,
+        tables: &Tables,
+    ) -> Result<Self, Misfit> {
+        let laid = (!designs.is_empty()).then(|| {
+            let lows = [
+                self.plots_from(designs.plots_from),
+                self.roads_from(designs.roads_from),
+            ];
+            let states = (&tables.states, self.air);
+            Laid::new(name, self.grid, designs, lows, self.heights, states)
+        });
+        let laid = laid.transpose()?;
+        Ok(Self { laid, ..self })
+    }
+
+    /// The height at which schematics of plots begin.
+    pub const fn plots_from(&self, base: Base) -> i32 {
+        match base {
+            Base::Bottom => self.levels.lowest,
+            Base::Floor | Base::FloorOrWall => self.levels.floor,
+        }
+    }
+
+    /// The height at which schematics of roads begin.
+    pub fn roads_from(&self, base: Base) -> i32 {
+        let Levels {
+            lowest,
+            floor,
+            wall,
+            ..
+        } = self.levels;
+        let road = self.stacks[Cover::Road as usize].iter().rev().nth(1);
+        let road = road.map_or(floor, |layer| layer.top).min(floor);
+        match base {
+            Base::Bottom => lowest,
+            Base::Floor => road,
+            Base::FloorOrWall => road.min(wall),
+        }
+    }
+
+    /// The highest layer of roads and walls, schematics included.
+    pub fn roads_to(&self) -> i32 {
+        let stacks = [Cover::Wall, Cover::Road].map(|cover| &self.stacks[cover as usize]);
+        let tops = stacks.map(|stack| stack.iter().rev().nth(1).map(|layer| layer.top));
+        let laid = self.laid.as_ref().and_then(Laid::roads_to);
+        let highest = tops.into_iter().chain([laid]).flatten().max();
+        highest.unwrap_or(self.levels.floor)
     }
 
     /// Where its layers lie.
@@ -237,6 +300,26 @@ impl Blank {
 
     /// The height of the highest block of a column that is not air.
     pub fn surface(&self, x: i32, z: i32) -> i32 {
+        if let Some(laid) = &self.laid {
+            let place = BlockPos::new(x, 0, z);
+            let own = columns(|at| at == place.index().get() % LAYER);
+            let designed = laid.columns(place.section().chunk());
+            if let Some([low, high]) = laid.heights().filter(|_| designed.contains(place.index())) {
+                for y in (low >> 4..=high >> 4).rev() {
+                    let at = SectionPos::new(x >> 4, y, z >> 4);
+                    let mut new = SectionContent::keep(y);
+                    let mut set = layers(at, low, high);
+                    set.intersect(&own);
+                    laid.lay(at, &set, &mut new);
+                    let is_block = |state| state != StateId::KEEP && state != self.air;
+                    set.intersect(&new.blocks.blocks_where(is_block));
+                    if let Some(top) = set.iter().last() {
+                        return at.block(top).y;
+                    }
+                }
+                return low - 1;
+            }
+        }
         let stack = &self.stacks[self.cover(x, z) as usize];
         // The last one is the air above.
         let layer = stack.iter().rev().nth(1);
@@ -274,6 +357,13 @@ impl Blank {
             }
             low = top + 1;
         }
+        if let Some(laid) = &self.laid {
+            // Where the ground counts as something else than it is, no schematic fits.
+            let mut own = laid.columns(at.chunk());
+            own.intersect(&self.columns(at.chunk())[cover as usize]);
+            own.intersect(set);
+            laid.lay(at, &own, new);
+        }
     }
 
     /// Puts a wall into these columns, up to its top and nothing above.
@@ -301,14 +391,88 @@ impl Blank {
         let height = self.levels.wall + 1;
         let mut top = layers(at, height, height);
         top.intersect(set);
+        if top.is_empty() {
+            return;
+        }
+        if let Some(laid) = &self.laid {
+            if is_claimed && self.has_tops {
+                new.block_entities
+                    .retain(|entity| !top.contains(entity.block));
+            } else {
+                let mut own = laid.columns(at.chunk());
+                own.intersect(&self.columns(at.chunk())[Cover::Wall as usize]);
+                own.intersect(&top);
+                laid.lay(at, &own, new);
+                top.subtract(&own);
+            }
+        }
         if !top.is_empty() {
             self.tops[usize::from(is_claimed)].fill(at, &Nowhere, &top, new);
         }
     }
 
+    /// Whether new chunks need [`contents`](Self::contents) or [`beings`](Self::beings).
+    pub fn has_contents(&self) -> bool {
+        self.laid.as_ref().is_some_and(Laid::has_contents)
+    }
+
+    /// Whether there are ever [`beings`](Self::beings).
+    pub fn has_beings(&self) -> bool {
+        self.laid.as_ref().is_some_and(Laid::has_beings)
+    }
+
+    /// The blocks with data of a chunk, which [`write`](Self::write) leaves out. Nothing else is in
+    /// these sections.
+    pub fn contents(&self, chunk: ChunkPos) -> Vec<SectionContent> {
+        let mut contents = Vec::new();
+        self.each_laid(chunk, |_, new| {
+            if new.block_entities.is_empty() {
+                return;
+            }
+            let mut only = SectionContent::keep(new.y);
+            for entity in std::mem::take(&mut new.block_entities) {
+                only.blocks.set(entity.block, new.blocks.get(entity.block));
+                only.block_entities.push(entity);
+            }
+            contents.push(only);
+        });
+        contents
+    }
+
+    /// The beings of schematics that stand in blocks for which `is_in` says so, near a part of the
+    /// world. They are the same ones each time.
+    pub fn beings(&self, near: &Plan, is_in: impl Fn(BlockPos) -> bool) -> Vec<Entity> {
+        let laid = self.laid.as_ref();
+        laid.map_or_else(Vec::new, |laid| laid.beings(near, is_in))
+    }
+
+    /// Hands over each section of a chunk with what schematics put there.
+    fn each_laid(&self, chunk: ChunkPos, mut with: impl FnMut(SectionPos, &mut SectionContent)) {
+        let Some(laid) = &self.laid else { return };
+        let own = laid.columns(chunk);
+        let Some([low, high]) = laid.heights().filter(|_| !own.is_empty()) else {
+            return;
+        };
+        // Up to where the blocks of the settings may lie, which go.
+        let tops = self
+            .stacks
+            .iter()
+            .filter_map(|stack| stack.iter().rev().nth(1));
+        let high = tops.fold(high, |high, layer| high.max(layer.top));
+        let mut new = SectionContent::keep(0);
+        for y in low >> 4..=high >> 4 {
+            let at = chunk.section(y);
+            let mut set = layers(at, low, high);
+            set.intersect(&own);
+            new.reset(y);
+            laid.lay(at, &set, &mut new);
+            with(at, &mut new);
+        }
+    }
+
     /// Writes a chunk that is all air so far: states with x first, then z, then y from `lowest`
-    /// on. The same blocks as [`fill`](Self::fill), but faster. Requests no memory unless there
-    /// are mixtures.
+    /// on. The same blocks as [`fill`](Self::fill), but faster, and air for those with data.
+    /// Requests no memory unless there are mixtures or schematics.
     pub fn write(&self, chunk: ChunkPos, lowest: i32, blocks: &mut [u32]) {
         let covers = self.covers(chunk);
         let layers = blocks.as_chunks_mut::<LAYER>().0;
@@ -328,6 +492,28 @@ impl Blank {
                 self.write_mixed(chunk, lowest.max(band.low), layers, new);
             }
         }
+        self.each_laid(chunk, |at, new| {
+            for entity in &new.block_entities {
+                new.blocks.set(entity.block, self.air);
+            }
+            let palette = new.blocks.palette();
+            let indices = new.blocks.indices().filter(|_| palette.len() > 1);
+            let height = |y: usize| at.bounds().min().y + i32::try_from(y).unwrap_or(0);
+            for y in 0..16 {
+                let place = i64::from(height(y)) - i64::from(lowest);
+                let layer = usize::try_from(place).ok();
+                let Some(layer) = layer.and_then(|place| layers.get_mut(place)) else {
+                    continue;
+                };
+                for (at, block) in layer.iter_mut().enumerate() {
+                    let index = indices.map_or(0, |indices| indices[y * LAYER + at]);
+                    let state = palette[usize::from(index)];
+                    if state != StateId::KEEP {
+                        *block = state.get().into();
+                    }
+                }
+            }
+        });
     }
 
     /// Writes layers from the height `low` on, section by section.
@@ -466,7 +652,7 @@ fn bands(stacks: &[Vec<Layer>; 3], low: i32) -> Vec<Band> {
 }
 
 /// A number from a name that is the same in every version (FNV-1a).
-fn seed(name: &str) -> u64 {
+pub(super) fn seed(name: &str) -> u64 {
     let start = 0xcbf2_9ce4_8422_2325;
     name.bytes().fold(start, |seed, byte| {
         (seed ^ u64::from(byte.to_ascii_lowercase())).wrapping_mul(0x0100_0000_01b3)
@@ -500,9 +686,11 @@ pub(crate) mod tests {
         for (number, name) in (0..).zip(names) {
             let name = format!("minecraft:{name}");
             let state = StateId::new(number).unwrap();
+            let facts = [(0, Fact::Air), (8, Fact::BlockEntity)];
+            let facts = facts.iter().filter(|fact| fact.0 == number);
             let info = StateInfo {
                 text: name.clone(),
-                facts: (number == 0).then_some(Fact::Air).into_iter().collect(),
+                facts: facts.map(|fact| fact.1).collect(),
                 map_color: 0,
             };
             states.add_block(&name, state, state, vec![info]).unwrap();

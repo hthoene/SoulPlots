@@ -4,26 +4,30 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::Arc;
 
+use souledit_core::clipboard::Clipboard;
 use souledit_core::common::section::SectionContent;
 use souledit_core::common::shared::Failure;
 use souledit_core::common::tables::Tables;
 use souledit_core::engine::RecordError;
 use souledit_core::history::HistoryError;
 use souledit_core::op::{ColumnOperation, EntityOperation, Reach};
-use souledit_core::world::OldWorld;
-use soulkit::pos::{BlockBox, ChunkPos};
+use souledit_core::world::{Entity, OldWorld};
+use soulkit::pos::{BlockBox, BlockPos, ChunkPos};
 
 use super::beings::Leaving;
 use super::blocks::{UnusableBlocks, parse_blocks};
 use super::component::{SetBiome, SetComponent};
 use super::kept::{self, Keeper, Kept};
 use super::laying::{Arriving, Beings, Laying};
+use super::pasting::Pasting;
 use super::repaint::{HEIGHTS, Repaint};
+use super::roads::{self, RoadBeings, Roads};
 use super::saving::{Saving, Staying};
 use super::sign::Signs;
-use super::site::{Scope, Site, around};
+use super::site::{Scope, Site};
 use super::{Order, Place, SignText, Work};
-use crate::blank::{Blank, Cover};
+use crate::blank::{Base, Blank, Cover};
+use crate::grid::{Plan, PlotId};
 use crate::plot::Plot;
 use crate::view::Area;
 
@@ -37,6 +41,8 @@ pub struct Materials<'a> {
     pub continues_walls: bool,
     /// What stands on the sign of a plot.
     pub sign: &'a dyn Fn(&Plot) -> SignText,
+    /// What [`Order::Paste`] puts on the plots, and where it begins.
+    pub schematic: Option<(Arc<Clipboard>, Base)>,
 }
 
 /// Which place of a work.
@@ -58,6 +64,8 @@ pub enum JobError {
     Blocks(UnusableBlocks),
     /// The ground cannot be read from its file.
     Kept(HistoryError),
+    /// The schematic is not there any more.
+    Schematic,
 }
 
 impl fmt::Display for JobError {
@@ -65,6 +73,7 @@ impl fmt::Display for JobError {
         match self {
             Self::Blocks(UnusableBlocks(text)) => write!(f, "unusable blocks: {text}"),
             Self::Kept(error) => error.fmt(f),
+            Self::Schematic => f.write_str("the schematic is gone"),
         }
     }
 }
@@ -199,6 +208,12 @@ impl Work {
         }
         let job = match (&self.order, which) {
             (Order::Save, _) | (Order::Copy { .. }, Which::Here) => return Ok(None),
+            (&Order::Paste { seed, .. }, _) => {
+                return self.pastes(area, with, seed, chunks).map(Some);
+            }
+            (&Order::Roads { part, height }, _) => {
+                return Ok(Some(self.roads(area, with, part, height, chunks)));
+            }
             (
                 &(Order::Copy { seed }
                 | Order::Move { seed }
@@ -215,6 +230,82 @@ impl Work {
             }
             job
         }))
+    }
+
+    fn pastes(
+        &self,
+        area: &Area,
+        with: &Materials<'_>,
+        seed: u64,
+        chunks: Option<BTreeSet<[i32; 2]>>,
+    ) -> Result<Job, JobError> {
+        let site = Arc::new(Site::new(&area.plots, &self.at.lots));
+        let (clip, base) = with.schematic.clone().ok_or(JobError::Schematic)?;
+        let pasting = Pasting::new(Arc::clone(&site), with.blank, clip, base, with.tables);
+        let is_inside = |being: &Entity| {
+            let at = being.block();
+            let column = site.column(at.x, at.z);
+            column.is_inside && column.now == Cover::Plot
+        };
+        let mut coming = pasting.beings(seed)?;
+        coming.retain(is_inside);
+        let beings = (!coming.is_empty()).then(|| {
+            let who = Arriving {
+                coming,
+                ..Arriving::default()
+            };
+            let beings = Beings::new(Arc::clone(&site), who, chunks.clone());
+            Box::new(beings) as Box<dyn EntityOperation>
+        });
+        let size = pasting.size();
+        let blocks: Box<dyn ColumnOperation> = Box::new(pasting);
+        Ok(Job {
+            blocks: match chunks {
+                Some(chunks) => Box::new(Only { blocks, chunks }),
+                None => blocks,
+            },
+            beings,
+            size,
+        })
+    }
+
+    fn roads(
+        &self,
+        area: &Area,
+        with: &Materials<'_>,
+        part: Plan,
+        height: u32,
+        chunks: Option<BTreeSet<[i32; 2]>>,
+    ) -> Job {
+        let lots = roads::lots_near(&area.plots, &part);
+        let is_here = |at: BlockPos| {
+            (part.min[0]..=part.max[0]).contains(&at.x)
+                && (part.min[1]..=part.max[1]).contains(&at.z)
+        };
+        // One that hangs where none has to be goes together with the road.
+        let mut place = self.at.clone();
+        let near = lots.iter().map(|lot| lot.0);
+        let has_sign = |id: &PlotId| {
+            area.plots
+                .at(*id)
+                .and_then(|plot| area.plots.get(plot))
+                .is_some_and(|plot| plot.id() == *id)
+        };
+        place.signs = near
+            .filter(|&id| has_sign(&id) && is_here(with.blank.sign_place(id)))
+            .collect();
+        let signs = sign_texts(&place, area, with);
+        let site = Arc::new(Site::new(&area.plots, &lots));
+        let roads = Roads::new(site, Arc::clone(with.blank), part, height, signs, chunks);
+        let beings = roads.has_beings().then(|| RoadBeings {
+            roads: roads.clone(),
+            found: Vec::new(),
+        });
+        Job {
+            size: roads.size(),
+            blocks: Box::new(roads),
+            beings: beings.map(|beings| Box::new(beings) as _),
+        }
     }
 
     /// The job for ground that goes elsewhere or comes from there.
@@ -315,15 +406,16 @@ impl Work {
             }
             order => {
                 let size = site.count(scope) * height(HEIGHTS) + site.count(tops);
-                let clears = matches!(
-                    order,
-                    Order::Clear | Order::Delete | Order::Unlink | Order::Release
-                );
+                let joins = *order == Order::Merge && with.blank.has_beings();
+                let clears = joins
+                    || matches!(
+                        order,
+                        Order::Clear | Order::Delete | Order::Unlink | Order::Release
+                    );
                 let leaving = || {
-                    let within = around(&site.chunks(scope), HEIGHTS[0], HEIGHTS[1]);
                     let site = Arc::clone(&site);
                     let chunks = self.is_settled.then(|| self.at.left.all());
-                    Leaving::new(site, scope, within, chunks)
+                    Leaving::new(site, with.blank, scope, chunks, joins)
                 };
                 let beings = clears.then(|| Box::new(leaving()) as Box<dyn EntityOperation>);
                 let signs = sign_texts(&self.at, area, with);

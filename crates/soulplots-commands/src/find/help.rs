@@ -8,7 +8,7 @@ use soulkit::command::{Caller, Fault, Offers, Optional};
 use soulkit::message::Message;
 
 use crate::{
-    Asker, COMMANDS, Command, PLOT, SoulPlots, admin, backup, claim, flag, ground, look, member, merge, setting,
+    Asker, COMMANDS, Command, PLOT, SoulPlots, admin, backup, claim, file, flag, ground, look, member, merge, road, setting,
     social,
 };
 
@@ -21,7 +21,7 @@ struct Subject {
 }
 
 /// The subjects: the areas of [`COMMANDS`].
-const SUBJECTS: [Subject; 10] = [
+const SUBJECTS: [Subject; 12] = [
     Subject {
         names: &["claiming"],
         about: "find.help.claiming",
@@ -66,6 +66,16 @@ const SUBJECTS: [Subject; 10] = [
         names: &["social", "rating", "chat"],
         about: "find.help.social",
         commands: social::COMMANDS,
+    },
+    Subject {
+        names: &["schematics", "schematic"],
+        about: "find.help.schematics",
+        commands: file::COMMANDS,
+    },
+    Subject {
+        names: &["roads"],
+        about: "find.help.roads",
+        commands: road::COMMANDS,
     },
     Subject {
         names: &["administration"],

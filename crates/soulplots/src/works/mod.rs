@@ -5,7 +5,8 @@
 //! |---|---|
 //! | `runner` | [`Works`]: which work begins when, and what follows when it is over |
 //! | `listener` | one running work: progress, what it has changed, its end |
-//! | `shelf` | the files of works, and backups |
+//! | `roads` | making roads anew behind all other works |
+//! | `shelf` | the files of works, backups, and schematics on their way |
 //! | `counting` | how many blocks unlinking would destroy |
 //! | `guests` | players on the plots: closes their menus before, lifts them out of blocks after |
 //!
@@ -15,6 +16,7 @@
 mod counting;
 mod guests;
 mod listener;
+mod roads;
 mod runner;
 mod shelf;
 
@@ -56,7 +58,7 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>) -> Result<Wake<Topic>> {
     clippy::cast_possible_truncation,
     reason = "each half is taken by itself"
 )]
-const fn unpack(chunk: i64) -> [i32; 2] {
+pub const fn unpack(chunk: i64) -> [i32; 2] {
     [chunk as i32, (chunk >> 32) as i32]
 }
 

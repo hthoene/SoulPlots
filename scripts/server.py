@@ -29,6 +29,7 @@ import urllib.request
 
 from project import ID, ROOT, TARGET, VERSION
 from trial_players import build_player, test_players
+from trial_schematics import test_schematics
 from trial_together import FILES, REGIONS, test_together
 from trial_visit import test_visits
 from trial_works import test_works
@@ -243,6 +244,10 @@ def test():
         start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
         test_works(start, player, lambda ok, what: report(ok, "native", what))
 
+    def schematics(wasm):
+        start = lambda files: Server(wasm, trial="-schematics", files=files)
+        test_schematics(start, player, lambda ok, what: report(ok, "native", what))
+
     def one(trial, wasm):
         try:
             trial(wasm)
@@ -251,7 +256,7 @@ def test():
             report("FAILED", "WASM:" if wasm else "native:", end)
 
     trials = [(trial, wasm) for trial in (test_build, test_files, rights, visits) for wasm in (False, True)]
-    trials.append((works, False))
+    trials += [(works, False), (schematics, False)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
     threads = [threading.Thread(target=one, args=trial) for trial in trials]

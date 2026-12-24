@@ -7,7 +7,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use super::{Component, Left, Order, Place, Work};
-use crate::grid::{Joins, PlotId};
+use crate::grid::{Joins, Plan, PlotId};
 
 /// A set of chunks.
 type Chunks = BTreeSet<[i32; 2]>;
@@ -27,6 +27,11 @@ struct Record {
     biome: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     file: Option<String>,
+    /// The lowest x and z, then the highest ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    part: Option<[i32; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    height: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     goal: Option<Spot>,
     /// The player's UUID.
@@ -130,6 +135,8 @@ impl Work {
             seed: None,
             biome: None,
             file: None,
+            part: None,
+            height: None,
             goal: self
                 .goal
                 .as_ref()
@@ -178,6 +185,16 @@ impl Work {
                 record.seed = Some(*seed);
                 "load"
             }
+            Order::Paste { file, seed } => {
+                record.file = Some(file.to_string());
+                record.seed = Some(*seed);
+                "paste"
+            }
+            Order::Roads { part, height } => {
+                record.part = Some([part.min[0], part.min[1], part.max[0], part.max[1]]);
+                record.height = Some(*height);
+                "roads"
+            }
         };
         order.clone_into(&mut record.order);
         serde_json::to_string(&record).map_err(BadRecord::Json)
@@ -215,6 +232,20 @@ impl Work {
                 file: record.file.unwrap_or_default().into(),
                 seed,
             },
+            ("paste", ..) => Order::Paste {
+                file: record.file.unwrap_or_default().into(),
+                seed,
+            },
+            ("roads", ..) => {
+                let [x, z, to_x, to_z] = record.part.ok_or_else(|| wrong("roads"))?;
+                Order::Roads {
+                    part: Plan {
+                        min: [x.min(to_x), z.min(to_z)],
+                        max: [x.max(to_x), z.max(to_z)],
+                    },
+                    height: record.height.unwrap_or_default(),
+                }
+            }
             (order, ..) => return Err(wrong(order)),
         };
         let by = |text: String| u128::from_str_radix(&text, 16).map_err(|_| wrong(&text));

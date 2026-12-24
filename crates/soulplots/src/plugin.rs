@@ -20,14 +20,16 @@ use crate::areas::Areas;
 use crate::around::{self, Around};
 use crate::bank::Till;
 use crate::borders::Borders;
+use crate::exports::Archive;
 use crate::files::Files;
 use crate::generator::Grounds;
+use crate::library::Library;
 use crate::needs::Handlers;
 use crate::rights::Rights;
 use crate::travel::Travel;
 use crate::visit::{self, Visits};
 use crate::works::{self, Shelf, Works};
-use crate::{handler, menu, nodes, trial};
+use crate::{fresh, handler, menu, nodes, trial};
 
 /// The plugin while it is loaded.
 #[derive(Debug)]
@@ -39,7 +41,7 @@ pub struct SoulPlots {
     pub(crate) areas: Areas,
     /// What happens on the ground.
     pub(crate) works: Works,
-    grounds: Arc<Grounds>,
+    pub(crate) grounds: Arc<Grounds>,
     /// What the handlers remember.
     pub(crate) memory: handler::Memory,
     /// The borders of the worlds.
@@ -99,15 +101,16 @@ impl ConcurrentPlugin for SoulPlots {
             Familiar::Without
         };
         // The commands need the texts, which need the commands' kit.
-        let travel = Arc::new(OnceLock::new());
+        let (travel, archive) = (Arc::new(OnceLock::new()), Arc::new(OnceLock::new()));
         let server = Around {
             areas: areas.clone(),
             players: players.clone(),
             till: Arc::clone(&till),
             borders: borders.clone(),
+            library: Library::new(areas.files().clone()),
             op_permissions: settings.op_permissions,
         };
-        let kit = Arc::new(commands(server, &travel).familiar(familiar));
+        let kit = Arc::new(commands(server, &travel, &archive).familiar(familiar));
         let wait = settings.messages.repeat_after_ms;
         kit.texts().repeat_after(Duration::from_millis(wait.into()));
         travel.get_or_init(|| Travel {
@@ -136,7 +139,8 @@ impl ConcurrentPlugin for SoulPlots {
         if trial::IS_ON {
             trial::let_players_play(load)?;
         }
-        let grounds = Grounds::load(&areas, kit.texts())?;
+        let new_chunks = fresh::register(load)?;
+        let grounds = Grounds::load(&areas, kit.texts(), new_chunks)?;
         let wake = works::register(load)?;
         let works = Works::new(
             areas.clone(),
@@ -146,6 +150,7 @@ impl ConcurrentPlugin for SoulPlots {
             wake,
         );
         areas.follow_with(works.clone());
+        archive.get_or_init(|| Archive::new(works.clone(), Arc::clone(&grounds)));
         Ok(Self {
             kit,
             rights,
@@ -183,11 +188,15 @@ impl ConcurrentPlugin for SoulPlots {
 }
 
 /// The commands, tied to the plots and the server.
-fn commands(server: Around, travel: &Arc<OnceLock<Travel>>) -> Kit<soulplots_commands::SoulPlots> {
+fn commands(
+    server: Around,
+    travel: &Arc<OnceLock<Travel>>,
+    archive: &Arc<OnceLock<Archive>>,
+) -> Kit<soulplots_commands::SoulPlots> {
     let areas = server.areas.clone();
     let files = areas.files().clone();
     let server: Arc<dyn Server> = Arc::new(server);
-    let travel = Arc::clone(travel);
+    let (travel, archive) = (Arc::clone(travel), Arc::clone(archive));
     Kit::with(
         "soulplots",
         COMMANDS,
@@ -222,6 +231,12 @@ fn commands(server: Around, travel: &Arc<OnceLock<Travel>>) -> Kit<soulplots_com
                 let known = (areas.get(), Arc::clone(&travel.kept.catalog()));
                 around::tell_beings(known, spot, answer, ask.later())?;
                 Ok(Vec::new())
+            }
+            Effect::Export(exports) => {
+                if let Some(archive) = archive.get() {
+                    archive.add(exports.files, exports.answer, ask.later())?;
+                }
+                Ok(exports.lines)
             }
             Effect::Menu { title, buttons } => {
                 if let Some(travel) = travel.get()

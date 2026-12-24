@@ -20,6 +20,8 @@
   "soulplots.find.help.members": "Letting others build, and keeping them off",
   "soulplots.find.help.merging": "Joining plots",
   "soulplots.find.help.open": "Shows these commands.",
+  "soulplots.find.help.roads": "Giving all roads another look",
+  "soulplots.find.help.schematics": "Plots as files, to put them elsewhere or to take them home",
   "soulplots.find.help.settings": "Name, home, description, and your own switches",
   "soulplots.find.help.social": "Rating plots and writing comments",
   "soulplots.find.help.subject": "Commands: %s",

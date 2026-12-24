@@ -96,6 +96,11 @@ impl Files {
         self.shared.use_looks();
     }
 
+    /// A folder from the settings, which can lie in that of the plugin.
+    pub fn folder(&self, path: &str) -> PathBuf {
+        self.shared.folder.join(path)
+    }
+
     /// The settings in force.
     pub fn settings(&self) -> Arc<Settings> {
         self.shared.settings.get()

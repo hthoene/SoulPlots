@@ -28,6 +28,8 @@
   "soulplots.access.work.load": "a backup is being brought back",
   "soulplots.access.work.merge": "it is being joined with others",
   "soulplots.access.work.move": "it is being moved",
+  "soulplots.access.work.paste": "it is getting a schematic",
+  "soulplots.access.work.roads": "the roads are being made anew",
   "soulplots.access.work.save": "a backup is being made",
   "soulplots.access.work.set": "it is getting other blocks",
   "soulplots.access.work.swap": "it is being swapped with another one",
