@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::{Component, Order, Work};
+use super::{Component, Left, Order, Place, Work};
 use crate::flag;
 use crate::grid::{Joins, PlotId, Side};
 use crate::plot::Plot;
@@ -20,6 +20,10 @@ pub enum WorkError {
     Busy(WorkNo),
     /// The plots cannot be changed like that.
     Change(ChangeError),
+    /// Several plots that are joined cannot go elsewhere.
+    Merged,
+    /// The ground of one area does not fit into the other.
+    Unlike,
 }
 
 impl From<ChangeError> for WorkError {
@@ -28,33 +32,37 @@ impl From<ChangeError> for WorkError {
     }
 }
 
-type Lots = Vec<(PlotId, Joins)>;
+pub(super) type Lots = Vec<(PlotId, Joins)>;
 
-fn lots(plot: &Plot) -> Lots {
+pub(super) fn lots(plot: &Plot) -> Lots {
     let lots = plot.lots().iter();
     lots.map(|lot| (lot.id(), plot.joins(lot))).collect()
 }
 
-fn get(plots: &Plots, plot: PlotNo) -> Result<&Plot, ChangeError> {
+pub(super) fn get(plots: &Plots, plot: PlotNo) -> Result<&Plot, ChangeError> {
     plots.get(plot).ok_or(ChangeError::Gone)
 }
 
 impl View {
     /// An area whose plots can be changed.
-    fn open(&mut self, area: AreaNo) -> Result<&mut Area, WorkError> {
+    pub(super) fn open(&mut self, area: AreaNo) -> Result<&mut Area, WorkError> {
         let area = self.area_mut(area).filter(|area| area.is_open);
         area.ok_or(WorkError::Closed)
     }
 
     /// The lots of a plot nobody works on.
-    fn idle(&mut self, area: AreaNo, plot: PlotNo) -> Result<(&mut Area, Lots), WorkError> {
+    pub(super) fn idle(
+        &mut self,
+        area: AreaNo,
+        plot: PlotNo,
+    ) -> Result<(&mut Area, Lots), WorkError> {
         let area = self.open(area)?;
         let lots = lots(get(&area.plots, plot)?);
         area.check_idle(&lots)?;
         Ok((area, lots))
     }
 
-    fn begin(
+    pub(super) fn begin(
         &mut self,
         area: AreaNo,
         order: Order,
@@ -62,15 +70,13 @@ impl View {
         signs: Vec<PlotId>,
         by: Option<u128>,
     ) -> Result<WorkNo, WorkError> {
-        let area = Arc::clone(&self.open(area)?.name);
-        Ok(self.add_work(Work {
-            area,
-            order,
+        let at = Place {
+            area: Arc::clone(&self.open(area)?.name),
             lots,
             signs,
-            by,
-            unsaved: None,
-        }))
+            left: Left::default(),
+        };
+        Ok(self.add_work(Work::new(order, at, None, by)))
     }
 
     /// Puts the untouched ground back on a plot. It counts as unfinished again.
@@ -109,12 +115,7 @@ impl View {
     ) -> Result<WorkNo, WorkError> {
         let (place, lots) = self.idle(area, plot)?;
         let gone = place.plots.remove(plot)?;
-        let order = if gone.is_merged() {
-            Order::Release
-        } else {
-            Order::Frame
-        };
-        self.begin(area, order, lots, vec![gone.id()], by)
+        self.begin(area, Order::Release, lots, vec![gone.id()], by)
     }
 
     /// Gives a plot, with all of its lots, another owner.
@@ -230,7 +231,7 @@ impl View {
 }
 
 impl Area {
-    fn check_idle(&self, lots: &[(PlotId, Joins)]) -> Result<(), WorkError> {
+    pub(super) fn check_idle(&self, lots: &[(PlotId, Joins)]) -> Result<(), WorkError> {
         let mut busy = lots.iter().filter_map(|lot| self.locks.by(lot.0));
         busy.next()
             .map_or(Ok(()), |work| Err(WorkError::Busy(work)))

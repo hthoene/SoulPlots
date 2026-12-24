@@ -7,7 +7,7 @@ use soulkit::message::Message;
 use soulplots_core::grid::{PlotId, Sides};
 use soulplots_core::set::PlotNo;
 use soulplots_core::view::{View, WorkNo};
-use soulplots_core::work::WorkError;
+use soulplots_core::work::{Asked, WorkError};
 
 use crate::access::{self, Right, Spot};
 use crate::arrive::Trip;
@@ -30,6 +30,11 @@ pub fn name(caller: Asker<'_>, spot: Spot) -> Message {
     look::value(look::typed(&caller.own().view, spot))
 }
 
+/// Whether the sender begins at once.
+pub fn is_never_asked(caller: Asker<'_>) -> bool {
+    who(caller).is_some() && access::may(caller, NEVER_ASKED)
+}
+
 /// Goes on only if the sender is sure, or never asked.
 pub fn sure(
     caller: Asker<'_>,
@@ -37,15 +42,20 @@ pub fn sure(
     spot: Spot,
     what: Message,
 ) -> Result<(), Failure> {
-    if who(caller).is_some() && access::may(caller, NEVER_ASKED) {
+    if is_never_asked(caller) {
         return Ok(());
     }
-    agreement.confirm(question(caller, what, &[spot])?)
+    agreement.confirm(question(caller, what, &[spot], "")?)
 }
 
 /// A question about plots. The answer does not count any more if one of them has other owners then,
-/// or was joined or unlinked.
-pub fn question(caller: Asker<'_>, what: Message, spots: &[Spot]) -> Result<Question, Message> {
+/// or was joined or unlinked, or if it is about something else by then.
+pub fn question(
+    caller: Asker<'_>,
+    what: Message,
+    spots: &[Spot],
+    about: &str,
+) -> Result<Question, Message> {
     let seen = caller.own();
     let mut stamp = Vec::new();
     for &spot in spots {
@@ -56,7 +66,7 @@ pub fn question(caller: Asker<'_>, what: Message, spots: &[Spot]) -> Result<Ques
         stamp.push((&area.name, lots.collect::<Vec<(PlotId, u128, Sides)>>()));
     }
     let seconds = seen.settings.confirmation.confirmation_timeout_seconds;
-    Ok(Question::new(what, stamp).seconds(seconds))
+    Ok(Question::new(what, (stamp, about)).seconds(seconds))
 }
 
 /// Changes a plot and begins what follows on the ground, if the sender still has the right to it.
@@ -67,11 +77,34 @@ pub fn work(
     begin: impl FnOnce(&mut View, PlotNo, Option<u128>) -> Result<WorkNo, WorkError>,
 ) -> Result<(), Message> {
     let by = who(caller);
+    let has_backup = caller.own().settings.backup.automatic_backups;
     caller.own().change(|view| {
         let (plot, _) = right.check(access::area(view, spot)?, spot.id)?;
-        begin(view, plot, by).map_err(|why| refused(&why, view, spot))?;
+        let work = begin(view, plot, by).map_err(|why| refused(&why, view, spot))?;
+        if has_backup {
+            view.keep_backup(work);
+        }
         Ok(())
     })
+}
+
+/// Whether the ground of one plot fits where another one is. The sizes of plots and roads are checked
+/// by the work itself.
+pub fn is_level(caller: Asker<'_>, one: Spot, two: Spot) -> Result<(), Message> {
+    let server = &caller.own().server;
+    if one.area == two.area || server.levels(one.area) == server.levels(two.area) {
+        Ok(())
+    } else {
+        Err(Message::new("ground.unlike"))
+    }
+}
+
+/// Who asks for a work, and when.
+pub fn asked(caller: Asker<'_>) -> Asked {
+    Asked {
+        by: who(caller),
+        now_ms: caller.own().server.now_ms(),
+    }
 }
 
 /// Why a work cannot begin, for the player.
@@ -81,6 +114,8 @@ pub fn refused(why: &WorkError, view: &View, spot: Spot) -> Message {
         (WorkError::Busy(work), _) => access::busy(view, *work, spot.id),
         (WorkError::Change(why), Some(area)) => access::refused(why, area),
         (WorkError::Change(_), None) => access::no_area(),
+        (WorkError::Merged, _) => Message::new("ground.merged"),
+        (WorkError::Unlike, _) => Message::new("ground.unlike"),
     }
 }
 

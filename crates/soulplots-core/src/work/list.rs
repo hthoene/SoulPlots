@@ -35,31 +35,90 @@ pub enum Order {
     },
     /// Changes the biome to the one with this name.
     Biome(Box<str>),
+    /// Copies the ground to the goal.
+    Copy {
+        /// New ids of beings are made of it, the same ones each time.
+        seed: u64,
+    },
+    /// Brings the ground to the goal and puts the untouched one back here.
+    Move {
+        /// As for a copy.
+        seed: u64,
+    },
+    /// Exchanges the ground with that of the goal.
+    Swap {
+        /// As for a copy.
+        seed: u64,
+    },
+    /// Only makes a backup.
+    Save,
+    /// Brings back the ground of a backup.
+    Load {
+        /// The name of its file.
+        file: Box<str>,
+        /// As for a copy.
+        seed: u64,
+    },
 }
 
 /// Something to do on the ground of some plots.
+///
+/// It may have two parts. The first one changes no blocks: it writes down the ground that is needed
+/// later, as a backup or to put it elsewhere. Only when that is complete and noted here, the ground
+/// changes, and from then on the files count.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Work {
-    /// The full name of the area.
-    pub area: Arc<str>,
     /// What to do.
     pub order: Order,
+    /// Where.
+    pub at: Place,
+    /// Where the ground goes to, for those that have such a place.
+    pub goal: Option<Place>,
+    /// The player who wanted it; `None` for the console.
+    pub by: Option<u128>,
+    /// Whether the ground becomes a backup before it changes.
+    pub has_backup: bool,
+    /// Whether everything is written down that is needed from now on.
+    pub is_prepared: bool,
+    /// Whether the ground is done. Then the work is only noted for the case that the server crashes
+    /// before it has saved the chunks.
+    pub is_settled: bool,
+}
+
+/// Some plots of an area on whose ground a work is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// The full name of the area.
+    pub area: Arc<str>,
     /// The ids it is about, with the parts of the road that belonged to them before it.
     pub lots: Vec<(PlotId, Joins)>,
     /// The ids whose signs may have to come, go or change.
     pub signs: Vec<PlotId>,
-    /// The player who wanted it; `None` for the console.
-    pub by: Option<u128>,
-    /// `None` until the ground is done. From then on its chunks that the server has not saved yet:
-    /// if it crashes, these are as before and have to be done again, and only these, because
-    /// players may have built in the others meanwhile.
-    pub unsaved: Option<BTreeSet<[i32; 2]>>,
+    /// What a crash would undo, once the ground is done.
+    pub left: Left,
+}
+
+/// Chunks a work has changed and the server may not have saved. If it crashes, these are as before
+/// and have to be done again, and only these, because players may have built in the others
+/// meanwhile.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Left {
+    /// The server says when it has saved them. The work is over with the last one.
+    pub unsaved: BTreeSet<[i32; 2]>,
+    /// It need not say it of these: only beings have changed there, or they were saved while the
+    /// work ran.
+    pub quiet: BTreeSet<[i32; 2]>,
 }
 
 /// The works that are not done yet, the oldest first.
 #[derive(Clone, Debug, Default)]
 pub struct Works {
     all: Arc<Vec<(WorkNo, Arc<Work>)>>,
+    /// Those of areas that are not there. They wait in the file.
+    absent: Arc<Vec<WorkNo>>,
+    /// Those that have not locked all of their plots, as an older one was not done there when the
+    /// server crashed. The oldest first.
+    behind: Arc<Vec<WorkNo>>,
     last: u32,
 }
 
@@ -68,6 +127,114 @@ impl Order {
     /// nothing inside of them do without.
     pub const fn locks(&self) -> bool {
         !matches!(self, Self::Frame | Self::Signs)
+    }
+
+    /// Whether something that players have built is lost by it.
+    pub const fn destroys(&self) -> bool {
+        matches!(
+            self,
+            Self::Clear | Self::Delete | Self::Unlink | Self::Release | Self::Set { .. }
+        )
+    }
+
+    /// Whether it has files to look after before the ground changes, with or without a backup.
+    const fn has_files(&self) -> bool {
+        matches!(
+            self,
+            Self::Delete
+                | Self::Release
+                | Self::Copy { .. }
+                | Self::Move { .. }
+                | Self::Swap { .. }
+                | Self::Save
+                | Self::Load { .. }
+        )
+    }
+
+    /// Whether the plots are the same as before if it is given up before the ground changes.
+    pub const fn can_be_dropped(&self) -> bool {
+        matches!(
+            self,
+            Self::Clear | Self::Set { .. } | Self::Save | Self::Load { .. }
+        )
+    }
+}
+
+impl Work {
+    /// A work that begins now.
+    pub(super) const fn new(
+        order: Order,
+        at: Place,
+        goal: Option<Place>,
+        by: Option<u128>,
+    ) -> Self {
+        let is_prepared = !order.has_files();
+        Self {
+            order,
+            at,
+            goal,
+            by,
+            has_backup: false,
+            is_prepared,
+            is_settled: false,
+        }
+    }
+
+    /// The same after a start of the server.
+    pub(super) const fn is_prepared_by_itself(&self) -> bool {
+        !self.has_backup && !self.order.has_files()
+    }
+
+    /// Where it is: one place, or two.
+    pub fn places(&self) -> impl Iterator<Item = &Place> {
+        [&self.at].into_iter().chain(&self.goal)
+    }
+
+    fn places_mut(&mut self) -> impl Iterator<Item = &mut Place> {
+        [&mut self.at].into_iter().chain(&mut self.goal)
+    }
+}
+
+impl Place {
+    /// The id of the plot it is about: the lowest one.
+    pub fn id(&self) -> PlotId {
+        let lowest = self.lots.iter().map(|lot| lot.0).min();
+        lowest.unwrap_or(PlotId::new(0, 0))
+    }
+
+    /// The lowest x and the lowest z of its ids. It lies the same in every plot of this shape.
+    fn corner(&self) -> PlotId {
+        let ids = self.lots.iter().map(|lot| lot.0);
+        let lowest = |one: PlotId, two: PlotId| PlotId::new(one.x.min(two.x), one.z.min(two.z));
+        ids.reduce(lowest).unwrap_or(PlotId::new(0, 0))
+    }
+
+    /// The same number for places of the same shape, now and in all versions.
+    pub fn shape(&self) -> u64 {
+        let corner = self.corner();
+        let mut lots: Vec<_> = self.lots.iter().collect();
+        lots.sort_unstable_by_key(|lot| lot.0);
+        let bytes = lots.into_iter().flat_map(|(id, joins)| {
+            let [x, z] = [id.x - corner.x, id.z - corner.z].map(i32::to_le_bytes);
+            x.into_iter().chain(z).chain([joins.0])
+        });
+        // FNV-1a.
+        bytes.fold(0xcbf2_9ce4_8422_2325, |all, byte| {
+            (all ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        })
+    }
+}
+
+impl Left {
+    /// All of them.
+    pub fn all(&self) -> BTreeSet<[i32; 2]> {
+        &self.unsaved | &self.quiet
+    }
+
+    fn saved(&mut self, chunks: &BTreeSet<[i32; 2]>) {
+        for left in [&mut self.unsaved, &mut self.quiet] {
+            left.retain(|chunk| !chunks.contains(chunk));
+        }
     }
 }
 
@@ -81,6 +248,11 @@ impl Works {
     pub fn get(&self, number: WorkNo) -> Option<&Arc<Work>> {
         let at = self.all.binary_search_by_key(&number, |entry| entry.0);
         Some(&self.all[at.ok()?].1)
+    }
+
+    /// Whether a work has this number, also one whose area is not there.
+    pub fn has(&self, number: WorkNo) -> bool {
+        self.get(number).is_some() || self.absent.contains(&number)
     }
 
     /// Whether both are the same list, not only equal.
@@ -102,17 +274,23 @@ impl Works {
 }
 
 impl View {
+    /// The number of the next work.
+    pub(super) const fn next_work(&self) -> WorkNo {
+        WorkNo(self.works.last.saturating_add(1))
+    }
+
     /// Puts in a work and locks its plots. The caller has looked whether they are free.
     pub(super) fn add_work(&mut self, work: Work) -> WorkNo {
-        let number = WorkNo(self.works.last.saturating_add(1));
+        let number = self.next_work();
         self.put_work(number, work);
         number
     }
 
-    /// Puts back a work from a file. An error if there is no such area now.
+    /// Puts back a work from a file. An error if one of its areas is not there now.
     pub fn restore_work(&mut self, number: WorkNo, work: Work) -> Result<(), Box<Work>> {
         self.works.skip(number);
-        if self.find(&work.area).is_none() {
+        if work.places().any(|place| self.find(&place.area).is_none()) {
+            Arc::make_mut(&mut self.works.absent).push(number);
             return Err(Box::new(work));
         }
         self.put_work(number, work);
@@ -120,32 +298,64 @@ impl View {
     }
 
     fn put_work(&mut self, number: WorkNo, work: Work) {
-        let area = self.find(&work.area).map(|(area, _)| area);
-        if let Some(area) = area.and_then(|area| self.area_mut(area))
-            && work.order.locks()
-        {
-            for &(id, _) in &work.lots {
-                area.locks.take(id, number);
-            }
+        if !self.lock(&work, number) {
+            Arc::make_mut(&mut self.works.behind).push(number);
         }
         self.works.put(number, work);
     }
 
+    /// Locks the plots of a work. Answers whether it has all of them; others keep what they have.
+    fn lock(&mut self, work: &Work, number: WorkNo) -> bool {
+        let mut has_all = true;
+        for place in work.places().filter(|_| work.order.locks()) {
+            let area = self.find(&place.area).map(|(area, _)| area);
+            if let Some(area) = area.and_then(|area| self.area_mut(area)) {
+                for &(id, _) in &place.lots {
+                    has_all &= area.locks.lock([id], number).is_ok();
+                }
+            }
+        }
+        has_all
+    }
+
+    fn edit_work(&mut self, number: WorkNo, edit: impl FnOnce(&mut Work)) -> Option<Arc<Work>> {
+        let all = Arc::make_mut(&mut self.works.all);
+        let at = all.binary_search_by_key(&number, |entry| entry.0).ok()?;
+        let work = &mut all[at].1;
+        edit(Arc::make_mut(work));
+        Some(Arc::clone(work))
+    }
+
+    /// The ground becomes a backup before this work changes it, if something could be lost.
+    pub fn keep_backup(&mut self, number: WorkNo) {
+        self.edit_work(number, |work| {
+            if work.order.destroys() || work.order == Order::Save {
+                (work.has_backup, work.is_prepared) = (true, false);
+            }
+        });
+    }
+
+    /// Everything is written down that a work needs: from now on its ground changes.
+    pub fn prepared_work(&mut self, number: WorkNo) {
+        self.edit_work(number, |work| work.is_prepared = true);
+    }
+
     /// The ground of a work is done: its plots are free for the next one. It is noted until the
-    /// server has saved these chunks.
-    pub fn settle_work(&mut self, number: WorkNo, unsaved: BTreeSet<[i32; 2]>) {
-        if unsaved.is_empty() {
+    /// server has saved the chunks it has changed at its places.
+    pub fn settle_work(&mut self, number: WorkNo, changed: [Left; 2]) {
+        if changed.iter().all(|left| left.unsaved.is_empty()) {
             self.end_work(number);
             return;
         }
-        let all = Arc::make_mut(&mut self.works.all);
-        let Some((_, work)) = all.iter_mut().find(|entry| entry.0 == number) else {
-            return;
-        };
-        let work = Arc::make_mut(work);
-        work.unsaved = Some(unsaved);
-        let area = Arc::clone(&work.area);
-        self.unlock(&area, number);
+        let work = self.edit_work(number, |work| {
+            work.is_settled = true;
+            for (place, changed) in work.places_mut().zip(changed) {
+                place.left = changed;
+            }
+        });
+        if let Some(work) = work {
+            self.unlock(&work, number);
+        }
     }
 
     /// The server has saved chunks of a world. `is_settled` says which works were done before.
@@ -155,43 +365,55 @@ impl View {
         chunks: &BTreeSet<[i32; 2]>,
         is_settled: impl Fn(WorkNo) -> bool,
     ) {
-        let concerns = |(number, work): &(WorkNo, &Arc<Work>)| {
-            let is_here = self
-                .find(&work.area)
-                .is_some_and(|area| *area.1.world == *world);
-            is_here && is_settled(*number)
+        let is_here = |view: &Self, place: &Place| {
+            let area = view.find(&place.area);
+            area.is_some_and(|(_, area)| *area.world == *world)
         };
-        let settled: Vec<_> = self
-            .works
-            .iter()
-            .filter(concerns)
-            .map(|entry| entry.0)
-            .collect();
-        for number in settled {
-            let unsaved = self
-                .works
-                .get(number)
-                .and_then(|work| work.unsaved.as_ref());
-            let Some(unsaved) = unsaved.filter(|all| !all.is_disjoint(chunks)) else {
+        let works = self.works.iter().filter(|(number, work)| {
+            let mut places = work.places();
+            is_settled(*number)
+                && places
+                    .any(|place| !place.left.unsaved.is_disjoint(chunks) && is_here(self, place))
+        });
+        let works: Vec<_> = works.map(|(number, _)| number).collect();
+        for number in works {
+            let Some(work) = self.works.get(number) else {
                 continue;
             };
-            let left = unsaved - chunks;
+            let mut left = [Left::default(), Left::default()];
+            for (left, place) in left.iter_mut().zip(work.places()) {
+                left.clone_from(&place.left);
+                if is_here(self, place) {
+                    left.saved(chunks);
+                }
+            }
             self.settle_work(number, left);
         }
     }
 
-    fn unlock(&mut self, area: &str, number: WorkNo) {
-        let area = self.find(area).map(|(area, _)| area);
-        if let Some(area) = area.and_then(|area| self.area_mut(area)) {
-            area.locks.unlock(number);
+    fn unlock(&mut self, work: &Work, number: WorkNo) {
+        for place in work.places() {
+            let area = self.find(&place.area).map(|(area, _)| area);
+            if let Some(area) = area.and_then(|area| self.area_mut(area)) {
+                area.locks.unlock(number);
+            }
         }
+        if self.works.behind.is_empty() {
+            return;
+        }
+        let mut behind = std::mem::take(&mut self.works.behind);
+        Arc::make_mut(&mut behind).retain(|&other| {
+            let next = self.works.get(other).filter(|_| other != number).cloned();
+            next.is_some_and(|next| !self.lock(&next, other))
+        });
+        self.works.behind = behind;
     }
 
     /// A work is over and forgotten: its plots are free for the next one.
     pub fn end_work(&mut self, number: WorkNo) -> Option<Arc<Work>> {
         let work = Arc::clone(self.works.get(number)?);
         Arc::make_mut(&mut self.works.all).retain(|entry| entry.0 != number);
-        self.unlock(&work.area, number);
+        self.unlock(&work, number);
         Some(work)
     }
 }

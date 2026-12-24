@@ -24,8 +24,13 @@
   "soulplots.access.which-area": "There are several areas. Please put the name of one in front: %s",
   "soulplots.access.work.biome": "it is getting another biome",
   "soulplots.access.work.clear": "its ground is being put back",
+  "soulplots.access.work.copy": "it is being copied",
+  "soulplots.access.work.load": "a backup is being brought back",
   "soulplots.access.work.merge": "it is being joined with others",
+  "soulplots.access.work.move": "it is being moved",
+  "soulplots.access.work.save": "a backup is being made",
   "soulplots.access.work.set": "it is getting other blocks",
+  "soulplots.access.work.swap": "it is being swapped with another one",
   "soulplots.access.work.unlink": "the roads inside are being put back",
   "soulplots.access.working": "Work is still running on plot %s. Please wait until it is done."
 }

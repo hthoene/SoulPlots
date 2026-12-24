@@ -9,7 +9,7 @@ import time
 import uuid
 
 from trial_players import GREG, OLGA, TINA, Y, Player
-from trial_works import FIRST, GROUND, TOP, Works
+from trial_works import FIRST, TOP, Works
 
 # Nobody has ever heard their names. The file of the second one is damaged, the third has none.
 AWAY, DAMAGED, MISSING, RECENT = (f"00000000-0000-0000-0000-00000000000{n}" for n in range(1, 5))
@@ -256,7 +256,7 @@ def killed(server, program, check):
     for corner, id in zip(corners, MANY):
         # The walls lie one block outside.
         around = corner[0] - 1, corner[1] - 1
-        check(works.is_untouched(around, SIZE + 2, GROUNDS, CELL, (GROUND - 30, TOP + 32)), f"{id} is as nobody had ever owned it")
+        check(works.is_untouched(around, SIZE + 2, GROUNDS, CELL), f"{id} is as nobody had ever owned it")
     works.nothing_left("purged", GROUNDS)
 
 

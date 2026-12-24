@@ -1,14 +1,20 @@
 {
   "soulplots.work.biome": "The plot has its new biome.",
   "soulplots.work.cleared": "The plot is cleared.",
+  "soulplots.work.copied": "The plot is copied.",
   "soulplots.work.deleted": "The plot is cleared and free for somebody else.",
   "soulplots.work.failed": "Something went wrong on the ground of your plot, so it stays closed for now. It is tried again when the server starts the next time. Please tell an admin.",
+  "soulplots.work.given-up": "Something went wrong, so nothing was changed on your plot. Please tell an admin.",
+  "soulplots.work.loaded": "The backup is back on the plot.",
   "soulplots.work.merged": "The road between the plots is gone.",
+  "soulplots.work.moved": "The plot is moved.",
   "soulplots.work.progress": "Still working on your plot: %s%% after %s seconds.",
+  "soulplots.work.saved": "The backup is made.",
   "soulplots.work.set": "The plot has its new blocks.",
   "soulplots.work.sign.claimed": "Claimed",
   "soulplots.work.sign.id": "ID: %s",
   "soulplots.work.sign.name": "%s",
   "soulplots.work.sign.owner": "Owner:",
+  "soulplots.work.swapped": "The plots are swapped.",
   "soulplots.work.unlinked": "The roads between the plots are back."
 }

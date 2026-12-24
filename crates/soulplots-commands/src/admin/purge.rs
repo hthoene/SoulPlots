@@ -370,6 +370,7 @@ fn purge(plots: &[One], clears: bool, caller: Asker<'_>) -> Answer<SoulPlots> {
         Vec::new()
     };
     let by = begin::who(caller);
+    let has_backup = caller.own().settings.backup.automatic_backups;
     caller.own().change(|view| {
         for one in plots {
             let Spot { area, id } = one.spot;
@@ -385,7 +386,10 @@ fn purge(plots: &[One], clears: bool, caller: Asker<'_>) -> Answer<SoulPlots> {
             } else {
                 view.release(area, number, by)
             };
-            begun.map_err(|why| begin::refused(&why, view, one.spot))?;
+            let work = begun.map_err(|why| begin::refused(&why, view, one.spot))?;
+            if has_backup {
+                view.keep_backup(work);
+            }
         }
         Ok(())
     })?;
@@ -508,10 +512,7 @@ mod tests {
             "Really give up 5 plots: 1;1, 1;2, 2;1, 3;1, 5;5? What is built on them stays."
         );
         assert_eq!(told.last().unwrap(), "5 plots have no owner any more.");
-        let mut orders = town.done();
-        // Only a merged one gets its roads back.
-        assert_eq!(orders.pop(), Some(Order::Release));
-        assert_eq!(orders, vec![Order::Frame; 4]);
+        assert_eq!(town.done(), vec![Order::Release; 5]);
     }
 
     #[test]

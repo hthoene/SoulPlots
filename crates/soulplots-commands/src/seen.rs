@@ -8,14 +8,16 @@ use std::sync::Arc;
 use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
+use soulplots_core::backup::Backup;
+use soulplots_core::blank::Levels;
 use soulplots_core::expiry::Found;
 use soulplots_core::flag::StateTable;
-use soulplots_core::grid::Plan;
+use soulplots_core::grid::{Plan, PlotId};
 use soulplots_core::plot::Plot;
 use soulplots_core::profile::Profile;
 use soulplots_core::settings::Settings;
 use soulplots_core::store::Checked;
-use soulplots_core::view::{View, WorldKey};
+use soulplots_core::view::{AreaNo, View, WorldKey};
 use soulplots_core::work::Tables;
 
 use crate::access::{self, Right, Spot};
@@ -85,6 +87,13 @@ pub trait Server: Send + Sync {
     /// How many blocks would be lost if a merged plot was unlinked. Waits for the world, so only off
     /// the tick; `None` if that takes too long or the world is not loaded.
     fn lost_blocks(&self, spot: Spot) -> Option<u64>;
+
+    /// The heights of the ground in an area; `None` if its settings cannot be used.
+    fn levels(&self, area: AreaNo) -> Option<Levels>;
+
+    /// The backups of a plot, the newest first, with those of whoever gave it up before. Touches files,
+    /// so only off the tick. The error is for the log.
+    fn backups(&self, area: &str, id: PlotId) -> Result<Vec<Backup>, String>;
 
     /// Whether there is an item with this name.
     fn has_item(&self, name: &str) -> bool;

@@ -69,6 +69,17 @@ impl Plot {
         })
     }
 
+    /// The same plot so many ids to the east and to the south.
+    pub(crate) fn shifted(&self, [x, z]: [i32; 2]) -> Self {
+        let mut plot = self.clone();
+        let lots = self.lots().iter().map(|lot| {
+            let id = PlotId::new(lot.id().x.saturating_add(x), lot.id().z.saturating_add(z));
+            Lot::new(id, lot.owner(), lot.joins())
+        });
+        plot.set_lots(lots.collect());
+        plot
+    }
+
     /// Joins the lot `id` of this plot with its neighbour at a side, which belongs to `other` or,
     /// if that is `None`, to this plot as well. Members come together; flags, name, home and age
     /// are those of the lower base plot, and of the other one only what is missing there.

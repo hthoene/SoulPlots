@@ -1,0 +1,22 @@
+{
+  "soulplots.backup.about": "%s, %s by %s",
+  "soulplots.backup.console": "the console",
+  "soulplots.backup.gone": "(of a plot that was given up)",
+  "soulplots.backup.line": "%s: %s, %s KB",
+  "soulplots.backup.list.help": "Lists the backups of a plot, the newest first.",
+  "soulplots.backup.load.begun": "The backup of plot %s is being brought back.",
+  "soulplots.backup.load.help": "Brings back the blocks, biomes and beings of a backup. Members and flags stay as they are.",
+  "soulplots.backup.load.none": "Plot %s has no backup %s. /plot backup list shows all.",
+  "soulplots.backup.load.shape": "This backup was made when plot %s had another shape. It fits only when the same plots are joined as then.",
+  "soulplots.backup.load.sure": "Bring back this backup of plot %s? Everything there is now will be gone for good. It was made: %s",
+  "soulplots.backup.none": "There are no backups of plot %s.",
+  "soulplots.backup.save.begun": "A backup of plot %s is being made.",
+  "soulplots.backup.save.help": "Makes a backup of a plot. If there are too many, the oldest one goes.",
+  "soulplots.backup.title": "Backups of plot %s",
+  "soulplots.backup.unreadable": "The backups cannot be read. Please tell an admin: %s",
+  "soulplots.backup.why.asked": "made",
+  "soulplots.backup.why.clear": "before /plot clear",
+  "soulplots.backup.why.delete": "before the plot was given up",
+  "soulplots.backup.why.set": "before /plot set",
+  "soulplots.backup.why.unlink": "before /plot unlink"
+}

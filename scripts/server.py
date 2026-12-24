@@ -242,7 +242,7 @@ def test():
         test_together(server, player, lambda ok, what: report(ok, build, what))
 
     def works(wasm):
-        start = lambda files: Server(wasm, trial="-works", files=files)
+        start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
         test_works(start, player, lambda ok, what: report(ok, "native", what))
 
     def admins(wasm):

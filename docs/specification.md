@@ -557,7 +557,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 >
 > **`/plot caps`** · `[plot]` · `soulplots.caps`, others' plots `soulplots.admin.caps.other` · rare · plot: 7.3.
 >
-> **`/plot help [category | page]`** (`?`) · `soulplots.use` · common · any: categories with commands one may use [RN 6.5.0]. `/plot` alone shows the same. Our categories follow the sections of the [reference](reference.md): `claiming`, `finding`, `members`, `settings`, `flags`, `blocks`, `merging`, `social`, `administration`; the original's names that differ work, too **[A]**.
+> **`/plot help [category | page]`** (`?`) · `soulplots.use` · common · any: categories with commands one may use [RN 6.5.0]. `/plot` alone shows the same. Our categories follow the sections of the [reference](reference.md): `claiming`, `finding`, `members`, `settings`, `flags`, `blocks`, `backups`, `merging`, `social`, `administration`; the original's names that differ work, too **[A]**.
 >
 > **`/plot plugin`** (`version`) · `soulplots.use` · rare · any: version, link, what we are.
 
@@ -620,6 +620,9 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 - **Merged plots can be copied, but neither moved nor swapped [O7];** the answer says to unlink them first. Between areas only if size, road and heights are the same.
 - Ratings, comments and backups go along with `move` and `swap`, not with `copy` **[A]**. Players inside stay where they stand.
+- A copy counts as claimed: each part of a merged one needs room within `soulplots.plot.<n>`. A copy made from the console keeps the owners of its source. **[A]**
+- A goal without the name of an area lies in the area of the source.
+- Beings get new unique ids at the goal, also when they move. Nobody sees that, except datapacks and plugins that remember single beings by their id.
 - During a swap, both plots are locked; a crash in between is repaired at the next start (2.8).
 
 > **`/plot done`** (`submit`), **`/plot continue`** · `[plot]` · `soulplots.done`, `.continue`; `soulplots.admin.command.done`, `.continue` · common · plot
@@ -704,10 +707,12 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 > **`/plot backup <save | list | load <#>>`** · `[plot]` · `soulplots.backup`, `.save`, `.list`, `.load`; `soulplots.admin.backup.other` · common · plot
 
-- Blocks with contents, biomes and beings of a plot; not flags or members [BK]. At most `backup.backup-limit` (3) per plot, the oldest goes. With `automatic-backups` (on [S]) one is made before clearing and before `/plot set <component>`.
+- Blocks with contents, biomes and beings of a plot; not flags or members [BK]. At most `backup.backup-limit` (3) per plot, the oldest goes. With `automatic-backups` (on [S]) one is made before clearing, deleting, unlinking and before `/plot set <component>`.
+- The list has the newest one first, with time, reason, player and size; its number is the one for `load`. `load` asks first, because what is on the plot now is lost; whoever wants to keep it types `backup save` before. **[A]**
+- `backup.most-days` deletes backups by age as well; as in the original, 0 by default: never.
 - The original cannot do this for merged plots [BK]. Ours can: stored is the whole with its shape. It can be brought back as long as the plot has the same shape (difference, section 25).
 - Unchanged parts are left out, so the backup of an untouched plot is almost empty.
-- `delete-on-unclaim` (on) deletes them with the plot; for the 24 hours of grace see section 9.
+- `delete-on-unclaim` (on) deletes them with the plot; for the 24 hours of grace (`keep-deleted-hours`) see section 9. During this time admins with `soulplots.admin.backup.other` find them in the list of the plot, whether somebody owns it again or not, and can bring them back; on a plot without an owner only the ground returns.
 
 ## 16. Plot worlds: setting up and generating
 
@@ -810,14 +815,14 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 - **Everybody is asked,** also with `soulplots.confirm.bypass`: this is about many plots of other players. If other plots fulfil the conditions by the time of the answer, the question comes again.
 - `owner:` and `unknown:true` mean plots of which **all** owners match. A merged plot that belongs to somebody else as well stays, and the answer counts such plots. `unknown:true` means owners whose name the server does not know.
 - Without `clear:true` plots only lose their owner, and what is built on them stays; with it they go as with `/plot delete`. Nobody is paid anything for them **[A]**.
-- All plots change at once and are written down as one step. Their ground follows as works, which go on after a crash. Plots on which work is running and those of closed areas stay, and the answer says so.
+- All plots change at once and are written down as one step. Their ground follows as works, which go on after a crash. With `backup.automatic-backups` each plot gets a backup first, as with `/plot delete` (15.3). Plots on which work is running and those of closed areas stay, and the answer says so.
 
 ### 17.2 Expiry
 
 - With `enabled-components.plot-expiry` (off). Any number of tasks under `auto-clear.<name>`, each with: `days` (90) since an owner was last online, `worlds`, `skip-account-age-days` (-1), `delete-if-owner-is-unknown` (false), `required-plots` (-1: always; otherwise only while an area has more plots than this, oldest first), `confirmation` (true), `threshold` and `calibration` (17.3) [S].
 - A plot is expired when **all** its owners were away long enough and no flag `keep` holds. Plots of the server never expire. Whether members count is not documented; we do not count them **[A]**.
 - `worlds` takes worlds and areas, `*` means all. `skip-account-age-days` leaves out owners who came for the first time at least so many days ago **[A]**. Without a task of its own, the settings in `auto-clear-defaults` hold for all worlds; with several, a plot that is due by one of them is due.
-- With `confirmation`, staff with `soulplots.admin.command.autoclear` are asked when they enter an expired plot: delete, keep, or later (the flag `keep` for a day). Without it, plots are deleted one after the other, at low priority. If a plot is due by several tasks, it goes by itself as soon as one of them does not want to be asked.
+- With `confirmation`, staff with `soulplots.admin.command.autoclear` are asked when they enter an expired plot: delete, keep, or later (the flag `keep` for a day). Without it, plots are deleted one after the other, at low priority. If a plot is due by several tasks, it goes by itself as soon as one of them does not want to be asked. A plot that expires gets a backup first, as with `/plot delete` (15.3).
 - **What never expires:** plots of somebody who is online or was within these days, whatever their file says otherwise; plots with `keep`; plots on which work is running; plots of closed areas and of worlds that are not loaded. Before a plot is deleted, its owners are looked up once more.
 - A round looks at all plots in the background: half a minute after the start, then every hour. It reads the data of 50 owners per second and waits while plots are being changed. `/plot list expired` and `/plot debug` say what it has found.
 - **A mistake in `auto-clear` or `auto-clear-defaults` switches expiry off** until it is mended, also when the rest of the file holds: with a wrong number or a mistyped name more would go than was meant.

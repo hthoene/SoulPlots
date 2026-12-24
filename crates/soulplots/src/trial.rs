@@ -10,7 +10,7 @@ use crate::plugin::SoulPlots;
 pub const IS_ON: bool = option_env!("SOULPLOTS_TRIAL").is_some();
 
 /// What an admin would give to everybody, behind `soulplots.`.
-const EVERYBODY: [&str; 55] = [
+const EVERYBODY: [&str; 62] = [
     "use",
     "claim",
     "auto",
@@ -66,6 +66,13 @@ const EVERYBODY: [&str; 55] = [
     "caps",
     "grant",
     "grant.check",
+    "clear",
+    "confirm",
+    "set",
+    "set.floor",
+    "move",
+    "swap",
+    "backup.save",
 ];
 
 /// Gives every player these permissions.

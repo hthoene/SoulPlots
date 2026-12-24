@@ -9,6 +9,7 @@
 pub mod access;
 mod admin;
 pub mod arrive;
+mod backup;
 mod begin;
 #[allow(
     clippy::module_inception,
@@ -179,6 +180,7 @@ pub fn names_of(word: &str) -> &'static [&'static str] {
 pub const COMMANDS: command::Commands<SoulPlots> = &[
     claim::COMMANDS,
     ground::COMMANDS,
+    backup::COMMANDS,
     merge::COMMANDS,
     member::COMMANDS,
     find::COMMANDS,
@@ -247,6 +249,10 @@ mod tests {
             "debug",
             "database",
             "check",
+            "backup",
+            "copy",
+            "2",
+            "load",
         ];
         check_random_lines(COMMANDS, &anna, &words);
     }

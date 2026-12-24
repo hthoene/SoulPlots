@@ -10,6 +10,8 @@ use soulkit::command::caller::Sender;
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulkit::testing::{English, Somebody, type_line};
+use soulplots_core::backup::Backup;
+use soulplots_core::blank::Levels;
 use soulplots_core::expiry::{Due, Found, Reason};
 use soulplots_core::flag::StateTable;
 use soulplots_core::grid::{Grid, Plan, PlotId};
@@ -43,7 +45,7 @@ const WORLD: WorldKey = WorldKey {
 /// Permissions with a number behind them.
 const NUMBERED: [&str; 5] = ["plot", "merge", "trust", "add", "deny"];
 /// What only admins have.
-const ADMIN: [&str; 32] = [
+const ADMIN: [&str; 36] = [
     "soulplots.admin",
     "soulplots.confirm.bypass",
     "soulplots.admin.command.clear",
@@ -51,6 +53,10 @@ const ADMIN: [&str; 32] = [
     "soulplots.admin.command.set",
     "soulplots.admin.command.setbiome",
     "soulplots.admin.command.setowner",
+    "soulplots.admin.command.copy",
+    "soulplots.admin.command.move",
+    "soulplots.admin.command.swap",
+    "soulplots.admin.backup.other",
     "soulplots.admin.command.merge",
     "soulplots.admin.command.merge.other.offline",
     "soulplots.admin.command.unlink",
@@ -109,6 +115,8 @@ struct State {
     found: Option<Found>,
     checked: Checked,
     is_unsafe: bool,
+    /// Those of every plot.
+    backups: Vec<Backup>,
 }
 
 impl Town {
@@ -136,6 +144,7 @@ impl Town {
                 ..Checked::default()
             },
             is_unsafe: false,
+            backups: Vec::new(),
         })));
         town.stand(ANNA, 1, 1);
         town
@@ -255,6 +264,11 @@ impl Town {
 
     pub fn checks(&self, checked: Checked) {
         self.state().checked = checked;
+    }
+
+    /// From now on each plot has these.
+    pub fn backups(&self, backups: Vec<Backup>) {
+        self.state().backups = backups;
     }
 
     /// The state as it is.
@@ -441,6 +455,14 @@ impl Server for Town {
 
     fn lost_blocks(&self, _: Spot) -> Option<u64> {
         Some(12)
+    }
+
+    fn levels(&self, _: AreaNo) -> Option<Levels> {
+        None
+    }
+
+    fn backups(&self, _: &str, _: PlotId) -> Result<Vec<Backup>, String> {
+        Ok(self.state().backups.clone())
     }
 
     fn has_item(&self, name: &str) -> bool {

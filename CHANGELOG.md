@@ -31,6 +31,8 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - Nobody waits for a chunk: the plot is one's own at once, and whoever goes to a plot stays where they are until its ground is there. `teleport.delay` lets players stand still before.
 - `/plot clear`, `delete`, `set`, `setbiome`, `merge`, `unlink` and `setowner` change plots and their ground. The ground follows in the background, at most `queue.max-iteration-time` of a tick; meanwhile the plot is locked for everybody and everything. After a crash the work goes on by itself.
 - `clear`, `delete`, `unlink` and `setowner` ask first, `/plot confirm` agrees. `unlink` says how many blocks on the former road will be lost.
+- `/plot copy`, `move` and `swap` bring plots elsewhere, with blocks, contents, biomes and beings. Merged plots can only be copied.
+- `/plot backup save`, `list` and `load` keep the ground of a plot and bring it back. Before `clear`, `delete`, `unlink` and `set` a backup is made by itself (`backup.automatic-backups`), three are kept for each plot (`backup.backup-limit`), and those of a deleted plot stay for admins for 24 hours (`backup.keep-deleted-hours`).
 - A claimed plot gets another wall top and a sign with its owner.
 - SoulEdit and other plugins that ask the server learn where plots refuse something.
 - Plots of players who stay away can expire: `enabled-components.plot-expiry` (off) and the sections `auto-clear.<name>`. By default staff are asked on entering such a plot. A plot stays whenever the server does not know when its owners were online last. `ban-deleter` asks in the same way about plots of banned players, and `/plot list expired` shows all of them.

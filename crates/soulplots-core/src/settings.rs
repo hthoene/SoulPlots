@@ -18,6 +18,7 @@ use soulkit::message::{Message, Tone};
 use soulkit::palette::{Color, Palette, Style};
 use soulkit::settings;
 
+use crate::backup::Limits;
 pub use acting::{EnabledComponents, PaperComponents, Redstone};
 pub use expiry::Expiry;
 pub use social::{AreaEconomy, AreaPrices, Claim, Comments, Done, Ratings};
@@ -58,6 +59,7 @@ settings! {
         queue: Queue,
         colors: Colors,
         storage: Storage,
+        backup: Backup,
         auto_clear_defaults: Expiry,
         /// Rules of their own for some worlds, or several for the same: [auto-clear.creative] with
         /// worlds = ["creative"] and days = 180. A plot expires as soon as one of them says so. What such
@@ -211,6 +213,25 @@ settings! {
 }
 
 settings! {
+    /// Backups of plots: their blocks with contents, biomes and beings. Players bring them back with
+    /// /plot backup load.
+    pub struct Backup {
+        /// Whether one is made before a plot is cleared, deleted or unlinked, and before /plot set.
+        automatic_backups: bool = true => Switch,
+        /// How many are kept for each plot. The oldest one goes.
+        backup_limit: u32 = 3 => Whole(1, 10_000),
+        /// Days until a backup is deleted. 0: never because of its age.
+        most_days: u32 = 0 => Whole(0, 100_000),
+        /// Whether backups go when their plot is deleted or loses its owner. false: whoever claims it
+        /// next can bring them back.
+        delete_on_unclaim: bool = true => Switch,
+        /// Hours for which admins with the permission soulplots.admin.backup.other can still bring them
+        /// back then. 0: they are deleted at once.
+        keep_deleted_hours: u32 = 24 => Whole(0, 100_000),
+    }
+}
+
+settings! {
     /// How plots are cleared, deleted, joined and changed. That runs in the background, and the server
     /// goes on meanwhile.
     pub struct Queue {
@@ -288,6 +309,13 @@ impl Messages {
         let frame = |text| Message::text(text).tone(Tone::Line);
         let name = Message::text(name).tone(Tone::Accent);
         Some(Message::join([frame("["), name, frame("] ")]))
+    }
+}
+
+impl Backup {
+    /// How many stay, and how long.
+    pub fn limits(&self) -> Limits {
+        Limits::new(self.backup_limit, self.most_days, self.keep_deleted_hours)
     }
 }
 

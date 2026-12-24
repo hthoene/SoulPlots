@@ -4,10 +4,10 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use souledit_core::common::state::Fact;
-use souledit_core::engine::{End, SessionId, Settings, Summary, Urgency};
+use souledit_core::engine::{Recorder, SessionId, Settings, Urgency};
 use souledit_core::op::Operation;
 use souledit_world::{Config, Edits, Order, Start, Work as Task};
 use soulkit::command::Sender;
@@ -16,17 +16,20 @@ use soulkit::pos::ChunkPos;
 use soulkit_protect_server::Wake;
 use soulkit_server::sdk::{Ctx, Error, Owner, Result, WorldHandle, error, scheduler};
 use soulkit_server::{Texts, target, who};
-use soulplots_core::blank::Blank;
+use soulplots_core::backup::Backups;
+use soulplots_core::blank::{Blank, Levels};
 use soulplots_core::grid::{Grid, PlotId};
 use soulplots_core::plot::Plot;
 use soulplots_core::settings;
 use soulplots_core::store::Closed;
-use soulplots_core::view::{Area, View, WorkNo};
-use soulplots_core::work::{self, Job, Materials, SignText, Work};
+use soulplots_core::view::{Area, View, WorkNo, WorldKey};
+use soulplots_core::work::{self, Job, Keeper, Materials, SignText, Which, Work};
 
-use super::listener::{Changed, Follow};
+use super::listener::{Changed, Follow, Over, Run};
+use super::shelf::Shelf;
 use super::{Topic, guests};
 use crate::areas::Areas;
+use crate::files;
 use crate::generator::Grounds;
 use crate::rights::key;
 
@@ -34,12 +37,19 @@ use crate::rights::key;
 const SMALL: u64 = 32 * 1024;
 /// So many run side by side, small and large ones.
 const MOST: [usize; 2] = [16, 4];
+/// So many works without a place are looked at in one go to learn how large they are. After a purge
+/// thousands wait.
+const LOOKS: usize = 32;
 /// The memory for all works together.
 const MEMORY: usize = 64 << 20;
 /// How often a work is tried until the next start of the server.
 const TRIES: u32 = 3;
 /// Ticks until it is tried again.
 const PAUSE_TICKS: u64 = 100;
+/// How often it is looked for backups that are too old, at most.
+const TIDY: Duration = Duration::from_secs(3600);
+/// The places of a work, in the order in which [`Known::changed`] has them.
+const PLACES: [Which; 2] = [Which::Here, Which::Goal];
 
 /// Does the works in the state. Copies share it.
 #[derive(Clone)]
@@ -51,9 +61,12 @@ struct Inner {
     texts: Arc<Texts>,
     /// For blocks that do not fit into memory.
     folder: PathBuf,
+    shelf: Shelf,
     /// Made for the first work.
     edits: OnceLock<Edits>,
     state: Mutex<State>,
+    /// One looks for works at a time.
+    looking: Mutex<Folders>,
     wake: Wake<Topic>,
 }
 
@@ -64,19 +77,41 @@ struct State {
     is_stopped: bool,
 }
 
+/// What is known about the files of works.
+#[derive(Default)]
+struct Folders {
+    /// The works that have a folder; `None` until somebody has looked.
+    works: Option<BTreeSet<WorkNo>>,
+    /// When backups were looked through the last time.
+    tidied: Option<Instant>,
+}
+
 struct Known {
     phase: Phase,
     /// `None` as long as nobody has worked out how much it is.
     is_large: Option<bool>,
     tries: u32,
-    changed: Changed,
+    /// At both places.
+    changed: [Changed; 2],
+    /// The attempt that counts. One in a world that was unloaded does not any more.
+    run: Option<Arc<Run>>,
+}
+
+/// An edit that is ready for the engine.
+struct Edit {
+    which: Which,
+    world: WorldHandle,
+    grid: Grid,
+    job: Job,
+    /// `None` for one that changes something.
+    keeper: Option<Keeper>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
     /// Its turn comes when nothing is in the way.
     Waiting,
-    /// The engine has it.
+    /// The engine has it, or its files are being put where they belong.
     Running,
     /// It failed. Its plots stay locked until the server starts again.
     Failed,
@@ -99,7 +134,7 @@ impl Works {
         areas: Areas,
         grounds: Arc<Grounds>,
         texts: Arc<Texts>,
-        folder: PathBuf,
+        (folder, shelf): (PathBuf, Shelf),
         wake: Wake<Topic>,
     ) -> Self {
         wake.rest(|_| false);
@@ -108,8 +143,10 @@ impl Works {
             grounds,
             texts,
             folder,
+            shelf,
             edits: OnceLock::new(),
             state: Mutex::default(),
+            looking: Mutex::default(),
             wake,
         }))
     }
@@ -142,83 +179,95 @@ impl Works {
 
     /// Begins the works of a state that is on the disk. In the background.
     fn go_on(&self, view: &View) {
-        let mut chosen = Vec::new();
-        let mut state = self.state();
-        if state.is_stopped {
-            return;
-        }
-        state.known.retain(|number, known| {
-            // One that is not in this state yet has just begun in a later one.
-            known.phase == Phase::Running || view.works().get(*number).is_some()
-        });
-        let is_running = |known: &&Known| known.phase == Phase::Running;
+        let mut folders = self
+            .0
+            .looking
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let mut free = MOST;
-        for known in state.known.values().filter(is_running) {
-            let kind = usize::from(known.is_large == Some(true));
-            free[kind] = free[kind].saturating_sub(1);
+        {
+            let mut state = self.state();
+            if state.is_stopped {
+                return;
+            }
+            state.known.retain(|number, known| {
+                // One that is not in this state yet has just begun in a later one.
+                known.phase == Phase::Running || view.works().get(*number).is_some()
+            });
+            let is_running = |known: &&Known| known.phase == Phase::Running;
+            for known in state.known.values().filter(is_running) {
+                let kind = usize::from(known.is_large == Some(true));
+                free[kind] = free[kind].saturating_sub(1);
+            }
         }
+        self.clean(&mut folders, view);
+        let mut looked = 0;
         let mut busy: BTreeMap<&str, HashSet<PlotId>> = BTreeMap::new();
         for (number, work) in view.works().iter() {
-            let known = state.known.get(&number);
-            let (phase, is_large) = (
-                known.map(|known| known.phase),
-                known.and_then(|k| k.is_large),
-            );
+            let (phase, is_large) = {
+                let state = self.state();
+                let known = state.known.get(&number);
+                (
+                    known.map(|known| known.phase),
+                    known.and_then(|known| known.is_large),
+                )
+            };
             if phase == Some(Phase::Settled) {
                 continue;
             }
             // Works that touch each other go one after another, also those that lock nothing.
-            let busy = busy.entry(&*work.area).or_default();
-            let is_free = !work.lots.iter().any(|(id, _)| busy.contains(id));
-            busy.extend(work.lots.iter().flat_map(|&(id, _)| around(id)));
+            let mut is_free = true;
+            for place in work.places() {
+                let busy = busy.entry(&*place.area).or_default();
+                is_free &= !place.lots.iter().any(|(id, _)| busy.contains(id));
+            }
+            for place in work.places() {
+                let busy = busy.entry(&*place.area).or_default();
+                busy.extend(place.lots.iter().flat_map(|&(id, _)| around(id)));
+            }
             let is_waiting = phase.is_none_or(|phase| phase == Phase::Waiting);
-            let Some((number_of_area, area)) = view.find(&work.area) else {
-                continue;
-            };
-            let Some(world) = view.world_of(number_of_area) else {
-                continue;
-            };
+            let is_there = work
+                .places()
+                .all(|place| self::place(view, place).is_some());
             // Thousands can wait for the few places there are for large ones.
-            let has_place = is_large.map_or(free != [0, 0], |large| free[usize::from(large)] > 0);
-            if !is_free || !is_waiting || !area.is_open || !has_place {
+            let has_place = is_large.map_or(free != [0, 0] && looked < LOOKS, |large| {
+                free[usize::from(large)] > 0
+            });
+            if !is_free || !is_waiting || !is_there || !has_place {
                 continue;
             }
-            let job = match self.job(area, work) {
-                Ok(job) => job,
-                Err(error) => {
-                    error!("work {} in area {}: {error}", number.0, work.area);
-                    state.known(number).phase = Phase::Failed;
-                    continue;
-                }
-            };
-            let is_large = job.size > SMALL;
-            let known = state.known(number);
-            known.is_large = Some(is_large);
+            if !work.is_prepared {
+                let known = folders.works.as_mut();
+                known.map(|works| works.insert(number));
+            }
+            let edits = self.edits_for(view, number, work);
+            let size: u64 = edits.iter().flatten().map(|edit| edit.job.size).sum();
+            let is_large = size > SMALL;
+            self.state().known(number).is_large = Some(is_large);
             let left = &mut free[usize::from(is_large)];
             if *left == 0 {
+                looked += 1;
                 continue;
             }
             *left -= 1;
-            known.phase = Phase::Running;
-            let world = WorldHandle {
-                index: world.index,
-                generation: world.generation,
+            let count = edits.as_ref().map_or(0, Vec::len);
+            let run = Run::new(self.clone(), number, Arc::clone(work), count);
+            let changed = {
+                let mut state = self.state();
+                if state.is_stopped {
+                    return;
+                }
+                let known = state.known(number);
+                known.phase = Phase::Running;
+                known.run = Some(Arc::clone(&run));
+                known.changed.clone()
             };
-            let follow = Follow {
-                works: self.clone(),
-                number,
-                work: Arc::clone(work),
-                changed: known.changed.clone(),
-                next: self.first_report(),
-            };
-            chosen.push((world, *area.plots.grid(), job, follow));
-        }
-        drop(state);
-        for (world, grid, job, follow) in chosen {
-            let number = follow.number;
-            if let Err(error) = self.begin(world, grid, job, follow) {
-                error!("work {} cannot begin: {error}", number.0);
-                self.state().known(number).phase = Phase::Failed;
+            // What is saved while it runs need not be done again.
+            self.0.wake.wake(|topic| topic == Topic::Saved);
+            match edits {
+                Err(error) => self.failed(&run, &error.to_string(), true),
+                Ok(edits) if edits.is_empty() => self.ended(&run),
+                Ok(edits) => self.begin(&run, edits, &changed),
             }
         }
     }
@@ -242,8 +291,8 @@ impl Works {
         view.works().iter().any(|(number, work)| {
             let phase = state.known.get(&number).map(|known| known.phase);
             let can_run = || {
-                let area = view.find(&work.area);
-                area.is_some_and(|(number, area)| area.is_open && view.world_of(number).is_some())
+                let mut places = work.places();
+                places.all(|place| self::place(&view, place).is_some())
             };
             match phase.unwrap_or(Phase::Waiting) {
                 Phase::Running => true,
@@ -253,22 +302,97 @@ impl Works {
         })
     }
 
+    /// Deletes files of works that are over, and backups that are too old.
+    fn clean(&self, folders: &mut Folders, view: &View) {
+        // If the plots could not be read, nobody knows which works there are.
+        if view.areas().any(|(_, area)| !area.is_open) {
+            return;
+        }
+        let shelf = &self.0.shelf;
+        if folders.works.is_none() {
+            match shelf.numbers() {
+                Ok(numbers) => folders.works = Some(numbers),
+                Err(error) => error!("the folder with works cannot be read: {error}"),
+            }
+        }
+        if let Some(works) = &mut folders.works {
+            works.retain(|&number| {
+                let is_needed = view.works().has(number);
+                if !is_needed && let Err(error) = shelf.remove(number) {
+                    error!("files of work {} are still there: {error}", number.0);
+                }
+                is_needed
+            });
+        }
+        if folders.tidied.is_none_or(|last| last.elapsed() > TIDY) {
+            folders.tidied = Some(Instant::now());
+            let limits = self.settings().backup.limits();
+            if let Err(error) = shelf.tidy(&limits, files::now_ms()) {
+                error!("old backups could not be deleted: {error}");
+            }
+        }
+    }
+
+    /// The edits for the next part of a work.
+    fn edits_for(&self, view: &View, number: WorkNo, work: &Work) -> Result<Vec<Edit>> {
+        let wrong = |error: &dyn fmt::Display| Error::msg(error.to_string());
+        let shelf = &self.0.shelf;
+        if !work.is_prepared {
+            shelf.begin(number).map_err(|error| wrong(&error))?;
+        }
+        let tables = self.0.areas.files().tables()?;
+        let mut edits = Vec::new();
+        for which in PLACES {
+            let place = work.place(which);
+            let Some((area, world)) = place.and_then(|place| self::place(view, place)) else {
+                continue;
+            };
+            let blank = self.blank(area)?;
+            let sign = |plot: &Plot| self.sign(plot);
+            let with = self.materials(&blank, &sign)?;
+            let mut keeper = None;
+            let job = if work.is_prepared {
+                let open = |which| shelf.open(number, which, tables);
+                let job = work.job(which, area, &with, &open);
+                job.map_err(|error| wrong(&error))?
+            } else {
+                let job = work.saving(which, area, &with, |ground| {
+                    let folder = shelf.ground(number, which);
+                    let made = Keeper::new(&folder, ground, tables)?;
+                    Ok(keeper.insert(made).clone())
+                });
+                job.map_err(|error| wrong(&error))?
+            };
+            edits.extend(job.map(|job| Edit {
+                which,
+                world,
+                grid: *area.plots.grid(),
+                job,
+                keeper,
+            }));
+        }
+        Ok(edits)
+    }
+
     fn first_report(&self) -> Option<Duration> {
         let queue = &self.settings().queue;
         let wait = Duration::from_millis(queue.notify_wait.into());
         queue.notify_progress.then_some(wait)
     }
 
-    fn job(&self, area: &Area, work: &Work) -> Result<Job> {
-        let blank = self.blank(area)?;
-        let sign = |plot: &Plot| self.sign(plot);
-        let job = work.job(area, &self.materials(&blank, &sign)?);
-        job.map_err(|work::UnusableBlocks(text)| Error::msg(format!("unusable blocks: {text}")))
-    }
-
     /// The untouched ground of an area.
     pub(super) fn blank(&self, area: &Area) -> Result<Arc<Blank>> {
         self.0.grounds.blank(&area.name)
+    }
+
+    /// The heights of an area; `None` if its settings cannot be used.
+    pub fn levels(&self, area: &Area) -> Option<Levels> {
+        Some(self.blank(area).ok()?.levels())
+    }
+
+    /// The backups of plots.
+    pub fn backups(&self) -> &Backups {
+        self.0.shelf.backups()
     }
 
     pub(super) fn materials<'a>(
@@ -306,39 +430,65 @@ impl Works {
         ]
     }
 
-    /// Closes open menus and hands the work to the engine, both within a tick of the world.
-    fn begin(&self, world: WorldHandle, grid: Grid, job: Job, follow: Follow) -> Result<()> {
-        let edits = self.edits()?.clone();
-        let task = move |ctx: &Ctx<'_>| {
-            if follow.work.order.locks() {
-                guests::close_menus(ctx, &follow.work, &grid, world)?;
-            }
-            let start = Start {
-                whose: follow.work.by.map_or(Sender::Console, Sender::Player),
-                world,
-                urgency: if job.size > SMALL {
-                    Urgency::Bulk
-                } else {
-                    Urgency::Interactive
-                },
-                operation: Operation::Column(job.blocks),
-                entities: job.beings,
-                limit: None,
-                // Without that a chunk nobody has seen would later come without the joined roads.
-                generate: true,
-                allowed: None,
-                breaker: None,
-                recorder: Some(Box::new(follow.changed.clone())),
-            };
-            let order = Order {
-                session: SessionId(follow.number.0.into()),
-                work: Task::Ready(start),
-                listener: Box::new(follow),
-            };
-            edits.submit_here(order, ctx);
-            Ok(())
+    /// Closes open menus and hands the edits to the engine, both within a tick of their world.
+    fn begin(&self, run: &Arc<Run>, edits: Vec<Edit>, changed: &[Changed; 2]) {
+        let engine = match self.edits() {
+            Ok(engine) => engine,
+            Err(error) => return self.failed(run, &error.to_string(), false),
         };
-        scheduler::run_on(Owner::World(world), 0, task).map(drop)
+        // One report is enough, whatever the other edits do.
+        let mut next = self.first_report();
+        for edit in edits {
+            let recorder: Box<dyn Recorder> = match edit.keeper {
+                Some(keeper) => Box::new(keeper),
+                None => Box::new(changed[usize::from(edit.which == Which::Goal)].clone()),
+            };
+            let (which, world, grid, job) = (edit.which, edit.world, edit.grid, edit.job);
+            let follow = Follow {
+                run: Arc::clone(run),
+                next: next.take(),
+            };
+            let (engine, run) = (engine.clone(), Arc::clone(run));
+            let again = Arc::clone(&run);
+            let task = move |ctx: &Ctx<'_>| {
+                let place = run.work.place(which).filter(|_| run.work.order.locks());
+                let closed = place.map(|place| guests::close_menus(ctx, place, &grid, world));
+                if let Some(Err(error)) = closed {
+                    // Somebody could take things out that are written down already.
+                    let why = format!("menus cannot be closed: {error}");
+                    run.works.over(&run, Over::Failed(why));
+                    return Ok(());
+                }
+                let start = Start {
+                    whose: run.work.by.map_or(Sender::Console, Sender::Player),
+                    world,
+                    urgency: if job.size > SMALL {
+                        Urgency::Bulk
+                    } else {
+                        Urgency::Interactive
+                    },
+                    operation: Operation::Column(job.blocks),
+                    entities: job.beings,
+                    limit: None,
+                    // Without that a chunk nobody has seen would later come without the joined
+                    // roads.
+                    generate: true,
+                    allowed: None,
+                    breaker: None,
+                    recorder: Some(recorder),
+                };
+                let order = Order {
+                    session: session(run.number),
+                    work: Task::Ready(start),
+                    listener: Box::new(follow),
+                };
+                engine.submit_here(order, ctx);
+                Ok(())
+            };
+            if let Err(error) = scheduler::run_on(Owner::World(world), 0, task) {
+                self.over(&again, Over::Failed(error.to_string()));
+            }
+        }
     }
 
     pub(super) fn edits(&self) -> Result<&Edits> {
@@ -369,36 +519,111 @@ impl Works {
             .get_or_init(|| Edits::new(config, with_data, self.0.folder.clone())))
     }
 
-    /// The engine is through with a work. From any thread.
-    pub(super) fn finished(&self, follow: &Follow, summary: &Summary) {
-        let number = follow.number;
-        if summary.end == End::Done && summary.not_loaded == 0 {
-            return self.done(follow);
+    /// The engine is through with an edit. From any thread.
+    pub(super) fn over(&self, run: &Arc<Run>, end: Over) {
+        match run.over(end) {
+            Some(Over::Done) => {
+                let has_files = !run.work.is_prepared || run.work.goal.is_some();
+                if !has_files {
+                    return self.ended(run);
+                }
+                // Not within a tick.
+                let this = Arc::clone(run);
+                let task = scheduler::run_async(move || this.works.ended(&this));
+                if let Err(error) = task {
+                    error!("work {} cannot go on: {error}", run.number.0);
+                }
+            }
+            Some(Over::Failed(why)) => self.failed(run, &why, false),
+            Some(Over::Stopped) | None => {}
         }
-        let mut state = self.state();
-        if summary.end == End::Stopped || state.is_stopped {
-            return;
+    }
+
+    /// An attempt has done what it was for. Off the tick if there are files.
+    fn ended(&self, run: &Arc<Run>) {
+        let (number, work, shelf) = (run.number, &run.work, &self.0.shelf);
+        if work.is_prepared {
+            return match shelf.give(number, work) {
+                Ok(()) => self.done(run),
+                Err(error) => self.failed(run, &error.to_string(), false),
+            };
         }
-        let known = state.known(number);
-        if known.phase != Phase::Running {
-            // Its world was unloaded. It goes on when that is back.
-            return;
+        let tables = self.0.areas.files().tables();
+        let tables = tables.map_err(|error| (error.to_string(), false));
+        let settings = self.settings();
+        let is_ready = tables.and_then(|tables| {
+            let when = (&settings.backup, files::now_ms());
+            let ready = shelf.prepare(number, work, when, tables);
+            // Another attempt would find the same.
+            ready.map_err(|error| {
+                (
+                    error.to_string(),
+                    matches!(work.order, work::Order::Load { .. }),
+                )
+            })
+        });
+        if let Err((why, is_hopeless)) = is_ready {
+            return self.failed(run, &why, is_hopeless);
         }
-        known.tries += 1;
-        let is_last = known.tries >= TRIES;
-        known.phase = if is_last {
-            Phase::Failed
-        } else {
-            Phase::Waiting
+        let is_all = work.order == work::Order::Save;
+        {
+            let mut state = self.state();
+            let Some(known) = state.current(run) else {
+                return;
+            };
+            (known.phase, known.run) = (Phase::Waiting, None);
+            if is_all {
+                state.known.remove(&number);
+            }
+        }
+        let _: std::result::Result<(), Closed> = self.0.areas.change(|view| {
+            if is_all {
+                view.end_work(number);
+            } else {
+                view.prepared_work(number);
+            }
+            Ok(())
+        });
+        if is_all {
+            self.tell(work, Message::new("work.saved").tone(Tone::Done));
+        }
+    }
+
+    /// An attempt has come to nothing. `is_hopeless`: another one would as well.
+    fn failed(&self, run: &Arc<Run>, why: &str, is_hopeless: bool) {
+        let (number, work) = (run.number, &run.work);
+        // The plots are as before, so nothing has to stay locked.
+        let can_end = !work.is_prepared && work.order.can_be_dropped();
+        let is_last = {
+            let mut state = self.state();
+            if state.is_stopped {
+                return;
+            }
+            let Some(known) = state.current(run) else {
+                // Its world was unloaded. It goes on when that is back.
+                return;
+            };
+            known.tries += 1;
+            known.run = None;
+            let is_last = is_hopeless || known.tries >= TRIES;
+            known.phase = if is_last {
+                Phase::Failed
+            } else {
+                Phase::Waiting
+            };
+            is_last
         };
-        drop(state);
-        let why = match &summary.end {
-            End::Failed(failure) => failure.to_string(),
-            _ => format!("{} chunks could not be loaded", summary.not_loaded),
-        };
-        error!("work {} in area {}: {why}", number.0, follow.work.area);
+        error!("work {} in area {}: {why}", number.0, work.at.area);
         if is_last {
-            self.tell(follow, Message::new("work.failed").tone(Tone::Error));
+            let key = if can_end {
+                "work.given-up"
+            } else {
+                "work.failed"
+            };
+            if can_end {
+                self.forget(&[number]);
+            }
+            self.tell(work, Message::new(key).tone(Tone::Error));
             // Others may have waited for the place it had in the engine.
             return self.look();
         }
@@ -412,58 +637,66 @@ impl Works {
         }
     }
 
-    fn done(&self, follow: &Follow) {
-        let changed = follow.changed.all();
-        {
+    fn done(&self, run: &Arc<Run>) {
+        let changed = {
             let mut state = self.state();
-            if changed.is_empty() {
-                state.known.remove(&follow.number);
-            } else {
-                state.known(follow.number).phase = Phase::Settled;
-                self.0.wake.wake(|topic| topic == Topic::Saved);
+            let Some(known) = state.current(run) else {
+                return;
+            };
+            let changed = known.changed.each_ref().map(Changed::left);
+            (known.phase, known.run) = (Phase::Settled, None);
+            if changed.iter().all(|left| left.unsaved.is_empty()) {
+                state.known.remove(&run.number);
             }
-        }
+            changed
+        };
         // Closed areas keep their plots, but works in them can end.
         let _: std::result::Result<(), Closed> = self.0.areas.change(|view| {
-            view.settle_work(follow.number, changed);
+            view.settle_work(run.number, changed);
             Ok(())
         });
-        if let Err(error) = self.lift(follow) {
+        if let Err(error) = self.lift(&run.work) {
             error!("players could not be lifted out of blocks: {error}");
         }
-        let key = match follow.work.order {
+        let key = match run.work.order {
             work::Order::Clear => "work.cleared",
             work::Order::Delete => "work.deleted",
             work::Order::Merge => "work.merged",
             work::Order::Unlink => "work.unlinked",
             work::Order::Set { .. } => "work.set",
             work::Order::Biome(_) => "work.biome",
+            work::Order::Copy { .. } => "work.copied",
+            work::Order::Move { .. } => "work.moved",
+            work::Order::Swap { .. } => "work.swapped",
+            work::Order::Load { .. } => "work.loaded",
             // What the player was told at once is all of it.
-            work::Order::Release | work::Order::Frame | work::Order::Signs => return,
+            work::Order::Save | work::Order::Release | work::Order::Frame | work::Order::Signs => {
+                return;
+            }
         };
-        self.tell(follow, Message::new(key).tone(Tone::Done));
+        self.tell(&run.work, Message::new(key).tone(Tone::Done));
     }
 
-    fn lift(&self, follow: &Follow) -> Result<()> {
+    fn lift(&self, work: &Arc<Work>) -> Result<()> {
         let view = self.0.areas.get();
-        let found = view.find(&follow.work.area);
-        let world = found.and_then(|(number, area)| Some((view.world_of(number)?, area)));
-        let Some((world, area)) = world.filter(|_| follow.work.order.locks()) else {
-            return Ok(());
-        };
-        let world = WorldHandle {
-            index: world.index,
-            generation: world.generation,
-        };
-        let (grid, work) = (*area.plots.grid(), Arc::clone(&follow.work));
-        let areas = self.0.areas.clone();
-        let task =
-            move |ctx: &Ctx<'_>| guests::lift(ctx, &work, &grid, world, areas.files().tables()?);
-        scheduler::run_on(Owner::World(world), 0, task).map(drop)
+        for which in PLACES {
+            let place = work.place(which).filter(|_| work.order.locks());
+            let Some((area, world)) = place.and_then(|place| self::place(&view, place)) else {
+                continue;
+            };
+            let (grid, work) = (*area.plots.grid(), Arc::clone(work));
+            let areas = self.0.areas.clone();
+            let task = move |ctx: &Ctx<'_>| match work.place(which) {
+                Some(place) => guests::lift(ctx, place, &grid, world, areas.files().tables()?),
+                None => Ok(()),
+            };
+            scheduler::run_on(Owner::World(world), 0, task)?;
+        }
+        Ok(())
     }
 
-    fn tell(&self, follow: &Follow, what: Message) {
-        if let Some(player) = follow.work.by {
+    fn tell(&self, work: &Work, what: Message) {
+        if let Some(player) = work.by {
             self.0.texts.send(Sender::Player(player), vec![what]);
         }
     }
@@ -478,72 +711,87 @@ impl Works {
     /// The server has saved chunks of a world.
     pub fn saved(&self, world: WorldHandle, chunks: impl Iterator<Item = [i32; 2]>) {
         let view = self.0.areas.get();
-        let areas = view.world(key(world)).unwrap_or_default();
-        let Some(name) = areas
-            .first()
-            .and_then(|area| Some(&*view.area(*area)?.world))
-        else {
+        let Some(name) = name_of(&view, key(world)) else {
             return;
         };
         let chunks: BTreeSet<_> = chunks.collect();
         let settled: BTreeSet<_> = {
             let state = self.state();
-            let is_settled = |entry: &(&WorkNo, &Known)| entry.1.phase == Phase::Settled;
-            state
-                .known
-                .iter()
-                .filter(is_settled)
-                .map(|entry| *entry.0)
-                .collect()
+            for (number, known) in &state.known {
+                let work = view.works().get(*number);
+                if let Some(work) = work.filter(|_| known.phase == Phase::Running) {
+                    for at in places_in(&view, work, name) {
+                        known.changed[at].saved(&chunks);
+                    }
+                }
+            }
+            state.settled().collect()
         };
         let concerns = |(number, work): (WorkNo, &Arc<Work>)| {
-            let unsaved = work.unsaved.as_ref();
-            settled.contains(&number) && unsaved.is_some_and(|all| !all.is_disjoint(&chunks))
+            let mut places = work.places();
+            settled.contains(&number)
+                && places.any(|place| !place.left.unsaved.is_disjoint(&chunks))
         };
         if view.works().iter().any(concerns) {
-            let _: std::result::Result<(), Closed> = self.0.areas.change(|view| {
-                view.chunks_saved(name, &chunks, |number| settled.contains(&number));
-                Ok(())
-            });
+            self.chunks_saved(name, &chunks, &settled);
         }
         let view = self.0.areas.get();
         let mut state = self.state();
         state.known.retain(|number, known| {
             known.phase != Phase::Settled || view.works().get(*number).is_some()
         });
-        if state
-            .known
-            .values()
-            .all(|known| known.phase != Phase::Settled)
-        {
+        let hears = |known: &Known| matches!(known.phase, Phase::Settled | Phase::Running);
+        if !state.known.values().any(hears) {
             self.0.wake.rest(|topic| topic != Topic::Saved);
         }
+    }
+
+    fn chunks_saved(&self, name: &str, chunks: &BTreeSet<[i32; 2]>, settled: &BTreeSet<WorkNo>) {
+        let _: std::result::Result<(), Closed> = self.0.areas.change(|view| {
+            view.chunks_saved(name, chunks, |number| settled.contains(&number));
+            Ok(())
+        });
     }
 
     /// A world is about to be unloaded, and saved with that.
     pub fn leave_world(&self, world: WorldHandle) {
         let view = self.0.areas.get();
-        let areas = view.world(key(world)).unwrap_or_default();
-        let is_here = |work: &Work| {
-            let area = view.find(&work.area);
-            area.is_some_and(|(number, _)| areas.contains(&number))
+        let Some(name) = name_of(&view, key(world)) else {
+            return;
         };
-        let here = view.works().iter().filter(|(_, work)| is_here(work));
-        let here: Vec<_> = here.map(|(number, _)| number).collect();
-        let settled = {
+        let (mut settled, mut saved) = (BTreeSet::new(), BTreeSet::new());
+        let mut running = Vec::new();
+        {
             let mut state = self.state();
-            let mut settled = Vec::new();
-            for number in here {
-                let known = state.known.remove(&number);
-                if known.is_some_and(|known| known.phase == Phase::Settled) {
-                    settled.push(number);
+            for (number, work) in view.works().iter() {
+                let here = places_in(&view, work, name);
+                let Some(known) = state.known.get_mut(&number).filter(|_| !here.is_empty()) else {
+                    continue;
+                };
+                if known.phase == Phase::Settled {
+                    settled.insert(number);
+                    let places = work.places();
+                    saved.extend(places.flat_map(|place| place.left.all()));
+                    continue;
+                }
+                if known.run.take().is_some() {
+                    running.push(number);
+                }
+                (known.phase, known.tries) = (Phase::Waiting, 0);
+                for at in here {
+                    known.changed[at] = Changed::default();
                 }
             }
-            settled
-        };
-        self.forget(settled);
+        }
+        if !settled.is_empty() {
+            self.chunks_saved(name, &saved, &settled);
+        }
         if let Some(edits) = self.0.edits.get() {
             edits.leave_world(world);
+            for number in running {
+                // It may have a part in another world. All of it begins again.
+                edits.cancel(session(number));
+            }
         }
     }
 
@@ -553,22 +801,20 @@ impl Works {
         let settled: Vec<_> = {
             let mut state = self.state();
             state.is_stopped = true;
-            let known = std::mem::take(&mut state.known).into_iter();
-            let settled = known.filter(|(_, known)| known.phase == Phase::Settled);
-            settled.map(|(number, _)| number).collect()
+            state.settled().collect()
         };
         if let Some(edits) = self.0.edits.get() {
             edits.stop();
         }
-        self.forget(settled);
+        self.forget(&settled);
     }
 
-    fn forget(&self, settled: Vec<WorkNo>) {
-        if settled.is_empty() {
+    fn forget(&self, over: &[WorkNo]) {
+        if over.is_empty() {
             return;
         }
         let _: std::result::Result<(), Closed> = self.0.areas.change(|view| {
-            for number in settled {
+            for &number in over {
                 view.end_work(number);
             }
             Ok(())
@@ -582,9 +828,60 @@ impl State {
             phase: Phase::Waiting,
             is_large: None,
             tries: 0,
-            changed: Changed::default(),
+            changed: <[Changed; 2]>::default(),
+            run: None,
         })
     }
+
+    /// The work of an attempt, if that still counts.
+    fn current(&mut self, run: &Arc<Run>) -> Option<&mut Known> {
+        let known = self.known.get_mut(&run.number)?;
+        let is_it = known
+            .run
+            .as_ref()
+            .is_some_and(|other| Arc::ptr_eq(other, run));
+        is_it.then_some(known)
+    }
+
+    /// The works whose ground is done.
+    fn settled(&self) -> impl Iterator<Item = WorkNo> {
+        let all = self.known.iter();
+        let settled = all.filter(|(_, known)| known.phase == Phase::Settled);
+        settled.map(|(number, _)| *number)
+    }
+}
+
+/// Its edits go one after another.
+fn session(number: WorkNo) -> SessionId {
+    SessionId(number.0.into())
+}
+
+/// The area and the world of a place; `None` while one of them is not there.
+fn place<'a>(view: &'a View, place: &work::Place) -> Option<(&'a Area, WorldHandle)> {
+    let (number, area) = view.find(&place.area)?;
+    let world = view.world_of(number).filter(|_| area.is_open)?;
+    let world = WorldHandle {
+        index: world.index,
+        generation: world.generation,
+    };
+    Some((area, world))
+}
+
+/// The name of a world with plots.
+fn name_of(view: &View, world: WorldKey) -> Option<&str> {
+    let area = view.world(world)?.first()?;
+    Some(&view.area(*area)?.world)
+}
+
+/// Which places of a work lie in a world, as indices.
+fn places_in(view: &View, work: &Work, world: &str) -> Vec<usize> {
+    let places = work.places().enumerate();
+    let is_here = |place: &work::Place| {
+        let area = view.find(&place.area);
+        area.is_some_and(|(_, area)| *area.world == *world)
+    };
+    let here = places.filter(|(_, place)| is_here(place));
+    here.map(|(at, _)| at).collect()
 }
 
 /// A plot and its neighbours.

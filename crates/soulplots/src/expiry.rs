@@ -324,15 +324,18 @@ impl Expiry {
             .collect();
         let now = now_ms();
         let players = &self.0.rights.kept.players;
+        let has_backup = self.0.areas.files().settings().backup.automatic_backups;
         let deleted = self.0.areas.change(|view| {
             let is_back = owners.keys().any(|owner| players.is_online(*owner));
             let Some(plot) = rules.still(view, due, &owners, now).filter(|_| !is_back) else {
                 return Ok::<_, Closed>(false);
             };
             // Busy since a moment ago: the next round finds it again.
-            view.delete(due.area, plot, None)
-                .map(|_| true)
-                .map_err(|_| Closed)
+            let work = view.delete(due.area, plot, None).map_err(|_| Closed)?;
+            if has_backup {
+                view.keep_backup(work);
+            }
+            Ok(true)
         });
         if deleted != Ok(true) {
             return;

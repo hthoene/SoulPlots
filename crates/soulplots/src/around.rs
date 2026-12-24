@@ -16,13 +16,15 @@ use soulplots_commands::access::Spot;
 use soulplots_commands::{
     Bank, BeingsAnswer, BiomeAnswer, Change, Edit, Renewed, Running, Saved, Server, Stand,
 };
+use soulplots_core::backup::Backup;
+use soulplots_core::blank::Levels;
 use soulplots_core::expiry::Found;
 use soulplots_core::flag::StateTable;
-use soulplots_core::grid::Plan;
+use soulplots_core::grid::{Plan, PlotId};
 use soulplots_core::profile::Profile;
 use soulplots_core::set::Place;
 use soulplots_core::store::Checked;
-use soulplots_core::view::{Here, View, WorldKey};
+use soulplots_core::view::{AreaNo, Here, View, WorldKey};
 use soulplots_core::work::Tables;
 
 use crate::areas::Areas;
@@ -147,6 +149,18 @@ impl Server for Around {
 
     fn lost_blocks(&self, spot: Spot) -> Option<u64> {
         self.areas.works()?.lost_blocks(spot)
+    }
+
+    fn levels(&self, area: AreaNo) -> Option<Levels> {
+        let view = self.areas.get();
+        self.areas.works()?.levels(view.area(area)?)
+    }
+
+    fn backups(&self, area: &str, id: PlotId) -> Result<Vec<Backup>, String> {
+        let works = self.areas.works();
+        let all = works.map(|works| works.backups().list(area, id));
+        let all = all.unwrap_or_else(|| Ok(Vec::new()));
+        all.map_err(|error| error.to_string())
     }
 
     fn has_item(&self, name: &str) -> bool {

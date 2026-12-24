@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod backup;
 pub mod blank;
 pub mod caps;
 pub mod decide;

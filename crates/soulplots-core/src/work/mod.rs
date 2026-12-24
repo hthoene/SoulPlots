@@ -5,6 +5,7 @@
 //! |---|---|
 //! | `list` | [`Works`]: those that are not done, part of the [`View`](crate::view::View) |
 //! | `begin` | beginning them: changes the plots and notes the work in one step |
+//! | `transfer` | the same for copying, moving, swapping and for backups |
 //! | `record` | a work as JSON |
 //! | `job` | [`Job`]: what the engine has to do for a work |
 //! | `site` | which columns belong to what, before and after |
@@ -14,11 +15,18 @@
 //! | `blocks` | the blocks somebody names for a component |
 //! | `losses` | [`Losses`]: counts what unlinking would destroy |
 //! | `beings` | removes beings together with their ground |
+//! | `kept` | [`Kept`]: ground in a file |
+//! | `saving` | writes ground down |
+//! | `laying` | puts ground from a file on plots, with its beings |
 //!
 //! **A work may stop at any moment and is then done again from its start.** It is saved together
 //! with the change of the plots, before the first block changes. What it writes depends only on its
 //! record, the plots, the settings and blocks it does not change itself, so doing it twice gives
 //! the same as doing it once. Until it is done, its plots are [locked](crate::view::Locks).
+//!
+//! **Some works need ground from before they began,** to put it elsewhere or as a backup. They have two
+//! parts: the first one writes it down and changes nothing, the second one takes it from the file.
+//! Between them the work is noted as [prepared](Work::is_prepared).
 //!
 //! **A work that is done is noted until the server has saved its chunks.** Until then a crash would
 //! bring back some of them as they were. After it these chunks are done again.
@@ -31,22 +39,28 @@ mod beings;
 mod blocks;
 mod component;
 mod job;
+mod kept;
+mod laying;
 mod list;
 mod losses;
 mod record;
 mod repaint;
+mod saving;
 mod sign;
 mod site;
 #[cfg(test)]
 mod tests;
+mod transfer;
 
 pub use begin::WorkError;
 pub use blocks::{UnusableBlocks, parse_blocks, states_of};
 pub use component::Component;
-pub use job::{Job, Materials};
-pub use list::{Order, Work, Works};
+pub use job::{Job, JobError, Materials, OpenKept, Which};
+pub use kept::{Keeper, Kept};
+pub use list::{Left, Order, Place, Work, Works};
 pub use losses::Losses;
 pub use record::BadRecord;
 pub use sign::SignText;
 /// The blocks and biomes of a server.
 pub use souledit_core::common::tables::Tables;
+pub use transfer::{Asked, shape_at};
