@@ -229,3 +229,102 @@ fn areas_are_listed_and_described() {
     // On the road at plot 2;1, which begins at 514.
     assert!((514.0..524.0).contains(&at[0]) && at[1] < 0.0, "{at:?}");
 }
+
+#[test]
+fn a_selection_becomes_a_plot_with_the_ground_that_is_there() {
+    let town = Town::new();
+    town.clear_world();
+    let typed = |line: &str| lines(line, &town.anna());
+    assert!(typed("/plot area single shop")[0].starts_with("Please select a box"));
+    town.select("other sphere");
+    assert!(typed("/plot area single shop")[0].starts_with("Only a box can become a plot"));
+    town.select("cuboid minecraft:overworld 0,64,0 1000,64,0");
+    assert_eq!(
+        typed("/plot area single shop"),
+        ["You have selected 1001 x 1 blocks. A single plot has at most 1000 along each side."]
+    );
+    town.select("cuboid minecraft:overworld 9,90,-3 -10,70,8");
+    assert!(typed("/plot area single a:b")[0].starts_with("A name consists"));
+    let told = typed("/plot area single shop");
+    assert!(
+        told[0].starts_with("The plot world:shop is there."),
+        "{told:?}"
+    );
+    assert_eq!(town.done(), [Order::Note]);
+    let written = town.written();
+    for line in [
+        "type = \"single\"",
+        "size = 20",
+        "depth = 12",
+        "height = 70",
+    ] {
+        assert!(written.contains(line), "{written}");
+    }
+    assert_eq!(
+        typed("/plot area single shop"),
+        ["There is an area world:shop already."]
+    );
+    assert_eq!(
+        typed("/plot area single other"),
+        ["There are plots of the area world:shop in this place already."]
+    );
+
+    let view = town.view();
+    let (number, area) = view.find("world:shop").unwrap();
+    let all = area.plots.grid().extent().unwrap();
+    assert_eq!((all.min, all.max), ([-10, -3], [9, 8]));
+    town.put(ANNA, -10, 8);
+    assert!(typed("/plot auto")[0].starts_with("There is only a single plot here."));
+    typed("/plot claim");
+    town.done();
+    let unnoted = "The ground this plot had before is not written down yet";
+    for line in ["/plot clear", "/plot delete", "/plot area regen"] {
+        let told = typed(line);
+        assert!(told[0].starts_with(unnoted), "{line}: {told:?}");
+    }
+    assert_eq!(
+        typed("/plot area info")[1],
+        "Kind: single. The ground it had before is not written down yet."
+    );
+    // An admin takes the ground as it is now.
+    assert!(typed("/plot import agree world:shop")[0].contains("is being written down"));
+    assert_eq!(town.done(), [Order::Note]);
+
+    town.change_in(number, |area| area.is_unsure = false);
+    assert_eq!(
+        typed("/plot area info"),
+        [
+            "Area world:shop",
+            "Kind: single. The ground it had before is kept.",
+            "Claimed: 1",
+            "Size: 20 x 12, height of the floor: 70",
+        ]
+    );
+    let to = trips("/plot area tp world:shop", &town.anna()).remove(0).to;
+    assert!(
+        matches!(to, Goal::Column { at: [x, z], height: Some(y), .. }
+            if (x, y, z) == (0.5, 71.0, 2.5)),
+        "{to:?}"
+    );
+    for (line, answer) in [
+        ("/plot merge all", "This is a single plot."),
+        ("/plot set wall stone", "The plots here have no wall"),
+        ("/plot crs", "This area has no roads."),
+        ("/plot debugroadregen plot", "This area has no roads."),
+        ("/plot regenallroads world:shop", "This area has no roads."),
+    ] {
+        let told = typed(line);
+        assert!(told[0].starts_with(answer), "{line}: {told:?}");
+    }
+    assert_eq!(town.done(), []);
+    let told = confirmed("/plot area regen", &town.anna());
+    assert!(
+        told[0].contains("as it was before it became one"),
+        "{told:?}"
+    );
+    assert_eq!(town.done(), [Order::Ground]);
+    confirmed("/plot clear", &town.anna());
+    assert_eq!(town.done(), [Order::Clear]);
+    confirmed("/plot delete", &town.anna());
+    assert_eq!(town.done(), [Order::Delete]);
+}

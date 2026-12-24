@@ -123,7 +123,11 @@ pub fn middle(area: &Area, id: PlotId) -> Goal {
         || area.plots.grid().middle(id),
         |plot| middle_of(area, plot),
     );
-    column(area, at)
+    let mut goal = column(area, at);
+    if let (Goal::Column { height, .. }, Some(floor)) = (&mut goal, area.rules.floor) {
+        *height = Some(f64::from(floor) + 1.0);
+    }
+    goal
 }
 
 /// The middle of the box around a plot, if it is in the plot; else that of its lowest id.

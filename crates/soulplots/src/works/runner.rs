@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use souledit_core::common::state::Fact;
 use souledit_core::engine::{Recorder, SessionId, Settings, Urgency};
+use souledit_core::history::HistoryError;
 use souledit_core::op::Operation;
 use souledit_world::{Config, Edits, Order, Start, Work as Task};
 use soulkit::command::Sender;
@@ -21,12 +22,13 @@ use soulplots_commands::seen::Trouble;
 use soulplots_core::backup::Backups;
 use soulplots_core::blank::{Blank, Levels};
 use soulplots_core::grid::{Grid, Joins, PlotId};
+use soulplots_core::original::Originals;
 use soulplots_core::plot::Plot;
 use soulplots_core::schematic::{self, Name};
 use soulplots_core::settings;
 use soulplots_core::store::Closed;
 use soulplots_core::view::{Area, View, WorkNo, WorldKey};
-use soulplots_core::work::{self, Job, Keeper, Materials, SignText, Which, Work};
+use soulplots_core::work::{self, Job, JobError, Keeper, Kept, Materials, SignText, Which, Work};
 
 use super::listener::{Changed, Follow, Over, Run};
 use super::shelf::Shelf;
@@ -426,8 +428,15 @@ impl Works {
             };
             let blank = self.blank(area)?;
             let sign = |plot: &Plot| self.sign(plot);
+            let mut original = None;
+            if work.is_prepared && work.restores_original(which, area) {
+                let kept = self.original(area).map_err(|error| wrong(&error))?;
+                let kept = kept.ok_or_else(|| wrong(&JobError::Original))?;
+                original = Some((Arc::new(kept), number.0.into()));
+            }
             let with = Materials {
                 schematic: schematic.clone(),
+                original,
                 ..self.materials(&blank, &sign)?
             };
             let mut keeper = None;
@@ -454,6 +463,18 @@ impl Works {
         Ok(edits)
     }
 
+    /// The ground a single plot had before; `None` if there is no file, or it is about other blocks.
+    /// Touches files.
+    pub(super) fn original(&self, area: &Area) -> std::result::Result<Option<Kept>, HistoryError> {
+        let path = self.0.shelf.originals().path(&area.name);
+        if !path.try_exists()? {
+            return Ok(None);
+        }
+        let tables = self.0.areas.files().tables();
+        let tables = tables.map_err(|error| std::io::Error::other(error.to_string()))?;
+        Kept::open(&path, tables).map(|kept| Some(kept).filter(|kept| kept.is_of(area)))
+    }
+
     fn first_report(&self) -> Option<Duration> {
         let queue = &self.settings().queue;
         let wait = Duration::from_millis(queue.notify_wait.into());
@@ -468,6 +489,11 @@ impl Works {
     /// The heights of an area; `None` if its settings cannot be used.
     pub fn levels(&self, area: &Area) -> Option<Levels> {
         Some(self.blank(area).ok()?.levels())
+    }
+
+    /// The ground single plots had before.
+    pub(super) fn originals(&self) -> &Originals {
+        self.0.shelf.originals()
     }
 
     /// The backups of plots.
@@ -486,6 +512,7 @@ impl Works {
             continues_walls: self.settings().general.merge_replace_wall,
             sign,
             schematic: None,
+            original: None,
         })
     }
 
@@ -666,7 +693,7 @@ impl Works {
         if let Err((why, is_hopeless)) = is_ready {
             return self.failed(run, &why, is_hopeless);
         }
-        let is_all = work.order == work::Order::Save;
+        let is_all = work.order.only_saves();
         {
             let mut state = self.state();
             let Some(known) = state.current(run) else {
@@ -681,13 +708,27 @@ impl Works {
         let _: std::result::Result<(), Closed> = self.0.areas.change(|view| {
             if is_all {
                 view.end_work(number);
+                let noted = view
+                    .find(&work.at.area)
+                    .filter(|_| work.order == work::Order::Note);
+                if let Some(area) = noted
+                    .map(|(area, _)| area)
+                    .and_then(|area| view.area_mut(area))
+                {
+                    area.is_unsure = false;
+                }
             } else {
                 view.prepared_work(number);
             }
             Ok(())
         });
         if is_all {
-            self.tell(work, Message::new("work.saved").tone(Tone::Done));
+            let line = if work.order == work::Order::Note {
+                Message::new("work.noted").arg(work.at.area.to_string())
+            } else {
+                Message::new("work.saved")
+            };
+            self.tell(work, line.tone(Tone::Done));
         }
     }
 
@@ -827,9 +868,11 @@ impl Works {
             work::Order::Paste { .. } => "work.pasted",
             work::Order::Roads { .. } => return self.roads_done(&run.work),
             // What the player was told at once is all of it.
-            work::Order::Save | work::Order::Release | work::Order::Frame | work::Order::Signs => {
-                return;
-            }
+            work::Order::Save
+            | work::Order::Note
+            | work::Order::Release
+            | work::Order::Frame
+            | work::Order::Signs => return,
         };
         self.tell(&run.work, Message::new(key).tone(Tone::Done));
     }

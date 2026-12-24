@@ -68,6 +68,9 @@ pub const COMMAND: Command = Command::new(&["auto", "a"], "soulplots.auto", |giv
     let player = call.player()?;
     let area = access::area_here(caller)
         .ok_or_else(|| Message::new("claim.which-area").arg(kind::area_names(caller)))?;
+    if call.own().view.area(area).is_some_and(Area::is_single) {
+        return Err(Message::new("claim.single").into());
+    }
     let count = check(caller, size)?;
     let schematic = match (count, input.schematic) {
         (1, typed) => schematic::chosen(caller, area, typed.as_deref())?,

@@ -2,7 +2,7 @@
 
 use soulkit::message::Message;
 use soulplots_core::grid::{Plan, PlotId};
-use soulplots_core::view::AreaNo;
+use soulplots_core::view::{Area, AreaNo};
 
 use crate::access::{self, Spot};
 use crate::{Asker, Command, begin};
@@ -16,13 +16,23 @@ const MOST_HEIGHT: u32 = 4096;
 fn make(caller: Asker<'_>, area: AreaNo, parts: &[Plan], height: u32) -> Result<usize, Message> {
     let by = begin::who(caller);
     caller.own().change(|view| {
-        access::is_open(view.area(area).ok_or_else(access::no_area)?)?;
+        let place = view.area(area).ok_or_else(access::no_area)?;
+        access::is_open(place)?;
+        has_roads(place)?;
         let made = view.make_roads(area, parts, height, by);
         made.map_err(|why| {
             let id = PlotId::new(0, 0);
             begin::refused(&why, view, Spot { area, id })
         })
     })
+}
+
+/// Between plots without a gap there is nothing to make.
+fn has_roads(area: &Area) -> Result<(), Message> {
+    if area.plots.grid().road() == 0 {
+        return Err(Message::new("roads.none"));
+    }
+    Ok(())
 }
 
 /// The part of the world that lies in one file on the disk.

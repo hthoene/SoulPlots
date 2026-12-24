@@ -14,10 +14,11 @@ pub const MAX_SIZE: u32 = 1_000_000;
 /// holds a plot and its half of the road around it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Grid {
-    size: i32,
+    /// Along x and z, as everything with two numbers here.
+    size: [i32; 2],
     road: i32,
     /// From one cell to the next.
-    cell: i32,
+    cell: [i32; 2],
     /// The plot's first block in its cell.
     first: i32,
     /// Where cell 1;1 begins in x and z.
@@ -112,14 +113,24 @@ impl Grid {
     }
 
     /// The same with cell 1;1 beginning at this block.
-    #[allow(clippy::cast_possible_wrap, reason = "checked to be small")]
     pub fn at(
         offset: [i32; 2],
         size: u32,
         road: u32,
         limits: Option<Limits>,
     ) -> Result<Self, GridError> {
-        if !(1..=MAX_SIZE).contains(&size) {
+        Self::of_sides(offset, [size; 2], road, limits)
+    }
+
+    /// The same with plots that need not be as long along z as along x.
+    #[allow(clippy::cast_possible_wrap, reason = "checked to be small")]
+    pub fn of_sides(
+        offset: [i32; 2],
+        size: [u32; 2],
+        road: u32,
+        limits: Option<Limits>,
+    ) -> Result<Self, GridError> {
+        if size.iter().any(|side| !(1..=MAX_SIZE).contains(side)) {
             return Err(GridError::Size);
         }
         if road > MAX_SIZE {
@@ -128,11 +139,11 @@ impl Grid {
         if offset.iter().any(|at| !(-EDGE..=EDGE).contains(at)) {
             return Err(GridError::Offset);
         }
-        let (size, road) = (size as i32, road as i32);
-        let cell = size + road;
+        let (size, road) = (size.map(|side| side as i32), road as i32);
+        let cell = size.map(|side| side + road);
         // Within these no coordinate of a cell leaves the numbers there are.
-        let min = offset.map(|at| (-(EDGE + at) / cell - 1).max(-EDGE - 1));
-        let max = offset.map(|at| ((EDGE - at) / cell + 1).min(EDGE + 1));
+        let min = [0, 1].map(|axis| (-(EDGE + offset[axis]) / cell[axis] - 1).max(-EDGE - 1));
+        let max = [0, 1].map(|axis| ((EDGE - offset[axis]) / cell[axis] + 1).min(EDGE + 1));
         let world = Limits {
             min: PlotId::new(min[0], min[1]),
             max: PlotId::new(max[0], max[1]),
@@ -154,8 +165,8 @@ impl Grid {
         })
     }
 
-    /// Blocks along a side of a plot.
-    pub const fn size(&self) -> i32 {
+    /// Blocks along the sides of a plot, in x and z.
+    pub const fn size(&self) -> [i32; 2] {
         self.size
     }
 
@@ -164,8 +175,8 @@ impl Grid {
         self.road
     }
 
-    /// Blocks from one cell to the next.
-    pub const fn cell(&self) -> i32 {
+    /// Blocks from one cell to the next, in x and z.
+    pub const fn cell(&self) -> [i32; 2] {
         self.cell
     }
 
@@ -173,9 +184,10 @@ impl Grid {
     /// lie beyond the numbers there are.
     pub fn extent(&self) -> Option<Plan> {
         let Limits { min, max } = self.limits;
-        let cell = i64::from(self.cell);
         let ends = [[min.x, max.x], [min.z, max.z]];
-        let is_near = ends.iter().zip(self.offset).all(|([min, max], offset)| {
+        let cells = self.offset.into_iter().zip(self.cell);
+        let is_near = ends.iter().zip(cells).all(|([min, max], (offset, cell))| {
+            let cell = i64::from(cell);
             let begins = (i64::from(*min) - 1) * cell + i64::from(offset);
             let ends = i64::from(*max) * cell + i64::from(offset);
             begins >= -i64::from(EDGE) && ends <= i64::from(EDGE)
@@ -202,15 +214,15 @@ impl Grid {
         let x = x.saturating_sub(self.offset[0]);
         let z = z.saturating_sub(self.offset[1]);
         let id = PlotId::new(
-            x.div_euclid(self.cell).saturating_add(1),
-            z.div_euclid(self.cell).saturating_add(1),
+            x.div_euclid(self.cell[0]).saturating_add(1),
+            z.div_euclid(self.cell[1]).saturating_add(1),
         );
         if !self.limits.has(id) {
             return None;
         }
         let part = match (
-            self.along(x.rem_euclid(self.cell)),
-            self.along(z.rem_euclid(self.cell)),
+            self.along(0, x.rem_euclid(self.cell[0])),
+            self.along(1, z.rem_euclid(self.cell[1])),
         ) {
             (0, 0) => Part::Plot,
             (0, ..0) => Part::Side(Side::North),
@@ -229,13 +241,11 @@ impl Grid {
     /// to each other this is much faster than finding both.
     #[inline]
     pub fn is_one_plot(&self, one: [i32; 2], other: [i32; 2]) -> bool {
-        let inside = i64::from(self.first)..i64::from(self.first) + i64::from(self.size);
-        let ends = one.into_iter().zip(other).zip(self.offset);
-        ends.map(|((one, other), offset)| {
-            (one.saturating_sub(offset), other.saturating_sub(offset))
-        })
-        .all(|(one, other)| {
-            let in_cell = i64::from(one.rem_euclid(self.cell));
+        let first = i64::from(self.first);
+        [0, 1].into_iter().all(|axis| {
+            let [one, other] = [one, other].map(|at| at[axis].saturating_sub(self.offset[axis]));
+            let inside = first..first + i64::from(self.size[axis]);
+            let in_cell = i64::from(one.rem_euclid(self.cell[axis]));
             let moved = in_cell + i64::from(other) - i64::from(one);
             inside.contains(&in_cell) && inside.contains(&moved)
         })
@@ -243,8 +253,8 @@ impl Grid {
 
     /// How far a block of a cell is from the plot along one axis: below 0 before it, 0 inside.
     #[inline]
-    const fn along(&self, in_cell: i32) -> i32 {
-        let last = self.first + self.size - 1;
+    const fn along(&self, axis: usize, in_cell: i32) -> i32 {
+        let last = self.first + self.size[axis] - 1;
         if in_cell < self.first {
             in_cell - self.first
         } else if in_cell > last {
@@ -259,7 +269,7 @@ impl Grid {
     #[inline]
     pub const fn from_plot(&self, axis: usize, at: i32) -> i32 {
         let at = at.saturating_sub(self.offset[axis]);
-        self.along(at.rem_euclid(self.cell)).abs()
+        self.along(axis, at.rem_euclid(self.cell[axis])).abs()
     }
 
     /// Whether a block's column is wall: the road's outermost line around a plot. Says nothing
@@ -273,10 +283,12 @@ impl Grid {
     pub const fn plot(&self, id: PlotId) -> Plan {
         let Plan { min: [x, z], .. } = self.whole_cell(id);
         let min = [x.saturating_add(self.first), z.saturating_add(self.first)];
-        let more = self.size - 1;
         Plan {
             min,
-            max: [min[0].saturating_add(more), min[1].saturating_add(more)],
+            max: [
+                min[0].saturating_add(self.size[0] - 1),
+                min[1].saturating_add(self.size[1] - 1),
+            ],
         }
     }
 
@@ -292,16 +304,18 @@ impl Grid {
     pub const fn whole_cell(&self, id: PlotId) -> Plan {
         let min = [
             id.x.saturating_sub(1)
-                .saturating_mul(self.cell)
+                .saturating_mul(self.cell[0])
                 .saturating_add(self.offset[0]),
             id.z.saturating_sub(1)
-                .saturating_mul(self.cell)
+                .saturating_mul(self.cell[1])
                 .saturating_add(self.offset[1]),
         ];
-        let more = self.cell - 1;
         Plan {
             min,
-            max: [min[0].saturating_add(more), min[1].saturating_add(more)],
+            max: [
+                min[0].saturating_add(self.cell[0] - 1),
+                min[1].saturating_add(self.cell[1] - 1),
+            ],
         }
     }
 
@@ -332,27 +346,26 @@ impl Grid {
 
     /// The ids whose whole plot lies in a plan; `None` if there are none.
     pub fn within(&self, plan: &Plan) -> Option<Limits> {
-        let last = self.first + self.size - 1;
         let plan = Plan {
             min: array::from_fn(|axis| plan.min[axis].saturating_sub(self.offset[axis])),
             max: array::from_fn(|axis| plan.max[axis].saturating_sub(self.offset[axis])),
         };
         // A cell further back or on if the plot lies beyond the edge.
-        let from = |at: i32| at.saturating_sub(self.first + 1).div_euclid(self.cell) + 2;
-        let to = |at: i32| {
-            at.saturating_sub(last)
-                .div_euclid(self.cell)
-                .saturating_add(1)
+        let from = |axis: usize| {
+            let at = plan.min[axis].saturating_sub(self.first + 1);
+            at.div_euclid(self.cell[axis]) + 2
+        };
+        let to = |axis: usize| {
+            let last = self.first + self.size[axis] - 1;
+            let at = plan.max[axis].saturating_sub(last);
+            at.div_euclid(self.cell[axis]).saturating_add(1)
         };
         let ids = Limits {
             min: PlotId::new(
-                from(plan.min[0]).max(self.limits.min.x),
-                from(plan.min[1]).max(self.limits.min.z),
+                from(0).max(self.limits.min.x),
+                from(1).max(self.limits.min.z),
             ),
-            max: PlotId::new(
-                to(plan.max[0]).min(self.limits.max.x),
-                to(plan.max[1]).min(self.limits.max.z),
-            ),
+            max: PlotId::new(to(0).min(self.limits.max.x), to(1).min(self.limits.max.z)),
         };
         (ids.min.x <= ids.max.x && ids.min.z <= ids.max.z).then_some(ids)
     }
@@ -360,8 +373,10 @@ impl Grid {
     /// The block in the middle of a plot in x and z, with an even size the lower one of two.
     pub const fn middle(&self, id: PlotId) -> [i32; 2] {
         let [x, z] = self.plot(id).min;
-        let half = (self.size - 1) / 2;
-        [x.saturating_add(half), z.saturating_add(half)]
+        [
+            x.saturating_add((self.size[0] - 1) / 2),
+            z.saturating_add((self.size[1] - 1) / 2),
+        ]
     }
 
     /// The cells a box touches; `None` if it lies outside of the area.
@@ -369,10 +384,10 @@ impl Grid {
         let id = |at: BlockPos| {
             PlotId::new(
                 at.x.saturating_sub(self.offset[0])
-                    .div_euclid(self.cell)
+                    .div_euclid(self.cell[0])
                     .saturating_add(1),
                 at.z.saturating_sub(self.offset[1])
-                    .div_euclid(self.cell)
+                    .div_euclid(self.cell[1])
                     .saturating_add(1),
             )
         };
@@ -401,7 +416,7 @@ mod tests {
             (20, 0, [0, 19], vec![]),
         ] {
             let grid = Grid::new(size, road, None).unwrap();
-            let cell = grid.cell();
+            let [cell, _] = grid.cell();
             for (id, start) in [(1, 0), (0, -cell), (-3, -4 * cell), (5, 4 * cell)] {
                 let id = PlotId::new(id, id);
                 let area = grid.plot(id);

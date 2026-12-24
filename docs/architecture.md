@@ -356,6 +356,7 @@ Normal case: a plot world with a region of SoulGuard around the spawn, or plots 
 - **Heights, block entities and biomes** come from the same function, so `clear` also gives back the area's biome.
 
 - **Partial areas** need no generator: their ground is a work like clearing, with the same columns (7). It writes only between the ends of the area; the rest of a chunk on the edge is left alone, biomes included. While it runs, all plots of the area are locked.
+- **Single plots** are areas of one cell, whose sides can differ and which has no road, so `cells` answers for them like for all others. A work of its own (`note`) reads their ground into `originals/<area>.ground`, in the format of backups. `clear`, `delete`, `move` and `regen` lay that file instead of `blank`. While `is_unsure` holds for the area, because the file is missing or about other blocks, none of them begins. That is looked at off the tick, after a start and after each `reload`.
 - **An area that is added while the server runs** is written into `worlds.toml` first, together with everything that shapes its ground, then put into the state. For a world of its own the command waits in the background until Soulshale has loaded it, at most 30 seconds.
 
 **Not possible yet:** terrain `road` and `ore`, augmented worlds. They need Vanilla's ground apart from the world (section 11). `blank` then gets a second source for the columns below; nothing else changes.
@@ -743,7 +744,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 
 | Package | Waits for |
 |---|---|
-| **PL20** Single plots from a selection | M3, right after; SoulEdit's selection (E1) |
+| **PL20** Single plots from a selection, *done* | M3, right after; SoulEdit's selection (E1) |
 | **PL21** Managing clusters, *done* | M3; clusters that shape the ground of partial areas come after PL15 |
 | **PL22** `condense`, templates, `download world`, analysis of plots, import of backups, `uuidconvert`, limits per chunk | M3; each on its own |
 | **PL23** `trim`, `auto-trim` | gaps 5 and 6 |

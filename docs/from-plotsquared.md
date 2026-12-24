@@ -74,13 +74,13 @@ Flags SoulPlots does not know, such as those other plugins have added, are kept 
 | `cluster` | the same commands; plots stay their owners', also of players who are kicked from the cluster |
 | `regenallroads` | the same, and `regenallroads stop` |
 | `download` | writes a file into a folder of your server and uploads nothing |
-| `setup`, `area create`, `list`, `info`, `tp`, `regen` | the same, without a restart |
+| `setup`, `area create`, `single`, `list`, `info`, `tp`, `regen` | the same, without a restart |
 | `components`, `music` | the same |
 | `purge`, `reload`, `debugallowunsafe` | the same |
 | none | `import`, `import areas`, `import agree`: [step by step](#step-by-step) |
 | `debug` | also shows works and what is awake |
 | `database` | `export`, `backup` and `check` instead of `sqlite` and `mysql` |
-| `area single`, `target`, `condense`, `trim`, `template`, `uuidconvert` | [not there yet](#not-there-yet) |
+| `target`, `condense`, `trim`, `template`, `uuidconvert` | [not there yet](#not-there-yet) |
 | `save`, `load`, `debugexec`, `debugpaste` and other tools of its developers | [left out](#left-out-for-good) |
 
 ## Flags
@@ -202,7 +202,6 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 
 | What | State |
 |---|---|
-| Single plots from a selection (`/plot area single`) | right after the first release |
 | `condense`, `template`, `download world`, `uuidconvert`, taking over PlotSquared's backups, limits for each chunk (`chunk-processor`), analysis of plots (`threshold`) | later |
 | The settings `worldedit-restrictions`, `per-user-locale` and `default-locale` in `enabled-components`, `always-show-explosions` and `scientific` in `general`, `creature-spawn`, `spawner-spawn` and `cancel-chunk-spawn` in `paper-components` | later. Until then everybody reads the language of their client where there is a file for it |
 | `soulplots.permpack.*` | wait for Soulshale: a permission that is denied cannot be told from one nobody has set |

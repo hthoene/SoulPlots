@@ -27,7 +27,7 @@ use soulplots_core::schematic::Name;
 use soulplots_core::set::Plots;
 use soulplots_core::settings::{AreaSettings, Areas, Presets, Settings};
 use soulplots_core::store::Checked;
-use soulplots_core::view::{Area, AreaNo, Rules, View, WorkNo, WorldKey};
+use soulplots_core::view::{Area, AreaNo, Rules, Terrain, View, WorkNo, WorldKey};
 use soulplots_core::work::{Order, Tables};
 
 use crate::access::Spot;
@@ -664,7 +664,14 @@ impl Server for Town {
             settings.world_of(name),
             Plots::new(settings.grid().unwrap()),
         );
-        Arc::make_mut(&mut area.rules).terrain = settings.generator.terrain;
+        let mut rules = (*area.rules).clone();
+        rules.terrain = if settings.is_single() {
+            Terrain::Kept
+        } else {
+            settings.generator.terrain
+        };
+        rules.floor = settings.is_single().then_some(settings.plot.height);
+        area.follow(&Arc::new(rules));
         state.view.insert(area).unwrap();
         state.view.load(WORLD, "world");
         Ok(())

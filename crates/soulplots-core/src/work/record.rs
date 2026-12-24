@@ -201,6 +201,7 @@ impl Work {
             ("move", ..) if has_goal => Order::Move { seed },
             ("swap", ..) if has_goal => Order::Swap { seed },
             ("save", ..) => Order::Save,
+            ("note", ..) => Order::Note,
             ("load", ..) => Order::Load {
                 file: record.file.unwrap_or_default().into(),
                 seed,

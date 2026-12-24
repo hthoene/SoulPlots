@@ -99,7 +99,7 @@ impl Laid {
         heights: [i32; 2],
         (states, air): (&Arc<StateTable>, StateId),
     ) -> Result<Self, Misfit> {
-        let (size, road) = (grid.size(), grid.road());
+        let ([wide, long], road) = (grid.size(), grid.road());
         let zone = |clip: &Option<Arc<Clipboard>>, name, quarters, low, wanted: [i32; 2]| {
             let Some(clip) = clip else { return Ok(None) };
             let [x, y, z] = clip.bounds().size();
@@ -120,14 +120,14 @@ impl Laid {
         // One as tall as the area holds what lies below the floor, too.
         let tall = heights[1].abs_diff(heights[0]) + 1;
         let is_tall = |clip: &Arc<Clipboard>| clip.bounds().size()[1] >= tall;
-        let mut plot = zone(&designs.plot, "plot", 0, plots, [size, size])?;
+        let mut plot = zone(&designs.plot, "plot", 0, plots, [wide, long])?;
         if let Some(zone) = &mut plot
             && designs.plot.as_ref().is_some_and(is_tall)
         {
             (zone.low, zone.high) = (heights[0], heights[1]);
         }
         let straight =
-            |quarters| zone(&designs.sideroad, "sideroad", quarters, roads, [road, size]);
+            |quarters| zone(&designs.sideroad, "sideroad", quarters, roads, [road, long]);
         let crossing = zone(
             &designs.intersection,
             "intersection",
@@ -147,8 +147,8 @@ impl Laid {
     /// Which zone a block lies in, and where in it.
     fn place(&self, axis: usize, at: i32) -> Place {
         let first = self.grid.plot(PlotId::new(1, 1)).min[axis];
-        let along = at.wrapping_sub(first).rem_euclid(self.grid.cell());
-        let size = self.grid.size();
+        let along = at.wrapping_sub(first).rem_euclid(self.grid.cell()[axis]);
+        let size = self.grid.size()[axis];
         if along < size {
             (false, along)
         } else {
@@ -247,7 +247,7 @@ impl Laid {
         let cell = self.grid.cell();
         let first = self.grid.plot(PlotId::new(1, 1)).min;
         let corners = |axis: usize| {
-            let first = first[axis];
+            let (first, cell) = (first[axis], cell[axis]);
             let cell_of = |at: i32| at.saturating_sub(first).div_euclid(cell);
             (cell_of(near.min[axis])..=cell_of(near.max[axis]))
                 .map(move |number| number.saturating_mul(cell).saturating_add(first))
@@ -258,8 +258,8 @@ impl Laid {
                 let Some(zone) = zone.as_ref().filter(|zone| zone.has_beings()) else {
                     continue;
                 };
-                let [x, z] = [(x, number & 2 != 0), (z, number & 1 != 0)]
-                    .map(|(at, is_road)| at.saturating_add(if is_road { size } else { 0 }));
+                let [x, z] = [(x, number & 2 != 0, size[0]), (z, number & 1 != 0, size[1])]
+                    .map(|(at, is_road, size)| at.saturating_add(if is_road { size } else { 0 }));
                 let place = [x, z, i32::try_from(number).unwrap_or(0)];
                 let seed = place.iter().fold(self.seed, |seed, part| {
                     let mixed = seed ^ u64::from(part.cast_unsigned());

@@ -154,7 +154,7 @@ It comes like `soulplots:plot`, whose `all` stands for the clusters of the area 
 
 | Key | Value |
 |---|---|
-| `work` | `clear`, `delete`, `merge`, `unlink`, `release` (given up without clearing), `set`, `biome`, `copy`, `move`, `swap`, `paste`, `save`, `load`, `frame` (only the wall), `signs`, `ground` (the whole area; `plots` is empty) |
+| `work` | `clear`, `delete`, `merge`, `unlink`, `release` (given up without clearing), `set`, `biome`, `copy`, `move`, `swap`, `paste`, `save`, `load`, `note` (the ground of a single plot is written down for later), `frame` (only the wall), `signs`, `ground` (the whole area; `plots` is empty) |
 | `player` | who wanted it, or empty |
 | `area`, `world`, `plots` | where |
 | `to-area`, `to-world`, `to-plots` | only with `copy`, `move` and `swap`: the other place |

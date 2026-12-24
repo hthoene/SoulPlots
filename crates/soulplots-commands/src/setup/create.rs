@@ -245,7 +245,7 @@ fn between(
         let (low, high) = (one[axis].min(two[axis]), one[axis].max(two[axis]));
         // The road before the first plot begins a bit earlier.
         let offset = low.saturating_sub(grid.road() - grid.road() / 2);
-        (offset, high.saturating_sub(offset) / grid.cell() + 1)
+        (offset, high.saturating_sub(offset) / grid.cell()[axis] + 1)
     };
     let ((x, last_x), (z, last_z)) = (along(0), along(1));
     settings.road.offset = RoadOffset { x, z };

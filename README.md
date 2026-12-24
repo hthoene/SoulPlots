@@ -9,7 +9,7 @@ Plots for [Soulshale](https://soulshale.org) servers, as a native plugin written
 - **Schematics, ratings, comments, plot chat, prices** and plots that expire when their owners stay away.
 - **Nothing is protected by halves:** pistons, water, explosions, hoppers, mobs and players' edits with SoulEdit end at the edge of the plot.
 
-**State:** getting ready for the first release, 0.1.0; there is none yet. **Not there yet:** single plots from a selection. [The whole list](docs/from-plotsquared.md#not-there-yet)
+**State:** getting ready for the first release, 0.1.0; there is none yet. [What is not there yet](docs/from-plotsquared.md#not-there-yet)
 
 **Java plugins that need PlotSquared** do not find it with SoulPlots. More in [changing over from PlotSquared](docs/from-plotsquared.md).
 
@@ -38,7 +38,7 @@ After the first start `plugins/soulplots` holds `config.toml` and `worlds.toml`.
 6. **Allow something:** `/plot flag set use #buttons` opens buttons to everybody, `/plot flag set greeting Welcome!` greets. `/plot flag list` shows all flags.
 7. **Start over:** `/plot clear` puts the ground back, `/plot backup load 1` brings back what was there. Players are asked before and agree with `/plot confirm`; whoever has all permissions, as you now, is **not** asked.
 
-`/plot setup` makes further plot worlds without a restart, one question after the other, and `/plot area create world:town` puts plots into a part of an ordinary world.
+`/plot setup` makes further plot worlds without a restart, one question after the other, and `/plot area create world:town` puts plots into a part of an ordinary world. `/plot area single shop` makes one plot of what you have selected with SoulEdit and leaves what stands there.
 
 Players need permissions, too, such as `soulplots.plot.2` for two plots: [a set for players](docs/for-operators.md#a-set-for-players). `/plot help` lists what you can do.
 

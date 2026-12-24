@@ -141,6 +141,16 @@ pub fn place([x, z]: [i32; 2]) -> String {
     format!("{x}, {z}")
 }
 
+/// The name of an area that takes one there.
+pub fn click(name: &str) -> Message {
+    let explained = Message::new("setup.tp.help");
+    look::runs(
+        look::value(name),
+        format!("/plot area tp {name}"),
+        explained,
+    )
+}
+
 /// Makes the area and says so, off the tick: files are written, and a world has to come.
 pub fn make(name: String, settings: AreaSettings) -> Outcome<SoulPlots> {
     Outcome::later(move |caller: Asker<'_>| {
@@ -172,12 +182,7 @@ pub fn make(name: String, settings: AreaSettings) -> Outcome<SoulPlots> {
             })?;
             "setup.made-ground"
         };
-        let go = look::runs(
-            shown,
-            format!("/plot area tp {name}"),
-            Message::new("setup.tp.help"),
-        );
-        Ok(look::done(Message::new(key).arg(go)).into())
+        Ok(look::done(Message::new(key).arg(click(&name))).into())
     })
 }
 
@@ -186,12 +191,12 @@ pub fn refused(why: &WorkError) -> Message {
     Message::new(match why {
         WorkError::Busy(_) => "setup.busy",
         WorkError::Wild => "access.wild",
+        // Only of a single plot.
+        WorkError::Unsure => "ground.unnoted",
         // Those of plots cannot come up here.
-        WorkError::Closed
-        | WorkError::Change(_)
-        | WorkError::Merged
-        | WorkError::Unlike
-        | WorkError::Unsure => "access.closed",
+        WorkError::Closed | WorkError::Change(_) | WorkError::Merged | WorkError::Unlike => {
+            "access.closed"
+        }
     })
 }
 

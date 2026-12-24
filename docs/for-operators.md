@@ -126,6 +126,12 @@ flags = { pvp = true, use = "#buttons,#wooden_doors" }
 
 **Plots in a part of a world that exists:** `/plot area create world:town`, then go to two corners, or `selection` for what is selected with SoulEdit. Nothing outside of the area changes. With `terrain=all` the ground stays, and the plots are only borders in it; they cannot be cleared then.
 
+**One plot of something that stands already:** select a box with SoulEdit and type `/plot area single shop`. Everything in it stays, and nothing is built around it. Its lowest block is the height of the floor, and the plot goes from the bottom of the world to its top.
+
+- **The ground it had is written into `originals/` first** and comes back with `clear`, `delete` and `/plot area regen`. Until that is done, a moment for most plots, nothing of this is possible.
+- **Without that file** the plot is protected as before, but nobody can clear it or give it up, and the console says so after each start. Put the file back from a backup and type `/plot reload`, or let the ground count as it is now with `/plot import agree world:shop`.
+- `single-plots.max-size` in `config.toml` (1000) limits the length of each side.
+
 - **What shapes the ground cannot change any more once the world exists,** or new chunks would not fit the old ones: `plot`, `wall`, `road` and the heights of generation. SoulPlots therefore writes these values into the section at the start. Decide on size and roads before anybody builds.
 - **Everything else can change at any time:** game mode, flags for all plots (`flags`) or for the road (`road.flags`), mobs, prices, plot chat, border.
 - **Creative is the default** in plot worlds. Players get back their own game mode when they leave, also after a crash.
@@ -153,6 +159,7 @@ Everything is in `plugins/soulplots/`:
 | `plots.log` | all plots with members, flags, ratings, comments, and works that are still to do | never |
 | `copies/` | `plots.log` as it was at the beginning of a day | the oldest after `storage.daily-copies` (7) of them |
 | `backups/` | the ground of plots | more than `backup.backup-limit` (3) for a plot, and older than `backup.most-days` (0: never) |
+| `originals/` | the ground single plots had before they were plots | when an area with the same name is made after its section was taken away |
 | `works/`, `temp/` | what running works need | with the work |
 | `players/` | switches of `/plot toggle`, granted plots, which comments somebody has read | never |
 | `modes/` | the game mode players had before a plot changed it | when they have it back |

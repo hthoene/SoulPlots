@@ -18,6 +18,8 @@ pub struct Rules {
     pub roads: Defaults,
     /// `generator.terrain`: whose ground the plots stand on.
     pub terrain: Terrain,
+    /// `plot.height` of a single plot: there one arrives at it, not on the highest block.
+    pub floor: Option<i32>,
     /// `world.min_height` and `world.max_height`: where players may build, both included.
     pub heights: [i32; 2],
     /// The lowest layer if it is bedrock (`plot.bedrock`), which nobody breaks.
@@ -66,6 +68,8 @@ pub enum Terrain {
     None,
     /// The world's. Plots are only borders in it, and nothing brings back what was there.
     All,
+    /// The world's as well, but what was there is [in a file](crate::original::Originals).
+    Kept,
 }
 
 /// Chat that stays in the plot.
@@ -96,6 +100,7 @@ impl Default for Rules {
             flags: Defaults::default(),
             roads: Defaults::default(),
             terrain: Terrain::None,
+            floor: None,
             heights: [-63, 320],
             bedrock: Some(-64),
             done_restricts_building: false,

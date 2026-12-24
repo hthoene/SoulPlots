@@ -2,6 +2,7 @@
 //! has to be.
 
 mod schematics;
+mod single;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -26,9 +27,10 @@ use super::*;
 use crate::blank::{Base, Blank, tables};
 use crate::flag::{self, Reading, Value};
 use crate::grid::{Grid, Limits, Plan, PlotId, Side};
+use crate::original::Originals;
 use crate::plot::Plot;
 use crate::set::Plots;
-use crate::settings::AreaSettings;
+use crate::settings::{AreaKind, AreaSettings};
 use crate::view::{Area, AreaNo, Rules, Terrain, View, WorkNo};
 
 /// Heights of the world in sections, and of its floor.
@@ -134,6 +136,34 @@ impl Ground {
         ground
     }
 
+    /// A single plot of these sides in such a world, with things of the world on it. Its ground is
+    /// not written down yet.
+    fn single(sides: [u32; 2], random: &mut Rng) -> Self {
+        let mut ground = Self::new(sides[0].max(sides[1]), 0);
+        let around = ground.state("andesite");
+        ground.each_of(|world, at| world.set_state(at, around));
+        ground.settings.generator.r#type = AreaKind::Single;
+        ground.settings.road.width = 0;
+        let offset = &mut ground.settings.road.offset;
+        (offset.x, offset.z) = (-5, -5);
+        [ground.settings.plot.size, ground.settings.plot.depth] = sides;
+        let blank = Blank::new("w:a", &ground.settings, &ground.tables).unwrap();
+        ground.view.remove(ground.area);
+        let mut area = Area::new("w:a", "w", Plots::new(*blank.grid()));
+        area.follow(&Arc::new(Rules {
+            terrain: Terrain::Kept,
+            ..Rules::default()
+        }));
+        ground.area = ground.view.insert(area).unwrap();
+        ground.blank = Arc::new(blank);
+        ground.furnish(id(1, 1), random);
+        ground
+    }
+
+    fn originals(&self) -> Originals {
+        Originals::of(&self.folder)
+    }
+
     fn each_of(&mut self, mut change: impl FnMut(&mut SimWorld, BlockPos)) {
         let mut all = Vec::new();
         self.each(|at| all.push(at));
@@ -178,6 +208,9 @@ impl Ground {
             continues_walls: true,
             sign: &sign,
             schematic: self.schematic.clone(),
+            original: Kept::open(&self.originals().path("w:a"), &self.tables)
+                .ok()
+                .map(|kept| (Arc::new(kept), 77)),
         })
     }
 
@@ -1354,6 +1387,7 @@ fn what_unlinking_destroys_is_counted() {
             tables: &ground.tables,
             continues_walls: true,
             schematic: None,
+            original: None,
             sign: &|_| SignText::default(),
         };
         let plot = place.plots.at(id(0, 0)).unwrap();

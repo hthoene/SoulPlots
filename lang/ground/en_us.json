@@ -24,6 +24,7 @@
   "soulplots.ground.set.forbidden": "One of these blocks cannot be used on plots, from here on: %s.",
   "soulplots.ground.set.help": "Gives a part of a plot other blocks.",
   "soulplots.ground.set.no-blocks": "These are no blocks from here on: %s. Possible are for example stone, stone,andesite and stone:50,andesite:30.",
+  "soulplots.ground.set.no-wall": "The plots here have no wall around them.",
   "soulplots.ground.setbiome.all": "Biomes: %s",
   "soulplots.ground.setbiome.begun": "Plot %s is getting the biome %s.",
   "soulplots.ground.setbiome.help": "Gives a plot another biome. Without one, all biomes are listed.",
@@ -32,5 +33,6 @@
   "soulplots.ground.swap.help": "Swaps two plots with everything that belongs to them.",
   "soulplots.ground.swap.same": "These are the same plot.",
   "soulplots.ground.unlike": "Plots of these two areas differ in size, road or height, so none of them fits into the other area.",
+  "soulplots.ground.unnoted": "The ground this plot had before is not written down yet, so it cannot be put back. Please try again in a moment. If that does not help, an admin finds the reason in the console.",
   "soulplots.ground.unsure": "Area %s was taken over from another plugin, and its ground is not known to be the one of its settings. Until an admin has looked at it, nothing puts untouched ground back there."
 }

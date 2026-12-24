@@ -164,13 +164,13 @@ impl Store {
             let is_open = self.is_read() && area.is_sound && area.grid.is_some();
             if let Some((number, _)) = next.find(&area.name) {
                 if let Some(known) = next.area_mut(number) {
-                    known.rules = Arc::clone(&area.rules);
+                    known.follow(&area.rules);
                     known.is_open = is_open;
                 }
             } else if let Some(grid) = area.grid.or_else(any_grid) {
                 let (name, world) = (Arc::clone(&area.name), Arc::clone(&area.world));
                 let mut new = Area::new(name, world, Plots::new(grid));
-                new.rules = Arc::clone(&area.rules);
+                new.follow(&area.rules);
                 new.is_open = is_open;
                 // The name is free.
                 let _ = next.insert(new);

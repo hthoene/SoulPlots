@@ -168,15 +168,7 @@ impl Backups {
     }
 
     fn folder(&self, area: &str, id: PlotId) -> PathBuf {
-        let mut name = String::new();
-        for letter in area.chars() {
-            if letter.is_ascii_alphanumeric() || ("_-. ".contains(letter) && !name.is_empty()) {
-                name.push(letter);
-            } else {
-                // Not every system takes every name. Nothing can go wrong while writing to a text.
-                let _ = write!(name, "%{:x}", u32::from(letter));
-            }
-        }
+        let name = folder_name(area);
         self.0.join(name).join(format!("{}_{}", id.x, id.z))
     }
 
@@ -258,6 +250,20 @@ impl Backups {
         }
         Ok(())
     }
+}
+
+/// The name of an area as one for a file. Not every system takes every name.
+pub(crate) fn folder_name(area: &str) -> String {
+    let mut name = String::new();
+    for letter in area.chars() {
+        if letter.is_ascii_alphanumeric() || ("_-. ".contains(letter) && !name.is_empty()) {
+            name.push(letter);
+        } else {
+            // Nothing can go wrong while writing to a text.
+            let _ = write!(name, "%{:x}", u32::from(letter));
+        }
+    }
+    name
 }
 
 /// The backups in a folder, the newest first.

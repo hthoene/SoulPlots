@@ -48,12 +48,13 @@ const MODES: Choice<Option<GameMode>> = Choice(&[
 const FLAGS: Table<FlagText> = Table(FlagText, 200);
 
 /// What shapes the ground. A world that exists keeps these values, whatever the files say later.
-const GROUND: [&str; 21] = [
+const GROUND: [&str; 22] = [
     "generator.type",
     "generator.terrain",
     "generator.min",
     "generator.max",
     "plot.size",
+    "plot.depth",
     "plot.height",
     "plot.filling",
     "plot.floor",
@@ -73,6 +74,8 @@ const GROUND: [&str; 21] = [
 ];
 /// Those of [`GROUND`] that mean something only for areas inside of another world.
 const LIMITS: [&str; 2] = ["generator.min", "generator.max"];
+/// The one that means something only for a single plot.
+const DEPTH: &str = "plot.depth";
 /// All other settings and tables of an area. They can change at any time, and a mistake in one
 /// does no harm to the ground. Any other key may be a mistyped one of the ground.
 const RULES: [&str; 20] = [
@@ -131,8 +134,9 @@ settings! {
     #[underscores]
     pub struct Generation {
         /// "normal" for a world of its own, which has the name of the area. "partial" for some plots in
-        /// a world that is there already; such an area is called [worlds."world:name"].
-        r#type: AreaKind = AreaKind::Normal => AreaKind::RULE,
+        /// a world that is there already; such an area is called [worlds."world:name"]. "single" for one plot
+        /// in such a world, which /plot area single makes; the ground it had is kept in a file.
+        r#type: AreaKind = AreaKind::Normal => AreaKind::ALL,
         /// "none": the ground is what the settings below say. "all": it stays as the world has it, and
         /// the plots are only borders in it. Only for "partial".
         terrain: Terrain = Terrain::None => TERRAIN,
@@ -151,6 +155,9 @@ settings! {
     pub struct PlotGround {
         /// Blocks along each side of a plot.
         size: u32 = 42 => Whole(1, MAX_SIZE),
+        /// Blocks along the sides from north to south, if there are not as many. 0: there are. Only for
+        /// "single", whose north-west corner is road.offset.
+        depth: u32 = 0 => Whole(0, MAX_SIZE),
         /// The height of the floor.
         height: i32 = 62 => HEIGHT,
         /// The blocks below the floor.
@@ -330,16 +337,24 @@ pub enum AreaKind {
     Normal,
     /// Some plots in it.
     Partial,
+    /// One plot in it, with the ground that was there.
+    Single,
 }
 
 impl AreaKind {
-    /// With the original's number for each.
+    /// Those one can choose, with the original's number for each.
     pub const NAMES: Names<Self> = Names(&[
         ("normal", Some(Self::Normal)),
         ("augmented", None),
         ("partial", Some(Self::Partial)),
     ]);
-    const RULE: Names<Self> = Self::NAMES;
+    /// All of them. A single plot has a command of its own.
+    pub const ALL: Names<Self> = Names(&[
+        ("normal", Some(Self::Normal)),
+        ("augmented", None),
+        ("partial", Some(Self::Partial)),
+        ("single", Some(Self::Single)),
+    ]);
 }
 
 /// The original's names for the [`Terrain`] of an area, each at the place of its number.
@@ -459,12 +474,17 @@ impl Rule for FlagText {
 impl AreaSettings {
     /// Whether it is some plots in a world that is there without it.
     pub fn is_partial(&self) -> bool {
-        self.generator.r#type == AreaKind::Partial
+        self.generator.r#type != AreaKind::Normal
+    }
+
+    /// Whether it is one plot whose ground was there before it.
+    pub fn is_single(&self) -> bool {
+        self.generator.r#type == AreaKind::Single
     }
 
     /// Whether the ground is the world's own.
     pub fn is_wild(&self) -> bool {
-        self.generator.terrain == Terrain::All
+        !self.is_single() && self.generator.terrain == Terrain::All
     }
 
     /// The name of the world an area with this name lies in.
@@ -547,8 +567,18 @@ impl AreaSettings {
     /// Where the cells lie, or why there is no such grid.
     pub fn grid(&self) -> Result<Grid, GridError> {
         let Generation { min, max, .. } = self.generator;
-        let limits = self.is_partial().then_some(Limits { min, max });
         let RoadOffset { x, z } = self.road.offset;
+        if self.is_single() {
+            let PlotGround { size, depth, .. } = self.plot;
+            let sides = [size, if depth == 0 { size } else { depth }];
+            let only = PlotId::new(1, 1);
+            let limits = Limits {
+                min: only,
+                max: only,
+            };
+            return Grid::of_sides([x, z], sides, 0, Some(limits));
+        }
+        let limits = self.is_partial().then_some(Limits { min, max });
         Grid::at([x, z], self.plot.size, self.road.width, limits)
     }
 
@@ -590,7 +620,12 @@ impl AreaSettings {
                 flags,
                 roads,
                 heights: [world.min_height, world.max_height],
-                terrain: self.generator.terrain,
+                terrain: if self.is_single() {
+                    Terrain::Kept
+                } else {
+                    self.generator.terrain
+                },
+                floor: self.is_single().then_some(self.plot.height),
                 bedrock: (self.plot.bedrock && !self.is_wild()).then_some(world.min_gen_height),
                 done_restricts_building: common.done_restricts_building,
                 origins: Origins::of(&origins),
@@ -905,10 +940,13 @@ impl Areas {
     }
 
     fn pin_ground(&mut self, name: &str) {
-        let is_partial = self.get(name).is_some_and(AreaSettings::is_partial);
+        let is = |what: fn(&AreaSettings) -> bool| self.get(name).is_some_and(what);
+        let is_partial = is(|area| area.is_partial() && !area.is_single());
+        let is_single = is(AreaSettings::is_single);
         let keys = GROUND.into_iter();
         let keys: Vec<_> = keys
             .filter(|key| is_partial || !LIMITS.contains(key))
+            .filter(|key| is_single || *key != DEPTH)
             .collect();
         self.file.worlds.pin(name, &keys);
     }
@@ -1138,8 +1176,32 @@ mod tests {
             assert!(area.with(key, typed).is_err(), "{key} = {typed}");
         }
         assert_eq!(AreaKind::NAMES.parse_numbered("2"), Ok(AreaKind::Partial));
+        assert!(AreaKind::NAMES.parse("single").is_err());
         assert_eq!(TERRAIN.parse_numbered("3"), Ok(Terrain::All));
         assert!(TERRAIN.parse_numbered("1").is_err());
+    }
+
+    #[test]
+    fn a_single_plot_has_two_sides_and_all_of_them_in_the_file() {
+        let folder = folder("areas-single");
+        let mut areas = Areas::load(&folder, &AreaSettings::default(), &[]);
+        let problems = areas.set_up(&folder, "world:shop", |area| {
+            area.generator.r#type = AreaKind::Single;
+            (area.plot.size, area.plot.depth, area.plot.height) = (30, 12, 70);
+            (area.road.offset.x, area.road.offset.z) = (-3, 100);
+        });
+        assert_eq!(problems, []);
+        let areas = Areas::load(&folder, &AreaSettings::default(), &[]);
+        assert!(areas.problems().is_empty(), "{:?}", areas.problems());
+        let area = areas.get("world:shop").unwrap();
+        // The width of roads is one of the defaults, but nothing is around it.
+        assert!(area.is_single() && area.road.width > 0);
+        let all = area.extent().unwrap();
+        assert_eq!((all.min, all.max), ([-3, 100], [26, 111]));
+        let written = fs::read_to_string(folder.join(FILE)).unwrap();
+        assert!(written.contains("type = \"single\""), "{written}");
+        assert!(written.contains("depth = 12"), "{written}");
+        assert!(!written.contains("max = \"1;1\""), "{written}");
     }
 
     #[test]

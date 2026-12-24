@@ -171,8 +171,8 @@ fn show(
         Part::Owner => line("find.info.owner", owners(caller, plot)),
         Part::Biome => None,
         Part::Size => {
-            let size = area.plots.grid().size();
-            let each = Message::new("find.info.each").arg(size).arg(size);
+            let [x, z] = area.plots.grid().size();
+            let each = Message::new("find.info.each").arg(x).arg(z);
             let lots = plot.lots().len();
             let size = if lots > 1 {
                 Message::new("find.info.merged").arg(lots).arg(each)

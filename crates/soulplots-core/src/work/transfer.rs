@@ -77,7 +77,7 @@ impl View {
     /// Whether the ground of plots fits into another area.
     fn check_alike(&self, one: AreaNo, two: AreaNo) -> Result<(), WorkError> {
         let grid = |area| self.area(area).map(|area| *area.plots.grid());
-        let sizes = |area| grid(area).map(|grid| [grid.size(), grid.road()]);
+        let sizes = |area| grid(area).map(|grid| (grid.size(), grid.road()));
         if one == two || sizes(one) == sizes(two) {
             Ok(())
         } else {
