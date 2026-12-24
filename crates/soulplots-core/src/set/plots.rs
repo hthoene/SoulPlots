@@ -6,7 +6,7 @@ use super::free::{KNOWN, Taken};
 use super::index::{self, Index};
 use super::tree::Tree;
 use crate::flag::FlagSet;
-use crate::grid::{Grid, Joins, PlotId, nth, runs};
+use crate::grid::{Grid, Joins, Limits, PlotId, nth, runs};
 use crate::plot::Plot;
 
 /// The number of a plot in its [`Plots`], until the server stops. It stays the same when the plot
@@ -142,7 +142,12 @@ impl Plots {
     /// The ids nobody owns, in the order of `/plot auto`. The first one is found quickly however
     /// many are taken; whether work still runs there, [`Locks`](crate::view::Locks) say.
     pub fn free(&self) -> impl Iterator<Item = PlotId> {
-        let places = runs(*self.grid.limits()).flat_map(move |run| {
+        self.free_within(*self.grid.limits())
+    }
+
+    /// The same for ids between others, which have to be some of the area's.
+    pub fn free_within(&self, limits: Limits) -> impl Iterator<Item = PlotId> {
+        let places = runs(limits).flat_map(move |run| {
             let (known, far) = (run.start..run.end.min(KNOWN), run.start.max(KNOWN)..run.end);
             let mut from = known.start;
             let known = std::iter::from_fn(move || {

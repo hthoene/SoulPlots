@@ -19,6 +19,7 @@ impl Why {
             Self::Denied(_) => Message::new("refused.denied"),
             Self::Done(_) => Message::new("refused.done"),
             Self::Flag(flag) => Message::new("refused.flag").arg(value(flag.name())),
+            Self::Full(flag) => Message::new("refused.full").arg(value(flag.name())),
             Self::Area => Message::new("refused.area"),
             Self::Height => Message::new("refused.height"),
             Self::Bedrock => Message::new("refused.bedrock"),

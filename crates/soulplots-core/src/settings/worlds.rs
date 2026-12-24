@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
+use std::sync::Arc;
 
 use soulkit::config::{self, Id, Named, Rule, Section as _, Switch, Table, Text, Whole};
 use soulkit::files::{self, Problem};
@@ -11,6 +12,7 @@ use soulkit::message::{Message, Tone};
 use soulkit::settings;
 use soulkit_protect::Origin;
 
+use super::social::AreaEconomy;
 use crate::flag::{Defaults, Flag, Flags, Reading, Value, Wrong};
 use crate::grid::{Grid, MAX_SIZE};
 use crate::store::Planned;
@@ -51,13 +53,14 @@ const GROUND: [&str; 15] = [
 ];
 /// All other settings and tables of an area. They can change at any time, and a mistake in one
 /// does no harm to the ground. Any other key may be a mistyped one of the ground.
-const RULES: [&str; 13] = [
+const RULES: [&str; 14] = [
     "natural_mob_spawning",
     "mob_spawner_spawning",
     "misc_spawn_unowned",
     "flags",
     "home",
     "event",
+    "economy",
     "strict",
     "plot.create_signs",
     "plot.sign_material",
@@ -87,6 +90,7 @@ settings! {
         world: WorldGround,
         home: HomeSettings,
         event: Events,
+        economy: AreaEconomy,
         strict: StrictSettings,
     }
 }
@@ -323,6 +327,7 @@ impl AreaSettings {
                 },
                 home: self.home.default,
                 guest_home: self.home.nonmembers,
+                prices: self.economy.prices().map(Arc::new),
             })
         } else {
             Err(wrong)

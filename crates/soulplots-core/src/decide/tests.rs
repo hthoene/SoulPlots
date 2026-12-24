@@ -395,7 +395,12 @@ fn some_things_nobody_may() {
 fn nothing_reaches_over_the_edge_of_a_plot() {
     for (road, inside, outside) in [(4, 11, 12), (1, 10, 11), (0, 9, 10)] {
         let mut town = Town::new(road);
-        for flag in [flag::EXPLOSION, flag::MOB_PLACE, flag::PVE] {
+        for flag in [
+            flag::EXPLOSION,
+            flag::MOB_PLACE,
+            flag::PVE,
+            flag::BLOCK_BURN,
+        ] {
             town.flag(flag, "true");
         }
         for action in [
@@ -408,6 +413,12 @@ fn nothing_reaches_over_the_edge_of_a_plot() {
             Action::GrowTree,
             Action::RollVehicle,
             Action::SoakUp,
+            Action::HardenLava,
+            Action::GrowRock,
+            Action::SpreadGrass,
+            Action::SpreadMushroom,
+            Action::SpreadSculk,
+            Action::Burn,
         ] {
             assert_eq!(
                 town.act(action, inside - 1, &[inside]),

@@ -19,7 +19,7 @@ use soulkit::uuid;
 use super::Fault;
 use crate::flag::{Flag, Reading, Unread, Value};
 use crate::grid::{PlotId, Side, Sides};
-use crate::plot::{Comment, Home, Inbox, Lot, Members, Plot, Rating, Role};
+use crate::plot::{Comment, Home, Inbox, Lot, MAX_COMMENTS, Members, Plot, Rating, Role};
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Record<'a> {
@@ -203,17 +203,20 @@ pub(super) fn read(id: PlotId, json: &str, reading: &Reading<'_>) -> Result<Plot
                 })
                 .collect();
             for one in record.comments {
-                more.comment(Comment {
-                    inbox: match one.to {
-                        InboxName::Owner => Inbox::Owner,
-                        InboxName::Public => Inbox::Public,
-                        InboxName::Report => Inbox::Report,
+                more.comment(
+                    Comment {
+                        inbox: match one.to {
+                            InboxName::Owner => Inbox::Owner,
+                            InboxName::Public => Inbox::Public,
+                            InboxName::Report => Inbox::Report,
+                        },
+                        player: one.player.map(|player| player.0),
+                        name: Arc::from(one.name.0),
+                        at_ms: one.at,
+                        text: Arc::from(one.text.0),
                     },
-                    player: one.player.map(|player| player.0),
-                    name: Arc::from(one.name.0),
-                    at_ms: one.at,
-                    text: Arc::from(one.text.0),
-                });
+                    MAX_COMMENTS,
+                );
             }
         });
     }
@@ -454,13 +457,16 @@ mod tests {
                 points: [8, 3].into(),
             });
             for (inbox, player) in [(Inbox::Owner, None), (Inbox::Report, Some(4))] {
-                more.comment(Comment {
-                    inbox,
-                    player,
-                    name: "Kim".into(),
-                    at_ms: 5,
-                    text: "Hi".into(),
-                });
+                more.comment(
+                    Comment {
+                        inbox,
+                        player,
+                        name: "Kim".into(),
+                        at_ms: 5,
+                        text: "Hi".into(),
+                    },
+                    MAX_COMMENTS,
+                );
             }
         });
         plot

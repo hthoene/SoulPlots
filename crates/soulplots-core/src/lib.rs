@@ -3,10 +3,13 @@
 #![forbid(unsafe_code)]
 
 pub mod blank;
+pub mod caps;
 pub mod decide;
 pub mod flag;
 pub mod grid;
+pub mod money;
 pub mod plot;
+pub mod profile;
 pub mod rule;
 pub mod set;
 pub mod settings;

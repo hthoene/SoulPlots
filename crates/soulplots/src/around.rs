@@ -5,15 +5,26 @@ use std::sync::Arc;
 
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
-use soulkit_server::sdk::{self, Key, OfflinePlayer, Owner, Player, Uuid, World, scheduler};
-use soulkit_server::{Reply, worlds};
+use soulkit_protect::catalog::Catalog;
+use soulkit_server::sdk::{
+    self, Key, OfflinePlayer, Owner, Player, PlayerView, Uuid, Vec3, World, scheduler,
+};
+use soulkit_server::{PlayerData, Reply, worlds};
 use soulplots_commands::access::Spot;
-use soulplots_commands::{BiomeAnswer, Edit, Renewed, Saved, Server};
+use soulplots_commands::{
+    Bank, BeingsAnswer, BiomeAnswer, Change, Edit, Renewed, Saved, Server, Stand,
+};
 use soulplots_core::flag::StateTable;
-use soulplots_core::view::WorldKey;
+use soulplots_core::grid::Plan;
+use soulplots_core::profile::Profile;
+use soulplots_core::set::Place;
+use soulplots_core::view::{Here, View, WorldKey};
 use soulplots_core::work::Tables;
 
 use crate::areas::Areas;
+use crate::bank::Till;
+use crate::borders::Borders;
+use crate::handler::caps;
 use crate::rights::key;
 use crate::{files, nodes};
 
@@ -21,6 +32,9 @@ use crate::{files, nodes};
 #[derive(Clone)]
 pub struct Around {
     pub areas: Areas,
+    pub players: PlayerData<Profile>,
+    pub till: Arc<Till>,
+    pub borders: Borders,
     /// Whether operators have all permissions by themselves.
     pub op_permissions: bool,
 }
@@ -49,6 +63,52 @@ impl Server for Around {
     fn position(&self, player: u128) -> Option<(WorldKey, BlockPos)> {
         let at = Player::new(Uuid::from_u128(player)).position().ok()?;
         Some((key(at.world), worlds::block(at.pos)))
+    }
+
+    fn stand(&self, player: u128) -> Option<Stand> {
+        let place = Player::new(Uuid::from_u128(player)).position().ok()?;
+        let Vec3 { x, y, z } = place.pos;
+        Some(Stand {
+            world: key(place.world),
+            at: [x, y, z],
+            yaw: place.yaw,
+            pitch: place.pitch,
+        })
+    }
+
+    fn is_hidden(&self, player: u128) -> bool {
+        let hidden = PlayerView::hidden_by_default();
+        hidden.is_ok_and(|hidden| hidden.iter().any(|one| one.to_u128() == player))
+    }
+
+    fn knows_name(&self, name: &str) -> bool {
+        OfflinePlayer::find(name).is_ok()
+    }
+
+    fn profile(&self, player: u128) -> Option<Arc<Profile>> {
+        self.players.get(player)
+    }
+
+    fn change_profile(&self, player: u128, change: Change<'_>) -> bool {
+        self.players.change(player, change).is_some()
+    }
+
+    fn any_profile(&self, player: u128) -> Option<Arc<Profile>> {
+        let profile = self.players.get_any(player);
+        profile.inspect_err(|e| sdk::error!("{e}")).ok()
+    }
+
+    fn change_any_profile(&self, player: u128, change: Change<'_>) -> bool {
+        let changed = self.players.change_any(player, change);
+        changed.inspect_err(|e| sdk::error!("{e}")).is_ok()
+    }
+
+    fn bank(&self) -> Option<&dyn Bank> {
+        self.till.bank()
+    }
+
+    fn border(&self, world: WorldKey) -> Option<Plan> {
+        self.borders.get(world)
     }
 
     fn last_seen(&self, player: u128) -> Option<i64> {
@@ -96,6 +156,38 @@ impl Server for Around {
     fn reload(&self) -> Renewed {
         self.areas.reload()
     }
+}
+
+/// Counts the beings in the loaded chunks of a plot and answers with that.
+pub fn tell_beings(
+    (view, catalog): (Arc<View>, Arc<Catalog>),
+    spot: Spot,
+    answer: BeingsAnswer,
+    reply: Reply,
+) -> sdk::Result<()> {
+    let place = view.area(spot.area).and_then(|area| {
+        let here = Here {
+            area: spot.area,
+            place: Place::Plot(area.plots.at(spot.id)?),
+        };
+        let min = area.plots.grid().whole_cell(spot.id).min;
+        let world = World::find(&area.world).ok()?;
+        Some((
+            world.0,
+            here,
+            worlds::sdk_block(BlockPos::new(min[0], 0, min[1])),
+        ))
+    });
+    let Some((world, here, at)) = place else {
+        reply.send(answer(None));
+        return Ok(());
+    };
+    scheduler::run_on(Owner::of_block(world, at), 0, move |ctx| {
+        let beings = caps::count(&catalog, &view, ctx, (world, here), Uuid::NIL);
+        reply.send(answer(Some(beings.0)));
+        Ok(())
+    })?;
+    Ok(())
 }
 
 /// Answers with the biome of a block, if its chunk is loaded anyway.

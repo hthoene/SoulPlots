@@ -29,17 +29,20 @@
 //! | File | For |
 //! |---|---|
 //! | `areas` | [`View`], [`Area`]: which areas there are, and in which loaded worlds |
+//! | `acting` | [`Acting`]: what holds for machines and mobs everywhere, and what is on at a place |
 //! | `rules` | [`Rules`] of an area |
 //! | `arrival` | [`Arrival`]: where visitors arrive at its plots |
 //! | `locks` | [`Locks`]: where work runs |
 //! | `needs` | [`Needs`]: what the areas want to hear of |
 
+mod acting;
 mod areas;
 mod arrival;
 mod locks;
 mod needs;
 mod rules;
 
+pub use acting::Acting;
 pub use areas::{Area, AreaNo, Here, NameTaken, View, WorldKey};
 pub use arrival::Arrival;
 pub use locks::{Locked, Locks, WorkNo};

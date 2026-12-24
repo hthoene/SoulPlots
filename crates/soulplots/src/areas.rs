@@ -75,6 +75,7 @@ impl Areas {
     /// Reads the plots, and finds the areas of all worlds that are loaded. Belongs into `enable`.
     pub fn enable(&self) -> Result<()> {
         self.files.enable(&*self.handlers);
+        self.follow_settings();
         for world in World::all()? {
             self.loaded(world.0);
         }
@@ -84,11 +85,21 @@ impl Areas {
     /// Reads settings and areas again; see [`Files::reload`].
     pub fn reload(&self) -> Renewed {
         let renewed = self.files.reload(&*self.handlers);
+        self.follow_settings();
         if let Some(works) = self.works.get() {
             // Those of areas that were closed can go on.
             works.look();
         }
         renewed
+    }
+
+    /// What the handlers ask of the settings.
+    fn follow_settings(&self) {
+        let acting = self.files.settings().acting();
+        let _: std::result::Result<(), Closed> = self.change(|view| {
+            view.acting = acting;
+            Ok(())
+        });
     }
 
     /// Adds an area with the default settings; see [`Files::set_up`].

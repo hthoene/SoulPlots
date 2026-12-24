@@ -1,32 +1,153 @@
-//! `/plot auto`: takes the next plot nobody owns.
+//! `/plot auto`: takes the next plot nobody owns, or a square of them.
 
+use soulkit::arguments;
+use soulkit::command::kind::Kind;
+use soulkit::command::{Caller, Fault, Offers, Optional};
 use soulkit::message::Message;
+use soulplots_core::grid::{Limits, PlotId, Side};
+use soulplots_core::plot::Plot;
+use soulplots_core::view::{Area, AreaNo, View};
 
-use super::{Allowed, done};
+use super::allowed::{self, Wish};
+use super::done;
 use crate::access::{self, Spot};
-use crate::{Command, PLOT, kind};
+use crate::{Asker, Command, PLOT, SoulPlots, begin, kind, look};
 
-pub const COMMAND: Command = Command::new(&["auto", "a"], "soulplots.auto", |_, call| {
+/// Claims several at once.
+const MEGA: &str = "soulplots.auto.mega";
+/// Behind it stands how many plots a merged one can have.
+const MERGE: &str = "soulplots.merge";
+/// How many free places are tried for a square before the answer is that there is none.
+const TRIED: usize = 100_000;
+
+/// How many plots in x and z.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Size([u32; 2]);
+
+/// The type of a [`Size`]: `2,2`.
+#[derive(Debug)]
+struct OneSize;
+
+impl Kind<SoulPlots> for OneSize {
+    type Value = Size;
+
+    fn parse(&self, text: &str, _: &dyn Caller<SoulPlots>) -> Result<Size, Fault> {
+        let number = |text: &str| text.parse().ok().filter(|&number| number > 0);
+        let sides = text.split_once(',');
+        let sides = sides.and_then(|(x, z)| Some(Size([number(x)?, number(z)?])));
+        sides.ok_or_else(|| Fault::all(text, Message::new("claim.not-size")))
+    }
+
+    fn suggest(&self, caller: &dyn Caller<SoulPlots>, offers: &mut Offers<'_>) {
+        if access::may(caller, MEGA) {
+            offers.add("2,2");
+        }
+    }
+
+    fn explain(&self) -> Message {
+        Message::new("claim.kind.size")
+    }
+}
+
+arguments! {
+    struct Input for SoulPlots {
+        size: Option<Size> = Optional(OneSize),
+    }
+}
+
+pub const COMMAND: Command = Command::new(&["auto", "a"], "soulplots.auto", |given, call| {
+    let size = Input::read(given)?.size.unwrap_or(Size([1, 1]));
     let caller = call.caller();
     let player = call.player()?;
     let area = access::area_here(caller)
         .ok_or_else(|| Message::new("claim.which-area").arg(kind::area_names(caller)))?;
+    let count = check(caller, size)?;
+    let limits = allowed::within_border(caller, area)?;
     let seen = call.own();
-    let allowed = Allowed::new(caller, player);
-    // Two players at the same moment change the state one after the other, so each one finds
-    // another plot.
-    let spot = seen.change(|view| {
-        let found = view.area(area).ok_or_else(access::no_area)?;
-        access::is_open(found)?;
-        let is_at_rest = |id: &_| found.locks.by(*id).is_none();
-        let id = found.plots.free().find(is_at_rest);
-        let id = id.ok_or_else(|| Message::new("claim.none-left"))?;
-        let spot = Spot { area, id };
-        allowed.insert(view, spot)?;
-        Ok(spot)
-    })?;
-    done(caller, player, spot, seen.settings.teleport.on_auto)
+    let now_ms = seen.server.now_ms();
+    let wish = Wish {
+        player,
+        area,
+        plot: None,
+        count,
+        seller: None,
+        command: "auto",
+    };
+    let is_taken_there = seen.settings.teleport.on_auto;
+    allowed::obtain(
+        caller,
+        wish,
+        // Two players at the same moment change the state one after the other, so each one finds
+        // another plot.
+        move |view| claim(view, area, size, limits, (player, now_ms)),
+        move |caller, spot, more| done(caller, player, spot, is_taken_there, more),
+    )
 })
 .within(&PLOT)
+.takes(Input::PARAMS)
 .player()
 .text("claim.auto");
+
+/// How many plots a size has, if the sender may have as many at once.
+fn check(caller: Asker<'_>, Size([x, z]): Size) -> Result<usize, Message> {
+    let count = x.saturating_mul(z);
+    if count == 1 {
+        return Ok(1);
+    }
+    access::needs(caller, MEGA)?;
+    let most = caller.own().settings.claim.max_auto_area;
+    if count > most {
+        return Err(Message::new("claim.too-large").arg(look::value(most)));
+    }
+    let count = usize::try_from(count).unwrap_or(usize::MAX);
+    if access::limit(caller, MERGE).is_some_and(|most| count > most) {
+        let needed = access::missing(&format!("{MERGE}.{count}"));
+        let why = Message::new("access.no-permission");
+        return Err(Message::join([why, Message::text(" "), needed]));
+    }
+    Ok(count)
+}
+
+/// Claims the next free place that is large enough, and joins its plots.
+fn claim(
+    view: &mut View,
+    area: AreaNo,
+    size: Size,
+    limits: Limits,
+    (player, now_ms): (u128, i64),
+) -> Result<Spot, Message> {
+    let found = view.area(area).ok_or_else(access::no_area)?;
+    access::is_open(found)?;
+    let is_free = |id: &PlotId| ids(*id, size).all(|id| limits.has(id) && is_free(found, id));
+    let mut places = found.plots.free_within(limits).take(TRIED);
+    let id = places.find(is_free);
+    drop(places);
+    let id = id.ok_or_else(|| Message::new("claim.none-left"))?;
+    for id in ids(id, size) {
+        let plot = Plot::new(id, player, now_ms);
+        allowed::insert(view, Spot { area, id }, plot, Some(player))?;
+    }
+    let spot = Spot { area, id };
+    let end = |id: PlotId, side: Side| {
+        let Size([x, z]) = size;
+        let next = id.next(side);
+        next.x.abs_diff(spot.id.x) < x && next.z.abs_diff(spot.id.z) < z
+    };
+    let joins = ids(id, size).flat_map(|id| [(id, Side::East), (id, Side::South)]);
+    let joins: Vec<_> = joins.filter(|(id, side)| end(*id, *side)).collect();
+    if !joins.is_empty() {
+        let merged = view.merge(area, &joins, true, Some(player));
+        merged.map_err(|why| begin::refused(&why, view, spot))?;
+    }
+    Ok(spot)
+}
+
+/// The plots of a square whose lowest id this is.
+fn ids(first: PlotId, Size([x, z]): Size) -> impl Iterator<Item = PlotId> {
+    let along = |from: i32, count: u32| (0..count).map(move |by| from.saturating_add_unsigned(by));
+    along(first.x, x).flat_map(move |x| along(first.z, z).map(move |z| PlotId::new(x, z)))
+}
+
+fn is_free(area: &Area, id: PlotId) -> bool {
+    area.plots.at(id).is_none() && area.locks.by(id).is_none()
+}

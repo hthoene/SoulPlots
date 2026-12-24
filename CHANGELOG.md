@@ -10,9 +10,18 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - The colours of messages are PlotSquared's; the section `colors` in `config.toml` changes them.
 - Plots are protected: whoever breaks, places or uses something needs a right to the plot, a flag that permits it, or a permission such as `soulplots.admin.build.other`. A refusal names the missing permission in the chat; the same text comes again after `messages.repeat-after-ms` at the earliest.
 - Strangers' flags tell beings apart: `hostile-interact` for monsters, `animal-interact` and `tamed-interact` for animals, `vehicle-use` for boats with a chest, `misc-break` for cushions. Lighting a fire needs `fire` in the list of `place`, and beings trample farmland only with `entity-change-block`.
+- All flags for blocks, beings, nature and machines work, among them `redstone`, `disable-physics`, `tile-drop`, `instabreak`, `invincible`, `keep-inventory`, `beacon-effects` and `deny-portals`. `entity-cap`, `mob-cap`, `animal-cap`, `hostile-cap`, `misc-cap` and `vehicle-cap` limit what a plot holds, a merged plot as one.
+- Mobs plan no way out of their plot (`paper-components.entity-pathing`), beacons act only in theirs (`enabled-components.disable-beacon-effect-overflow`), and `redstone.disable-unoccupied` and `redstone.disable-offline` stop machines while nobody is there.
 - `/plot claim` and `/plot auto` take plots, as many as a permission such as `soulplots.plot.5` allows, and bring the player there. `/plot info`, `list`, `visit`, `home` and `middle` find plots; `/plot 3;-2 <command>` is about that plot from anywhere.
 - `/plot trust`, `add`, `deny`, `remove`, `kick` and `leave` decide who may build on a plot and who stays outside. How long the lists can be, permissions such as `soulplots.trust.5` say.
 - `/plot flag list`, `info`, `set`, `add` and `remove` show and change what holds on a plot. Each flag and each value can have its own permission.
+- `/plot auto 2,2` claims a square of plots and joins it. Nothing is claimed beyond the border of the world.
+- `/plot grant add <player>` lets somebody have a plot beyond their limit.
+- Plots can cost money and be sold: `economy.use` and the prices of an area, `/plot flag set price 500` and `/plot buy`. That needs a plugin that keeps the players' money. Every payment is written down first, and the console names those a crash has interrupted.
+- `/plot alias`, `desc`, `sethome`, `done` and `continue` say something about one's plot, `/plot toggle` turns things on and off for oneself.
+- `/plot rate`, or `like` and `dislike`, rate other people's plots; `/plot comment` and `inbox` leave and read comments.
+- `/plot near`, `caps` and `help`. `/plot` alone shows the help.
+- No line of the chat repeats itself within five seconds, answers to commands included; `messages.repeat-after-ms` changes that.
 - Nobody waits for a chunk: the plot is one's own at once, and whoever goes to a plot stays where they are until its ground is there. `teleport.delay` lets players stand still before.
 - `/plot clear`, `delete`, `set`, `setbiome`, `merge`, `unlink` and `setowner` change plots and their ground. The ground follows in the background, at most `queue.max-iteration-time` of a tick; meanwhile the plot is locked for everybody and everything. After a crash the work goes on by itself.
 - `clear`, `delete`, `unlink` and `setowner` ask first, `/plot confirm` agrees. `unlink` says how many blocks on the former road will be lost.

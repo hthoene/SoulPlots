@@ -300,7 +300,7 @@ The catalogue of actions (what is a door, a container, a vehicle, an animal; who
 | the same with a tamed one | `tamed-interact` |
 | use a monster (name, lead) | `hostile-interact` |
 | trade with a villager | `villager-interact` |
-| right click on a player | `player-interact` |
+| right click on a player | `player-interact`; refused without a message, because the click does nothing by itself |
 | place, break paintings, frames, leash knots | `hanging-place`, `hanging-break`; turning what is in a frame: `misc-interact` **[O4]** |
 | place, use, break armour stands and similar, cushions among them **[A]** | `misc-place`, `misc-interact`, `misc-break` |
 | light the TNT inside a sulfur cube, give the cube a block or take it | `hostile-interact` **[A]** |
@@ -410,6 +410,15 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 
 **Caps:** `entity-cap` (all beings and things), `mob-cap` (animals, villagers, tamed, monsters), `animal-cap` (animals, villagers, tamed), `hostile-cap`, `misc-cap` (projectiles, hanging and other things), `vehicle-cap`: whole numbers, unlimited by default [F]. A new being above the cap does not appear; existing ones stay. `/plot caps` shows used and allowed numbers. The whole merged plot counts as one, its former road included [IS 4338], and so do things on the inner side of the wall [IS 870]. A being that comes in from outside, by water, on a lead or in a vehicle, counts from then on, so that a cap reached that way lets nothing new appear [IS 2063]. Counting is described in section 24, because the original's way is a known cost.
 
+- What a player puts up or shoots above a cap is refused before the item is used up, with a message that names the flag **[A]**.
+- Dropped items, experience, falling blocks and lit TNT count nowhere: one that does not appear would be lost **[A]**. Neither is a being kept away that turns into another one or comes through a portal; it counts afterwards **[A]**.
+
+**Details:**
+
+- `redstone` false also stops pistons that need no wire, beside a block of redstone for example **[A]**.
+- `invincible` keeps nobody from dying in the void or by `/kill`, or they would fall for ever **[A]**.
+- `tile-drop`, `instabreak`, `beacon-effects` and `disable-physics` hold where the block is; a beacon acts only if both its own plot and that of the player have it on **[A]**.
+
 ### 7.4 Entering and being there
 
 | Flag | Type, default | Effect |
@@ -462,13 +471,14 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 > **`/plot claim [schematic]`** (`c`) · `[plot]` · `soulplots.claim` · common · player
 
 - Takes the unowned plot. Conditions: below the player's limit or a grant is left (9.1), no work running on it, inside the world border, money if the area asks for it.
+- **Inside the world border** means the whole plot without its walls; `auto` passes over the others. While a border moves, the smaller size counts, because the plot has to be inside afterwards, too **[A]**.
 - With `schematic.specify_on_claim` the player may name one of the area's `schematic.schematics`; each needs `soulplots.claim.<schematic>`, or `soulplots.admin.command.schematic`. Without a name and with `schematic.on_claim`, the area's `schematic.file` is pasted [SC].
 - Afterwards: the wall's top changes to `wall.block_claimed`, a sign appears (`plot.create_signs`), the player is brought to the plot with `teleport.on-claim` (on), and neighbours with the same owner are joined if `plot.auto_merge` is on, within the limits and for the price of merging [RN 7.0.0].
 
 > **`/plot auto [length,width] [schematic]`** (`a`) · `soulplots.auto` · common · player
 
 - Finds the first free plot in rings around 0;0, claims it and brings the player there (`teleport.on-auto`, on). The order is 0;0, 0;1, -1;1, -1;0, -1;-1, 0;-1, 1;-1, 1;0, 1;1, then 1;2, 0;2 and so on around the next ring **[O5]**. Plots given up get used again. Outside an area it uses the server's only area, or asks for a world **[A]**.
-- `2,2` claims a square of plots and joins them: `soulplots.auto.mega`, at most `claim.max-auto-area` (4) plots [S], and within `soulplots.merge.<n>`.
+- `2,2` claims a square of plots and joins them: `soulplots.auto.mega`, at most `claim.max-auto-area` (4) plots [S], and within `soulplots.merge.<n>`. Each plot counts for the limit and costs the price of claiming; joining them costs nothing more **[A]**, because one asks for one thing.
 - Two players at the same moment never get the same plot.
 
 > **`/plot delete`** (`dispose`, `del`) · `[plot]` · `soulplots.delete` · `…admin.command.delete` · common · plot
@@ -484,7 +494,7 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 ### 9.1 Limits and grants
 
 - **Limit:** `soulplots.plot.<n>` per area, or over all areas with `limit.global` (off) [S]. Without any number a player cannot claim. Each plot inside a merged one counts [PH]; plots marked done count with `done.counts-towards-limit` (on).
-- **Grants:** `/plot grant add <player>` gives one plot beyond the limit; it is used up when claiming above the limit. `/plot grant check [player]` shows how many are left [C].
+- **Grants:** `/plot grant add <player>` gives one plot beyond the limit; it is used up when claiming above the limit. `/plot grant check [player]` shows how many are left [C]. A square of `auto` takes as many grants as it goes beyond the limit. A claim that fails gives them back, and buying a plot uses them up in the same way.
 
 > **`/plot grant <check | add> [player]`** · `soulplots.grant`, `.check`, `.add` · rare · any
 
@@ -538,13 +548,13 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 > **`/plot middle`** (`center`, `centre`) · `[plot]` · `soulplots.middle` · common · player: to the plot's middle.
 >
-> **`/plot near`** · `soulplots.near` **[A]** · rare · player: who is in this plot; vanished players are not shown [RN 6.10.1].
+> **`/plot near`** · `soulplots.near` **[A]** · rare · player: who is in this plot; vanished players are not shown [RN 6.10.1]. Vanished is whom a plugin hides from everybody by default; hiding from single players does not count **[A]**.
 >
 > **`/plot target <X;Z | nearest>`** · `soulplots.target` · rare · player: the compass points to the plot. *Waits for Soulshale: only a packet can do this for a single player today.*
 >
 > **`/plot caps`** · `[plot]` · `soulplots.caps`, others' plots `soulplots.admin.caps.other` · rare · plot: 7.3.
 >
-> **`/plot help [category | page]`** (`?`) · `soulplots.use` · common · any: categories with commands one may use [RN 6.5.0].
+> **`/plot help [category | page]`** (`?`) · `soulplots.use` · common · any: categories with commands one may use [RN 6.5.0]. `/plot` alone shows the same. Our categories follow the sections of the [reference](reference.md): `claiming`, `finding`, `members`, `settings`, `flags`, `blocks`, `merging`, `social`, `administration`; the original's names that differ work, too **[A]**.
 >
 > **`/plot plugin`** (`version`) · `soulplots.use` · rare · any: version, link, what we are.
 
@@ -554,11 +564,12 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 > **`/plot alias set <name>`**, **`/plot alias remove`** (`setalias`, `sa`, `name`, `rename`, `setname`, `seta`, `nameplot`) · `[plot]` · `soulplots.alias.set`, `.remove`; `soulplots.admin.alias.set`, `.remove` · common · plot
 
+- `/plot alias <name>` without `set` works as well, as the original's short forms do **[A]**.
 - 1 to 49 characters, no spaces; other signs are allowed. Unique in its area, upper and lower case being the same; other areas may use it again. Refused are pure numbers, `*` and names of known players **[O9]**. Something like `3;4` is allowed; `visit` then reads it as a plot id.
 
-> **`/plot sethome [none]`** (`sh`, `seth`, `set home`) · `[plot]` · `soulplots.set.home` · common · player: `none`, `unset`, `reset`, `remove` give back the default [PC].
+> **`/plot sethome [none]`** (`sh`, `seth`, `set home`) · `[plot]` · `soulplots.set.home` · common · player: `none`, `unset`, `reset`, `remove` give back the default [PC]. The player has to stand on the plot; place, height and the direction one looks are kept. For other people's plots `soulplots.admin.command.sethome` **[A]**.
 >
-> **`/plot desc <text>`** (`setdescription`, `setdesc`, `setd`, `description`) · `[plot]` · `soulplots.set.desc` · common · plot
+> **`/plot desc <text>`** (`setdescription`, `setdesc`, `setd`, `description`) · `[plot]` · `soulplots.set.desc` · common · plot: writes the flag `description`; without a text it goes. For other people's plots `soulplots.set.flag.other`, as for the flag **[A]**.
 
 ### 12.2 Blocks
 
@@ -651,9 +662,10 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 >
 > **`/plot inbox [owner | public | report] [page | delete <#> | clear]`** · `[plot]` · `soulplots.inbox` · rare · plot
 
-- Three boxes per plot: for the owner, for everybody, for the staff. Reading, writing and deleting each need `soulplots.inbox.<read | write | modify>.<box>` [PP]. The owner's box is only for owners and admins, with `soulplots.inbox.read.owner` alone one reads only one's own **[A]**.
+- Three boxes per plot: for the owner, for everybody, for the staff. Reading, writing and deleting each need `soulplots.inbox.<read | write | modify>.<box>` [PP]. The owner's box is only for owners and admins, with `soulplots.inbox.read.owner` alone one reads only one's own **[A]**. Deleting from the public box is for owners and admins, too. The admins' permission is `soulplots.admin.inbox.other` **[A]**, since the documentation names none.
+- `/plot inbox` alone lists the boxes one may read, with their numbers of comments and of new ones. The newest comment stands first; the number before it is the one `delete` takes.
 - With `comment-notifier` (on) owners hear on entering how many new ones there are, if they have `soulplots.comments.notifications.enabled` (in the original without `plots.` in front [PP]).
-- At most 100 comments per box; the oldest goes **[A]**. Without a limit anybody could fill the storage.
+- At most `comments.max-per-box` (100) comments per box; the oldest goes **[A]**. Without a limit anybody could fill the storage.
 
 ### 14.3 Ratings
 
@@ -661,9 +673,10 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 >
 > **`/plot like`, `/plot dislike` `[next | purge]`** · `[plot]` · `soulplots.like`, `.dislike` · rare · player
 
-- One rating per player and plot, not for one's own. It cannot be changed afterwards. Without categories a number from 1 to 10, no menu **[O13]**; with `ratings.categories` one after the other in a menu with the blocks `block-0` to `block-8` [S], and the result is shown out of 8.
-- `next` leads to a plot one has not rated yet, better ones first [AN]. `ratings.use-likes` replaces the rating by likes; then `rate` does not exist.
-- `purge` deletes all ratings of the plot. `/plot list top` orders by average, weighted so that one single 10 does not win over many 9s **[A]**.
+- One rating per player and plot, not for one's own. It cannot be changed afterwards. Without categories a number from 1 to 10, no menu **[O13]**; with `ratings.categories` one after the other in a menu with the blocks `block-0` to `block-8` [S], and the result is shown out of 8. The menu types `/plot rate 5,3` for the player, which also works in the chat **[A]**.
+- `next` leads to a plot one has not rated yet, better ones first [AN]; whoever stands on one of them is led to the one behind it, so that `next` again goes on **[A]**. `ratings.use-likes` replaces the rating by likes; then `rate` does not exist.
+- `purge` deletes all ratings of the plot. `/plot list top` orders by average, weighted so that one single 10 does not win over many 9s **[A]**: each plot counts as if it had three more ratings, all of them the average of all plots. Plots without a rating stand there with the average.
+- Whether a plot has to be done before, `done.required-for-ratings` (off) says [S].
 
 ## 15. Schematics, downloads, backups
 
@@ -848,14 +861,18 @@ Needs a plugin that answers Soulshale's economy contract. Off by default (`enabl
 ### 19.1 Prices
 
 - `economy.prices.claim`, `merge`, `sell`: a number or an expression with `{plots}`, the number of plots the player has [W]. Expressions follow WorldEdit's rules; SoulEdit's core reads them.
+- The number counts like the limit (9.1): in this area, or in all with `limit.global`. Several plots at once are priced one after the other, each with the number it then is. A price can be an expression that gives less than 0; that counts as 0 **[A]**.
+- `merge` is paid for each plot that is joined to the one the player stands on **[A]**.
+- **With `economy.use` on and no plugin that keeps money, nothing is free:** what has a price is refused, and the console says why **[A]**. Otherwise a plugin that does not start gives all plots away.
 - Money is taken after everything else has been checked and before the ground changes; if the work cannot start, it is given back. In the original holders of `plots.*` claim for nothing **[O12]**; ours is a permission of its own, `soulplots.admin.economy.bypass`, and `soulplots.*` contains it. Whoever cannot pay is told price and balance.
-- `sell` is what the owner gets when deleting the plot, once per plot of a merged one **[O12]**.
+- `sell` is what the owner gets when deleting the plot, once per plot of a merged one **[O12]**. If a merged plot has several owners, each gets the share of their own plots, whoever deletes it **[A]**.
 
 ### 19.2 Selling to players
 
 - `/plot flag set price 500` offers a plot; `/plot list forsale` finds it. `/plot buy` at once moves the money from buyer to seller, changes the owner, removes the flag and updates sign and wall. The buyer needs a free place in the limit or a grant [C].
 - Name, home, members and all other flags stay **[O12]**; the seller is told if online. A merged plot is sold as a whole for the one price. Merged plots with several owners cannot be sold; the answer says why **[A]**.
 - **Money and plot change together,** in one step without a pause; if one of them fails, the other is taken back. After a crash of the server they may differ by what happened in the last second, because the economy plugin saves for itself and Soulshale's contract has no number by which a payment could be found again. We ask for one.
+- **Every payment is written to `payments.log` before the money moves,** and crossed out when the plots are saved. What is left there after a crash goes to `payments-open.log`, and the console names it at the next start: how much, from whom to whom, for which plot. An admin then looks at both.
 
 ## 20. Settings
 
@@ -1110,7 +1127,7 @@ Speed ranks before memory, a correct answer before both. The numbers are goals t
 | Movement | every step of every player | compare block and cell; go on only if the cell changes |
 | Generating | up to thousands of chunks per second, many threads | layers as ready-made chunk sections; only roads and patterns differ; everything prepared per area once |
 | Clearing, merging, moving | rare, but up to 100 million blocks | whole sections; skip those that are already right; budget per tick |
-| Caps | every new being | counts per plot kept up to date instead of counting beings in all chunks each time |
+| Caps | every new being | the count of a plot is remembered and added to instead of counting its beings each time |
 
 ### 24.2 Targets
 
@@ -1154,7 +1171,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | `build.other` and `destroy.other` work without `interact.other` | the original's documentation names it as a trap; nobody can rely on the opposite |
 | Settings files are TOML instead of YAML, with the same names (*Proposal*, decision 9) | as in SoulEdit and SoulGuard; single values can be written back without losing an admin's comments, and mistakes are found with their line |
 | Budget per tick 10 ms instead of 30 | speed: a tick has 50 ms for everything |
-| Counting for caps is kept up to date | speed |
+| For the caps a plot is counted when something new wants to appear, not each time: a count that leaves room holds for 30 seconds, during which new beings are added to it; one that leaves none for a second. What a player puts up is refused only after a fresh count | speed. Beings that walk in can take a plot over its cap for 30 seconds |
 | Mixtures of blocks are placed by position, not at random | speed (no state between threads), and the same chunk always looks the same |
 | Downloads go to the server's folder until the admin enters an address | licence and privacy: the web service belongs to the original's makers |
 | Forbidden blocks for components are shipped as tags | the same effect, also for new versions of Minecraft |
@@ -1163,6 +1180,9 @@ All of them are measured on a prepared world, together with a number that shows 
 | `/plot setup` can take all defaults at once | addition, changes nothing else |
 | `/plot import`, `/plot regenallroads stop`, `/plot database export`, `backup`, `check` | additions; moving over |
 | Trees that would cross a border do not grow; compass and trimming come later | Soulshale, until the gaps are closed |
+| Commands with a price are refused while no plugin keeps money | loss of data: plots would be given away because another plugin does not start |
+| Payments are written down first, and open ones named after a crash | loss of data |
+| At most 100 comments per box | anybody could fill the storage |
 | No plot worlds in the WASM build | Soulshale |
 | `use *` and similar are refused instead of stored as `air` | the original's value does nothing; nobody can rely on it |
 | Claiming never waits for a chunk | clearly better speed: the original can hold up the server for seconds |
@@ -1318,9 +1338,9 @@ Open:
 | leave | | yes | leave | |
 | merge | m | yes | merge, merge.<n>, .all, .other, .keeproad | admin.command.merge, .other.offline |
 | unlink | u, unmerge | yes | unlink | admin.command.unlink |
-| sethome | sh, seth, set home | yes | set.home | |
+| sethome | sh, seth, set home | yes | set.home | admin.command.sethome |
 | alias | setalias, sa, name, rename, setname, seta, nameplot | yes | alias.set, .remove | admin.alias.set, .remove |
-| desc | setdescription, setdesc, setd, description | yes | set.desc | |
+| desc | setdescription, setdesc, setd, description | yes | set.desc | set.flag.other |
 | set | s | yes | set, set.<component> | admin.unsafe |
 | components | | | components | admin.components.other |
 | setbiome | biome, sb, setb, b | yes | set.biome | |
@@ -1332,7 +1352,7 @@ Open:
 | continue | | yes | continue | admin.command.continue |
 | toggle | chat, wea | | toggle, toggle.<switch> | admin.command.chat, .autoclear, worldedit.bypass |
 | comment | msg | yes | comment | |
-| inbox | | yes | inbox, inbox.<right>.<box> | |
+| inbox | | yes | inbox, inbox.<right>.<box> | admin.inbox.other |
 | rate | rt | yes | rate | admin.command.rate |
 | like, dislike | | yes | like, dislike | admin.command.rate |
 | schematic | sch, schem | yes | schematic, schematic.<command> | admin.command.schematic.save, .paste |

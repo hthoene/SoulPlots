@@ -1,88 +1,17 @@
 //! Getting plots.
 
+mod allowed;
+
 use soulkit::command::{Failure, Outcome};
 use soulkit::message::Message;
 use soulplots_core::plot::Plot;
-use soulplots_core::view::View;
 
 use crate::access::{self, Spot};
-use crate::{Asker, Command, Effect, SoulPlots, arrive, begin, look};
+use crate::{Asker, Command, Effect, SoulPlots, arrive, look, pay};
 
-soulkit::area! { Command: claim, auto, delete, setowner }
+pub use allowed::has_room;
 
-/// Says how many plots a player can have.
-const NODE: &str = "soulplots.plot";
-
-/// How many plots somebody can have.
-#[derive(Clone, Copy, Debug)]
-struct Allowed {
-    player: u128,
-    /// `None` without a limit.
-    most: Option<usize>,
-    /// Whether the plots of all areas count together.
-    is_global: bool,
-    now_ms: i64,
-}
-
-impl Allowed {
-    fn new(caller: Asker<'_>, player: u128) -> Self {
-        let seen = caller.own();
-        Self {
-            player,
-            most: access::limit(caller, NODE),
-            is_global: seen.settings.limit.global,
-            now_ms: seen.server.now_ms(),
-        }
-    }
-
-    /// Whether one more is possible. Each id of a merged plot counts.
-    fn check(self, view: &View, spot: Spot) -> Result<(), Message> {
-        let Some(most) = self.most else {
-            return Ok(());
-        };
-        let plots = view.plots_of(self.player);
-        let plots = plots.filter(|(area, _)| self.is_global || *area == spot.area);
-        let own = |plot: &Plot| {
-            let lots = plot.lots().iter();
-            lots.filter(|lot| lot.owner() == self.player).count()
-        };
-        let has: usize = plots.map(|(_, plot)| own(plot)).sum();
-        if has < most {
-            return Ok(());
-        }
-        let needed = access::missing(&format!("{NODE}.{}", has + 1));
-        let why = if most == 0 {
-            Message::new("claim.no-number")
-        } else {
-            Message::new("claim.too-many")
-                .arg(look::value(has))
-                .arg(look::value(most))
-        };
-        Err(Message::join([why, Message::text(" "), needed]))
-    }
-
-    /// Gives them an unowned plot.
-    fn insert(self, view: &mut View, spot: Spot) -> Result<(), Message> {
-        access::area(view, spot)?;
-        self.check(view, spot)?;
-        let plot = Plot::new(spot.id, self.player, self.now_ms);
-        insert(view, spot, plot, Some(self.player))
-    }
-}
-
-/// Puts in a plot nobody has owned until now, and has its walls and sign follow.
-fn insert(view: &mut View, spot: Spot, plot: Plot, by: Option<u128>) -> Result<(), Message> {
-    access::area(view, spot)?;
-    let area = view.area_mut(spot.area).ok_or_else(access::no_area)?;
-    if let Some(work) = area.locks.by(spot.id) {
-        return Err(access::busy(view, work, spot.id));
-    }
-    let inserted = area.plots.insert(plot);
-    inserted.map_err(|why| access::refused(&why, area))?;
-    let framed = view.frame(spot.area, &[spot.id], by);
-    framed.map_err(|why| begin::refused(&why, view, spot))?;
-    Ok(())
-}
+soulkit::area! { Command: claim, auto, buy, delete, setowner, grant }
 
 /// Tells the new owner, and takes them there if the settings say so.
 fn done(
@@ -90,26 +19,31 @@ fn done(
     player: u128,
     spot: Spot,
     is_taken_there: bool,
+    more: Vec<Message>,
 ) -> Result<Outcome<SoulPlots>, Failure> {
     let view = &caller.own().view;
     let id = look::value(look::typed(view, spot));
     let line = look::done(Message::new("claim.done").arg(id));
     if !is_taken_there {
-        return Ok(line.into());
+        return Ok(pay::with(line.into(), more));
     }
     // The state this command began with does not know the new owner yet.
     let mut area = access::area(view, spot)?.clone();
-    let inserted = area.plots.insert(Plot::new(spot.id, player, 0));
-    inserted.map_err(|why| access::refused(&why, &area))?;
+    if area.plots.at(spot.id).is_none() {
+        let inserted = area.plots.insert(Plot::new(spot.id, player, 0));
+        inserted.map_err(|why| access::refused(&why, &area))?;
+    }
     let to = arrive::home(&area, spot.id, player);
-    Ok(Outcome::Own(Effect::Travel {
+    let travel = Outcome::Own(Effect::Travel {
         lines: vec![line],
         trips: vec![arrive::go(caller, player, to, spot)],
-    }))
+    });
+    Ok(pay::with(travel, more))
 }
 
 #[cfg(test)]
 mod tests {
+    use soulplots_core::flag;
     use soulplots_core::grid::PlotId;
     use soulplots_core::view::WorkNo;
     use soulplots_core::work::Order;
@@ -228,5 +162,179 @@ mod tests {
         );
         assert!(town.show(1, 1).is_none());
         assert_eq!(town.done(), [Order::Frame]);
+    }
+
+    #[test]
+    fn a_square_is_claimed_at_once_and_joined() {
+        let town = Town::new();
+        town.plot(0, 1, BEN);
+        let anna = town.anna();
+        assert!(lines("/plot auto 2,2", &anna)[0].starts_with("Plot"));
+        let mine = town.view();
+        let mut mine = mine.plots_of(ANNA);
+        let (_, plot) = mine.next().unwrap();
+        assert_eq!(plot.lots().len(), 4);
+        assert!(mine.next().is_none());
+
+        assert_eq!(
+            lines("/plot auto 3,2", &town.anna()),
+            ["You can claim at most 4 plots at once."]
+        );
+        assert!(lines("/plot auto 0,2", &town.anna())[0].starts_with("Please type how many"));
+        let no_mega = town.anna().without("soulplots.auto.mega");
+        assert!(lines("/plot auto 1,2", &no_mega)[0].contains("soulplots.auto.mega"));
+        assert!(lines("/plot auto 1,2", &town.ordinary(1))[0].contains("soulplots.merge.2"));
+    }
+
+    #[test]
+    fn nobody_claims_beyond_the_border() {
+        let town = Town::new();
+        // The plots are 10 wide with a road of 4.
+        town.border(20);
+        let beyond = lines("/plot 5;5 claim", &town.anna());
+        assert_eq!(beyond, ["Plot 5;5 lies beyond the border of the world."]);
+        while lines("/plot auto", &town.anna())[0].ends_with("is yours now.") {}
+        let count = town.view().plots_of(ANNA).count();
+        assert!((1..=9).contains(&count), "{count}");
+        assert_eq!(
+            lines("/plot auto", &town.anna()),
+            ["There is no room left for that in this area."]
+        );
+        town.border(2);
+        assert_eq!(
+            lines("/plot auto", &town.anna()),
+            ["No plot of this area lies within the border of the world."]
+        );
+    }
+
+    #[test]
+    fn grants_are_used_up_beyond_the_limit() {
+        let town = Town::new();
+        assert_eq!(
+            lines("/plot grant check", &town.anna()),
+            ["Plots you can still claim beyond your limit: 0"]
+        );
+        assert_eq!(
+            lines("/plot grant add Anna", &town.anna()),
+            [
+                "Anna can have one more plot than before.",
+                "Plots you can still claim beyond your limit: 1"
+            ]
+        );
+        assert!(lines("/plot grant add", &town.ordinary(1))[0].contains("permission"));
+        // Within the limit nothing is used up.
+        assert_eq!(
+            lines("/plot 1;1 claim", &town.ordinary(1)),
+            ["Plot 1;1 is yours now."]
+        );
+        assert_eq!(
+            lines("/plot 1;2 claim", &town.ordinary(1)),
+            [
+                "Plot 1;2 is yours now.",
+                "This has used up 1 of the plots you may have beyond your limit."
+            ]
+        );
+        assert!(lines("/plot 1;3 claim", &town.ordinary(1))[0].starts_with("You have 2 of 1"));
+        assert!(lines("/plot grant check", &town.anna())[0].ends_with('0'));
+    }
+
+    #[test]
+    fn a_plot_costs_what_the_area_says() {
+        let town = Town::new();
+        town.pays(250.0);
+        // The formula counts the plots one has already.
+        assert_eq!(
+            lines("/plot 1;1 claim", &town.ordinary(9)),
+            ["Plot 1;1 is yours now."]
+        );
+        assert_eq!(
+            lines("/plot 1;2 claim", &town.ordinary(9)),
+            ["Plot 1;2 is yours now.", "You have paid $100."]
+        );
+        assert_eq!(
+            lines("/plot 1;3 claim", &town.ordinary(9)),
+            ["This costs $200, and you have $150."]
+        );
+        assert!(town.show(1, 3).is_none());
+        assert_eq!(
+            lines("/plot 1;3 claim", &town.anna()),
+            ["Plot 1;3 is yours now."]
+        );
+        assert_eq!(town.purse(ANNA), 150.0);
+        assert_eq!(town.payments(), [("claim".to_owned(), 100.0)]);
+        assert!(
+            lines("/plot 1;1 merge s", &town.ordinary(9))
+                .contains(&"You have paid $30.".to_owned())
+        );
+        assert_eq!(town.purse(ANNA), 120.0);
+    }
+
+    #[test]
+    fn money_comes_back_if_the_plot_is_gone_meanwhile() {
+        let town = Town::new();
+        town.pays(250.0);
+        town.plot(5, 5, ANNA);
+        let before = town.ordinary(9);
+        town.plot(1, 1, BEN);
+        assert_eq!(
+            lines("/plot 1;1 claim", &before),
+            ["Plot 1;1 already has an owner."]
+        );
+        assert_eq!(town.purse(ANNA), 250.0);
+        assert_eq!(town.payments().len(), 1);
+    }
+
+    #[test]
+    fn nothing_is_free_only_because_nobody_takes_the_money() {
+        let town = Town::new();
+        town.pays(250.0);
+        town.close_bank();
+        town.plot(5, 5, ANNA);
+        assert!(lines("/plot claim", &town.ordinary(9))[0].starts_with("Nobody can pay here"));
+        assert!(town.show(1, 1).is_none());
+        assert_eq!(
+            lines("/plot claim", &town.anna()),
+            ["Plot 1;1 is yours now."]
+        );
+    }
+
+    #[test]
+    fn giving_up_a_plot_brings_its_owners_money() {
+        let town = Town::new();
+        town.pays(0.0);
+        town.plot(1, 1, ANNA);
+        let said = confirmed("/plot delete", &town.ordinary(9));
+        assert!(said.contains(&"You get $40.".to_owned()), "{said:?}");
+        assert_eq!(town.purse(ANNA), 40.0);
+        town.stand(ANNA, 2, 2);
+        town.plot(2, 2, BEN);
+        confirmed("/plot delete", &town.anna());
+        assert_eq!((town.purse(ANNA), town.purse(BEN)), (40.0, 40.0));
+    }
+
+    #[test]
+    fn who_buys_a_plot_pays_its_owner() {
+        let town = Town::new();
+        town.plot(1, 1, BEN);
+        assert!(lines("/plot buy", &town.ordinary(1))[0].contains("not for sale"));
+        lines("/plot flag set price 60", &town.anna());
+        assert_eq!(
+            lines("/plot buy", &town.ordinary(1)),
+            ["Plots cannot be bought here."]
+        );
+        town.pays(100.0);
+        assert!(lines("/plot buy", &town.ordinary(0))[0].starts_with("You cannot have any"));
+        assert_eq!(
+            lines("/plot buy", &town.ordinary(1)),
+            [
+                "Plot 1;1 is yours now.",
+                "You have paid $60.",
+                "To 2: Anna has bought your plot 1;1 for $60."
+            ]
+        );
+        assert_eq!((town.purse(ANNA), town.purse(BEN)), (40.0, 160.0));
+        let plot = town.show(1, 1).unwrap();
+        assert!(plot.is_owner(ANNA) && !plot.flags.has(flag::PRICE));
+        assert!(lines("/plot buy", &town.ordinary(1))[0].contains("yours already"));
     }
 }

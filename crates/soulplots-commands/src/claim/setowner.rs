@@ -106,7 +106,7 @@ fn give(
         })?;
     } else {
         let plot = Plot::new(spot.id, player.id, seen.server.now_ms());
-        seen.change(|view| super::insert(view, spot, plot, begin::who(caller)))?;
+        seen.change(|view| super::allowed::insert(view, spot, plot, begin::who(caller)))?;
     }
     let mut others = caller.players().into_iter().map(|online| online.id);
     let others = others.find(|id| *id == player.id && begin::who(caller) != Some(*id));

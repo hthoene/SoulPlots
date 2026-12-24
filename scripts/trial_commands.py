@@ -1,12 +1,24 @@
 """The commands of plots, typed by an owner, a member, a stranger and an admin on a real server. Part of
 `server.py test`. The permissions are those of crates/soulplots/src/trial.rs."""
 
+import json
 import re
+import time
 
 SECONDS = 20
 
 # Where the players begin: far from what they are taken to.
 FAR = (400, 400)
+# Only joining costs something, and nobody keeps the money.
+AREA = "[worlds.world]\nplot.size = 20\neconomy.use = true\neconomy.prices"
+COMMANDS = {"worlds.toml": f"{AREA} = {{ claim = 0, merge = 100, sell = 0 }}\n"}
+# A payment was under way when the server crashed.
+OPEN = {"number": 7, "at_ms": 5, "from": None, "to": None, "amount": 12.5, "command": "claim", "area": "world", "plot": "9;9"}
+PAYING = {
+    "worlds.toml": f'{AREA} = {{ claim = "100 * {{plots}}", merge = 30, sell = 40 }}\n',
+    "payments.log": json.dumps(OPEN) + "\n",
+}
+NOBODY = "Nobody can pay here right now, because no plugin on this server knows anything about money. .*"
 NOT_YOURS = "Plot 1;1 is not yours. You would need the permission soulplots.admin.command.{}."
 
 
@@ -16,13 +28,24 @@ class Commands:
 
     def types(self, player, line, *wanted):
         """Types a command. `wanted` are patterns, one for each line of the answer."""
+        self.paces(player)
         start = len(player.heard)
-        player.do(f"/plot {line}")
+        player.do(f"/plot {line}".rstrip())
         with player.news:
             player.news.wait_for(lambda: len(player.told(start)) >= len(wanted), SECONDS)
         told = player.told(start)
         is_right = len(told) == len(wanted) and all(map(re.fullmatch, wanted, told))
         self.check(is_right, f"{player.name}: /plot {line}: {told}")
+
+    def paces(self, player):
+        """The server throws out who types more than ten commands at once, one more for each second."""
+        now = time.monotonic()
+        spent, last = getattr(player, "pace", (0, now))
+        spent = max(0, spent - (now - last))
+        if spent > 8:
+            time.sleep(spent - 8)
+            now, spent = time.monotonic(), 8
+        player.pace = (spent + 1, now)
 
     def go(self, player, x, z):
         """Takes the player there. Plugins read where players are as of the end of the last tick, and
@@ -46,6 +69,11 @@ class Commands:
         self.members(olga, tina, greg)
         self.flags(olga, greg)
         self.admins(anna, olga, tina)
+        self.settings(olga, greg)
+        self.social(olga, greg, tina)
+        self.borders(anna)
+        self.without_money(anna, olga, tina)
+        self.grants(anna, greg)
         for player in players:
             player.leave()
 
@@ -107,10 +135,10 @@ class Commands:
 
     def flags(self, olga, greg):
         self.types(olga, "flag set use #buttons", "Flag use is #buttons on plot 1;1 now.")
-        self.server.ask("setblock 11 -60 11 stone_button[face=floor]", "Changed the block")
+        self.server.ask("setblock 11 -60 11 oak_button[face=floor]", "Changed the block")
         self.go(greg, 9, 11)
         greg.do("click main 2 0 0")
-        self.check(self.trial.block(11, 11, "stone_button[powered=true]"), "Greg uses what the flag allows")
+        self.check(self.trial.block(11, 11, "oak_button[powered=true]"), "Greg uses what the flag allows")
         self.types(olga, "flag add use dirt", ".*need the permission soulplots.set.flag.use.dirt.")
         self.types(olga, "flag add use stone", "Flag use is #buttons,stone on plot 1;1 now.")
         self.types(olga, "flag set pvp true", ".*need the permission soulplots.set.flag.pvp.")
@@ -129,6 +157,106 @@ class Commands:
         self.types(anna, "home 9", "The number is too high, the last one is 1.")
         self.server.ask("plot 1;1 info owner", "Owner: Olga")
 
+    def settings(self, olga, greg):
+        self.go(olga, 13, 13)
+        self.types(olga, "alias set castle", "Plot 1;1 is called castle now.")
+        self.types(greg, "visit castle", "You are at plot 1;1.")
+        self.types(olga, "alias greg", "greg is the name of a player, so a plot cannot be called like this.")
+        self.types(olga, "alias remove", "Plot 1;1 has no name any more.")
+        self.types(olga, "desc <red>By the sea", "Plot 1;1 has a new description.")
+        self.go(olga, 15, 16)
+        self.types(olga, "sethome", "One arrives at plot 1;1 where you stand now.")
+        self.types(greg, "visit 1;1", "You are at plot 1;1.")
+        self.is_at(greg, 15, 16)
+        self.types(olga, "sethome none", "One arrives at plot 1;1 where the area says again.")
+        self.types(olga, "done", "Plot 1;1 is marked as done. .*")
+        self.types(olga, "continue", "Plot 1;1 is not marked as done any more.")
+        self.types(olga, "toggle titles", "titles is off for you now.")
+        self.types(olga, "toggle", ".*Your switches.*", "chat: off", "titles: off")
+        self.types(olga, "", ".*", *[".*"] * 8)
+
+    def social(self, olga, greg, tina):
+        self.types(greg, "rate 8", "You have rated plot 1;1: 8")
+        self.types(greg, "rate 9", "You have already rated plot 1;1.")
+        self.types(olga, "rate 9", "You cannot rate your own plot.")
+        self.types(greg, "comment owner Nice roof", "Your comment on plot 1;1 was left.")
+        self.types(tina, "1;1 inbox owner", ".*need the permission soulplots.admin.inbox.other.")
+        self.types(olga, "inbox", ".*Comments on plot 1;1.*", "owner: 1, new: 1", "public: 0")
+        self.types(olga, "inbox owner", ".*", "#1 Greg: Nice roof")
+        self.types(olga, "inbox owner clear", "Deleted comments: 1")
+        self.types(olga, "near", "Also on this plot: .*Greg.*")
+        self.server.ask("summon cow 13 -60 16 {NoAI:1b}", "Summoned")
+        some, any_number = r"[1-9]\d*", r"\d+"
+        counts = {"entity": some, "mob": some, "animal": some, "hostile": any_number, "misc": any_number, "vehicle": "0"}
+        self.types(olga, "caps", ".*Beings on plot 1;1.*", *(f"{kind}-cap: {count} of any number" for kind, count in counts.items()))
+
+    def borders(self, anna):
+        self.server.ask("worldborder set 100", "border")
+        # The new size counts from the next tick on.
+        time.sleep(0.3)
+        self.types(anna, "4;4 claim", "Plot 4;4 lies beyond the border of the world.")
+        self.server.ask("worldborder set 59999968", "border")
+        time.sleep(0.3)
+        self.types(anna, "4;4 claim", "Plot 4;4 is yours now.", "You are at plot 4;4.")
+
+    def without_money(self, anna, olga, tina):
+        self.go(olga, 13, 13)
+        self.types(olga, "merge s", NOBODY)
+        self.types(anna, "1;1 flag set price 5", "Flag price is 5 on plot 1;1 now.")
+        self.types(tina, "1;1 buy", NOBODY)
+        self.types(tina, "1;1 info owner", "Owner: Olga")
+
+    def grants(self, anna, greg):
+        self.types(greg, "4;5 claim", "You have 4 of 4 possible plots. .*")
+        self.types(
+            anna, "grant add Greg", "Greg can have one more plot than before.", "Plots Greg can still claim beyond their limit: 1"
+        )
+        used = "This has used up 1 of the plots you may have beyond your limit."
+        self.types(greg, "4;5 claim", "Plot 4;5 is yours now.", used, "You are at plot 4;5.")
+        self.types(greg, "grant check", "Plots you can still claim beyond your limit: 0")
+
+
+class Paying(Commands):
+    """With somebody who keeps the money: everybody begins with $1000."""
+
+    def run(self):
+        lines = "\n".join(self.server.lines)
+        self.check("a payment was under way: 12.5 from nobody to nobody for /plot claim at plot world;9;9" in lines, "an open payment is named")
+        olga, greg, anna = players = [self.trial.join(name) for name in ("Olga", "Greg", "Anna")]
+        self.server.ask("op Anna", "operator")
+        for number, player in enumerate(players):
+            player.go(FAR[0] + 2 * number, FAR[1])
+        # Greg has one plot already.
+        self.types(greg, "2;1 claim", "Plot 2;1 is yours now.", r"You have paid \$100.", "You are at plot 2;1.")
+        self.types(anna, "1;1 flag set price 500", "Flag price is 500 on plot 1;1 now.")
+        start = len(olga.heard)
+        self.types(greg, "1;1 buy", "Plot 1;1 is yours now.", r"You have paid \$500.")
+        olga.wait_for("chat [Plots] Greg has bought your plot 1;1 for $500.", start)
+        self.types(greg, "3;1 claim", "Plot 3;1 is yours now.", r"You have paid \$300.", "You are at plot 3;1.")
+        self.types(anna, "grant add Greg", ".*", ".*: 1")
+        self.types(greg, "4;5 claim", r"This costs \$400, and you have \$100.")
+        self.types(greg, "grant check", ".*: 1")
+        self.menu(greg)
+        for player in players:
+            player.leave()
+        left = json.loads(next(self.server.folder.glob("plugins/**/payments-open.log")).read_text())
+        self.check(left == OPEN, f"it is kept: {left}")
+
+    def menu(self, greg):
+        for line, answer in (
+            ("/plot 1;2 rate", "screen"),
+            ("pick 5", "screen"),
+            ("pick 7", "chat [Plots] You have rated plot 1;2: 5, 7"),
+        ):
+            start = len(greg.heard)
+            greg.do(line)
+            greg.wait_for(answer, start)
+        self.check(True, "a click on a menu rates")
+
 
 def commands(trial):
     Commands(trial).run()
+
+
+def paying(trial):
+    Paying(trial).run()

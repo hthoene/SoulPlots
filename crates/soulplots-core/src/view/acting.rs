@@ -1,0 +1,169 @@
+//! What holds for the machines and mobs of all areas, and what is on at one place.
+
+use soulkit::pos::BlockPos;
+
+use super::{Here, View, WorldKey};
+use crate::flag::{self, Flag, Flags, Value};
+use crate::plot::{Online, Plot, Role};
+use crate::set::Place;
+
+/// Settings of the whole server that handlers ask for. The defaults are the original's.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each is a setting of its own"
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Acting {
+    /// `redstone.disable-unoccupied`: redstone works only while a player is on the plot.
+    pub needs_visitor: bool,
+    /// `redstone.disable-offline`: it works only while an owner or member is online.
+    pub needs_member: bool,
+    /// `enabled-components.disable-beacon-effect-overflow`: beacons act only in their own plot.
+    pub keeps_beacons: bool,
+    /// `paper-components.entity-pathing`: mobs plan no way out of their plot.
+    pub keeps_mobs: bool,
+}
+
+impl Default for Acting {
+    fn default() -> Self {
+        Self {
+            needs_visitor: false,
+            needs_member: false,
+            keeps_beacons: true,
+            keeps_mobs: true,
+        }
+    }
+}
+
+impl View {
+    /// Whether a flag is on at a place. On roads the flags of the plots do not count, only
+    /// `road.flags`.
+    #[inline]
+    pub fn is_on(&self, here: Here, flag: Flag) -> bool {
+        self.flags(here, |defaults, own| defaults.is_on(own, flag))
+            .unwrap_or(false)
+    }
+
+    /// The value of a flag that is no switch.
+    pub fn value(&self, here: Here, flag: Flag) -> Option<Value> {
+        self.flags(here, |defaults, own| defaults.value(own, flag).cloned())?
+    }
+
+    #[inline]
+    fn flags<R>(&self, here: Here, ask: impl FnOnce(&flag::Defaults, &Flags) -> R) -> Option<R> {
+        let area = self.area(here.area)?;
+        let rules = &area.rules;
+        Some(match here.place {
+            Place::Road => ask(&rules.roads, rules.roads.flags()),
+            Place::Plot(plot) => ask(&rules.flags, &area.plots.get(plot)?.flags),
+            Place::Unowned(_) | Place::Outside => ask(&rules.flags, &Flags::default()),
+        })
+    }
+
+    /// Whether fire may light a portal of these blocks: `deny-portals` is off at each of them, and
+    /// all lie in the same plot, on the road or outside.
+    pub fn may_hold_portal(&self, world: WorldKey, blocks: &[BlockPos]) -> bool {
+        let mut places = blocks.iter().map(|&at| self.here(world, at));
+        let Some(first) = places.next() else {
+            return true;
+        };
+        !first.is_some_and(|here| self.is_on(here, flag::DENY_PORTALS))
+            && places.all(|place| place == first)
+    }
+
+    /// Whether something at one block may not go to another, because it would leave its plot.
+    /// Whatever is on a road goes where it likes.
+    #[inline]
+    pub fn leaves(&self, world: WorldKey, from: BlockPos, to: BlockPos) -> bool {
+        let Some(here) = self.here(world, from) else {
+            return false;
+        };
+        here.place != Place::Road && self.here(world, to) != Some(here)
+    }
+
+    /// Whether redstone works there. `is_visited` is asked only if it matters whether a player is
+    /// on the plot.
+    pub fn has_power(
+        &self,
+        here: Here,
+        online: &(impl Online + ?Sized),
+        is_visited: impl FnOnce() -> bool,
+    ) -> bool {
+        if !self.is_on(here, flag::REDSTONE) {
+            return false;
+        }
+        let is_attended = || {
+            let plot = self.plot(here).map(|(_, plot)| plot);
+            plot.is_none_or(|plot| plot.is_of_server() || has_somebody(plot, online))
+        };
+        here.place == Place::Road
+            || (!self.acting.needs_member || is_attended())
+                && (!self.acting.needs_visitor || is_visited())
+    }
+}
+
+/// Whether an owner or member is online.
+fn has_somebody(plot: &Plot, online: &(impl Online + ?Sized)) -> bool {
+    let mut members = [Role::Trusted, Role::Added]
+        .into_iter()
+        .flat_map(|role| plot.members.list(role));
+    plot.owners().any(|player| online.is_online(player))
+        || members.any(|player| online.is_online(player))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flag::Defaults;
+    use crate::grid::{Grid, PlotId};
+    use crate::set::Plots;
+    use crate::view::Area;
+    use std::sync::Arc;
+
+    const KEY: WorldKey = WorldKey {
+        index: 0,
+        generation: 0,
+    };
+
+    #[test]
+    fn machines_stand_still_where_a_flag_or_a_setting_says_so() {
+        let mut plots = Plots::new(Grid::new(10, 4, None).unwrap());
+        let mut plot = Plot::new(PlotId::new(1, 1), 1, 0);
+        plot.members.put(2, Role::Added).unwrap();
+        let home = plots.insert(plot).unwrap();
+        let mut view = View::default();
+        let area = view.insert(Area::new("w", "w", plots)).unwrap();
+        view.load(KEY, "w");
+        let at = |x| BlockPos::new(x, 64, 5);
+        let has_power = |view: &View, x, player: u128, is_visited| {
+            let here = view.here(KEY, at(x)).unwrap();
+            view.has_power(here, &|other| other == player, || is_visited)
+        };
+        // A plot with an owner, a road, a plot without one.
+        let all = |view: &View, player, is_visited| {
+            [5, 13, 18].map(|x| has_power(view, x, player, is_visited))
+        };
+        assert_eq!(all(&view, 9, false), [true; 3]);
+        view.acting.needs_member = true;
+        assert_eq!(all(&view, 9, false), [false, true, true]);
+        assert_eq!(all(&view, 2, false), [true; 3]);
+        view.acting.needs_visitor = true;
+        assert_eq!(all(&view, 1, false), [false, true, false]);
+        assert_eq!(all(&view, 1, true), [true; 3]);
+
+        view.acting = Acting::default();
+        let off = |view: &mut View| {
+            let area = view.area_mut(area).unwrap();
+            let off =
+                |plot: &mut Plot| assert!(plot.flags.set(flag::REDSTONE, Value::Switch(false)));
+            area.plots.change(home, off).unwrap();
+        };
+        off(&mut view);
+        assert_eq!(all(&view, 1, true), [false, true, true]);
+        let mut roads = Flags::default();
+        assert!(roads.set(flag::REDSTONE, Value::Switch(false)));
+        let rules = &mut view.area_mut(area).unwrap().rules;
+        Arc::make_mut(rules).roads = Defaults::new(roads);
+        assert_eq!(all(&view, 1, true), [false, false, true]);
+    }
+}

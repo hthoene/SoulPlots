@@ -1,0 +1,13 @@
+{
+  "soulplots.pay.failed": "The payment was refused. Nothing was changed.",
+  "soulplots.pay.got": "You get %s.",
+  "soulplots.pay.left-open": "When the server crashed, a payment was under way: %s from %s to %s for /plot %s at plot %s. Nobody can say whether the money had moved, so please look at the accounts and the plot. It is noted in %s.",
+  "soulplots.pay.no-economy": "Nobody can pay here right now, because no plugin on this server knows anything about money. Please tell an admin.",
+  "soulplots.pay.no-price": "The price cannot be computed. Please tell an admin.",
+  "soulplots.pay.not-back": "%s could not be given back to you. Please tell an admin.",
+  "soulplots.pay.not-given": "%s could not be paid out. Please tell an admin.",
+  "soulplots.pay.not-noted": "The payment cannot be noted, so nothing was changed. Please tell an admin.",
+  "soulplots.pay.nobody": "nobody",
+  "soulplots.pay.paid": "You have paid %s.",
+  "soulplots.pay.too-poor": "This costs %s, and you have %s."
+}

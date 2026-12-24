@@ -11,10 +11,12 @@ SOULPLOTS_TRIAL=1: such a package gives permissions away and is for nothing else
 server you accept Minecraft's EULA (https://aka.ms/MinecraftEULA). `measure` needs Linux.
 """
 
+import atexit
 import hashlib
 import os
 import pathlib
 import platform
+import random
 import re
 import shutil
 import socket
@@ -74,12 +76,33 @@ def server_program():
     return program
 
 
+# The other plugin of the tests, crates/soulplots/examples/purses.rs. A debug build is ready sooner.
+PURSES = TARGET / "debug/examples/libpurses.so"
+PURSES_MANIFEST = """id = "purses"
+name = "Purses"
+version = "0.1.0"
+api = "1.0"
+library = "purses"
+threading = "concurrent"
+description = "Keeps the players' money, for tests."
+"""
+
+
+def free_port():
+    """One below those the system gives to connections, such as the players'."""
+    while True:
+        port = random.randrange(10000, 32000)
+        with socket.socket() as free:
+            if free.connect_ex(("127.0.0.1", port)):
+                return port
+
+
 class Server:
     """A running server; its console output is kept in console.log and in `lines`."""
 
-    def __init__(self, wasm, console=False, trial="", files=None):
+    def __init__(self, wasm, console=False, trial="", files=None, has_money=False):
         """Servers side by side are a `trial` each. `files` are those of the plugin by name, such as
-        config.toml."""
+        config.toml. With `has_money`, there is a plugin that keeps the players' money."""
         kind = ("wasm" if wasm else "native") + trial
         self.folder = TARGET / "server" / kind
         # Minecraft's data stays unpacked for the next start, everything else is new.
@@ -95,9 +118,12 @@ class Server:
         if wasm:
             # Without it other plugins get no answers.
             (plugins / "permissions.toml").write_text(f'[grants]\n{ID} = ["services.provide"]\n')
-        with socket.socket() as free:
-            free.bind(("127.0.0.1", 0))
-            self.port = 25565 if console else free.getsockname()[1]
+        if has_money:
+            purses = self.folder / "plugins/purses"
+            purses.mkdir()
+            shutil.copy(PURSES, purses)
+            (purses / "plugin.toml").write_text(PURSES_MANIFEST)
+        self.port = 25565 if console else free_port()
         (self.folder / "eula.txt").write_text("eula=true\n")
         (self.folder / "server.properties").write_text(f"server-port={self.port}\n{SETTINGS}")
         self.start(console)
@@ -115,6 +141,8 @@ class Server:
             text=True,
             errors="replace",
         )
+        # After a mistake it would go on writing into the folder the next test uses.
+        atexit.register(self.process.kill)
         if not console:
             threading.Thread(target=self.read, daemon=True).start()
             self.wait_for(r"Done \(", START_SECONDS)
@@ -187,7 +215,7 @@ def test():
 
     def rights(wasm):
         build = "WASM" if wasm else "native"
-        start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
+        start = lambda name, files: Server(wasm, trial=f"-{name}", files=files, has_money=name == "paying")
         test_players(start, player, lambda ok, what: report(ok, build, what))
 
     def works(wasm):

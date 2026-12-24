@@ -3,8 +3,10 @@
 use soulkit::arguments;
 use soulkit::command::Before;
 use soulkit::message::Message;
+use soulplots_core::plot::Plot;
 
-use super::{Allowed, done};
+use super::allowed::{self, Wish};
+use super::done;
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
 use crate::{Command, PLOT, SoulPlots, look};
@@ -21,8 +23,8 @@ pub const COMMAND: Command = Command::new(&["claim", "c"], "soulplots.claim", |g
     let spot = access::spot(caller, Input::read(given)?.plot)?;
     let seen = call.own();
     let area = access::area(&seen.view, spot)?;
+    let id = look::value(spot.id.to_string());
     if let Ok((_, plot)) = access::owned(area, spot.id) {
-        let id = look::value(spot.id.to_string());
         return Err(if plot.is_owner(player) {
             Message::new("claim.yours").arg(id).into()
         } else if plot.is_of_server() {
@@ -32,9 +34,25 @@ pub const COMMAND: Command = Command::new(&["claim", "c"], "soulplots.claim", |g
             Message::new("claim.taken").arg(id).arg(owners).into()
         });
     }
-    let allowed = Allowed::new(caller, player);
-    seen.change(|view| allowed.insert(view, spot))?;
-    done(caller, player, spot, seen.settings.teleport.on_claim)
+    if !allowed::within_border(caller, spot.area)?.has(spot.id) {
+        return Err(Message::new("claim.beyond").arg(id).into());
+    }
+    let plot = Plot::new(spot.id, player, seen.server.now_ms());
+    let wish = Wish {
+        player,
+        area: spot.area,
+        plot: Some(spot.id),
+        count: 1,
+        seller: None,
+        command: "claim",
+    };
+    let is_taken_there = seen.settings.teleport.on_claim;
+    allowed::obtain(
+        caller,
+        wish,
+        move |view| allowed::insert(view, spot, plot, Some(player)),
+        move |caller, (), more| done(caller, player, spot, is_taken_there, more),
+    )
 })
 .within(&PLOT)
 .takes(Input::PARAMS)

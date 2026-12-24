@@ -20,8 +20,9 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>, settings: &Settings) -> 
     }
     let commands = all(COMMANDS).map(|command| command.permission);
     let passes = Pass::all().map(Pass::node);
+    let throwing = Pass::all().filter_map(Pass::for_players);
     // The server gives operators whatever it does not know.
-    for node in commands.chain(passes).chain([ADMIN]) {
+    for node in commands.chain(passes).chain(throwing).chain([ADMIN]) {
         load.permission(node, PermissionDefault::False)?;
     }
     Ok(())
