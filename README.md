@@ -31,6 +31,7 @@ scripts/check.sh              # everything, with both packages
 scripts/server.py test        # both builds on a real server
 ```
 
+- [Changing over from PlotSquared](docs/from-plotsquared.md): step by step, and what is different
 - [Conventions](docs/CONVENTIONS.md): the rules for code, texts and changes
 - [Architecture](docs/architecture.md): crates, how a decision is made, how something new is added
 - [Specification](docs/specification.md): what every command, flag and setting does

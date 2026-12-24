@@ -17,6 +17,7 @@
 //! | `roads` | makes roads and walls anew |
 //! | `shape` | the blocks of a plot, to copy them |
 //! | `losses` | [`Losses`]: counts what unlinking would destroy |
+//! | `likeness` | [`Likeness`]: whether the ground is the one the settings would generate |
 //! | `beings` | removes beings together with their ground |
 //! | `kept` | [`Kept`]: ground in a file |
 //! | `saving` | writes ground down |
@@ -44,6 +45,7 @@ mod component;
 mod job;
 mod kept;
 mod laying;
+mod likeness;
 mod list;
 mod losses;
 mod pasting;
@@ -63,6 +65,7 @@ pub use blocks::{UnusableBlocks, parse_blocks, states_of};
 pub use component::Component;
 pub use job::{Job, JobError, Materials, OpenKept, Which};
 pub use kept::{Keeper, Kept};
+pub use likeness::Likeness;
 pub use list::{Left, Order, Place, Work, Works};
 pub use losses::Losses;
 pub use record::BadRecord;

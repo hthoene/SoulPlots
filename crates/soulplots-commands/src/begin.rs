@@ -120,6 +120,10 @@ pub fn refused(why: &WorkError, view: &View, spot: Spot) -> Message {
         (WorkError::Change(_), None) => access::no_area(),
         (WorkError::Merged, _) => Message::new("ground.merged"),
         (WorkError::Unlike, _) => Message::new("ground.unlike"),
+        (WorkError::Unsure, area) => {
+            let name = area.map_or("", |area| &*area.name);
+            Message::new("ground.unsure").arg(look::value(name))
+        }
     }
 }
 

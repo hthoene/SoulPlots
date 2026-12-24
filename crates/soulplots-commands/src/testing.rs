@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -137,6 +137,8 @@ struct State {
     /// Those of every plot.
     backups: Vec<Backup>,
     schematics: Vec<Found>,
+    /// The last one that was written.
+    report: Vec<Message>,
 }
 
 impl Town {
@@ -175,6 +177,7 @@ impl Town {
             is_unsafe: false,
             backups: Vec::new(),
             schematics: Vec::new(),
+            report: Vec::new(),
         })));
         town.stand(ANNA, 1, 1);
         town
@@ -342,6 +345,16 @@ impl Town {
     /// These files lie in the folder.
     pub fn schematics(&self, schematics: Vec<Found>) {
         self.state().schematics = schematics;
+    }
+
+    /// The plugin has this folder.
+    pub fn lies_in(&self, folder: &Path) {
+        self.state().folder = folder.to_owned();
+    }
+
+    /// How many lines the last report had.
+    pub fn report(&self) -> usize {
+        self.state().report.len()
     }
 
     /// The state as it is.
@@ -549,6 +562,10 @@ impl Server for Town {
         })
     }
 
+    fn read_tables(&self) -> Option<Tables> {
+        self.tables()
+    }
+
     fn lost_blocks(&self, _: Spot) -> Option<u64> {
         Some(12)
     }
@@ -665,6 +682,15 @@ impl Server for Town {
 
     fn now_ms(&self) -> i64 {
         1_000_000
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.state().folder.clone()
+    }
+
+    fn write_report(&self, lines: &[Message]) -> Result<String, Message> {
+        self.state().report = lines.to_vec();
+        Ok("import-report.txt".to_owned())
     }
 
     fn reload(&self) -> Renewed {

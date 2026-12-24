@@ -1,5 +1,7 @@
 //! The arithmetic of a grid, as section 3.2 of the specification has it.
 
+use std::array;
+
 use soulkit::pos::{BlockBox, BlockPos};
 
 use super::id::EDGE;
@@ -8,8 +10,8 @@ use super::{Part, PlotId, Side};
 /// The largest side of a plot and width of a road.
 pub const MAX_SIZE: u32 = 1_000_000;
 
-/// How the cells of an area lie: cell 1;1 begins at block 0, 0. A cell holds a plot and its half
-/// of the road around it.
+/// How the cells of an area lie: cell 1;1 begins at block 0, 0, or at the area's offset. A cell
+/// holds a plot and its half of the road around it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Grid {
     size: i32,
@@ -18,6 +20,8 @@ pub struct Grid {
     cell: i32,
     /// The plot's first block in its cell.
     first: i32,
+    /// Where cell 1;1 begins in x and z.
+    offset: [i32; 2],
     limits: Limits,
 }
 
@@ -48,6 +52,8 @@ pub enum GridError {
     Road,
     /// No plot lies between these ids, or none inside the world.
     Limits,
+    /// Cell 1;1 begins inside the world.
+    Offset,
 }
 
 impl Limits {
@@ -79,25 +85,39 @@ impl Plan {
 impl Grid {
     /// A grid of plots with `size` blocks along each side and roads of `road` blocks. Without
     /// limits it fills the world.
-    #[allow(clippy::cast_possible_wrap, reason = "checked to be small")]
     pub fn new(size: u32, road: u32, limits: Option<Limits>) -> Result<Self, GridError> {
+        Self::at([0, 0], size, road, limits)
+    }
+
+    /// The same with cell 1;1 beginning at this block.
+    #[allow(clippy::cast_possible_wrap, reason = "checked to be small")]
+    pub fn at(
+        offset: [i32; 2],
+        size: u32,
+        road: u32,
+        limits: Option<Limits>,
+    ) -> Result<Self, GridError> {
         if !(1..=MAX_SIZE).contains(&size) {
             return Err(GridError::Size);
         }
         if road > MAX_SIZE {
             return Err(GridError::Road);
         }
+        if offset.iter().any(|at| !(-EDGE..=EDGE).contains(at)) {
+            return Err(GridError::Offset);
+        }
         let (size, road) = (size as i32, road as i32);
         let cell = size + road;
         // Within these no coordinate of a cell leaves the numbers there are.
-        let most = EDGE / cell + 1;
+        let min = offset.map(|at| (-(EDGE + at) / cell - 1).max(-EDGE - 1));
+        let max = offset.map(|at| ((EDGE - at) / cell + 1).min(EDGE + 1));
         let world = Limits {
-            min: PlotId::new(-most, -most),
-            max: PlotId::new(most, most),
+            min: PlotId::new(min[0], min[1]),
+            max: PlotId::new(max[0], max[1]),
         };
         let limits = limits.map_or(world, |own| Limits {
-            min: PlotId::new(own.min.x.max(-most), own.min.z.max(-most)),
-            max: PlotId::new(own.max.x.min(most), own.max.z.min(most)),
+            min: PlotId::new(own.min.x.max(min[0]), own.min.z.max(min[1])),
+            max: PlotId::new(own.max.x.min(max[0]), own.max.z.min(max[1])),
         });
         if limits.min.x > limits.max.x || limits.min.z > limits.max.z {
             return Err(GridError::Limits);
@@ -107,6 +127,7 @@ impl Grid {
             road,
             cell,
             first: (road + 1) / 2,
+            offset,
             limits,
         })
     }
@@ -129,15 +150,17 @@ impl Grid {
     /// The blocks of all cells, half the road around the outermost plots included. `None` if some
     /// lie beyond the numbers there are.
     pub fn extent(&self) -> Option<Plan> {
-        let Limits { min, max } = self.limits;
-        let is_far = |id: PlotId| {
-            let far = |at: i32| at.unsigned_abs() > (EDGE / self.cell).unsigned_abs();
-            far(id.x) || far(id.z)
+        let plan = Plan {
+            min: self.whole_cell(self.limits.min).min,
+            max: self.whole_cell(self.limits.max).max,
         };
-        (!is_far(min) && !is_far(max)).then(|| Plan {
-            min: self.whole_cell(min).min,
-            max: self.whole_cell(max).max,
-        })
+        let is_near = |at: &i32| (-EDGE..=EDGE).contains(at);
+        (plan.min.iter().all(is_near) && plan.max.iter().all(is_near)).then_some(plan)
+    }
+
+    /// The block at which cell 1;1 begins.
+    pub const fn offset(&self) -> [i32; 2] {
+        self.offset
     }
 
     /// Which ids there are.
@@ -148,6 +171,8 @@ impl Grid {
     /// The cell a block lies in, and in which part of it. `None` outside of the area.
     #[inline]
     pub const fn find(&self, x: i32, z: i32) -> Option<(PlotId, Part)> {
+        let x = x.saturating_sub(self.offset[0]);
+        let z = z.saturating_sub(self.offset[1]);
         let id = PlotId::new(
             x.div_euclid(self.cell).saturating_add(1),
             z.div_euclid(self.cell).saturating_add(1),
@@ -177,7 +202,11 @@ impl Grid {
     #[inline]
     pub fn is_one_plot(&self, one: [i32; 2], other: [i32; 2]) -> bool {
         let inside = i64::from(self.first)..i64::from(self.first) + i64::from(self.size);
-        one.into_iter().zip(other).all(|(one, other)| {
+        let ends = one.into_iter().zip(other).zip(self.offset);
+        ends.map(|((one, other), offset)| {
+            (one.saturating_sub(offset), other.saturating_sub(offset))
+        })
+        .all(|(one, other)| {
             let in_cell = i64::from(one.rem_euclid(self.cell));
             let moved = in_cell + i64::from(other) - i64::from(one);
             inside.contains(&in_cell) && inside.contains(&moved)
@@ -197,17 +226,18 @@ impl Grid {
         }
     }
 
-    /// How many blocks a coordinate in x or z is away from the nearest plot of its cell along that
-    /// axis; 0 inside of it.
+    /// How many blocks a coordinate in x (axis 0) or z (axis 1) is away from the nearest plot of its
+    /// cell along that axis; 0 inside of it.
     #[inline]
-    pub const fn from_plot(&self, at: i32) -> i32 {
+    pub const fn from_plot(&self, axis: usize, at: i32) -> i32 {
+        let at = at.saturating_sub(self.offset[axis]);
         self.along(at.rem_euclid(self.cell)).abs()
     }
 
     /// Whether a block's column is wall: the road's outermost line around a plot. Says nothing
     /// about merged plots.
     pub const fn is_wall(&self, x: i32, z: i32) -> bool {
-        let (x, z) = (self.from_plot(x), self.from_plot(z));
+        let (x, z) = (self.from_plot(0, x), self.from_plot(1, z));
         (x == 1 && z <= 1) || (z == 1 && x == 0)
     }
 
@@ -233,8 +263,12 @@ impl Grid {
     /// The blocks of a plot and its half of the road. The id has to lie within the limits.
     pub const fn whole_cell(&self, id: PlotId) -> Plan {
         let min = [
-            id.x.saturating_sub(1).saturating_mul(self.cell),
-            id.z.saturating_sub(1).saturating_mul(self.cell),
+            id.x.saturating_sub(1)
+                .saturating_mul(self.cell)
+                .saturating_add(self.offset[0]),
+            id.z.saturating_sub(1)
+                .saturating_mul(self.cell)
+                .saturating_add(self.offset[1]),
         ];
         let more = self.cell - 1;
         Plan {
@@ -271,6 +305,10 @@ impl Grid {
     /// The ids whose whole plot lies in a plan; `None` if there are none.
     pub fn within(&self, plan: &Plan) -> Option<Limits> {
         let last = self.first + self.size - 1;
+        let plan = Plan {
+            min: array::from_fn(|axis| plan.min[axis].saturating_sub(self.offset[axis])),
+            max: array::from_fn(|axis| plan.max[axis].saturating_sub(self.offset[axis])),
+        };
         // A cell further back or on if the plot lies beyond the edge.
         let from = |at: i32| at.saturating_sub(self.first + 1).div_euclid(self.cell) + 2;
         let to = |at: i32| {
@@ -302,8 +340,12 @@ impl Grid {
     pub fn cells(&self, within: &BlockBox) -> Option<Limits> {
         let id = |at: BlockPos| {
             PlotId::new(
-                at.x.div_euclid(self.cell).saturating_add(1),
-                at.z.div_euclid(self.cell).saturating_add(1),
+                at.x.saturating_sub(self.offset[0])
+                    .div_euclid(self.cell)
+                    .saturating_add(1),
+                at.z.saturating_sub(self.offset[1])
+                    .div_euclid(self.cell)
+                    .saturating_add(1),
             )
         };
         let (min, max) = (id(within.min()), id(within.max()));
@@ -352,6 +394,35 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The original's partial area with plots of 16 and roads of 5, whose first corner was put at
+    /// 1000, has 997 as its offset.
+    #[test]
+    fn a_grid_can_begin_anywhere() {
+        let plain = Grid::new(16, 5, None).unwrap();
+        let grid = Grid::at([997, -3], 16, 5, None).unwrap();
+        assert_eq!(grid.plot(PlotId::new(1, 1)).min, [1000, 0]);
+        for (x, z) in (-50..50).flat_map(|x| (-50..50).map(move |z| (x, z))) {
+            let (there_x, there_z) = (x + 997, z - 3);
+            let found = grid.find(there_x, there_z);
+            assert_eq!(found, plain.find(x, z));
+            assert_eq!(grid.is_wall(there_x, there_z), plain.is_wall(x, z));
+            let ends = |by: [i32; 2]| [[x + by[0], z + by[1]], [20 + by[0], 5 + by[1]]];
+            let ([one, other], [there, far]) = (ends([0, 0]), ends([997, -3]));
+            assert_eq!(grid.is_one_plot(there, far), plain.is_one_plot(one, other));
+            let cell = grid.whole_cell(found.unwrap().0);
+            assert!(cell.min[0] <= there_x && there_x <= cell.max[0]);
+        }
+        let plan = Plan {
+            min: [997, -3],
+            max: [1038, 17],
+        };
+        let ids = grid.within(&plan).unwrap();
+        assert_eq!((ids.min, ids.max), (PlotId::new(1, 1), PlotId::new(2, 1)));
+        let far = Grid::at([EDGE, -EDGE], 16, 5, None).unwrap();
+        assert!(far.find(-EDGE, EDGE).is_some() && far.find(EDGE, -EDGE).is_some());
+        assert_eq!(Grid::at([EDGE + 1, 0], 16, 5, None), Err(GridError::Offset));
     }
 
     #[test]

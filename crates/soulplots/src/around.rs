@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::io;
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock, PoisonError};
 
@@ -167,6 +168,12 @@ impl Server for Around {
         self.areas.files().known_tables().cloned()
     }
 
+    fn read_tables(&self) -> Option<Tables> {
+        let tables = self.areas.files().tables();
+        let tables = tables.inspect_err(|e| sdk::error!("{e}"));
+        tables.ok().cloned()
+    }
+
     fn lost_blocks(&self, spot: Spot) -> Option<u64> {
         self.areas.works()?.lost_blocks(spot)
     }
@@ -309,6 +316,14 @@ impl Server for Around {
 
     fn now_ms(&self) -> i64 {
         files::now_ms()
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.areas.files().folder("")
+    }
+
+    fn write_report(&self, lines: &[Message]) -> Result<String, Message> {
+        self.areas.files().write_report(lines)
     }
 
     fn reload(&self) -> Renewed {

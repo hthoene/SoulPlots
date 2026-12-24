@@ -141,10 +141,15 @@ impl View {
         if (from.0, source.plot.id()) == to {
             return Err(ChangeError::Taken(to.1).into());
         }
-        self.open(from.0)?.plots.remove(from.1)?;
+        let order = Order::Move {
+            seed: self.seed(asked),
+        };
+        let place = self.open(from.0)?;
+        if place.is_unsure && order.restores_ground() {
+            return Err(WorkError::Unsure);
+        }
+        place.plots.remove(from.1)?;
         let goal = self.settle(to.0, source.at(to.1))?;
-        let seed = self.seed(asked);
-        let order = Order::Move { seed };
         Ok(self.add_work(Work::new(order, source.place(), Some(goal), asked.by)))
     }
 

@@ -60,6 +60,9 @@ pub struct Area {
     pub clusters: Arc<[Cluster]>,
     /// Whether its plots and rules are known. As long as they are not, everything is refused.
     pub is_open: bool,
+    /// Whether nobody has found out yet if its old chunks look as its settings say. As long as that
+    /// is so, no work puts untouched ground anywhere.
+    pub is_unsure: bool,
 }
 
 /// Where somebody is: equal as long as they stay in the same plot, or on roads of the same area.
@@ -86,6 +89,7 @@ impl Area {
             locks: Locks::default(),
             clusters: Arc::default(),
             is_open: true,
+            is_unsure: false,
         }
     }
 

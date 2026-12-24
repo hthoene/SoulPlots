@@ -28,6 +28,7 @@ pub use social::{AreaEconomy, AreaPrices, Claim, Comments, Done, Ratings};
 pub use time::{TimeFormat, Zone};
 pub use visit::{Chat, Forcefield, Titles};
 pub use ways::{Limit, Teleport};
+pub(crate) use worlds::overlap;
 pub use worlds::{
     AreaChat, AreaKind, AreaSettings, Areas, ClaimSettings, Common, Events, FlagText, Generation,
     HomeSettings, Names, PlotGround, RoadGround, SpawnEvents, StrictSettings, TERRAIN, WallGround,

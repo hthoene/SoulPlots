@@ -12,6 +12,7 @@ use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, data_dir};
 use soulkit_server::{Kit, PlayerData, players};
 use soulplots_commands::{COMMANDS, Effect, Seen, Server};
+use soulplots_core::import::Staged;
 use soulplots_core::profile::Profile;
 use soulplots_core::settings;
 use soulplots_core::view::View;
@@ -59,6 +60,8 @@ pub struct SoulPlots {
 impl ConcurrentPlugin for SoulPlots {
     fn load(load: &mut Load<Self, Concurrent>) -> Result<Self> {
         let folder = data_dir()?;
+        // First, so that everything below reads what an import has brought.
+        let notes = Staged::of(&folder).begin();
         let (settings, problems) = settings::load(&folder);
         let mut wake = Wake::default();
         shared::register(load, &mut wake)?;
@@ -91,6 +94,7 @@ impl ConcurrentPlugin for SoulPlots {
                 plugin.areas.loaded(event.world());
                 plugin.grounds.loaded();
                 plugin.works.look();
+                plugin.works.compare_ground();
                 plugin.borders.read_soon(event.world())
             })?;
         load.on::<event::WorldUnload>()
@@ -147,6 +151,7 @@ impl ConcurrentPlugin for SoulPlots {
             }
         });
         areas.files().speak_with(kit.texts());
+        kit.log(&notes);
         kit.log(&problems);
         kit.load(load)?;
         nodes::register(load, &settings)?;
@@ -187,9 +192,11 @@ impl ConcurrentPlugin for SoulPlots {
         self.players.enable()?;
         self.borders.enable()?;
         self.areas.enable()?;
+        self.areas.files().take_import(&self.players);
         movement::enable(&self.visits)?;
         self.grounds.load_worlds();
         self.works.look();
+        self.works.compare_ground();
         self.areas.files().read_blocks()
     }
 

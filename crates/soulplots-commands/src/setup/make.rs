@@ -106,7 +106,7 @@ pub fn sure(
     name: &str,
     settings: &AreaSettings,
 ) -> Result<(), Failure> {
-    let (Some(plan), Some(grid)) = (settings.extent(), settings.grid()) else {
+    let (Some(plan), Ok(grid)) = (settings.extent(), settings.grid()) else {
         // A world of its own destroys nothing.
         return Ok(());
     };
@@ -187,9 +187,11 @@ pub fn refused(why: &WorkError) -> Message {
         WorkError::Busy(_) => "setup.busy",
         WorkError::Wild => "access.wild",
         // Those of plots cannot come up here.
-        WorkError::Closed | WorkError::Change(_) | WorkError::Merged | WorkError::Unlike => {
-            "access.closed"
-        }
+        WorkError::Closed
+        | WorkError::Change(_)
+        | WorkError::Merged
+        | WorkError::Unlike
+        | WorkError::Unsure => "access.closed",
     })
 }
 

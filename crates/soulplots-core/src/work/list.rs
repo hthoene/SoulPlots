@@ -171,6 +171,20 @@ impl Order {
         !matches!(self, Self::Frame | Self::Signs | Self::Roads { .. })
     }
 
+    /// Whether it writes ground as the settings of the area have it.
+    pub(super) const fn restores_ground(&self) -> bool {
+        matches!(
+            self,
+            Self::Clear
+                | Self::Delete
+                | Self::Merge
+                | Self::Unlink
+                | Self::Release
+                | Self::Move { .. }
+                | Self::Roads { .. }
+        )
+    }
+
     /// Whether something that players have built is lost by it.
     pub const fn destroys(&self) -> bool {
         matches!(

@@ -11,6 +11,7 @@ use souledit_core::engine::{Recorder, SessionId, Settings, Urgency};
 use souledit_core::op::Operation;
 use souledit_world::{Config, Edits, Order, Start, Work as Task};
 use soulkit::command::Sender;
+use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
 use soulkit::pos::ChunkPos;
 use soulkit_protect_server::Wake;
@@ -68,6 +69,8 @@ struct Inner {
     state: Mutex<State>,
     /// One looks for works at a time.
     looking: Mutex<Folders>,
+    /// The areas whose old ground has been compared since the start. One compares at a time.
+    compared: Mutex<BTreeSet<Arc<str>>>,
     wake: Wake<Topic>,
 }
 
@@ -148,6 +151,7 @@ impl Works {
             edits: OnceLock::new(),
             state: Mutex::default(),
             looking: Mutex::default(),
+            compared: Mutex::default(),
             wake,
         }))
     }
@@ -449,6 +453,18 @@ impl Works {
             sign,
             schematic: None,
         })
+    }
+
+    pub(super) fn compared(&self) -> MutexGuard<'_, BTreeSet<Arc<str>>> {
+        self.0
+            .compared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Writes this into the log.
+    pub(super) fn log(&self, problem: Problem) {
+        self.0.texts.log(&[problem]);
     }
 
     pub fn areas(&self) -> &Areas {

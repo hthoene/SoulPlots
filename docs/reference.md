@@ -696,6 +696,30 @@ Makes the ground of the area you are in anew, if it lies inside of another world
 
 `/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
 
+### `/plot import [-n] [-f] [folder]`
+
+Takes over areas, plots, settings and schematics from the folder of PlotSquared, which stays as it is. Everything is there from the next start on.
+
+- `-n` – Only shows what would happen
+- `-f` – Adds the missing plots to areas that have some, and never replaces one
+- `folder` – a text up to the end of the line
+- Permission: `soulplots.admin`
+
+### `/plot import areas [-n] <file>`
+
+Takes over the areas of a worlds.yml of PlotSquared, such as one from a guide. They are there from the next start on.
+
+- `-n` – Only shows what would happen
+- `file` – a text up to the end of the line
+- Permission: `soulplots.admin`
+
+### `/plot import agree <area>`
+
+Lets works on plots put untouched ground back in an area that was taken over although its old roads look different.
+
+- `area` – the name of an area or of its world
+- Permission: `soulplots.admin`
+
 ### `/plot reload`
 
 Reads settings, areas and texts again. If one of the files has a mistake, all settings stay as they are.
@@ -741,7 +765,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.add` | operators | `/plot add` |
 | `soulplots.add.<number>` | operators | How many players one can add to a plot; `*` for no limit |
 | `soulplots.add.everyone` | operators | Adding `*`, which is everybody |
-| `soulplots.admin` | operators | `/plot purge`, `/plot debug`, All permissions that begin with soulplots.admin |
+| `soulplots.admin` | operators | `/plot import`, `/plot import areas`, `/plot import agree`, `/plot purge`, `/plot debug`, All permissions that begin with soulplots.admin |
 | `soulplots.admin.alias.remove` | operators | Taking the name of other people's plots away |
 | `soulplots.admin.alias.set` | operators | Naming other people's plots |
 | `soulplots.admin.backup.other` | operators | Backups of other people's plots, and of plots that were given up |
@@ -1387,6 +1411,15 @@ The outermost line of the road around each plot.
 | `width` | `7` | Blocks from one plot to the next, walls included. 0: no roads and no walls. |
 | `flags` | `{}` | Flags for the roads. Without them nothing is permitted there. |
 
+### `[area-defaults.road.offset]`
+
+Where the grid begins, in blocks: 0, 0 is the outer corner of the road around plot 1;1.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `x` | `0` | To the east. |
+| `z` | `0` | To the south. |
+
 ### `[area-defaults.world]`
 
 | Setting | Default | What it does |
@@ -1525,6 +1558,15 @@ The outermost line of the road around each plot.
 | `height` | `62` | The height of its surface. |
 | `width` | `7` | Blocks from one plot to the next, walls included. 0: no roads and no walls. |
 | `flags` | `{}` | Flags for the roads. Without them nothing is permitted there. |
+
+### `[road.offset]`
+
+Where the grid begins, in blocks: 0, 0 is the outer corner of the road around plot 1;1.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `x` | `0` | To the east. |
+| `z` | `0` | To the south. |
 
 ### `[world]`
 

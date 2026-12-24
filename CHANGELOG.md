@@ -5,6 +5,8 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 ## 0.1.0 (not released yet)
 
 - `/plot plugin` (`version`) shows version, build, server and origin. `/plot` is also `/soulplots` and, unless `commands.familiar-names` is false, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2` and `/plotme`.
+- `/plot import` takes over areas, also those inside of a world, plots, members, flags, clusters, settings, presets for components and schematics from PlotSquared's folder: `-n` only shows them, and a list names what does not come over. It counts from the next start on, and a server killed meanwhile has all of it or nothing. Where old roads look different from the settings, clearing and joining plots waits until an admin has typed `/plot import agree <area>`. [Changing over](docs/from-plotsquared.md) explains each step.
+- `road.offset` of an area says where its grid begins.
 - As in PlotSquared, operators have no permission by themselves; `op-permissions = true` changes that.
 - Plot worlds: every section `[worlds.<name>]` in `worlds.toml` is a world of plots, roads and walls, made or loaded at the start. Size, heights, blocks and biome are settings with PlotSquared's defaults. A world can also name the generator itself, `plugin:soulplots` or `plugin:soulplots:<name>`.
 - The colours of messages are PlotSquared's; the section `colors` in `config.toml` changes them.
