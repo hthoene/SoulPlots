@@ -16,6 +16,7 @@ use soulplots_core::flag::{self, Flag, Flags, Kind, Reading, Value};
 use soulplots_core::grid::nth;
 use soulplots_core::plot::{Plot, Role};
 use soulplots_core::view::{Area, View};
+use soulplots_core::visit::At;
 
 const PLOTS: u64 = 100_000;
 const PLACES: usize = 1 << 16;
@@ -58,6 +59,18 @@ fn finding(c: &mut Criterion) {
                 let is_other = here != *last;
                 *last = here;
                 is_other
+            });
+        });
+        // As the handler asks: both ends of the step are looked up.
+        let mut places = places.clone();
+        group.bench_function(format!("step_asked_{count}"), |b| {
+            b.iter(|| {
+                at += 1;
+                let from = places[at % 100];
+                let to = from.offset([if at / 100 % 2 == 0 { 1 } else { -1 }, 0, 0]);
+                places[at % 100] = to;
+                let at = |block| At { world: KEY, block };
+                at(from).is_alike(&at(to), &view)
             });
         });
     }

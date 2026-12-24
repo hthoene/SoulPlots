@@ -23,6 +23,9 @@ settings! {
         economy: bool = false => Switch,
         /// Whether a beacon acts only on players in its own plot.
         disable_beacon_effect_overflow: bool = true => Switch,
+        /// Whether owners hear on entering their plot how many new comments there are, if they have the
+        /// permission soulplots.comments.notifications.enabled.
+        comment_notifier: bool = true => Switch,
     }
 }
 

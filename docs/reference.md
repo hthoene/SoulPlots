@@ -479,11 +479,13 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin` | operators | All permissions that begin with soulplots.admin |
 | `soulplots.admin.alias.remove` | operators | Taking the name of other people's plots away |
 | `soulplots.admin.alias.set` | operators | Naming other people's plots |
+| `soulplots.admin.border.bypass` | operators | Going beyond the border of an area (`world.border`) |
 | `soulplots.admin.build.heightlimit` | operators | Building above and below the heights of the area |
 | `soulplots.admin.build.other` | operators | Building on other people's plots |
 | `soulplots.admin.build.road` | operators | Building on roads |
 | `soulplots.admin.build.unowned` | operators | Building on plots without an owner |
 | `soulplots.admin.caps.other` | operators | Seeing the limits for beings on other people's plots |
+| `soulplots.admin.chat.bypass` | operators | Talking to everybody where `chat.forced` allows only plot chat |
 | `soulplots.admin.command.add` | operators | Adding players to other people's plots |
 | `soulplots.admin.command.autoclear` | operators | Turning off being asked before something is destroyed |
 | `soulplots.admin.command.chat` | operators | Reading what is written in the chat of plots |
@@ -510,8 +512,12 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.destroy.unowned` | operators | Breaking on plots without an owner |
 | `soulplots.admin.economy.bypass` | operators | Paying nothing for claiming and joining plots |
 | `soulplots.admin.entry.denied` | operators | Entering plots although denied there, and not being brought out |
+| `soulplots.admin.entry.forcefield` | operators | Not being pushed away by the flag `forcefield` |
+| `soulplots.admin.exit.denied` | operators | Leaving plots with the flag `deny-exit` |
+| `soulplots.admin.flight` | operators | Flying on plots with `fly disabled`, as far as the game mode lets one |
 | `soulplots.admin.inbox.other` | operators | Reading and tidying up the boxes of other people's plots |
 | `soulplots.admin.info.force` | operators | Reading with -f what an owner hides |
+| `soulplots.admin.interact.blockedcommands` | operators | Using commands that the flag `blocked-cmds` blocks |
 | `soulplots.admin.interact.other` | operators | Using blocks, beings and things on other people's plots |
 | `soulplots.admin.interact.road` | operators | Using blocks, beings and things on roads |
 | `soulplots.admin.interact.unowned` | operators | Using blocks, beings and things on plots without an owner |
@@ -536,6 +542,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.claim` | operators | `/plot claim` |
 | `soulplots.clear` | operators | `/plot clear` |
 | `soulplots.comment` | operators | `/plot comment` |
+| `soulplots.comments.notifications.enabled` | operators | Hearing on the own plot how many comments are new (`comment-notifier`) |
 | `soulplots.confirm` | operators | `/plot confirm` |
 | `soulplots.confirm.bypass` | operators | Never being asked before something is destroyed |
 | `soulplots.continue` | operators | `/plot continue` |
@@ -549,7 +556,10 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.flag.add` | operators | `/plot flag add` |
 | `soulplots.flag.info` | operators | `/plot flag info` |
 | `soulplots.flag.list` | operators | `/plot flag list` |
+| `soulplots.flag.notify-enter.bypass` | operators | Entering plots without their owners being told |
+| `soulplots.flag.notify-leave.bypass` | operators | Leaving plots without their owners being told |
 | `soulplots.flag.remove` | operators | `/plot flag remove` |
+| `soulplots.gamemode.bypass` | operators | Keeping the own game mode on plots and in areas that set one |
 | `soulplots.grant` | operators | `/plot grant` |
 | `soulplots.grant.add` | operators | Letting somebody have one plot beyond the limit |
 | `soulplots.grant.check` | operators | Seeing how many plots beyond the limit somebody has left |
@@ -731,6 +741,7 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 |---|---|---|
 | `economy` | `false` | Whether plots can cost money. It needs a plugin that provides an economy, and economy.use of the area. |
 | `disable-beacon-effect-overflow` | `true` | Whether a beacon acts only on players in its own plot. |
+| `comment-notifier` | `true` | Whether owners hear on entering their plot how many new comments there are, if they have the permission soulplots.comments.notifications.enabled. |
 
 ### `[paper-components]`
 
@@ -800,6 +811,8 @@ Plots their owner has marked with /plot done.
 | `on-auto` | `true` | The same for /plot auto. |
 | `on-clear` | `false` | Whether everybody on a plot is brought to the road when it is cleared. |
 | `on-delete` | `false` | The same for /plot delete. |
+| `on-login` | `false` | Whether players come to their own first plot whenever they join the server. |
+| `on-death` | `false` | The same when they come back to life. |
 | `delay` | `0` | Seconds one has to stand still before a command takes one to a plot. Not for players with the permission soulplots.teleport.delay.bypass. |
 | `per-world-visit` | `false` | Whether plots of several worlds are counted world by world instead of by age alone, as in /plot home 2. |
 | `visit-merged-owners` | `true` | Whether a merged plot is found by the names of all of its owners. false: only by that of the owner of its lowest id. |
@@ -811,6 +824,37 @@ Whoever clears, deletes or unlinks a plot or gives it away is asked first, and a
 | Setting | Default | What it does |
 |---|---|---|
 | `confirmation-timeout-seconds` | `20` | Seconds until a question does not count any more. |
+
+### `[titles]`
+
+The title players see when they enter a plot. The flag titles of a plot decides otherwise, and every player can turn titles off for themselves with /plot toggle titles.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `display-titles` | `true` | Whether plots show one. |
+| `titles-fade-in` | `10` | Ticks until it is there. A second has 20. |
+| `titles-stay` | `50` | Ticks it stays. |
+| `titles-fade-out` | `20` | Ticks until it is gone. |
+| `titles-as-actionbar` | `false` | Whether it is written above the hotbar instead of in the middle of the screen. |
+| `display-default-on-server-plot` | `false` | Whether plots of the server show one, too, if they have none of their own (plot-title). |
+
+### `[chat]`
+
+Whether there is plot chat at all, each area says for itself: chat.enabled and chat.forced.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `notification-as-actionbar` | `false` | Whether greetings, farewells and the news who comes and goes are written above the hotbar instead of in the chat. |
+| `log-plotchat-to-console` | `true` | Whether the console shows what is said in plot chat. |
+
+### `[forcefield]`
+
+Plots with the flag forcefield push strangers away from everybody who belongs to them.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `radius` | `5.0` | How near a stranger can come, in blocks. |
+| `strength` | `0.5` | How hard they are pushed, in blocks per tick. |
 
 ### `[timeformat]`
 
@@ -923,6 +967,9 @@ The outermost line of the road around each plot.
 | `max_gen_height` | `319` | The highest layer that may be generated. |
 | `min_height` | `-63` | The lowest layer where players may build. |
 | `max_height` | `320` | The highest layer where players may build. |
+| `gamemode` | `"creative"` | The game mode of everybody in the area: "survival", "creative", "adventure" or "spectator". Whoever leaves gets back the one they had. "none": everybody keeps their own. Not for players with the permission soulplots.gamemode.bypass. |
+| `border` | `false` | Whether the world ends somewhere: it grows with the plots that are claimed. Players with the permission soulplots.admin.border.bypass can go further. |
+| `border_size` | `1` | How many plots there are between the farthest one that has an owner and the end. |
 
 ### `[area-defaults.home]`
 
@@ -932,6 +979,15 @@ Where one arrives at a plot without a home of its own: "side" for the road in fr
 |---|---|---|
 | `default` | `"side"` | For its owner and members. |
 | `nonmembers` | `"side"` | For everybody else. |
+
+### `[area-defaults.chat]`
+
+Plot chat: what somebody says is heard only in the same plot.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | Whether players can turn it on for themselves, with /plot toggle chat. |
+| `forced` | `false` | Whether it is on for everybody. Not for players with the permission soulplots.admin.chat.bypass. |
 
 ### `[area-defaults.event.spawn]`
 
@@ -1027,6 +1083,9 @@ The outermost line of the road around each plot.
 | `max_gen_height` | `319` | The highest layer that may be generated. |
 | `min_height` | `-63` | The lowest layer where players may build. |
 | `max_height` | `320` | The highest layer where players may build. |
+| `gamemode` | `"creative"` | The game mode of everybody in the area: "survival", "creative", "adventure" or "spectator". Whoever leaves gets back the one they had. "none": everybody keeps their own. Not for players with the permission soulplots.gamemode.bypass. |
+| `border` | `false` | Whether the world ends somewhere: it grows with the plots that are claimed. Players with the permission soulplots.admin.border.bypass can go further. |
+| `border_size` | `1` | How many plots there are between the farthest one that has an owner and the end. |
 
 ### `[home]`
 
@@ -1036,6 +1095,15 @@ Where one arrives at a plot without a home of its own: "side" for the road in fr
 |---|---|---|
 | `default` | `"side"` | For its owner and members. |
 | `nonmembers` | `"side"` | For everybody else. |
+
+### `[chat]`
+
+Plot chat: what somebody says is heard only in the same plot.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | Whether players can turn it on for themselves, with /plot toggle chat. |
+| `forced` | `false` | Whether it is on for everybody. Not for players with the permission soulplots.admin.chat.bypass. |
 
 ### `[event.spawn]`
 

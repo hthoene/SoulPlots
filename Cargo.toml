@@ -14,21 +14,21 @@ publish = false
 soulplots-core = { path = "crates/soulplots-core" }
 soulplots-commands = { path = "crates/soulplots-commands" }
 # What all plugins share. It brings the SDK of Soulshale and the WASM guest along.
-soulkit = { git = "https://github.com/hthoene/SoulKit", tag = "v0.2.4", default-features = false }
-soulkit-server = { git = "https://github.com/hthoene/SoulKit", tag = "v0.2.4" }
+soulkit = { git = "https://github.com/hthoene/SoulKit", tag = "v0.2.5", default-features = false }
+soulkit-server = { git = "https://github.com/hthoene/SoulKit", tag = "v0.2.5" }
 # Protecting places, shared with SoulGuard.
-soulkit-protect = { git = "https://github.com/hthoene/SoulKit", tag = "v0.2.4" }
-soulkit-protect-server = { git = "https://github.com/hthoene/SoulKit", tag = "v0.2.4" }
+soulkit-protect = { git = "https://github.com/hthoene/SoulKit", tag = "v0.2.5" }
+soulkit-protect-server = { git = "https://github.com/hthoene/SoulKit", tag = "v0.2.5" }
 # Counts memory in tests and benchmarks.
-alloc-counter = { git = "https://github.com/hthoene/SoulKit", tag = "v0.2.4" }
+alloc-counter = { git = "https://github.com/hthoene/SoulKit", tag = "v0.2.5" }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 crc32fast = "1.5.6"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["raw_value"] }
 # SoulEdit's engine changes the ground. It has to name the same version of SoulKit. A commit until
 # SoulEdit's first release has a tag.
-souledit-core = { git = "https://github.com/hthoene/SoulEdit", rev = "019e6f849a4fbd5b54abab5acabef2ea7c749346" }
-souledit-world = { git = "https://github.com/hthoene/SoulEdit", rev = "019e6f849a4fbd5b54abab5acabef2ea7c749346" }
+souledit-core = { git = "https://github.com/hthoene/SoulEdit", rev = "49dbbb9d09a4cd96842e42b56771a6219692f57a" }
+souledit-world = { git = "https://github.com/hthoene/SoulEdit", rev = "49dbbb9d09a4cd96842e42b56771a6219692f57a" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

@@ -1,7 +1,7 @@
 //! What wakes the handlers that ask for no [`Action`](soulkit_protect::Action).
 
 use super::Area;
-use crate::flag::FlagSet;
+use crate::flag::{self, FlagSet};
 
 /// What the areas of loaded worlds want to hear of. Handlers that nobody needs rest.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -10,21 +10,23 @@ pub struct Needs {
     pub flags: FlagSet,
     /// There is an area at all.
     pub areas: bool,
-    /// Somebody is denied somewhere, so steps and teleports can be refused.
-    pub denied: bool,
-    /// An area is closed, so nobody may enter, build or claim there.
-    pub closed: bool,
+    /// A step can be refused: somebody is denied somewhere, or an area is closed, ends at a border
+    /// or lets nobody out.
+    pub refuses: bool,
 }
 
 impl Needs {
     pub(super) fn of(area: &Area) -> Self {
         let rules = &area.rules;
         let set = [&rules.flags, &rules.roads].map(|defaults| defaults.flags().all());
+        let flags = area.plots.used().union(&set[0]).union(&set[1]);
         Self {
-            flags: area.plots.used().union(&set[0]).union(&set[1]),
             areas: true,
-            denied: area.plots.has_denied(),
-            closed: !area.is_open,
+            refuses: area.plots.has_denied()
+                || !area.is_open
+                || rules.border.is_some()
+                || flags.has(flag::DENY_EXIT),
+            flags,
         }
     }
 
@@ -32,8 +34,7 @@ impl Needs {
         Self {
             flags: self.flags.union(&other.flags),
             areas: self.areas || other.areas,
-            denied: self.denied || other.denied,
-            closed: self.closed || other.closed,
+            refuses: self.refuses || other.refuses,
         }
     }
 }

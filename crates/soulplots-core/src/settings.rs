@@ -4,6 +4,7 @@
 mod acting;
 mod social;
 mod time;
+mod visit;
 mod ways;
 mod worlds;
 
@@ -19,9 +20,10 @@ use soulkit::settings;
 pub use acting::{EnabledComponents, PaperComponents, Redstone};
 pub use social::{AreaEconomy, AreaPrices, Claim, Comments, Done, Ratings};
 pub use time::{TimeFormat, Zone};
+pub use visit::{Chat, Forcefield, Titles};
 pub use ways::{Limit, Teleport};
 pub use worlds::{
-    AreaSettings, Areas, Common, Events, FlagText, HomeSettings, PlotGround, RoadGround,
+    AreaChat, AreaSettings, Areas, Common, Events, FlagText, HomeSettings, PlotGround, RoadGround,
     SpawnEvents, StrictSettings, WallGround, WorldGround,
 };
 
@@ -45,6 +47,9 @@ settings! {
         comments: Comments,
         teleport: Teleport,
         confirmation: Confirmation,
+        titles: Titles,
+        chat: Chat,
+        forcefield: Forcefield,
         timeformat: TimeFormat,
         messages: Messages,
         general: General,
