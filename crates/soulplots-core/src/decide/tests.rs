@@ -1,0 +1,503 @@
+//! The order of the questions, and the tricks people try at the edge of a plot.
+
+use std::sync::Arc;
+
+use souledit_core::common::state::{
+    DataVersion, StateId, StateInfo, StateTable, StateTableBuilder,
+};
+use soulkit::pos::BlockPos;
+use soulkit::testing::Rng;
+use soulkit_protect::catalog::Kind;
+use soulkit_protect::{
+    Action, Being, Blast, BlockState, Case, Ground, Origin, Spot, Subject, What, ask,
+};
+
+use super::{Pass, Protection, Whose, Why};
+use crate::flag::{self, Defaults, Flag, Flags, Reading, Value};
+use crate::grid::{Grid, Limits, PlotId, Side};
+use crate::plot::{Plot, Role};
+use crate::rule::{self, Deed};
+use crate::set::{PlotNo, Plots};
+use crate::view::{Area, Rules, View, WorkNo, WorldKey};
+
+const KEY: WorldKey = WorldKey {
+    index: 0,
+    generation: 0,
+};
+const OWNER: u128 = 1;
+const NEIGHBOUR: u128 = 2;
+const TRUSTED: u128 = 3;
+const ADDED: u128 = 4;
+const DENIED: u128 = 5;
+const GUEST: u128 = 6;
+
+const STONE: What = What::Block(BlockState(0));
+const LEVER: What = What::Block(BlockState(1));
+
+fn blocks() -> StateTable {
+    let mut table = StateTableBuilder::new(DataVersion(1));
+    for (number, name) in (0..).zip(["minecraft:stone", "minecraft:lever"]) {
+        let id = StateId::new(number).unwrap();
+        let info = StateInfo {
+            text: name.to_owned(),
+            ..StateInfo::default()
+        };
+        table.add_block(name, id, id, [info]).unwrap();
+    }
+    table.finish().unwrap()
+}
+
+fn set(flags: &mut Flags, flag: Flag, text: &str) {
+    let table = blocks();
+    let reading = Reading {
+        states: Some(&table),
+        now_ms: 0,
+    };
+    let value = Value::parse(flag.kind(), text, &reading).unwrap();
+    assert!(flags.set(flag, value));
+}
+
+fn defaults(flag: Flag, text: &str) -> Defaults {
+    let mut flags = Flags::default();
+    set(&mut flags, flag, text);
+    Defaults::new(flags)
+}
+
+/// Plots of ten blocks with roads between: 1;1 is the owner's, 2;1 the neighbour's.
+struct Town {
+    view: View,
+    is_owner_online: bool,
+}
+
+impl Town {
+    fn new(road: u32) -> Self {
+        let limits = Limits {
+            min: PlotId::new(-5, -5),
+            max: PlotId::new(5, 5),
+        };
+        let mut plots = Plots::new(Grid::new(10, road, Some(limits)).unwrap());
+        let mut plot = Plot::new(PlotId::new(1, 1), OWNER, 0);
+        for (player, role) in [
+            (TRUSTED, Role::Trusted),
+            (ADDED, Role::Added),
+            (DENIED, Role::Denied),
+        ] {
+            assert_eq!(plot.members.put(player, role), Ok(true));
+        }
+        plots.insert(plot).unwrap();
+        plots
+            .insert(Plot::new(PlotId::new(2, 1), NEIGHBOUR, 0))
+            .unwrap();
+        let mut view = View::default();
+        view.insert(Area::new("town", "town", plots)).unwrap();
+        view.load(KEY, "town");
+        Self {
+            view,
+            is_owner_online: true,
+        }
+    }
+
+    fn area(&mut self) -> &mut Area {
+        let (number, _) = self.view.find("town").unwrap();
+        self.view.area_mut(number).unwrap()
+    }
+
+    fn rules(&mut self) -> &mut Rules {
+        Arc::make_mut(&mut self.area().rules)
+    }
+
+    fn plot(&self) -> PlotNo {
+        let (_, area) = self.view.find("town").unwrap();
+        area.plots.at(PlotId::new(1, 1)).unwrap()
+    }
+
+    fn flag(&mut self, flag: Flag, text: &str) {
+        let plot = self.plot();
+        let edit = |plot: &mut Plot| set(&mut plot.flags, flag, text);
+        self.area().plots.change(plot, edit).unwrap();
+    }
+
+    fn ask_case(&self, case: Case, places: &[BlockPos]) -> Result<(), Why> {
+        let online = |player| player != OWNER || self.is_owner_online;
+        let ground = Protection::new(&self.view, KEY, &online).unwrap();
+        let mut asked = case;
+        ask::all(&ground, &mut asked, places, || case.subject)
+    }
+
+    /// A player does something in the middle of plot 1;1.
+    fn ask(&self, player: u128, action: Action, what: What) -> Result<(), Why> {
+        self.ask_at(player, action, what, 5)
+    }
+
+    fn ask_at(&self, player: u128, action: Action, what: What, x: i32) -> Result<(), Why> {
+        let mut case = Case::new(action, what);
+        case.subject = Subject::Player(player);
+        self.ask_case(case, &[at(x)])
+    }
+
+    /// A thing at one block does something to others.
+    fn act(&self, action: Action, from: i32, to: &[i32]) -> Result<(), Why> {
+        let mut case = Case::new(action, What::Nothing).from(at(from));
+        case.subject = Subject::Place(at(from));
+        let places: Vec<_> = to.iter().map(|&x| at(x)).collect();
+        self.ask_case(case, &places)
+    }
+}
+
+const fn at(x: i32) -> BlockPos {
+    BlockPos::new(x, 64, 5)
+}
+
+#[test]
+fn tiers_build_as_the_table_says() {
+    let mut town = Town::new(4);
+    let plot = town.plot();
+    let stranger = Err(Why::NotYours {
+        plot,
+        flag: Some(flag::BREAK),
+    });
+    let build = |town: &Town, player| town.ask(player, Action::Break, STONE);
+    for (player, answer) in [
+        (OWNER, Ok(())),
+        (TRUSTED, Ok(())),
+        (ADDED, Ok(())),
+        (GUEST, stranger),
+        (DENIED, Err(Why::Denied(plot))),
+    ] {
+        assert_eq!(build(&town, player), answer);
+    }
+    town.is_owner_online = false;
+    assert_eq!(build(&town, TRUSTED), Ok(()));
+    assert_eq!(build(&town, ADDED), Err(Why::OwnerAway(plot)));
+    town.flag(flag::SERVER_PLOT, "true");
+    assert_eq!(build(&town, ADDED), Ok(()));
+    assert_eq!(build(&town, OWNER), stranger);
+}
+
+#[test]
+fn flags_let_strangers_do_what_they_name() {
+    let mut town = Town::new(4);
+    town.flag(flag::USE, "lever");
+    town.flag(flag::BREAK, "stone");
+    assert_eq!(town.ask(GUEST, Action::Operate, LEVER), Ok(()));
+    assert!(town.ask(GUEST, Action::Operate, STONE).is_err());
+    // What one holds is a question of its own.
+    assert!(town.ask(GUEST, Action::Place, LEVER).is_err());
+    assert_eq!(town.ask(GUEST, Action::Break, STONE), Ok(()));
+    assert!(town.ask(DENIED, Action::Break, STONE).is_err());
+    assert!(town.ask(GUEST, Action::Rework, STONE).is_err());
+
+    // Wind charges need two flags.
+    town.flag(flag::WIND_CHARGE, "true");
+    assert!(town.ask(GUEST, Action::BurstWind, What::Nothing).is_err());
+    town.flag(flag::PROJECTILES, "true");
+    assert_eq!(town.ask(GUEST, Action::BurstWind, What::Nothing), Ok(()));
+
+    // These flags take away what is permitted otherwise.
+    assert_eq!(town.ask(GUEST, Action::PickUp, What::Nothing), Ok(()));
+    town.flag(flag::DROP_PROTECTION, "true");
+    assert!(town.ask(GUEST, Action::PickUp, What::Nothing).is_err());
+    assert_eq!(town.ask(TRUSTED, Action::PickUp, What::Nothing), Ok(()));
+
+    let boat = What::Being(Being {
+        kind: Kind::Boat,
+        number: 0,
+        id: 0,
+    });
+    assert!(town.ask(GUEST, Action::Mount, boat).is_err());
+    town.flag(flag::VEHICLE_USE, "true");
+    assert_eq!(town.ask(GUEST, Action::Mount, boat), Ok(()));
+}
+
+#[test]
+fn an_area_speaks_for_plots_that_say_nothing() {
+    let mut town = Town::new(4);
+    town.rules().flags = defaults(flag::PVP, "true");
+    assert_eq!(town.ask(GUEST, Action::HurtPlayer, What::Nothing), Ok(()));
+    town.flag(flag::PVP, "false");
+    let refused = Err(Why::Flag(flag::PVP));
+    assert_eq!(town.ask(OWNER, Action::HurtPlayer, What::Nothing), refused);
+    assert_eq!(
+        town.ask_at(OWNER, Action::HurtPlayer, What::Nothing, 18),
+        Ok(())
+    );
+    // Not for roads and unowned plots.
+    assert_eq!(
+        town.ask_at(OWNER, Action::HurtPlayer, What::Nothing, 13),
+        Err(Why::Road)
+    );
+    assert_eq!(
+        town.ask_at(OWNER, Action::HurtPlayer, What::Nothing, 33),
+        Err(Why::Unowned)
+    );
+}
+
+#[test]
+fn on_the_road_only_its_own_flags_count() {
+    let mut town = Town::new(4);
+    let ask = |town: &Town, action, what| town.ask_at(OWNER, action, what, 13);
+    assert_eq!(ask(&town, Action::Break, STONE), Err(Why::Road));
+    assert_eq!(ask(&town, Action::GrowCrop, What::Nothing), Err(Why::Road));
+    assert_eq!(ask(&town, Action::PickUp, What::Nothing), Ok(()));
+    town.rules().roads = defaults(flag::USE, "lever");
+    assert_eq!(ask(&town, Action::Operate, LEVER), Ok(()));
+    assert_eq!(ask(&town, Action::Operate, STONE), Err(Why::Road));
+    town.rules().roads = defaults(flag::LIQUID_FLOW, "enabled");
+    assert_eq!(town.act(Action::FlowWater, 13, &[14]), Ok(()));
+    assert_eq!(town.act(Action::FlowWater, 13, &[11]), Err(Why::Crosses));
+    assert_eq!(town.act(Action::FlowWater, 11, &[12]), Err(Why::Crosses));
+}
+
+#[test]
+fn some_things_nobody_may() {
+    let mut town = Town::new(4);
+    let plot = town.plot();
+    let build = |town: &Town, y, action| {
+        let mut case = Case::new(action, STONE);
+        case.subject = Subject::Player(OWNER);
+        town.ask_case(case, &[BlockPos::new(5, y, 5)])
+    };
+    assert_eq!(build(&town, -63, Action::Break), Ok(()));
+    assert_eq!(build(&town, -64, Action::Break), Err(Why::Bedrock));
+    assert_eq!(build(&town, -64, Action::Place), Err(Why::Height));
+    assert_eq!(build(&town, 321, Action::Place), Err(Why::Height));
+    assert_eq!(build(&town, 321, Action::Operate), Ok(()));
+
+    town.flag(flag::DONE, "5");
+    assert_eq!(build(&town, 64, Action::Place), Ok(()));
+    town.rules().done_restricts_building = true;
+    assert_eq!(build(&town, 64, Action::Place), Err(Why::Done(plot)));
+    assert_eq!(build(&town, 64, Action::Operate), Ok(()));
+
+    town.flag(flag::BLOCK_IGNITION, "false");
+    let refused = Err(Why::Flag(flag::BLOCK_IGNITION));
+    assert_eq!(build(&town, 64, Action::Light), refused);
+
+    town.area()
+        .locks
+        .lock([PlotId::new(1, 1)], WorkNo(9))
+        .unwrap();
+    let locked = Err(Why::Working(WorkNo(9)));
+    for action in [Action::Break, Action::PickUp, Action::HurtPlayer] {
+        assert_eq!(town.ask(OWNER, action, What::Nothing), locked);
+    }
+    assert_eq!(town.act(Action::MoveItem, 5, &[6]), locked);
+    assert_eq!(town.act(Action::MoveItem, 18, &[19]), Ok(()));
+
+    town.area().is_open = false;
+    assert_eq!(
+        town.ask_at(NEIGHBOUR, Action::Break, STONE, 18),
+        Err(Why::Closed)
+    );
+}
+
+/// With and without a road between the plots.
+#[test]
+fn nothing_reaches_over_the_edge_of_a_plot() {
+    for (road, inside, outside) in [(4, 11, 12), (1, 10, 11), (0, 9, 10)] {
+        let mut town = Town::new(road);
+        for flag in [flag::EXPLOSION, flag::MOB_PLACE, flag::PVE] {
+            town.flag(flag, "true");
+        }
+        for action in [
+            Action::PushBlock,
+            Action::FlowWater,
+            Action::FlowLava,
+            Action::Place,
+            Action::MoveItem,
+            Action::Land,
+            Action::GrowTree,
+            Action::RollVehicle,
+            Action::SoakUp,
+        ] {
+            assert_eq!(
+                town.act(action, inside - 1, &[inside]),
+                Ok(()),
+                "{action:?}"
+            );
+            for (from, to) in [(inside, outside), (outside, inside)] {
+                let answer = town.act(action, from, &[inside, to]);
+                assert!(answer.is_err(), "{action:?} with a road of {road}");
+            }
+        }
+        // The blocks next door stay.
+        let ground = Protection::new(&town.view, KEY, &|_| true).unwrap();
+        let mut case = Case::new(Action::Explode(Blast::Tnt), What::Nothing).from(at(inside));
+        let mut stay = Vec::new();
+        let places = [at(inside - 1), at(inside), at(outside), at(outside + 8)];
+        let answer = ask::each(
+            &ground,
+            &mut case,
+            &places,
+            || Subject::Player(OWNER),
+            |index| stay.push(index),
+        );
+        assert_eq!((answer, stay), (Ok(()), vec![2, 3]));
+    }
+}
+
+#[test]
+fn a_merged_plot_is_one_with_its_former_road() {
+    let mut town = Town::new(4);
+    assert_eq!(town.act(Action::PushBlock, 11, &[12]), Err(Why::Road));
+    town.area()
+        .plots
+        .join(PlotId::new(1, 1), Side::East)
+        .unwrap();
+    assert_eq!(town.act(Action::PushBlock, 11, &[12, 13]), Ok(()));
+    assert_eq!(town.act(Action::MoveItem, 13, &[17]), Ok(()));
+    for player in [OWNER, NEIGHBOUR, TRUSTED] {
+        for x in [5, 13, 18] {
+            assert_eq!(town.ask_at(player, Action::Break, STONE, x), Ok(()));
+        }
+    }
+    // One owner of any part is enough.
+    town.is_owner_online = false;
+    assert_eq!(town.ask(ADDED, Action::Break, STONE), Ok(()));
+    let mut case = Case::new(Action::Break, STONE);
+    case.subject = Subject::Player(OWNER);
+    let south_of_the_joined_road = BlockPos::new(13, 64, 13);
+    assert_eq!(
+        town.ask_case(case, &[south_of_the_joined_road]),
+        Err(Why::Road)
+    );
+}
+
+#[test]
+fn the_wilderness_is_free_but_nothing_comes_in_or_out() {
+    let town = Town::new(0);
+    // The area ends at block 50.
+    assert_eq!(town.ask_at(GUEST, Action::Break, STONE, 50), Ok(()));
+    assert_eq!(town.act(Action::FlowWater, 50, &[51]), Ok(()));
+    assert_eq!(town.act(Action::FlowWater, 50, &[49]), Err(Why::Unowned));
+    assert_eq!(town.act(Action::PushBlock, 49, &[50]), Err(Why::Crosses));
+}
+
+#[test]
+fn beings_appear_as_the_area_says() {
+    let mut town = Town::new(4);
+    let ask = |town: &Town, origin| town.ask(OWNER, Action::Appear(origin), What::Nothing);
+    assert_eq!(ask(&town, Origin::Plugin), Ok(()));
+    assert_eq!(ask(&town, Origin::Tame), Ok(()));
+    assert_eq!(ask(&town, Origin::Egg), Err(Why::Area));
+    town.rules().origins = crate::view::Origins::of(&[Origin::Egg]);
+    assert_eq!(ask(&town, Origin::Dispenser), Ok(()));
+    assert_eq!(ask(&town, Origin::Nature), Err(Why::Area));
+}
+
+#[test]
+fn strict_switches_ask_only_where_they_are_on() {
+    let mut town = Town::new(0);
+    let ask = |town: &Town, action| town.ask(GUEST, action, STONE).is_ok();
+    assert!(ask(&town, Action::PushVehicle) && ask(&town, Action::JoinChest));
+    town.rules().strict.pushing_vehicles = true;
+    assert!(!ask(&town, Action::PushVehicle) && ask(&town, Action::JoinChest));
+    town.rules().strict.double_chests = true;
+    assert!(!ask(&town, Action::SplitChest));
+}
+
+#[test]
+fn a_refusal_names_the_permission_that_gets_past_it() {
+    let town = Town::new(4);
+    let node = |action, x| {
+        let why = town.ask_at(GUEST, action, STONE, x).unwrap_err();
+        why.pass(rule::of(action).deed).map(Pass::node)
+    };
+    assert_eq!(
+        node(Action::Break, 5),
+        Some("soulplots.admin.destroy.other")
+    );
+    assert_eq!(node(Action::Place, 13), Some("soulplots.admin.build.road"));
+    let unowned = Some("soulplots.admin.interact.unowned");
+    assert_eq!(node(Action::Operate, 33), unowned);
+    assert_eq!(node(Action::HurtPlayer, 5), Some("soulplots.admin.pvp"));
+    assert_eq!(Why::Closed.pass(Some(Deed::Build)), None);
+    assert_eq!(Why::Working(WorkNo(1)).pass(Some(Deed::Build)), None);
+    let pass = Pass::Deed(Deed::VehicleBreak, Whose::Road);
+    assert_eq!(pass.node(), "soulplots.admin.vehicle.break.road");
+}
+
+/// The plots on both sides of the border have the same id and the same number.
+#[test]
+fn areas_side_by_side_are_kept_apart() {
+    let mut view = View::default();
+    for (name, size, columns, owner) in [("west", 14, 0..=3, OWNER), ("east", 20, 3..=9, NEIGHBOUR)]
+    {
+        let limits = Limits {
+            min: PlotId::new(*columns.start(), 0),
+            max: PlotId::new(*columns.end(), 9),
+        };
+        let mut plots = Plots::new(Grid::new(size, 0, Some(limits)).unwrap());
+        plots
+            .insert(Plot::new(PlotId::new(3, 1), owner, 0))
+            .unwrap();
+        view.insert(Area::new(name, "world", plots)).unwrap();
+    }
+    view.load(KEY, "world");
+    let town = Town {
+        view,
+        is_owner_online: true,
+    };
+    let row = [at(41), at(42)];
+    let mut case = Case::new(Action::Break, STONE);
+    case.subject = Subject::Player(OWNER);
+    assert_eq!(town.ask_case(case, &row[..1]), Ok(()));
+    assert!(matches!(
+        town.ask_case(case, &row),
+        Err(Why::NotYours { .. })
+    ));
+    assert_eq!(town.act(Action::FlowWater, 41, &[42]), Err(Why::Crosses));
+}
+
+/// Many places at once have the answers they have one by one.
+#[test]
+fn a_row_of_blocks_is_judged_like_each_block() {
+    let mut town = Town::new(3);
+    town.flag(flag::EXPLOSION, "true");
+    town.area()
+        .plots
+        .join(PlotId::new(1, 1), Side::East)
+        .unwrap();
+    let ground = Protection::new(&town.view, KEY, &|_| true).unwrap();
+    let mut random = Rng::new(3);
+    let place = |random: &mut Rng| {
+        let [x, z] = [0; 2].map(|_: i32| random.below(150).cast_signed() - 75);
+        BlockPos::new(x, random.below(3).cast_signed() - 65, z)
+    };
+    let actions = [
+        Action::Break,
+        Action::Explode(Blast::Tnt),
+        Action::MoveItem,
+        Action::PickUp,
+        Action::FlowWater,
+    ];
+    for round in 0..5000 {
+        let mut case = Case::new(*random.pick(&actions).unwrap(), STONE);
+        let start = place(&mut random);
+        if random.below(2) == 0 {
+            case = case.from(start);
+        }
+        case.subject = match random.below(3) {
+            0 => Subject::Player(random.below(7).into()),
+            1 => Subject::Place(start),
+            _ => Subject::Unknown,
+        };
+        let row: Vec<_> = (0..8)
+            .map(|step| start.offset([step * 2, 0, step]))
+            .collect();
+        let near = ground.spot(case.action, soulkit::pos::BlockBox::new(start, row[7]));
+        let Some(near) = near else { continue };
+        let single: Vec<_> = row.iter().map(|&at| near.may(&case, &[at])).collect();
+        let first = single.iter().find(|answer| answer.is_err());
+        assert_eq!(
+            near.may(&case, &row),
+            first.copied().unwrap_or(Ok(())),
+            "{round}"
+        );
+        let mut stay = Vec::new();
+        if near.sift(&case, &row, |index| stay.push(index)).is_ok() {
+            let refused = (0..8).filter(|&index| single[index].is_err());
+            assert_eq!(stay, refused.collect::<Vec<_>>(), "{round}");
+        }
+    }
+}

@@ -14,7 +14,14 @@ soulkit = { workspace = true, features = ["config"] }
 soulkit-protect.workspace = true
 
 [dev-dependencies]
+alloc-counter.workspace = true
+criterion.workspace = true
 soulkit = { workspace = true, features = ["testing"] }
+soulkit-protect = { workspace = true, features = ["testing"] }
+
+[[bench]]
+name = "decide"
+harness = false
 
 [lints]
 workspace = true

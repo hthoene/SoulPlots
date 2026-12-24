@@ -22,7 +22,9 @@ pub(super) struct Found<'a> {
 }
 
 impl Found<'_> {
-    fn is_same(&self, other: &Self) -> bool {
+    /// Whether it is the same (merged) plot, or road of the same area.
+    #[inline]
+    pub(super) fn is_same(&self, other: &Self) -> bool {
         self.place == other.place && self.area.map(|area| area.0) == other.area.map(|area| area.0)
     }
 }
