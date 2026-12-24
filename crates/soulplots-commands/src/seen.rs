@@ -5,6 +5,7 @@ use std::fmt;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use soulkit::files::Problem;
 use soulkit::message::Message;
@@ -20,7 +21,7 @@ use soulplots_core::profile::Profile;
 use soulplots_core::settings::{AreaSettings, Areas, Presets, Settings};
 use soulplots_core::store::Checked;
 use soulplots_core::view::{AreaNo, View, WorkNo, WorldKey};
-use soulplots_core::work::Tables;
+use soulplots_core::work::{Tables, Work};
 
 use crate::access::{self, Right, Spot};
 use crate::file::Schematics;
@@ -196,10 +197,25 @@ pub struct LoadedWorld {
 pub struct Running {
     /// The works that wait, run, have failed, and are done but not saved with their chunks yet.
     pub works: [usize; 4],
+    /// Those that have failed, the oldest first.
+    pub troubles: Vec<Trouble>,
     /// What the handlers that are awake are for.
     pub handlers: Vec<String>,
     /// Whether all changes are on the disk.
     pub is_saved: bool,
+}
+
+/// A work that has failed and is tried again after a pause.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Trouble {
+    /// The work.
+    pub work: Arc<Work>,
+    /// How many attempts have failed.
+    pub tries: u32,
+    /// Why the last one did.
+    pub why: String,
+    /// The time until the next one.
+    pub next: Duration,
 }
 
 /// What came of reading everything again.

@@ -51,6 +51,7 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 ### Changing plots
 
 - `/plot clear`, `delete`, `set`, `setbiome`, `merge`, `unlink` and `setowner` change plots and their ground. The ground follows in the background, at most `queue.max-iteration-time` of a tick; meanwhile the plot is locked for everybody and everything. After a crash the work goes on by itself.
+- Work on a plot that fails is tried again until it works, at growing intervals and without a restart. The console says why, `/plot debug` lists it, and `/plot reload` tries it at once.
 - `/plot components` is a menu of blocks for the parts of a plot, which `components.toml` describes; `/plot music` is one of music discs.
 - `clear`, `delete`, `unlink` and `setowner` ask first, `/plot confirm` agrees. `unlink` says how many blocks on the former road will be lost.
 - `/plot copy`, `move` and `swap` bring plots elsewhere, with blocks, contents, biomes and beings. Merged plots can only be copied.

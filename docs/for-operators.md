@@ -10,6 +10,7 @@
 - [Together with SoulEdit and SoulGuard](#together-with-souledit-and-soulguard)
 - [Stricter than PlotSquared](#stricter-than-plotsquared)
 - [Known limits on Soulshale beta.38](#known-limits-on-soulshale-beta38)
+- [When work on a plot fails](#when-work-on-a-plot-fails)
 - [Switching things off, keeping an eye on it](#switching-things-off-keeping-an-eye-on-it)
 
 Settings for the whole server are in `plugins/soulplots/config.toml`, those of single areas in `plugins/soulplots/worlds.toml`, each explained there and in the [reference](reference.md#settings). `/plot reload` reads both again, and the texts; where it says so, a change needs a restart. A mistake is named with file and line, and the old settings stay.
@@ -254,11 +255,20 @@ These lie in the server. They go once SoulPlots is built for a newer version of 
 | **The flag `no-worldedit` does not hold for SoulEdit.** Whoever may build on the plot may edit it | the same |
 | **`/plot toggle worldedit` changes nothing yet** | give staff the permission `souledit.bypass.regions` |
 | **A crash of the whole server while it saves can lose part of a plot that has just been copied, moved, swapped or brought back.** SoulPlots repeats a work after a crash until the server says that its chunks are saved. In the seconds in which they are on their way to the disk, that word comes too early | type `/plot backup save` before you copy, move or swap something valuable, as no backup is made by itself then. Look at such plots after a crash |
-| **A work sometimes stops with "the world is no longer loaded" although the world is there,** mostly in chunks that are just being made, such as the first plots of a new world. It is tried three times, five seconds apart | nothing, if it works then. Otherwise `/plot debug` counts it as failed, and the plot stays closed until the next start of the server, which goes on with it |
+| **Work that only changes blocks stops with "the world is no longer loaded" if its chunks are not loaded,** although the world is there: wall and sign of a plot that has just been claimed, `/plot set` and the like. The first plot of a new world is nearly always hit. Clearing, moving and copying are not | nothing: it is [tried again by itself](#when-work-on-a-plot-fails) and works as soon as a player is near. Until then other work on the plot waits |
 | **Sticky pistons can pull a block over the edge of a plot, and grass, vines, sculk and fire can cross roads that are narrower than their reach** | do not make roads much narrower than the usual 7 blocks |
 | **Torches and the like fall off** in spite of `disable-physics` | |
 | **Who rides a horse onto a plot that denies them** is brought back only once they get off | |
 | **A tree that would cross the edge does not grow at all** | |
+
+## When work on a plot fails
+
+Clearing, joining, moving and the like can fail, for example because the disk is full. No plot stays closed until a restart because of that:
+
+- **What has changed nothing yet is given up** after three attempts, and the plot is open again: clearing, `/plot set`, backups and schematics while the old ground is still being written down.
+- **Everything else is tried again until it works,** after 5 seconds, then 10, 20 and so on, at most 10 minutes apart. Until then the plot is closed. Each attempt begins from what was written down first, so nothing is there twice.
+- **The console says after each attempt** which plot it is, what was wrong and when the next one follows. The player hears of it once, after the third.
+- **`/plot debug` shows the same at any time.** Once the cause is mended, `/plot reload` tries all of them at once.
 
 ## Switching things off, keeping an eye on it
 
