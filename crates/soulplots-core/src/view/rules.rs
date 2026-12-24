@@ -1,0 +1,78 @@
+//! What holds in a whole area, ready for decisions. Made from the settings when they are read.
+
+use soulkit_protect::Origin;
+
+use crate::flag::Defaults;
+
+/// The rules of an area. The defaults are the original's.
+#[derive(Clone, Debug)]
+pub struct Rules {
+    /// The setting `flags`: what holds at plots that say nothing themselves.
+    pub flags: Defaults,
+    /// The setting `road.flags`. On the road only what stands here is permitted.
+    pub roads: Defaults,
+    /// `world.min_height` and `world.max_height`: where players may build, both included.
+    pub heights: [i32; 2],
+    /// The lowest layer if it is bedrock (`plot.bedrock`), which nobody breaks.
+    pub bedrock: Option<i32>,
+    /// The setting `done.restrict-building`: nobody builds on plots that are done.
+    pub done_restricts_building: bool,
+    /// Which beings may appear: `natural_mob_spawning`, `mob_spawner_spawning`, `event.spawn`.
+    pub origins: Origins,
+    /// `misc_spawn_unowned`: things may be put up on plots without an owner.
+    pub has_things_unowned: bool,
+    /// The settings below `strict`.
+    pub strict: Strict,
+}
+
+/// Switches that close gaps of the original.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Strict {
+    /// `pushing-vehicles`: walking into a boat or minecart asks whether one may use it.
+    pub pushing_vehicles: bool,
+    /// `double-chests`: the half that lies in another plot is asked, too.
+    pub double_chests: bool,
+}
+
+/// Some ways for beings to come into the world. Tame ones may always.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Origins(u8);
+
+impl Default for Rules {
+    fn default() -> Self {
+        Self {
+            flags: Defaults::default(),
+            roads: Defaults::default(),
+            heights: [-63, 320],
+            bedrock: Some(-64),
+            done_restricts_building: false,
+            origins: Origins::of(&[Origin::Plugin]),
+            has_things_unowned: false,
+            strict: Strict::default(),
+        }
+    }
+}
+
+impl Origins {
+    /// These ways. `event.spawn.egg` is [`Origin::Egg`], which holds for dispensers as well.
+    pub fn of(origins: &[Origin]) -> Self {
+        Self(origins.iter().fold(0, |all, &origin| all | bit(origin)))
+    }
+
+    /// Whether a being may come like this.
+    #[inline]
+    pub const fn has(self, origin: Origin) -> bool {
+        matches!(origin, Origin::Tame) || self.0 & bit(origin) != 0
+    }
+}
+
+const fn bit(origin: Origin) -> u8 {
+    match origin {
+        Origin::Nature => 1,
+        Origin::Spawner => 2,
+        Origin::Egg | Origin::Dispenser => 4,
+        Origin::Breeding => 8,
+        Origin::Plugin => 16,
+        Origin::Tame => 0,
+    }
+}
