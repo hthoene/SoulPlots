@@ -2,7 +2,7 @@
 
 Plots for [Soulshale](https://soulshale.org) servers, as a native plugin written in Rust. It is meant to replace PlotSquared with the commands, flags and settings its users know; it is not connected to PlotSquared or IntellectualSites.
 
-**State:** begun. The plugin makes plot worlds and answers `/plot plugin`; plots cannot be claimed yet, and nothing is protected.
+**State:** begun. The plugin makes plot worlds and answers `/plot plugin`; plots cannot be claimed yet. The protection of plots is connected, but has nothing to protect before that.
 
 ## Try a plot world
 
