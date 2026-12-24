@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use soulkit::uuid;
 
+use crate::flag::ForeignFlags;
 use crate::grid::PlotId;
 use crate::plot::{Plot, Role};
 use crate::set::Place;
@@ -95,7 +96,7 @@ pub fn changes(old: &View, new: &View, most: usize) -> Vec<Lines> {
         match old.area(number) {
             Some(before) if before.is_open && area.is_open => {
                 if !area.plots.is_same(&before.plots) {
-                    told.extend(within(before, area, most));
+                    told.extend(within(before, area, most, new.foreign()));
                 }
             }
             before if area.is_open || before.is_some_and(|before| before.is_open) => {
@@ -181,19 +182,25 @@ fn all(area: &Area) -> Lines {
         .with("world", &area.world)
 }
 
-fn within(old: &Area, new: &Area, most: usize) -> Vec<Lines> {
+fn within(old: &Area, new: &Area, most: usize, flags: &ForeignFlags) -> Vec<Lines> {
     let changed = new.plots.changed_since(Some(&old.plots));
     if changed.len() > most {
         return vec![all(new)];
     }
     let changed = changed.into_iter();
     changed
-        .filter_map(|(was, is)| one(old, new, was, is))
+        .filter_map(|(was, is)| one(old, new, was, is, flags))
         .collect()
 }
 
 /// `None` if nothing anybody is told about has changed.
-fn one(old: &Area, new: &Area, was: Option<&Plot>, is: Option<&Plot>) -> Option<Lines> {
+fn one(
+    old: &Area,
+    new: &Area,
+    was: Option<&Plot>,
+    is: Option<&Plot>,
+    flags: &ForeignFlags,
+) -> Option<Lines> {
     // The plot of another state that had or has the first id of this one.
     let other = |area: &Area, plot: &Plot| {
         let number = area.plots.at(plot.id())?;
@@ -207,23 +214,10 @@ fn one(old: &Area, new: &Area, was: Option<&Plot>, is: Option<&Plot>) -> Option<
     };
     let (lines, plot) = match (was, is) {
         (Some(was), Some(is)) => {
-            let (was, now) = (data(was), data(is));
-            let is_in = |one: &(String, String), all: &[_]| all.contains(one);
-            let mut differs = BTreeSet::new();
-            differs.extend(
-                now.iter()
-                    .filter(|one| !is_in(one, &was))
-                    .map(|one| &*one.0),
-            );
-            differs.extend(
-                was.iter()
-                    .filter(|one| !is_in(one, &now))
-                    .map(|one| &*one.0),
-            );
+            let differs = differences(was, is, flags);
             if differs.is_empty() {
                 return None;
             }
-            let differs: Vec<_> = differs.into_iter().collect();
             (begin("changed", is).with("differs", differs.join(" ")), is)
         }
         (None, Some(is)) => match other(old, is) {
@@ -236,14 +230,23 @@ fn one(old: &Area, new: &Area, was: Option<&Plot>, is: Option<&Plot>) -> Option<
         },
         (None, None) => return None,
     };
-    let lines = data(plot)
+    let lines = data(plot, flags)
         .into_iter()
         .fold(lines, |lines, (key, value)| lines.with(&key, value));
     Some(lines)
 }
 
+/// The keys of what others are told of a plot that is different between two states of it.
+pub fn differences(was: &Plot, is: &Plot, flags: &ForeignFlags) -> Vec<String> {
+    let (was, now) = (data(was, flags), data(is, flags));
+    let gone = was.iter().filter(|one| !now.contains(one));
+    let new = now.iter().filter(|one| !was.contains(one));
+    let differs: BTreeSet<_> = gone.chain(new).map(|one| one.0.clone()).collect();
+    differs.into_iter().collect()
+}
+
 /// Everything others are told of a plot. What is not set is left out, except for its people.
-fn data(plot: &Plot) -> Vec<(String, String)> {
+fn data(plot: &Plot, foreign: &ForeignFlags) -> Vec<(String, String)> {
     let ids: Vec<_> = plot.lots().iter().map(|lot| lot.id().to_string()).collect();
     let mut data = vec![
         ("plots".to_owned(), ids.join(" ")),
@@ -277,6 +280,13 @@ fn data(plot: &Plot) -> Vec<(String, String)> {
     }
     let flags = plot.flags.iter();
     data.extend(flags.map(|(flag, value)| (format!("flag.{}", flag.name()), value.to_string())));
+    data.extend(plot.foreign().iter().filter_map(|one| {
+        let flag = foreign.find(&one.name).filter(|flag| !flag.is_hidden)?;
+        Some((
+            format!("flag.{}", flag.name),
+            flag.shown(&one.text)?.into_owned(),
+        ))
+    }));
     data
 }
 
@@ -325,7 +335,7 @@ mod tests {
     use soulkit::pos::BlockPos;
 
     use super::*;
-    use crate::flag::{self, Reading, Value};
+    use crate::flag::{self, Foreign, Kind, Reading, Value};
     use crate::grid::{Grid, Limits, Side};
     use crate::set::Plots;
     use crate::view::WorldKey;
@@ -378,6 +388,38 @@ mod tests {
               trusted=00000000-0000-0000-0000-000000000002\nadded=\ndenied=*\nclaimed=5\n\
               flag.greeting=Hi \\\\o/\n"]
         );
+    }
+
+    #[test]
+    fn hidden_flags_of_other_plugins_are_not_told() {
+        let mut old = town();
+        let flag = |name: &str, is_hidden| Foreign {
+            name: name.into(),
+            kind: Kind::Whole,
+            default: None,
+            help: "".into(),
+            is_hidden,
+        };
+        old.foreign_mut()
+            .add("shop", [flag("tax", false), flag("data", true)]);
+        let set = |all: &'static [(&str, &str)]| {
+            told(&old, |area| {
+                let plot = area.plots.at(PlotId::new(0, 0)).unwrap();
+                let edit = |plot: &mut Plot| {
+                    plot.edit_more(|more| {
+                        for (name, text) in all {
+                            more.set_foreign(name, Some(text)).unwrap();
+                        }
+                    });
+                };
+                area.plots.change(plot, edit).unwrap();
+            })
+            .1
+        };
+        assert_eq!(set(&[("data", "1"), ("gone", "2")]), [""; 0]);
+        let told = set(&[("data", "1"), ("tax", " 07")]);
+        assert!(told[0].contains("\ndiffers=flag.tax\n"));
+        assert!(told[0].ends_with("\nflag.tax=7\n") && !told[0].contains("data"));
     }
 
     #[test]

@@ -373,16 +373,20 @@ fn area(
         let entry = old.entries().iter().find(|entry| entry.key == key);
         entry.map_or(0, |entry| entry.line)
     };
-    // A wrong one would close the whole area.
+    // A wrong value would close the whole area. One nobody knows may be that of a plugin.
     for (key, line, flags) in [
         ("flags", line("flags"), &mut area.flags),
         ("road.flags", line("road"), &mut area.road.flags),
     ] {
         flags.retain(|name, text| {
-            let is_right = Flag::find(name)
-                .is_some_and(|flag| flag::Value::parse(flag.kind(), text, reading).is_ok());
-            if !is_right {
-                let what = Message::new("import.area.flag").arg(text.as_str());
+            let flag = Flag::find(name);
+            let is_right =
+                flag.is_none_or(|flag| flag::Value::parse(flag.kind(), text, reading).is_ok());
+            if !is_right || flag.is_none() {
+                let what = match flag {
+                    Some(_) => Message::new("import.area.flag").arg(text.as_str()),
+                    None => Message::new("import.plot.flag").arg(name.as_str()),
+                };
                 lost.push(old.problem(&format!("{key}.{name}"), line, what));
             }
             is_right

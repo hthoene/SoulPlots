@@ -28,8 +28,8 @@ struct Rest {
     unread: Vec<Unread>,
 }
 
-/// Something of a file that is kept as it stands there, because this version does not know the
-/// flag or cannot use its value.
+/// A value kept as it stands in a file: that of a flag this version does not know, which may be
+/// another plugin's, or one it cannot use.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Unread {
     /// The name of the flag.

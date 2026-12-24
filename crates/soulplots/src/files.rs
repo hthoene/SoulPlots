@@ -183,6 +183,7 @@ impl Files {
         shared.store.keep_copies(copies(&settings));
         let areas = self.areas();
         let (plan, mut problems) = self.plan(&settings, &areas);
+        problems.extend(areas.unknown_flags(shared.store.get().foreign()));
         problems.extend(self.load(follow, &plan, areas.is_whole()));
         if shared.store.is_read() {
             problems.extend(self.bring_import(follow, &plan));
@@ -410,9 +411,11 @@ impl Files {
         for area in &plan {
             shared.store.put(follow, area);
         }
+        let mut plots = self.areas().unknown_flags(shared.store.get().foreign());
+        plots.extend(self.load(follow, &plan, is_whole));
         Renewed {
             waiting,
-            plots: self.load(follow, &plan, is_whole),
+            plots,
             ..Renewed::default()
         }
     }

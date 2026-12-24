@@ -205,6 +205,7 @@ impl View {
         by: Option<u128>,
         before: Option<WorkNo>,
     ) -> Result<WorkNo, WorkError> {
+        let flags = Arc::clone(&self.foreign);
         let place = self.open(area)?;
         let mut bases = BTreeMap::new();
         for id in joins.iter().flat_map(|&(id, side)| [id, id.next(side)]) {
@@ -217,7 +218,7 @@ impl View {
         lots.sort_unstable_by_key(|lot| lot.0);
         place.check_idle_but(&lots, before)?;
         for &(id, side) in joins {
-            place.plots.join(id, side)?;
+            place.plots.join_with(id, side, &flags)?;
         }
         let order = if has_ground {
             Order::Merge

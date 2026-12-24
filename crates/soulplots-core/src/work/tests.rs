@@ -1,6 +1,7 @@
 //! Works in a simulated world, against the ground as the plots and what players have built say it
 //! has to be.
 
+mod foreign;
 mod measuring;
 mod schematics;
 mod single;

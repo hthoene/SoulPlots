@@ -5,9 +5,9 @@
 
 use soulkit::pos::BlockPos;
 
-use crate::flag::{Flag, Kind};
+use crate::flag::ForeignFlags;
 use crate::grid::PlotId;
-use crate::plot::{Plot, Role};
+use crate::plot::{AnyFlag, Plot, Role, Whose};
 use crate::set::Place;
 use crate::settings::Settings;
 use crate::view::{Area, AreaNo, View, WorldKey};
@@ -275,24 +275,28 @@ enum Where<'a> {
 }
 
 /// One of the placeholders.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Placeholder<'a>(What<'a>);
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 enum What<'a> {
     Plot(OfPlot),
-    Flag { flag: Flag, is_local: bool },
+    Flag { flag: AnyFlag, is_local: bool },
     Player(OfPlayer),
     Count(Count, Where<'a>),
 }
 
 impl<'a> Placeholder<'a> {
-    /// The one with this name, given without `soulplots_`.
-    pub fn find(name: &'a str) -> Option<Self> {
+    /// The one with this name, given without `soulplots_`. `flags` are those of other plugins.
+    pub fn find(name: &'a str, flags: &ForeignFlags) -> Option<Self> {
         if let Some(rest) = name.strip_prefix(PLOT) {
             let local = rest.strip_prefix(LOCAL_FLAG);
             if let Some(flag) = local.or_else(|| rest.strip_prefix(FLAG)) {
-                let flag = Flag::find(flag).or_else(|| Flag::find(&flag.replace('_', "-")))?;
+                let find = |name: &str| AnyFlag::find(name, flags);
+                let flag = find(flag).or_else(|| find(&flag.replace('_', "-")))?;
+                if matches!(&flag, AnyFlag::Foreign(flag) if flag.is_hidden) {
+                    return None;
+                }
                 let is_local = local.is_some();
                 return Some(Self(What::Flag { flag, is_local }));
             }
@@ -321,7 +325,9 @@ impl<'a> Placeholder<'a> {
             What::Plot(read) => asked.here().and_then(|here| read(asked, &here)),
             What::Flag { flag, is_local } => asked
                 .here()
-                .and_then(|here| flag_value(&here, flag, is_local)),
+                .and_then(|here| flag.shown(here.plot, &here.area.rules.flags))
+                .filter(|(_, whose)| !is_local || *whose == Whose::Plot)
+                .map(|(value, _)| value),
             What::Player(read) => asked.player.and_then(|player| read(asked, player)),
             What::Count(count, place) => counted(asked, count, place),
         };
@@ -384,18 +390,6 @@ fn counted(asked: &Asked<'_>, count: Count, place: Where<'_>) -> Option<String> 
             let lots = own.flat_map(|(_, plot)| plot.lots());
             lots.filter(|lot| lot.owner() == player).count().to_string()
         }
-    })
-}
-
-fn flag_value(here: &Here<'_>, flag: Flag, is_local: bool) -> Option<String> {
-    let own = here.plot.and_then(|plot| plot.flags.get(flag));
-    let value = own.or_else(|| {
-        let of_area = here.area.rules.flags.flags();
-        (!is_local).then(|| of_area.get(flag)).flatten()
-    });
-    value.map(|value| value.to_string()).or_else(|| {
-        let is_known = !is_local && flag.kind() == Kind::Switch;
-        is_known.then(|| flag.is_on_by_default().to_string())
     })
 }
 
@@ -521,7 +515,8 @@ mod tests {
             at: Some((KEY, BlockPos::new(x, 64, 5))),
             server: &Anna,
         };
-        let placeholder = Placeholder::find(name).unwrap_or_else(|| panic!("no {name}"));
+        let placeholder =
+            Placeholder::find(name, view.foreign()).unwrap_or_else(|| panic!("no {name}"));
         placeholder.read(&asked)
     }
 
@@ -609,12 +604,13 @@ mod tests {
             "plot_counts",
             "has_plot_",
         ] {
-            assert!(Placeholder::find(name).is_none(), "{name}");
+            assert!(
+                Placeholder::find(name, &ForeignFlags::default()).is_none(),
+                "{name}"
+            );
         }
-        assert!(
-            about()
-                .iter()
-                .all(|(name, _)| { name.contains('<') || Placeholder::find(name).is_some() })
-        );
+        assert!(about().iter().all(|(name, _)| {
+            name.contains('<') || Placeholder::find(name, &ForeignFlags::default()).is_some()
+        }));
     }
 }

@@ -6,6 +6,7 @@ use soulkit::pos::BlockPos;
 use soulkit_protect::Action;
 
 use super::{Acting, Cluster, Locks, Needs, Rules, Terrain};
+use crate::flag::ForeignFlags;
 use crate::plot::Plot;
 use crate::rule;
 use crate::set::{Place, Plots};
@@ -35,6 +36,8 @@ pub struct View {
     pub acting: Acting,
     /// What still has to happen on the ground of plots.
     pub(crate) works: Works,
+    /// The flags of other plugins.
+    pub(crate) foreign: Arc<ForeignFlags>,
 }
 
 #[derive(Clone, Debug)]
@@ -166,6 +169,16 @@ impl View {
     pub fn areas(&self) -> impl Iterator<Item = (AreaNo, &Area)> {
         let all = (0..).map(AreaNo).zip(&self.areas);
         all.filter_map(|(number, area)| Some((number, area.as_deref()?)))
+    }
+
+    /// The flags other plugins have described.
+    pub fn foreign(&self) -> &ForeignFlags {
+        &self.foreign
+    }
+
+    /// The same to change them.
+    pub fn foreign_mut(&mut self) -> &mut ForeignFlags {
+        Arc::make_mut(&mut self.foreign)
     }
 
     /// The works that are not done yet.

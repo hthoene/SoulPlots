@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use crate::flag::{ForeignFlags, MAX_BYTES, Unread};
+
 /// Comments in one box of a plot. The oldest one goes.
 pub const MAX_COMMENTS: usize = 1000;
 
@@ -21,7 +23,14 @@ pub struct More {
     pub ratings: Vec<Rating>,
     /// All boxes together, the oldest first.
     pub comments: Vec<Comment>,
+    /// The values of flags this version does not know, most of them those of other plugins. Each
+    /// name once.
+    pub(super) foreign: Vec<Unread>,
 }
+
+/// All values of other plugins' flags of a plot together have more than [`MAX_BYTES`] then.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooLarge;
 
 /// A place in a plot.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -128,8 +137,56 @@ impl More {
         });
     }
 
-    /// Takes in what another plot has: ratings, comments, and a name or home where there is none.
-    pub(crate) fn join(&mut self, other: &Self, home: Option<Home>) {
+    /// The values of flags this version does not know.
+    pub fn foreign(&self) -> &[Unread] {
+        &self.foreign
+    }
+
+    /// The same of one flag.
+    pub fn foreign_text(&self, name: &str) -> Option<&str> {
+        let mut all = self.foreign.iter();
+        all.find(|one| one.is(name)).map(|one| &*one.text)
+    }
+
+    /// Gives such a flag a value, or takes it away. A plot that has too much already, because two
+    /// have become one, can still get less.
+    pub fn set_foreign(&mut self, name: &str, text: Option<&str>) -> Result<(), TooLarge> {
+        if let Some(text) = text {
+            let old = self.foreign_text(name).map_or(0, str::len);
+            let all: usize = self.foreign.iter().map(|one| one.text.len()).sum();
+            if text.len() > old && all - old + text.len() > MAX_BYTES {
+                return Err(TooLarge);
+            }
+        }
+        self.keep_foreign(name, text);
+        Ok(())
+    }
+
+    /// The same for what is there already, such as in a file, however much it is.
+    pub(crate) fn keep_foreign(&mut self, name: &str, text: Option<&str>) {
+        let at = self.foreign.iter().position(|one| one.is(name));
+        match (at, text) {
+            (Some(at), Some(text)) => self.foreign[at].text = text.into(),
+            (Some(at), None) => drop(self.foreign.remove(at)),
+            (None, Some(text)) => self.foreign.push(Unread {
+                name: name.into(),
+                text: text.into(),
+            }),
+            (None, None) => {}
+        }
+    }
+
+    /// What goes with a copy of the plot, or with a part of it: only the flags.
+    pub(crate) fn keep_flags(&mut self) {
+        *self = Self {
+            foreign: std::mem::take(&mut self.foreign),
+            ..Self::default()
+        };
+    }
+
+    /// Takes in what another plot has: ratings, comments, flags of other plugins, and a name or
+    /// home where there is none.
+    pub(crate) fn join(&mut self, other: &Self, home: Option<Home>, flags: &ForeignFlags) {
         if self.alias.is_none() {
             self.alias.clone_from(&other.alias);
         }
@@ -143,6 +200,7 @@ impl More {
             self.comment(comment.clone(), MAX_COMMENTS);
         }
         self.comments.sort_by_key(|comment| comment.at_ms);
+        flags.join(&mut self.foreign, &other.foreign);
     }
 }
 
@@ -177,6 +235,25 @@ mod tests {
         ] {
             assert_eq!(check_name(name), answer, "{name}");
         }
+    }
+
+    #[test]
+    fn flags_of_other_plugins_have_a_limit_together() {
+        let mut more = More::default();
+        let text = "a".repeat(MAX_BYTES - 1);
+        assert_eq!(more.set_foreign("one", Some(&text)), Ok(()));
+        assert_eq!(more.set_foreign("two", Some("b")), Ok(()));
+        assert_eq!(more.set_foreign("two", Some("bb")), Err(TooLarge));
+        assert_eq!(more.set_foreign("three", Some("c")), Err(TooLarge));
+        assert_eq!(more.foreign_text("TWO"), Some("b"));
+        // What a file has, or two plots together, is kept, and can only shrink then.
+        more.keep_foreign("two", Some("bbb"));
+        assert_eq!(more.set_foreign("two", Some("dd")), Ok(()));
+        assert_eq!(more.set_foreign("two", Some("ddd")), Err(TooLarge));
+        for name in ["one", "two"] {
+            assert_eq!(more.set_foreign(name, None), Ok(()));
+        }
+        assert!(more.is_empty());
     }
 
     #[test]

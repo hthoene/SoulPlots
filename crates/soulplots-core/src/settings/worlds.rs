@@ -16,7 +16,7 @@ use soulkit_protect::Origin;
 use soulkit_protect::effect::GameMode;
 
 use super::social::AreaEconomy;
-use crate::flag::{Defaults, Flag, Flags, Reading, Value, Wrong};
+use crate::flag::{Defaults, Flag, Flags, ForeignFlags, Reading, Unread, Value, Wrong};
 use crate::grid::{Grid, GridError, Limits, MAX_SIZE, Plan, PlotId};
 use crate::schematic::Name;
 use crate::store::Planned;
@@ -674,10 +674,14 @@ fn flags(
     wrong: &mut Vec<(String, Message)>,
 ) -> Flags {
     let mut flags = Flags::default();
+    let mut unread = Vec::new();
     for (name, text) in texts {
         let mut refuse = |what| wrong.push((format!("{key}.{name}"), what));
         let Some(flag) = Flag::find(name) else {
-            refuse(Message::new("setup.no-flag"));
+            unread.push(Unread {
+                name: name.as_str().into(),
+                text: text.as_str().into(),
+            });
             continue;
         };
         match Value::parse(flag.kind(), text, reading) {
@@ -692,6 +696,7 @@ fn flags(
             }),
         }
     }
+    flags.set_unread(unread);
     flags
 }
 
@@ -884,14 +889,7 @@ impl Areas {
         let areas = self.file.worlds.iter().map(|(name, area)| {
             let rules = area.rules(common, reading).map_err(|wrong| {
                 for (key, what) in wrong {
-                    let problem = if self.file.worlds.says(name, setting(&key)) {
-                        config::mistake(FILE, &self.text, &path(name, Some(&key)), what)
-                    } else {
-                        Problem {
-                            key: format!("{BASE}.{key}"),
-                            ..Problem::of(super::FILE, what)
-                        }
-                    };
+                    let problem = self.problem_with(name, &key, what);
                     if !problems.contains(&problem) {
                         problems.push(problem);
                     }
@@ -907,6 +905,43 @@ impl Areas {
             }
         });
         (areas.collect(), problems)
+    }
+
+    /// The flags areas set that nobody has described, or to values that do not fit. They close no
+    /// area: their plugin may come later.
+    pub fn unknown_flags(&self, foreign: &ForeignFlags) -> Vec<Problem> {
+        let mut problems = Vec::new();
+        for (name, area) in self.file.worlds.iter() {
+            for (key, texts) in [("flags", &area.flags), ("road.flags", &area.road.flags)] {
+                let unknown = texts.iter().filter(|(flag, _)| Flag::find(flag).is_none());
+                for (flag, text) in unknown {
+                    let what = match foreign.find(flag) {
+                        None => Message::new("setup.no-flag"),
+                        Some(known) if known.shown(text).is_none() => {
+                            Message::new("setup.no-value").arg(flag.as_str())
+                        }
+                        Some(_) => continue,
+                    };
+                    let problem = self.problem_with(name, &format!("{key}.{flag}"), what);
+                    if !problems.contains(&problem) {
+                        problems.push(problem);
+                    }
+                }
+            }
+        }
+        problems
+    }
+
+    /// Something about a key of an area, or of the defaults if it says nothing there itself.
+    fn problem_with(&self, name: &str, key: &str, what: Message) -> Problem {
+        if self.file.worlds.says(name, setting(key)) {
+            config::mistake(FILE, &self.text, &path(name, Some(key)), what)
+        } else {
+            Problem {
+                key: format!("{BASE}.{key}"),
+                ..Problem::of(super::FILE, what)
+            }
+        }
     }
 
     /// Writes what shapes the ground of these areas into their sections, so that it stays when the
@@ -1056,6 +1091,7 @@ mod tests {
     use soulkit::testing::{check_settings, folder};
 
     use super::*;
+    use crate::flag::{Foreign, Kind};
 
     fn parse(text: &str) -> Areas {
         Areas::parse(text.to_owned(), &AreaSettings::default(), &[])
@@ -1105,10 +1141,32 @@ mod tests {
             places,
             [
                 (Some(13), "worlds.low.world.max_height"),
-                (Some(9), "worlds.rule.flags.nonsense"),
                 (Some(9), "worlds.rule.flags.pvp"),
             ]
         );
+        // A flag nobody knows may be that of a plugin that comes later.
+        let areas = parse("[worlds.a]\nflags = { tax = 7 }\n[worlds.b.road]\nflags = { tax = 5 }");
+        let (plan, problems) = self::plan(&areas);
+        assert!(problems.is_empty() && plan.iter().all(|area| area.is_sound));
+        assert_eq!(&*plan[0].rules.flags.flags().unread()[0].text, "7");
+        let mut foreign = ForeignFlags::default();
+        let unknown = |foreign: &_| {
+            let problems = areas.unknown_flags(foreign).into_iter();
+            problems.map(|problem| problem.key).collect::<Vec<_>>()
+        };
+        let both = ["worlds.a.flags.tax", "worlds.b.road.flags.tax"];
+        assert_eq!(unknown(&foreign), both);
+        let tax = |kind| Foreign {
+            name: "tax".into(),
+            kind,
+            default: None,
+            help: "".into(),
+            is_hidden: false,
+        };
+        foreign.add("shop", [tax(Kind::Whole)]);
+        assert_eq!(unknown(&foreign), [""; 0]);
+        foreign.add("shop", [tax(Kind::Switch)]);
+        assert_eq!(unknown(&foreign), both);
         let broken = parse("[worlds.plain");
         assert!(!broken.is_whole() && !broken.is_ground_known("plain"));
     }

@@ -123,8 +123,11 @@ pub(super) fn write(plot: &Plot) -> Result<String, String> {
     });
     // What this version could not read, unless the flag has got another value since.
     let unread = plot.flags.unread().iter();
+    let unread =
+        unread.filter(|one| Flag::find(&one.name).is_none_or(|flag| !plot.flags.has(flag)));
+    let foreign = plot.foreign().iter();
     let unread = unread
-        .filter(|one| Flag::find(&one.name).is_none_or(|flag| !plot.flags.has(flag)))
+        .chain(foreign)
         .map(|one| (Text((&*one.name).into()), Text((&*one.text).into())));
     let more = plot.more();
     let ratings = more.map_or(&[][..], |more| &more.ratings).iter();
@@ -169,7 +172,7 @@ pub(super) fn write(plot: &Plot) -> Result<String, String> {
     serde_json::to_string(&record).map_err(|error| error.to_string())
 }
 
-/// The plot with this id from its JSON. Flags this version cannot use are kept unread.
+/// The plot with this id from its JSON. Flags this version cannot use are kept as they stand there.
 pub(super) fn read(id: PlotId, json: &str, reading: &Reading<'_>) -> Result<Plot, Fault> {
     let record: Record<'_> =
         serde_json::from_str(json).map_err(|error| Fault::Form(error.to_string()))?;
@@ -188,13 +191,13 @@ pub(super) fn read(id: PlotId, json: &str, reading: &Reading<'_>) -> Result<Plot
     plot.members = members(&record)?;
     let mut unread = Vec::new();
     for (name, text) in record.flags.0 {
-        let flag = Flag::find(&name.0);
-        let value = flag.and_then(|flag| {
-            let value = Value::parse(flag.kind(), &text.0, reading).ok()?;
-            Some((flag, value))
-        });
+        let Some(flag) = Flag::find(&name.0) else {
+            plot.edit_more(|more| more.keep_foreign(&name.0, Some(&text.0)));
+            continue;
+        };
+        let value = Value::parse(flag.kind(), &text.0, reading);
         // The value is always of the flag's kind.
-        if !value.is_some_and(|(flag, value)| plot.flags.set(flag, value)) {
+        if !value.is_ok_and(|value| plot.flags.set(flag, value)) {
             unread.push(Unread {
                 name: name.0.into(),
                 text: text.0.into(),
@@ -455,10 +458,7 @@ mod tests {
             let value = Value::parse(flag.kind(), text, &Reading::default()).unwrap();
             assert!(plot.flags.set(flag, value));
         }
-        plot.flags.set_unread(vec![Unread {
-            name: "of-tomorrow".into(),
-            text: "1".into(),
-        }]);
+        plot.edit_more(|more| more.keep_foreign("of-tomorrow", Some("1")));
         plot.edit_more(|more| {
             more.home = Some(Home {
                 at: [0.5, 64.0, -3.25],
@@ -512,7 +512,8 @@ mod tests {
         );
         let plot = read(ID, &json, &Reading::default()).unwrap();
         assert!(plot.is_owner(7) && plot.flags.is_on(flag::PVP));
-        assert_eq!(&*plot.flags.unread()[0].name, "of-tomorrow");
+        assert_eq!(&*plot.foreign()[0].name, "of-tomorrow");
+        assert_eq!(&*plot.foreign()[0].text, "5");
     }
 
     #[test]

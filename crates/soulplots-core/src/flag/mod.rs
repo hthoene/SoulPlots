@@ -8,6 +8,7 @@
 //! | `blocks` | [`BlockList`], the value of `break`, `place` and `use` |
 //! | `set` | [`FlagSet`], one bit for each flag |
 //! | `table` | [`Flags`] of one plot, and the [`Defaults`] of an area |
+//! | `foreign` | [`ForeignFlags`]: what other plugins describe |
 //!
 //! **A new flag is one entry** in the file of its section. Its number, its constant and its place
 //! in [`Flag::all`] come from that; reading, writing and suggestions from its [`Kind`].
@@ -31,6 +32,7 @@
 mod about;
 mod blocks;
 mod everybody;
+mod foreign;
 mod guests;
 mod list;
 mod set;
@@ -41,6 +43,7 @@ mod visit;
 pub use about::*;
 pub use blocks::BlockList;
 pub use everybody::*;
+pub use foreign::{Foreign, ForeignFlags, MAX_BYTES, MAX_FLAGS, MAX_NAME, NoFlag};
 pub use guests::*;
 pub use list::{Concerns, Flag};
 pub use set::FlagSet;

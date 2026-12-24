@@ -19,7 +19,7 @@ use soulplots_core::analysis::Values;
 use soulplots_core::backup::Backup;
 use soulplots_core::blank::Levels;
 use soulplots_core::expiry::{self, Due, Reason};
-use soulplots_core::flag::StateTable;
+use soulplots_core::flag::{Foreign, StateTable};
 use soulplots_core::grid::{Grid, Plan, PlotId};
 use soulplots_core::money::{Payment, Price, Prices};
 use soulplots_core::plot::{Plot, Role};
@@ -317,6 +317,12 @@ impl Town {
     pub fn written(&self) -> String {
         let file = self.state().folder.join("worlds.toml");
         std::fs::read_to_string(file).unwrap_or_default()
+    }
+
+    /// Another plugin has these flags.
+    pub fn describe(&self, flags: impl IntoIterator<Item = Foreign>) {
+        let refused = self.state().view.foreign_mut().add("shop", flags);
+        assert_eq!(refused, []);
     }
 
     /// Moves a player.

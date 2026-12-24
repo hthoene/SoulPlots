@@ -2,10 +2,14 @@
 //! are texts that can be translated.
 
 use soulkit::message::Message;
-use soulplots_core::flag::Flag;
+use soulplots_core::plot::AnyFlag;
 
 /// The text of a flag that can be set.
-pub fn text(flag: Flag) -> Message {
+pub fn text(flag: &AnyFlag) -> Message {
+    let flag = match flag {
+        AnyFlag::Own(flag) => flag,
+        AnyFlag::Foreign(flag) => return Message::text(&*flag.help),
+    };
     let texts = TEXTS.iter();
     let key = texts
         .copied()
@@ -114,16 +118,20 @@ const TEXTS: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
+    use soulplots_core::flag::Flag;
+
     use super::*;
-    use crate::flag::kind::settable;
     use crate::testing::english;
 
     #[test]
     fn every_flag_has_its_text() {
-        let texts: Vec<_> = settable().map(|flag| english().text(&text(flag))).collect();
-        let helps: Vec<_> = settable().map(Flag::help).collect();
+        let own = || Flag::all().filter(|flag| !flag.is_internal());
+        let texts: Vec<_> = own()
+            .map(|flag| english().text(&text(&flag.into())))
+            .collect();
+        let helps: Vec<_> = own().map(Flag::help).collect();
         assert_eq!(texts, helps);
-        let keys = settable().map(|flag| format!("flag.about.{}", flag.name()));
+        let keys = own().map(|flag| format!("flag.about.{}", flag.name()));
         assert!(TEXTS.iter().copied().eq(keys));
     }
 }
