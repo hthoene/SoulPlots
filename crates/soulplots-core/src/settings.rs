@@ -126,6 +126,8 @@ settings! {
     pub struct Paths {
         /// Schematics, also those of roads in GEN_ROAD_SCHEMATIC.
         schematics: String = "schematics".to_owned() => Text,
+        /// What /plot template writes and reads.
+        templates: String = "templates".to_owned() => Text,
         /// What /plot download writes.
         downloads: String = "downloads".to_owned() => Text,
     }

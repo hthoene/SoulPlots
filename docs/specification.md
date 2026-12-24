@@ -814,9 +814,11 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 
 ### 16.5 Templates
 
-> **`/plot template export <area>`, `import <world> <template>`** · `soulplots.admin` · rare · any · *later*
+> **`/plot template export <area>`, `import <area> <template>`** · `soulplots.admin` · rare · any
 
-- A package with an area's settings and schematics, to set up the same world elsewhere. The original's packages may hold more; format **[A]**.
+- `export` writes a folder below `paths.templates` that is called like the area: its settings as `worlds.toml`, and the schematics of its roads and plots. It replaces an earlier one. The folder can be copied to other servers.
+- `import` sets up a new area with these settings and schematics, as `/plot area create` does: a world of its own, or for a template of an area inside of a world `<world>:<name>`, at the same coordinates and after the same question.
+- The form of the original's packages is not documented, so they cannot be read, and what else is in them is not known **[A]**. Entries of `/plot components` belong to the whole server and do not go along. A single plot is nothing but its place and cannot be exported.
 
 ## 17. Administration
 
@@ -1020,7 +1022,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 | `config/components.yml` | `components.toml` | the list `presets`. Ours have names, made from those in the menu, with a number in front if the order would change. They take the place of our example; entries somebody has made here stay. One whose component or blocks do not exist here is left out and named |
 | `storage.db` (SQLite, with or without a prefix for its tables [ST]) | our storage | plots, owners, added, trusted, denied, flags, names, homes, merged directions, ratings, comments, clusters, grants, time of claiming; read as described below **[O15]** |
 | `schematics/` | the same folder | including `GEN_ROAD_SCHEMATIC` |
-| Backups | *not in the first version* | layout: `backups/<area>/<X>-<Z>/<owner's UUID>/<area>-<X>;<Z>-<milliseconds>.schem` **[O15]**. Reading them is little work now and can follow at any time |
+| Backups | ours, in the list of the plot | those of plots that come over and still belong to whoever made them. They stay schematics and are put on the plot by `backup load`; one that cannot be read changes nothing. `backup.backup-limit` counts them as well. Layout: `backups/<area>/<X>-<Z>/<owner's UUID>/<area>-<X>;<Z>-<milliseconds>.schem` **[O15]** |
 | `user_data.db` | not needed | names come from the server |
 | Language files | not taken | our texts are ours |
 | Permissions | table in the documentation | `plots.` becomes `soulplots.`, one command in most permission plugins |
@@ -1071,7 +1073,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
   - `check` reads the file again, compares it with the plots in memory, and reads all copies to their end. It names the first ten differences and changes nothing.
   - *Left out:* `sqlite`, `mysql` and `import` of the original. There is no database server to convert to or from (21.1), and reading the original's data is `/plot import`.
 
-- `/plot uuidconvert <online | offline>`: *later*, only for servers that change their mode.
+- `/plot uuidconvert` is left out (27.3).
 
 ## 22. What SoulPlots offers other plugins
 
@@ -1336,9 +1338,7 @@ Each has its place already and needs no rebuild:
 | What | Why not at once |
 |---|---|
 | Clusters that shape the ground of partial areas | needs partial areas |
-| Templates | rare; the format is not documented |
 | Limits per chunk for edits with SoulEdit | SoulEdit has to ask about the block, not only the place |
-| Import of backups; `uuidconvert` | need observing; rare |
 | Service and own flags for other plugins | nobody can use it yet |
 | Each plot a world of its own | rare, a project of its own |
 
@@ -1367,6 +1367,7 @@ Each has its place already and needs no rebuild:
 | Update checker | Soulshale's matter |
 | Settings of section 20.3 | reasons there |
 | Import from PlotMe | the original has dropped it, too; servers go by way of an old version |
+| `/plot uuidconvert` | no longer among the commands of the original's documentation. Players are kept by the id the server gives them; for the ids of another mode each name would have to be asked for at a foreign service, and names nobody knows would lose their plots **[A]** |
 
 ## 28. Licence
 
@@ -1450,7 +1451,8 @@ Open:
 | regenallroads | rgar | | regenallroads | |
 | purge, debug, import | | | | admin |
 | condense | | | | admin |
-| trim, template *(later)* | | | | admin |
+| trim *(later)* | | | | admin |
+| template export, import | | yes | | admin |
 | cluster | clusters | yes | cluster, cluster.<command>, cluster.<n>, cluster.resize.expand, .shrink | cluster.<command>.other |
 | database | convert | | database | |
 | reload | rl | | | admin.command.reload |

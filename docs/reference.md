@@ -668,6 +668,21 @@ Makes one plot of what you have selected with SoulEdit. The ground stays as it i
 - Permission: `soulplots.area.single`
 - Only for players in the game
 
+### `/plot template export <area>`
+
+Writes the settings and schematics of an area into a folder, to set up the same one elsewhere.
+
+- `area` – the name of an area or of its world
+- Permission: `soulplots.admin`
+
+### `/plot template import <area> <template>`
+
+Sets up a new area like the one a template was made of.
+
+- `area` – a text; put it in quotes if it contains spaces
+- `template` – a text; put it in quotes if it contains spaces
+- Permission: `soulplots.admin`
+
 ### `/plot area list [page]`
 
 Lists all areas.
@@ -911,7 +926,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.add` | operators | `/plot add` |
 | `soulplots.add.<number>` | operators | How many players one can add to a plot; `*` for no limit |
 | `soulplots.add.everyone` | operators | Adding `*`, which is everybody |
-| `soulplots.admin` | operators | `/plot import`, `/plot import areas`, `/plot import agree`, `/plot purge`, `/plot condense`, `/plot debugexec`, `/plot debug`, All permissions that begin with soulplots.admin |
+| `soulplots.admin` | operators | `/plot template export`, `/plot template import`, `/plot import`, `/plot import areas`, `/plot import agree`, `/plot purge`, `/plot condense`, `/plot debugexec`, `/plot debug`, All permissions that begin with soulplots.admin |
 | `soulplots.admin.alias.remove` | operators | Taking the name of other people's plots away |
 | `soulplots.admin.alias.set` | operators | Naming other people's plots |
 | `soulplots.admin.backup.other` | operators | Backups of other people's plots, and of plots that were given up |
@@ -1513,6 +1528,7 @@ Folders, below that of SoulPlots or as whole paths.
 | Setting | Default | What it does |
 |---|---|---|
 | `schematics` | `"schematics"` | Schematics, also those of roads in GEN_ROAD_SCHEMATIC. |
+| `templates` | `"templates"` | What /plot template writes and reads. |
 | `downloads` | `"downloads"` | What /plot download writes. |
 
 ### `[downloads]`

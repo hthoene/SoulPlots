@@ -48,10 +48,10 @@ What you and your players have built stays as it is. Areas inside of a world cou
 | What | Why |
 |---|---|
 | Plots in MySQL | see step 2 |
-| Backups of plots | not there yet; the old folder keeps them |
+| Backups of plots | are in `/plot backup list` of the plots that come over, as long as they belong to the same player |
 | Areas of the type `AUGMENTED`, and `PARTIAL` ones with the terrain `ORE` or `ROAD` | not there yet; their plots are left out and named |
 | `components.yml` | not taken over: describe your blocks in `components.toml` |
-| `templates/` | not there yet |
+| `templates/` | not taken over: how PlotSquared packs them is not documented. Export the areas here again |
 | Rules of `auto-clear` with a `threshold` | SoulPlots counts blocks in its own way, so the same number can spare other plots. The rule keeps threshold and weights, but staff are asked about each plot. `/plot debugexec analyze` shows the numbers |
 | Language files | the texts are SoulPlots' own |
 | `user_cache.db` | names come from the server |
@@ -81,8 +81,9 @@ Flags SoulPlots does not know, such as those other plugins have added, are kept 
 | none | `import`, `import areas`, `import agree`: [step by step](#step-by-step) |
 | `debug` | also shows works and what is awake |
 | `database` | `export`, `backup` and `check` instead of `sqlite` and `mysql` |
-| `target`, `trim`, `template`, `uuidconvert` | [not there yet](#not-there-yet) |
-| `save`, `load`, scripts of `debugexec`, `debugpaste` and other tools of its developers | [left out](#left-out-for-good) |
+| `template` | the same, but a template is a folder, and those of PlotSquared cannot be read |
+| `target`, `trim` | [not there yet](#not-there-yet) |
+| `save`, `load`, scripts of `debugexec`, `debugpaste`, `uuidconvert` and other tools of its developers | [left out](#left-out-for-good) |
 
 ## Flags
 
@@ -204,7 +205,6 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 
 | What | State |
 |---|---|
-| `template`, `uuidconvert`, taking over PlotSquared's backups | later |
 | `chunk-processor` for edits with SoulEdit | later; until then `max-block-entities` of SoulEdit limits each edit |
 | The settings `worldedit-restrictions`, `per-user-locale` and `default-locale` in `enabled-components`, `always-show-explosions` and `scientific` in `general`, `creature-spawn`, `spawner-spawn` and `cancel-chunk-spawn` in `paper-components` | later. Until then everybody reads the language of their client where there is a file for it |
 | `soulplots.permpack.*` | wait for Soulshale: a permission that is denied cannot be told from one nobody has set |
@@ -222,6 +222,7 @@ What works only in part on the present Soulshale: [known limits](for-operators.m
 | MySQL | see above |
 | `/plot save`, `/plot load`, `web` | belong to a web interface PlotSquared has given up |
 | `/plot debugexec` with scripts, `allcmd`, `addcmd`, `remove-flag` | run scripts inside of the plugin. `analyze` and `calibrate-analysis` are there |
+| `/plot uuidconvert` | players are kept by the id the server gives them; the ids of another mode would have to be asked for at a foreign service |
 | `/plot debugpaste` | sends settings to a foreign server |
 | `debugsavetest`, `debugloadtest`, `debugimportworlds`, `relight`, `toggle debug` | tools for the developers of PlotSquared |
 | Import from PlotMe | PlotSquared has dropped it, too |

@@ -165,6 +165,7 @@ Everything is in `plugins/soulplots/`:
 | `modes/` | the game mode players had before a plot changed it | when they have it back |
 | `payments.log`, `payments-open.log` | [payments](#money) | the first with each start, the second never |
 | `schematics/`, `downloads/` | schematics, files of `/plot download` | downloads after `downloads.keep-days` (30) |
+| `templates/` | areas written down with `/plot template export`, to set up the same ones elsewhere | never by itself |
 | `exports/` | files of `/plot database export` | never by itself |
 | `import/`, `import-report.txt` | what [`/plot import`](from-plotsquared.md#step-by-step) has taken over, until the next start; what was lost | with that start; with the next import |
 

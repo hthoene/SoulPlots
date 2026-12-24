@@ -16,6 +16,7 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 - `/plot setup` makes a world of plots, one question after the other, and takes you there without a restart. `/plot area create fields size=30` does it in one line; `/plot area list`, `info` and `tp` find areas.
 - Plots inside of a world that exists: `/plot area create world:town` and two corners, or `selection` for what is selected with SoulEdit. Nothing outside of the area changes. With `terrain=all` the ground stays, and the plots are only borders in it. `/plot area regen` makes the ground anew.
 - `/plot area single shop` makes one plot of a box selected with SoulEdit, with everything that stands there. The ground it had is kept in a file and comes back when the plot is cleared or given up.
+- `/plot template export fields` writes the settings and schematics of an area into a folder; `/plot template import meadows fields` makes another area like it, on any server the folder is copied to.
 - What shapes the ground is written into the section of an area, so that a changed default never changes a world that exists. `road.offset` says where the grid begins.
 - Areas have PlotSquared's rules as settings: which beings appear, default flags for plots and roads, building heights, game mode (`world.gamemode`, creative) and more. `[area-defaults]` in `config.toml` holds for all areas that do not say otherwise.
 - With `world.border` a world has an end that grows with the claims.
@@ -80,7 +81,7 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 
 ### Changing over from PlotSquared
 
-- `/plot import` takes over areas, also those inside of a world, plots, members, flags, clusters, settings, presets for components and schematics from PlotSquared's folder: `-n` only shows them, and a list names what does not come over. It counts from the next start on, and a server killed meanwhile has all of it or nothing. Where old roads look different from the settings, clearing and joining plots waits until an admin has typed `/plot import agree <area>`. [Changing over](docs/from-plotsquared.md) explains each step.
+- `/plot import` takes over areas, also those inside of a world, plots, members, flags, clusters, settings, presets for components, schematics and backups of plots from PlotSquared's folder: `-n` only shows them, and a list names what does not come over. It counts from the next start on, and a server killed meanwhile has all of it or nothing. Where old roads look different from the settings, clearing and joining plots waits until an admin has typed `/plot import agree <area>`. [Changing over](docs/from-plotsquared.md) explains each step.
 
 ### Other plugins
 
