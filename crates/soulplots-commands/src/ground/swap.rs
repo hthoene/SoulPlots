@@ -6,7 +6,7 @@ use soulkit::message::Message;
 
 use crate::access::{self, Spot};
 use crate::kind::{Goal, OneGoal, OnePlot};
-use crate::{Command, PLOT, SoulPlots, begin, look};
+use crate::{Command, PLOT, SoulPlots, ask, begin, look};
 
 /// For plots of others.
 const OTHER: &str = "soulplots.admin.command.swap";
@@ -31,6 +31,7 @@ pub const COMMAND: Command = Command::new(&["swap", "switch"], "soulplots.swap",
     }
     begin::is_level(caller, one, two)?;
     let asked = begin::asked(caller);
+    ask::with_goal(caller, "swap", one, two)?;
     call.own().change(|view| {
         let (first, _) = rights[0].check(access::area(view, one)?, one.id)?;
         let (second, _) = rights[1].check(access::area(view, two)?, two.id)?;

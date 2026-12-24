@@ -100,15 +100,18 @@ pub fn run<R: Send + 'static>(
         let result = change(caller)?;
         return then(caller, result, Vec::new());
     }
-    can_pay(caller, &deal)?;
+    check(caller, &deal)?;
     Ok(Outcome::later(move |caller| {
         let (result, line) = paid(caller, &deal, || change(caller))?;
         then(caller, result, vec![line])
     }))
 }
 
-/// An error if somebody has too little, or nobody takes the money.
-fn can_pay(caller: Asker<'_>, deal: &Deal) -> Result<(), Message> {
+/// An error if something costs money and somebody has too little, or nobody takes it.
+pub fn check(caller: Asker<'_>, deal: &Deal) -> Result<(), Message> {
+    if deal.amount <= 0.0 {
+        return Ok(());
+    }
     let server = &caller.own().server;
     let bank = server
         .bank()
@@ -144,7 +147,7 @@ fn paid<R>(
     deal: &Deal,
     change: impl FnOnce() -> Result<R, Message>,
 ) -> Result<(R, Message), Message> {
-    can_pay(caller, deal)?;
+    check(caller, deal)?;
     let server = &caller.own().server;
     let bank = server
         .bank()
@@ -154,7 +157,7 @@ fn paid<R>(
     if let Err(why) = bank.pay(deal.from, deal.to, deal.amount) {
         bank.end(number);
         return Err(match why {
-            Unpaid::Poor => can_pay(caller, deal)
+            Unpaid::Poor => check(caller, deal)
                 .err()
                 .unwrap_or_else(|| Message::new("pay.failed")),
             Unpaid::Failed => Message::new("pay.failed"),

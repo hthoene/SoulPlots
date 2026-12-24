@@ -8,7 +8,7 @@ use soulplots_core::flag::{self, Value};
 use super::change;
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
-use crate::{Command, PLOT, SoulPlots};
+use crate::{Command, PLOT, SoulPlots, ask};
 
 arguments! {
     struct Input for SoulPlots {
@@ -22,10 +22,13 @@ pub const COMMAND: Command =
         let spot = access::spot(caller, Input::read(given)?.plot)?;
         let now = Value::Moment(call.own().server.now_ms());
         let admin = "soulplots.admin.command.done";
+        access::manage(caller, spot, admin)?;
+        let (_, plot) = access::owned(access::area(&call.own().view, spot)?, spot.id)?;
+        if plot.flags.has(flag::DONE) {
+            return Err(Message::new("setting.done.already").into());
+        }
+        ask::others(caller, "done", spot, &[])?;
         change(caller, spot, admin, "setting.done.done", |plot| {
-            if plot.flags.has(flag::DONE) {
-                return Err(Message::new("setting.done.already"));
-            }
             _ = plot.flags.set(flag::DONE, now);
             Ok(())
         })

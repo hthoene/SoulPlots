@@ -1031,7 +1031,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 | Question | Answer |
 |---|---|
 | `may` BREAK, PLACE, INTERACT, DAMAGE, ENTER | the decision of section 4 at this place |
-| `may_area` (being built) | for a box: allowed, denied or mixed with one bit per block. **Counts as editing with a tool:** added players are refused, `no-worldedit` refuses all (23.2) |
+| `may_area` (in Soulshale's next release) | for a box: allowed, denied or mixed with one bit per block. **Counts as editing with a tool:** added players are refused, `no-worldedit` refuses all (23.2) |
 
 - Soulshale asks providers one after the other until one says allowed or denied. **SoulPlots therefore only ever answers "denied" or "no opinion"** and asks to be placed first. So a region of SoulGuard inside a plot world is still heard, and one refusal of either is enough, as with the originals.
 - Answers come from any thread, from one consistent state, without waiting.
@@ -1042,13 +1042,18 @@ All of the original's [PH], with our prefix, and with the old one as long as no 
 
 - About the plot one stands in, `%soulplots_currentplot_…%`: `alias`, `owner`, `owners`, `members`, `members_added`, `members_added_list`, `members_trusted`, `members_trusted_list`, `members_denied`, `members_denied_list`, `can_build`, `xy`, `x`, `y`, `abs_xy`, `abs_x`, `abs_y`, `rating`, `biome`, `size`, `creationdate`, `flag_<flag>`, `localflag_<flag>` (only what is set on the plot) [CL].
 - About the player: `has_plot`, `plot_count`, `base_plot_count`, each also with `_<world>` or `_this`; `allowed_plot_count`, `total_grants`, `world_name`.
-- About the server: `server_plot_count`, `server_base_plot_count`, also per world.
+- About the server: `server_plot_count`, `server_base_plot_count`, also per world. They stand behind our prefixes as well: `%soulplots_server_plot_count%`, not `%server_plot_count%`.
+- Reading one never waits for a file or a chunk. The biome is looked up in the background, so it is empty at first and can be some seconds old.
+- `enabled-components.external-placeholders` false turns them off.
 
 ### 22.3 Events
 
-Before and after, where a plugin may refuse the first: claim, automatic claim (also with the plots chosen), merge, automatic merge, unlink with its reason, change of owner, delete, clear, component set, flag added or removed, denied, trusted, added, teleport to a plot with its cause, rating, marking as done, buying. Only after: entering, leaving, a being removed from the road [EV].
+Before and after, where a plugin may refuse the first: claim, automatic claim (also with the plots chosen), merge, automatic merge, unlink, change of owner, delete, clear, copy, move, swap, paste of a schematic, backup, component and biome, flag set or removed, denied, trusted, added, removed from the lists, teleport to a plot with its cause, rating, marking as done, buying. Only after: entering, leaving, a being removed from the road (with 17.7) [EV].
 
-As long as Soulshale does not say whether anybody listens, entering and leaving is told only with a setting, as in SoulGuard.
+- There are four of them, `soulplots:ask`, `soulplots:plot`, `soulplots:ground` and `soulplots:crossed`, with lines `key=value` as in SoulGuard: [For developers](for-developers.md).
+- Others are asked last, when all rules of SoulPlots are met, and before any payment. Kicking, the name and the home of a plot are not asked.
+- What happened afterwards is told by comparing the plots before and after, so no change can be forgotten, whoever made it.
+- As long as Soulshale does not say whether anybody listens, entering and leaving is told only with the setting `enabled-components.plot-crossing-events` (off), as in SoulGuard.
 
 ### 22.4 Service, *later*
 
@@ -1202,6 +1207,8 @@ All of them are measured on a prepared world, together with a number that shows 
 | `chat.click-event-actions-to-remove` is not taken over | nothing to remove: clicks in players' texts never work |
 | Other names of blocked commands of other plugins are not known | Soulshale, until it names them |
 | `use *` and similar are refused instead of stored as `air` | the original's value does nothing; nobody can rely on it |
+| `%soulplots_server_plot_count%` instead of `%server_plot_count%` | Soulshale: a prefix belongs to one plugin, and `server` would be taken from all others |
+| Plugins hear of entering and leaving only with a setting | speed, until Soulshale says whether anybody listens |
 | Claiming never waits for a chunk | clearly better speed: the original can hold up the server for seconds |
 
 ## 26. Where the public documentation is silent or contradicts itself

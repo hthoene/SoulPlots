@@ -38,7 +38,7 @@ pub const COMMAND: Command = Command::new(
             caller,
             deals,
             move |caller| {
-                begin::work(caller, spot, right, |view, plot, by| {
+                begin::work(caller, spot, right, ("delete", &[]), |view, plot, by| {
                     view.delete(spot.area, plot, by)
                 })
             },

@@ -36,14 +36,7 @@ pub const COMMAND: Command = Command::new(
             Some(text) => without(caller, flag, &own, &text)?,
             None => None,
         };
-        change(caller, spot, flag, |now| {
-            // Somebody else may have changed it since.
-            if now == Some(&own) {
-                Ok(left)
-            } else {
-                Err(Message::new("access.changed"))
-            }
-        })
+        change(caller, spot, flag, |_| Ok(left))
     },
 )
 .within(&PLOT)

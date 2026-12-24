@@ -12,7 +12,7 @@ use soulplots_core::work::{Asked, WorkError};
 use crate::access::{self, Right, Spot};
 use crate::arrive::Trip;
 use crate::member::out;
-use crate::{Asker, Effect, SoulPlots, look};
+use crate::{Asker, Effect, SoulPlots, ask, look};
 
 /// Is never asked whether they are sure.
 const NEVER_ASKED: &str = "soulplots.confirm.bypass";
@@ -69,13 +69,16 @@ pub fn question(
     Ok(Question::new(what, (stamp, about)).seconds(seconds))
 }
 
-/// Changes a plot and begins what follows on the ground, if the sender still has the right to it.
+/// Changes a plot and begins what follows on the ground, if the sender still has the right to it and
+/// no other plugin refuses it. They are told `what` it is, and more about it.
 pub fn work(
     caller: Asker<'_>,
     spot: Spot,
     right: Right,
+    (what, more): (&str, ask::More<'_>),
     begin: impl FnOnce(&mut View, PlotNo, Option<u128>) -> Result<WorkNo, WorkError>,
 ) -> Result<(), Message> {
+    ask::others(caller, what, spot, more)?;
     let by = who(caller);
     let has_backup = caller.own().settings.backup.automatic_backups;
     caller.own().change(|view| {

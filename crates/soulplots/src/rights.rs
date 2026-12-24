@@ -11,6 +11,7 @@ use soulkit_server::sdk::services::ServicePriority;
 use soulplots_core::decide::{Protection, Why};
 use soulplots_core::rule;
 use soulplots_core::view::{View, WorldKey};
+use soulplots_core::visit::{self, At, How};
 
 use crate::nodes;
 use crate::plugin::SoulPlots;
@@ -68,5 +69,15 @@ impl Answers for Rights {
         passes(refusal.why)
             && (refusal.places.len() < 2
                 || refusal.places.iter().filter_map(is_refused).all(passes))
+    }
+
+    /// From wherever: what a plot says to those who leave it is not asked.
+    fn may_enter(&self, player: u128, world: WorldHandle, at: BlockPos) -> bool {
+        let to = At {
+            world: key(world),
+            block: at,
+        };
+        let entered = visit::enter(&self.state.read(), None, to, How::Step, player);
+        entered.map_or_else(|why| crate::visit::passes(player, why), |()| true)
     }
 }

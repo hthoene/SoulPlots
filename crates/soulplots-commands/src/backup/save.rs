@@ -20,7 +20,7 @@ pub const COMMAND: Command =
         let caller = call.caller();
         let spot = access::spot(caller, Input::read(given)?.plot)?;
         let right = access::manage(caller, spot, OTHER)?;
-        begin::work(caller, spot, right, |view, plot, by| {
+        begin::work(caller, spot, right, ("save", &[]), |view, plot, by| {
             view.save_plot(spot.area, plot, by)
         })?;
         let line = Message::new("backup.save.begun").arg(begin::name(caller, spot));

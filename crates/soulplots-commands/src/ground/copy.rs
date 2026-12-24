@@ -7,7 +7,7 @@ use soulkit::message::Message;
 use crate::access::{self, Spot};
 use crate::claim;
 use crate::kind::{Goal, OneGoal, OnePlot};
-use crate::{Command, PLOT, SoulPlots, begin, look};
+use crate::{Command, PLOT, SoulPlots, ask, begin, look};
 
 arguments! {
     struct Input for SoulPlots {
@@ -30,6 +30,7 @@ pub const COMMAND: Command =
             let (_, plot) = right.check(area, from.id)?;
             claim::has_room(caller, player, goal.area, plot.lots().len())?;
         }
+        ask::with_goal(caller, "copy", from, goal)?;
         call.own().change(|view| {
             let area = access::area(view, from)?;
             let (plot, _) = right.check(area, from.id)?;

@@ -129,7 +129,7 @@ impl Work {
     pub fn write(&self) -> Result<String, BadRecord> {
         let mut record = Record {
             at: Spot::write(&self.at, self.is_settled),
-            order: String::new(),
+            order: self.order.name().to_owned(),
             component: None,
             blocks: None,
             seed: None,
@@ -145,14 +145,7 @@ impl Work {
             backup: self.has_backup,
             prepared: self.is_prepared && !self.is_prepared_by_itself(),
         };
-        let order = match &self.order {
-            Order::Clear => "clear",
-            Order::Delete => "delete",
-            Order::Merge => "merge",
-            Order::Unlink => "unlink",
-            Order::Release => "release",
-            Order::Frame => "frame",
-            Order::Signs => "signs",
+        match &self.order {
             Order::Set {
                 component,
                 blocks,
@@ -161,42 +154,21 @@ impl Work {
                 record.component = Some(component.name().to_owned());
                 record.blocks = Some(blocks.to_string());
                 record.seed = Some(*seed);
-                "set"
             }
-            Order::Biome(name) => {
-                record.biome = Some(name.to_string());
-                "biome"
-            }
-            Order::Copy { seed } => {
+            Order::Biome(name) => record.biome = Some(name.to_string()),
+            Order::Copy { seed } | Order::Move { seed } | Order::Swap { seed } => {
                 record.seed = Some(*seed);
-                "copy"
             }
-            Order::Move { seed } => {
-                record.seed = Some(*seed);
-                "move"
-            }
-            Order::Swap { seed } => {
-                record.seed = Some(*seed);
-                "swap"
-            }
-            Order::Save => "save",
-            Order::Load { file, seed } => {
+            Order::Load { file, seed } | Order::Paste { file, seed } => {
                 record.file = Some(file.to_string());
                 record.seed = Some(*seed);
-                "load"
-            }
-            Order::Paste { file, seed } => {
-                record.file = Some(file.to_string());
-                record.seed = Some(*seed);
-                "paste"
             }
             Order::Roads { part, height } => {
                 record.part = Some([part.min[0], part.min[1], part.max[0], part.max[1]]);
                 record.height = Some(*height);
-                "roads"
             }
-        };
-        order.clone_into(&mut record.order);
+            _ => {}
+        }
         serde_json::to_string(&record).map_err(BadRecord::Json)
     }
 

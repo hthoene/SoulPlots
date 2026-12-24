@@ -35,6 +35,7 @@ scripts/server.py test        # both builds on a real server
 - [Architecture](docs/architecture.md): crates, how a decision is made, how something new is added
 - [Specification](docs/specification.md): what every command, flag and setting does
 - [Reference](docs/reference.md): the commands, permissions and settings there are
+- [For developers](docs/for-developers.md): what other plugins can ask, read and hear
 - [Known tricks](docs/known-tricks.md): how players got around protection, and what SoulPlots does about it
 
 | Crate | Holds |

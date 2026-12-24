@@ -78,27 +78,30 @@ pub const COMMAND: Command = Command::new(&["auto", "a"], "soulplots.auto", |giv
     let asked = begin::asked(caller);
     let limits = allowed::within_border(caller, area)?;
     let seen = call.own();
+    // Others may have claimed plots since this line was typed.
+    let spot = choose(&seen.server.newest(), area, size, limits)?;
+    let chosen: Vec<_> = ids(spot.id, size).map(|id| id.to_string()).collect();
+    let mut more = vec![("plots", chosen.join(" "))];
+    more.extend(schematic.clone().map(|name| ("schematic", name)));
     let now_ms = seen.server.now_ms();
     let wish = Wish {
         player,
         area,
-        plot: None,
+        plot: spot.id,
         count,
         seller: None,
         command: "auto",
+        more,
     };
-    let is_taken_there = seen.settings.teleport.on_auto;
+    let cause = seen.settings.teleport.on_auto.then_some("auto");
     allowed::obtain(
         caller,
-        wish,
-        // Two players at the same moment change the state one after the other, so each one finds
-        // another plot.
+        &wish,
         move |view| {
-            let spot = claim(view, area, size, limits, (player, now_ms))?;
-            schematic::put(view, spot, schematic.as_deref(), asked)?;
-            Ok(spot)
+            claim(view, spot, size, (player, now_ms))?;
+            schematic::put(view, spot, schematic.as_deref(), asked)
         },
-        move |caller, spot, more| done(caller, player, spot, is_taken_there, more),
+        move |caller, (), more| done(caller, player, spot, cause, more),
     )
 })
 .within(&PLOT)
@@ -126,26 +129,29 @@ fn check(caller: Asker<'_>, Size([x, z]): Size) -> Result<usize, Message> {
     Ok(count)
 }
 
-/// Claims the next free place that is large enough, and joins its plots.
-fn claim(
-    view: &mut View,
-    area: AreaNo,
-    size: Size,
-    limits: Limits,
-    (player, now_ms): (u128, i64),
-) -> Result<Spot, Message> {
+/// The next free place that is large enough, by its lowest id.
+fn choose(view: &View, area: AreaNo, size: Size, limits: Limits) -> Result<Spot, Message> {
     let found = view.area(area).ok_or_else(access::no_area)?;
     access::is_open(found)?;
     let is_free = |id: &PlotId| ids(*id, size).all(|id| limits.has(id) && is_free(found, id));
     let mut places = found.plots.free_within(limits).take(TRIED);
     let id = places.find(is_free);
-    drop(places);
     let id = id.ok_or_else(|| Message::new("claim.none-left"))?;
+    Ok(Spot { area, id })
+}
+
+/// Claims a place and joins its plots. An error if somebody else was faster.
+fn claim(
+    view: &mut View,
+    spot: Spot,
+    size: Size,
+    (player, now_ms): (u128, i64),
+) -> Result<(), Message> {
+    let Spot { area, id } = spot;
     for id in ids(id, size) {
         let plot = Plot::new(id, player, now_ms);
         allowed::insert(view, Spot { area, id }, plot, Some(player))?;
     }
-    let spot = Spot { area, id };
     let end = |id: PlotId, side: Side| {
         let Size([x, z]) = size;
         let next = id.next(side);
@@ -157,7 +163,7 @@ fn claim(
         let merged = view.merge(area, &joins, true, Some(player));
         merged.map_err(|why| begin::refused(&why, view, spot))?;
     }
-    Ok(spot)
+    Ok(())
 }
 
 /// The plots of a square whose lowest id this is.

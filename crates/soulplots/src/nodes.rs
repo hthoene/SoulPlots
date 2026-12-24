@@ -11,7 +11,7 @@ use soulplots_core::visit;
 use crate::plugin::SoulPlots;
 
 /// Contains all permissions that begin like it.
-const ADMIN: &str = "soulplots.admin";
+pub const ADMIN: &str = "soulplots.admin";
 
 /// With `op-permissions = false` operators have neither the commands nor what gets past a refusal.
 /// Belongs into `load`, after the commands have named their permissions themselves.

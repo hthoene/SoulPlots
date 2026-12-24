@@ -1,0 +1,14 @@
+//! What other plugins hear and read of plots, as texts that need no version in common with them.
+//!
+//! | File | For |
+//! |---|---|
+//! | `event` | the data of SoulPlots' own events |
+//! | `placeholder` | the values of the placeholders `%soulplots_…%` |
+
+mod event;
+mod placeholder;
+
+pub use event::{
+    ASK, CROSSED, GROUND, Lines, PLOT, ask, changes, crossing, ground_done, player, players,
+};
+pub use placeholder::{Around, Asked, Placeholder, about};

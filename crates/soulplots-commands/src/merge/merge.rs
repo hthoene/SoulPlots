@@ -16,7 +16,7 @@ use super::ROADS;
 use crate::access::{self, Right, Spot};
 use crate::kind::OnePlot;
 use crate::pay::{self, Deal};
-use crate::{Asker, Command, PLOT, SoulPlots, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, ask, begin, look};
 
 /// Behind it stands how many plots a merged one can have.
 const NODE: &str = "soulplots.merge";
@@ -33,6 +33,20 @@ enum Way {
     To(Side),
     All,
     Auto,
+}
+
+impl Way {
+    /// Its name for other plugins.
+    const fn name(self) -> &'static str {
+        match self {
+            Self::To(Side::North) => "north",
+            Self::To(Side::East) => "east",
+            Self::To(Side::South) => "south",
+            Self::To(Side::West) => "west",
+            Self::All => "all",
+            Self::Auto => "auto",
+        }
+    }
 }
 
 const WAY: Choice<Way> = Choice(&[
@@ -105,6 +119,16 @@ pub const COMMAND: Command = Command::new(&["merge", "m"], NODE, |given, call| {
         area: spot.area,
         plot: Some(spot.id),
     };
+    pay::check(caller, &deal)?;
+    // Others are asked only about what could be.
+    merge.clone().make(&mut call.own().view.as_ref().clone())?;
+    let others: Vec<_> = merge.partners.iter().map(PlotId::to_string).collect();
+    let more = [
+        ("way", way.name().to_owned()),
+        ("with", others.join(" ")),
+        ("removes-roads", removes_roads.to_string()),
+    ];
+    ask::others(caller, "merge", spot, &more)?;
     pay::run(
         caller,
         deal,
@@ -196,6 +220,7 @@ fn consent(
 }
 
 /// What is to be joined, by whom.
+#[derive(Clone)]
 struct Merge {
     spot: Spot,
     right: Right,

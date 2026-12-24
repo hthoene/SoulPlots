@@ -77,6 +77,7 @@ pub fn of(action: Action) -> &'static Rule {
         | Action::ShearBlock
         | Action::Operate
         | Action::UseWorkstation
+        | Action::OpenEnderChest
         | Action::UseAnvil
         | Action::AdjustBlock
         | Action::PutOutCandle
@@ -135,8 +136,11 @@ pub fn of(action: Action) -> &'static Rule {
         // Fighting. The victim's place decides.
         Action::HurtPlayer => &const { while_on(flag::PVP).deed(Deed::Pvp) },
         // The original lets everybody through a tripwire, a mob that hurts a player is no matter
-        // of protection, and whom a potion or a rocket harms is asked as hurting them.
+        // of protection, and whom a potion or a rocket harms is asked as hurting them. Which
+        // portals are made and where they lead is decided elsewhere.
         Action::CrossTripwire
+        | Action::LightPortal
+        | Action::EnterPortal(_)
         | Action::HurtPlayerFrom
         | Action::MobHurtsPlayer
         | Action::SplashPotion

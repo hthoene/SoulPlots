@@ -26,6 +26,13 @@ settings! {
         /// Whether owners hear on entering their plot how many new comments there are, if they have the
         /// permission soulplots.comments.notifications.enabled.
         comment_notifier: bool = true => Switch,
+        /// Whether placeholders are filled in: those of SoulPlots, such as %soulplots_currentplot_owner%, in
+        /// the texts of other plugins, and those of other plugins in greetings, farewells and titles of
+        /// plots.
+        external_placeholders: bool = true => Switch,
+        /// Whether other plugins hear who comes to plots and leaves them, by the event soulplots:crossed. It
+        /// is off because the server tells no plugin whether anybody listens.
+        plot_crossing_events: bool = false => Switch,
     }
 }
 
