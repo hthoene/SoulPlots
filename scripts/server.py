@@ -489,7 +489,7 @@ def test_build(wasm):
         report("ok ", build, server.ask(command, pattern))
 
     version = rf"SoulPlots {re.escape(VERSION)} \({build}\) on Soulshale \S+ for Minecraft \d"
-    for name in ("plot", "soulplots", "plots", "p", "plotsquared", "p2", "ps", "2", "plotme"):
+    for name in ("plot", "soulplots", "plots", "p"):
         ask(f"{name} plugin", version)
     ask("plot version", "https://github.com/hthoene/SoulPlots")
     # A text of the library, and the marked line.

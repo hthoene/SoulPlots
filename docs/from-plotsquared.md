@@ -60,7 +60,7 @@ Flags SoulPlots does not know, such as those other plugins have added, are kept 
 
 ## Commands
 
-`/plot` with all of its other names (`/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`) works as before, and so do the short forms such as `/p h` or `/p v`. The [reference](reference.md) has every command with its arguments and other names.
+`/plot`, `/plots` and `/p` work as before, and so do the short forms such as `/p h` or `/p v`. Only `/plotsquared`, `/p2`, `/ps`, `/2` and `/plotme` do not exist: type `/plot` or `/p`. The [reference](reference.md) has every command with its arguments and other names.
 
 | PlotSquared | SoulPlots |
 |---|---|
@@ -184,6 +184,7 @@ Everything else is meant to work as you know it. If something does not, please [
 
 | Difference | Reason |
 |---|---|
+| No `/plotsquared`, `/p2`, `/ps`, `/2` and `/plotme`: type `/plot`, `/p` or `/soulplots` | SoulPlots goes by its own name |
 | Permissions are called `soulplots.*` | it is a plugin of its own |
 | Settings in TOML instead of YAML | a mistake is named with its line, and all our plugins share one way |
 | No MySQL, and no commands to convert databases | no server beside the server that can fail |

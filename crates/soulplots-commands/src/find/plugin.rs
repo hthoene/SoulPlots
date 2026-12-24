@@ -35,7 +35,7 @@ mod tests {
     fn it_names_version_build_and_server_to_those_with_the_permission() {
         let mut anna = Town::new().anna();
         let typed = |line: &str, who: &_| type_line(COMMANDS, line, who, &english()).lines;
-        for line in ["/plot plugin", "/soulplots version", "/p plugin", "/2 version"] {
+        for line in ["/plot plugin", "/soulplots version", "/p plugin", "/plots version"] {
             let told = typed(line, &anna);
             assert_eq!(
                 told[0],

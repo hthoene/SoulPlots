@@ -62,7 +62,7 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 
 ### 2.1 Names of commands
 
-- One main command, `/plot`, with the aliases `plots`, `p`, `plotsquared`, `p2`, `ps`, `2`, `plotme` [C, O16]. Our own name `/soulplots` is added. `plot2`, `plotz` and `ap` stand only in the original's settings for suggestions [S]; they run nothing there, so we leave them out **[O16]**.
+- One main command, `/plot`, with the aliases `plots` and `p` [C, O16]. Our own name `/soulplots` is added. The original's `plotsquared`, `p2`, `ps`, `2` and `plotme` are left out (section 25). `plot2`, `plotz` and `ap` stand only in the original's settings for suggestions [S]; they run nothing there, so we leave them out **[O16]**.
 - If a plugin that loaded earlier owns one of these names, it keeps it (Soulshale skips the later one), and the console says which.
 - Most subcommands have a second path, and both do the same: `/plot sethome` and `/plot set home`, `/plot setbiome` and `/plot set biome`, `/plot alias set` and `/plot set alias`.
 
@@ -1182,7 +1182,7 @@ SoulKit is built soon. The first table is what **its design has to allow from th
 | Allowed for from the start | Why |
 |---|---|
 | An optional argument **before** the subcommand, taken only if it fits (`/plot 3;-2 clear`) | nearly every command of SoulPlots; suggestions and help must know it |
-| One root with many names, also a digit (`/2`), and many names per subcommand | 2.1 |
+| One root with many names, and many names per subcommand | 2.1 |
 | Two paths to one subcommand (`sethome`, `set home`) without describing it twice | 2.1 |
 | An argument with several players: commas, `*`, offline names, UUIDs, looked up off the tick, before the command's body runs | 2.4; SoulGuard's owners and members are the same case |
 | **Confirmation** as an outcome of a command: the question, a time limit, a click, and running with the state checked again; also a confirmation **by another player** | 2.5, 13.1 |
@@ -1286,6 +1286,7 @@ All of them are measured on a prepared world, together with a number that shows 
 
 | Difference | Reason |
 |---|---|
+| No `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme` (2.1) | the plugins go by their own names |
 | Permissions `soulplots.*` instead of `plots.*` | own plugin, as with SoulEdit and SoulGuard; a table and one bulk command of the permission plugin help |
 | No MySQL; own storage; the original's data only imported | nothing in the documentation needs a shared database; a server beside the server costs start time and can fail |
 | Unreadable plot data closes the areas instead of showing plots as free | loss of data: strangers could claim and clear |

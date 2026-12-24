@@ -181,6 +181,7 @@ similar_names = "allow"
 # Part 2: SoulPlots
 
 - **Crates:** `soulplots-core`, `soulplots-commands`, `soulplots-api`, `soulplots`. Who may depend on what is in section 1 of the [architecture plan](architecture.md).
+- **Our own names:** commands, aliases and arguments are those people know from the original plugin, but no command or alias stands for that plugin's own name, not even behind a setting: no `/worldedit`, `/we`, `/fawe`, `/worldguard`, `/wg`, `/plotsquared`, `/p2`, `/ps`, `/2` or `/plotme`. A plugin goes by its own name: `/souledit`, `/soulguard`, `/soulplots`.
 - **SoulKit and SoulEdit's engine are raised together:** first a SoulEdit that names the new SoulKit, then both here. `scripts/lint.py` finds two versions of SoulKit.
 - **The WASM build is checked, not released,** until WASM plugins can describe worlds: `[workspace.metadata.release]` in `Cargo.toml`.
 - **Releases:** `scripts/release.sh` builds the package for all systems, licences, checksums and notes into `dist/release/`; `--publish` makes the GitHub release of the version in `Cargo.toml`, whose section `CHANGELOG.md` must have. Both scripts are the same in all repositories, and SoulKit has the originals.
