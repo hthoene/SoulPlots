@@ -335,7 +335,7 @@ The rule behind all rows: a thing belongs to the plot it is in; the road, walls 
 | **Trees, huge mushrooms** | Only the blocks inside the plot grow. *Until Soulshale names the blocks of a growing tree, one that would cross the border does not grow at all.* |
 | **Bone meal, grass, vines, mycelium, sculk, fire** | Spread only inside the plot, each with its own flag (7.3). |
 | **Arrow, potion, trident** | The shooter counts at the place of the hit. A cloud harms only beings in the plot where it lies **[A]**. |
-| **Mob that walks out** | With `paper-components.entity-pathing` (on by default) mobs plan no way out of their plot [S]. A mob that gets out in spite of that is removed on the road only if the area says so (17.7). |
+| **Mob that walks out** | With `paper-components.entity-pathing` (on by default) mobs plan no way out of their plot [S]. That holds most animals and monsters, not those that fly or drift freely, such as ghasts, bats and squids, nor endermen (tried, section 13.1 of the plan). A mob that gets out in spite of that is removed on the road only if the area says so (17.7). |
 | **Copper golem, jukebox under a chest** | As a hopper. *Waits for events of Soulshale;* until then only `entity-pathing` keeps golems in their plot. |
 | **Boat, minecart** | May not leave the plot with nobody in it **[A]** [IS 1633]. Guests can push them by walking into them, as in the original [IS 3552]; `strict.pushing-vehicles` closes that (20.4). With a rider: the rider's rights at the new place count. |
 | **Leashed or ridden animals on the road** | Stay, unless `kill-owned-road-mobs`. |
@@ -975,7 +975,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 
 - **Blocks need no conversion:** the world is an ordinary Minecraft world. What matters is the ground that will be generated from now on: chunks never visited, clearing, unlinking. It has to continue the old grid to the block (3.2) and use the same road schematics in the same way (16.3).
 - **Check before the first change:** the import compares some saved chunks with what SoulPlots would generate there (roads of unmerged plots, heights) and warns if they do not fit. It then starts the area closed for clearing and unlinking until an admin agrees.
-- **The world's generator:** worlds moved from Paper carry the name of the original as their generator. Soulshale refuses to start a world whose generator is missing, which is right. Today the admin must allow the change in Soulshale's settings (`generation.switch`) for each world; the import prints the exact lines. Our proposal to Soulshale lets the plugin do it.
+- **The world's generator:** worlds moved from Paper carry the name of the original as their generator. Soulshale refuses to start a world whose generator is missing, which is right. A world straight from Paper has no generator stored in Soulshale's way, and SoulPlots takes it over by loading it. Where another one is stored, the admin must allow the change in Soulshale's settings (`generation.switch`) for each world; the import prints the command to click, a restart is not needed except for the main world. Our proposal to Soulshale lets the plugin do it.
 - Until SoulPlots answers for such a world, nobody can get in; there is no moment without protection.
 
 ### 21.4 Step by step
