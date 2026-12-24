@@ -157,7 +157,7 @@ Everything is in `plugins/soulplots/`:
 | File, folder | Holds | Goes away |
 |---|---|---|
 | `config.toml`, `worlds.toml`, `lang/` | settings, areas, your own texts | never by itself |
-| `plots.log` | all plots with members, flags, ratings, comments, and works that are still to do | never |
+| `plots.log` | all plots with members, flags, ratings, comments, works that are still to do, and how the last 1,024 works each other plugin has ordered have ended | never |
 | `copies/` | `plots.log` as it was at the beginning of a day | the oldest after `storage.daily-copies` (7) of them |
 | `backups/` | the ground of plots | more than `backup.backup-limit` (3) for a plot, and older than `backup.most-days` (0: never) |
 | `originals/` | the ground single plots had before they were plots | when an area with the same name is made after its section was taken away |
@@ -242,10 +242,11 @@ SoulPlots needs neither of them. If they are there, nothing has to be set.
 
 ## Other plugins that use plots
 
-Plugins can read plots, claim them for players and change what they have. `[api]` in `config.toml` says what they may:
+Plugins can read plots, claim them for players, change what they have and work on their ground. `[api]` in `config.toml` says what they may:
 
 - **Switching it off:** `api.enabled = false` for all, `api.denied-plugins = ["some-plugin"]` for some.
 - **Who does what:** `api.log-changes = true` writes each change a plugin makes into the server's log.
+- **Works on the ground** (clear, move, paste and so on) run like those of players, with the same backups, one after the other on a plot. `api.max-open-orders` (64) says how many one plugin may have on its way.
 - **Limit and price** hold for a claim, unless the plugin asks to leave both aside. A plugin needs no permission for a change, as the console needs none; shut out those you do not trust.
 - **Plugins in the WASM build** need `/wasm grant <plugin> plugins.call.soulplots` first.
 

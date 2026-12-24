@@ -34,6 +34,7 @@ use super::shelf::Shelf;
 use super::{Topic, condense, guests, roads};
 use crate::areas::Areas;
 use crate::files;
+use crate::foreign::Orders;
 use crate::generator::Grounds;
 use crate::rights::key;
 
@@ -75,6 +76,7 @@ struct Inner {
     /// The areas whose old ground has been compared since the start. One compares at a time.
     compared: Mutex<BTreeSet<Arc<str>>>,
     wake: Wake<Topic>,
+    orders: Orders,
 }
 
 #[derive(Default)]
@@ -107,6 +109,19 @@ struct Known {
     changed: [Changed; 2],
     /// The attempt that counts. One in a world that was unloaded does not any more.
     run: Option<Arc<Run>>,
+}
+
+/// How far a work is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Progress {
+    Waiting,
+    Running,
+    /// It is tried again until it works.
+    Failing {
+        /// Why it has failed the last time.
+        why: String,
+        next: Duration,
+    },
 }
 
 /// An edit that is ready for the engine.
@@ -148,6 +163,7 @@ impl Works {
         texts: Arc<Texts>,
         (folder, shelf): (PathBuf, Shelf),
         wake: Wake<Topic>,
+        orders: Orders,
     ) -> Self {
         wake.rest(|_| false);
         Self(Arc::new(Inner {
@@ -161,6 +177,7 @@ impl Works {
             looking: Mutex::default(),
             compared: Mutex::default(),
             wake,
+            orders,
         }))
     }
 
@@ -334,6 +351,22 @@ impl Works {
 
     fn phase(&self, number: WorkNo) -> Option<Phase> {
         self.state().known.get(&number).map(|known| known.phase)
+    }
+
+    /// How far a work is that is not over.
+    pub fn progress(&self, number: WorkNo) -> Progress {
+        let state = self.state();
+        let Some(known) = state.known.get(&number) else {
+            return Progress::Waiting;
+        };
+        match (known.phase, &known.failure) {
+            (Phase::Failed, Some((why, next))) => Progress::Failing {
+                why: why.clone(),
+                next: next.saturating_duration_since(Instant::now()),
+            },
+            (Phase::Waiting | Phase::Failed, _) => Progress::Waiting,
+            (Phase::Running | Phase::Settled, _) => Progress::Running,
+        }
     }
 
     /// Whether the roads of a work are being made now.
@@ -792,7 +825,14 @@ impl Works {
         let what = named(number, work);
         if is_over {
             error!("{what} is given up, and nothing was changed: {why}");
-            self.forget(&[number]);
+            let ended = self.0.areas.change(|view| {
+                let ended = view.end_order(number, Some(why));
+                view.end_work(number);
+                Ok::<_, Closed>(ended)
+            });
+            self.0
+                .orders
+                .ended(self.0.areas.files(), ended.ok().flatten());
         } else {
             let seconds = pause.as_secs();
             error!("{what} is tried again in {seconds} s, or at once with /plot reload: {why}");
@@ -848,10 +888,14 @@ impl Works {
             changed
         };
         // Closed areas keep their plots, but works in them can end.
-        let _: std::result::Result<(), Closed> = self.0.areas.change(|view| {
+        let ended = self.0.areas.change(|view| {
+            let ended = view.end_order(run.number, None);
             view.settle_work(run.number, changed);
-            Ok(())
+            Ok::<_, Closed>(ended)
         });
+        self.0
+            .orders
+            .ended(self.0.areas.files(), ended.ok().flatten());
         // Roads are not the ground of a plot.
         if !matches!(run.work.order, work::Order::Roads { .. }) {
             let areas = &self.0.areas;

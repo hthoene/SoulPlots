@@ -6,14 +6,18 @@
 //! | `here` | what is at a place |
 //! | `list` | areas and plots with everything they have |
 //! | `change` | from what a plugin sends to what the commands do |
+//! | `orders` | works, from their order to the news that they are over |
 //! | `caller` | the server, as those functions of the commands see it |
 
 mod caller;
 mod change;
 mod here;
 mod list;
+mod orders;
 #[cfg(test)]
 mod tests;
+
+use std::sync::Arc;
 
 use soulkit_api::{Reason, Refused};
 use soulkit_server::api::{Gate, offer};
@@ -31,14 +35,16 @@ use crate::files::Files;
 use crate::plugin::SoulPlots;
 use crate::rights::key;
 use caller::Call;
+pub use orders::Orders;
 
 /// Offers the functions. Belongs into `load`.
 pub fn register(load: &mut Load<SoulPlots, Concurrent>, files: &Files) -> Result<()> {
     let files = files.clone();
-    let gate = Gate::new(
+    let gate = Arc::new(Gate::new(
         move || files.settings(),
         |settings: &Settings| &settings.api,
-    );
+    ));
+    let limits = Arc::clone(&gate);
     offer(load, "soulplots", api::VERSION, &gate)
         .function(&api::PLOTS_AT, |plugin, _, _, asked| {
             here::plots_at(&plugin.areas.get(), world(&asked.world)?, &asked)
@@ -72,6 +78,13 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>, files: &Files) -> Result
         })
         .function(&api::CLAIM, |plugin, ctx, call, claim| {
             change::claim(&Call::new(plugin, Some(ctx), call.caller()), &claim)
+        })
+        .function(&api::WORK, move |plugin, ctx, call, work| {
+            let caller = Call::new(plugin, Some(ctx), call.caller());
+            orders::work(&caller, &plugin.orders, limits.most_open_orders(), work)
+        })
+        .function(&api::PROGRESS, |plugin, _, call, order| {
+            orders::progress(plugin, call.caller(), order.id)
         })
         .register()?;
     Ok(())

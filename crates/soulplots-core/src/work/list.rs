@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use super::Component;
+use super::{Component, Ended};
 use crate::grid::{Grid, Joins, Plan, PlotId};
 use crate::view::{View, WorkNo};
 
@@ -184,6 +184,8 @@ pub struct Works {
     /// Those that have not locked all of their plots, as an older one was not done there when the
     /// server crashed. The oldest first.
     behind: Arc<Vec<WorkNo>>,
+    /// The orders of other plugins that are over, by the numbers of their works.
+    pub(super) ended: Arc<Vec<(WorkNo, Arc<Ended>)>>,
     last: u32,
 }
 

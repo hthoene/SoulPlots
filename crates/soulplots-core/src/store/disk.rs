@@ -20,7 +20,7 @@ use crate::grid::{Grid, Limits, PlotId};
 use crate::plot::Plot;
 use crate::set::PlotNo;
 use crate::view::{Area, AreaNo, View, WorkNo};
-use crate::work::Work;
+use crate::work::{Ended, Work};
 
 /// How the file is to be read. A later version that writes something this one would misread
 /// raises it.
@@ -330,6 +330,19 @@ impl Disk {
                 line.put(kind::WORKS, &number.0.to_string(), None);
             }
         }
+        if !was.has_same_ended(is) {
+            let known: HashSet<_> = was.all_ended().map(|(number, _)| number).collect();
+            let mut there = HashSet::new();
+            for (number, ended) in is.all_ended() {
+                there.insert(number);
+                if !known.contains(&number) {
+                    put_ended(&mut line, number, ended)?;
+                }
+            }
+            for number in known.difference(&there) {
+                line.put(kind::ORDERS, &number.0.to_string(), None);
+            }
+        }
         Ok(Difference { line, gone, shapes })
     }
 
@@ -349,6 +362,7 @@ impl Disk {
             .map(|(_, area)| area.plots.len() + area.clusters.len());
         let live = plots.sum::<usize>()
             + now.works().iter().count()
+            + now.works().all_ended().count()
             + self.others.len()
             + self.shapes.len()
             + 1;
@@ -394,7 +408,8 @@ impl Disk {
         // Not in a copy: whoever goes back to it later would have the ground changed again.
         let has_works = goal == Goal::Present;
         let others = self.others.iter();
-        let others = others.filter(|((kind, _), _)| has_works || kind != kind::WORKS);
+        let others = others
+            .filter(|((kind, _), _)| has_works || ![kind::WORKS, kind::ORDERS].contains(&&**kind));
         let others = others.map(|((kind, name), content)| {
             let mut line = Line::default();
             line.put(kind.clone(), name, Some(content));
@@ -418,6 +433,12 @@ impl Disk {
             for (number, work) in view.works().iter() {
                 let mut line = Line::default();
                 put_work(&mut line, number, work)?;
+                things += line.count;
+                write(&mut file, line)?;
+            }
+            for (number, ended) in view.works().all_ended() {
+                let mut line = Line::default();
+                put_ended(&mut line, number, ended)?;
                 things += line.count;
                 write(&mut file, line)?;
             }
@@ -595,6 +616,11 @@ fn put_work(line: &mut Line, number: WorkNo, work: &Work) -> io::Result<()> {
     let content = work.write();
     let content = content.map_err(|error| io::Error::new(ErrorKind::InvalidData, error))?;
     line.put(kind::WORKS, &number.0.to_string(), Some(&content));
+    Ok(())
+}
+
+fn put_ended(line: &mut Line, number: WorkNo, ended: &Ended) -> io::Result<()> {
+    line.put(kind::ORDERS, &number.0.to_string(), Some(&ended.write()?));
     Ok(())
 }
 

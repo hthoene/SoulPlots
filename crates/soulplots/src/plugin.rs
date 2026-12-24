@@ -25,6 +25,7 @@ use crate::contract::{self, Events};
 use crate::expiry::Expiry;
 use crate::exports::Archive;
 use crate::files::Files;
+use crate::foreign::{self, Orders};
 use crate::generator::Grounds;
 use crate::library::Library;
 use crate::needs::Handlers;
@@ -33,7 +34,7 @@ use crate::roads::Roads;
 use crate::travel::Travel;
 use crate::visit::{self, Visits};
 use crate::works::{self, Shelf, Works};
-use crate::{foreign, fresh, handler, menu, nodes, trial};
+use crate::{fresh, handler, menu, nodes, trial};
 
 /// The plugin while it is loaded.
 #[derive(Debug)]
@@ -57,6 +58,8 @@ pub struct SoulPlots {
     till: Arc<Till>,
     /// Everything commands and other plugins ask for.
     pub(crate) server: Arc<Around>,
+    /// What other plugins have ordered.
+    pub(crate) orders: Orders,
 }
 
 impl ConcurrentPlugin for SoulPlots {
@@ -165,13 +168,14 @@ impl ConcurrentPlugin for SoulPlots {
         let new_chunks = fresh::register(load)?;
         let grounds = Grounds::load(&areas, kit.texts(), new_chunks)?;
         to_come.get_or_init(|| Arc::clone(&grounds));
-        let wake = works::register(load)?;
+        let (wake, orders) = (works::register(load)?, Orders::default());
         let works = Works::new(
             areas.clone(),
             Arc::clone(&grounds),
             Arc::clone(kit.texts()),
             (temp, shelf),
             wake,
+            orders.clone(),
         );
         areas.follow_with(works.clone());
         archive.get_or_init(|| Archive::new(works.clone(), Arc::clone(&grounds)));
@@ -187,6 +191,7 @@ impl ConcurrentPlugin for SoulPlots {
             players,
             till,
             server,
+            orders,
         })
     }
 
@@ -208,6 +213,7 @@ impl ConcurrentPlugin for SoulPlots {
         movement::disable(&self.visits, ctx);
         self.works.stop();
         self.areas.files().disable();
+        self.orders.finish(ctx);
         self.players.finish();
         Ok(())
     }

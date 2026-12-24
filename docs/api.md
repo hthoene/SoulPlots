@@ -7,7 +7,7 @@ What other plugins can do with SoulPlots, for authors in any language. Plugins i
 Version 1.0. A plugin calls the functions of the interface `soulplots` as Soulshale's guide for calls between plugins describes it.
 
 - **A plot is named by `area` and `plot`,** its id such as `3;-2`. Any part of a merged plot stands for the whole, and answers name the lowest one.
-- **Everything answers at once,** from any thread, and what was changed is seen by the next call. Only a claim that costs money ends a moment after the answer, which says so with `paying`.
+- **Everything answers at once,** from any thread, and what was changed is seen by the next call. Two things end later: a claim that costs money, which says so with `paying`, and [works](#works) on the ground.
 - **A refusal** is an answer with the fields `refused` (a word), `text` (one sentence for a log) and sometimes more. Nothing has changed then. `not-found`: there is no such area, plot or flag, or nobody owns the plot that is to be changed. `not-loaded`: the world is not loaded. `closed`: the plots of the area are not read yet or have a mistake. `limit`: more than allowed. `offline`: the player is not in the game. `off`: the operator does not want it. For changes also `refused-by-plugin`: a handler of `soulplots:ask` has cancelled it; `exists`: the plot has an owner, or another plot has the name; `unreadable`: a value cannot be read; `busy`: work is running on the plot; `changed`: somebody else was faster, try again; `no-money`; `not-invited`: the plot lies in a closed cluster; `no-room`: no plot is free; `not-ready`: the server is still reading its blocks; `unfit`: it is not possible there; `failed`: something went wrong on the server.
 - **Unknown fields and wrong values** are mistakes in the calling plugin: the call fails, and its text names the field.
 - **An answer has at most about 512 KiB.** `plots.list` has parts anyway.
@@ -278,9 +278,186 @@ Answer:
 | `plot` | a text | not allowed | The id of the plot, of several the lowest one. |
 | `paying` | `true` or `false` | not allowed | Whether it is being paid right now. A payment is written to the disk first, which no call waits for: limit, money and other plugins have allowed the claim, and a moment later the plot belongs to the player. `soulplots:plot` tells it, and `plot.get` says who owns it. In the rare case that it fails, such as when somebody else is faster, the money is given back. |
 
-## Events
+## Works
 
-SoulPlots tells `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and `soulplots:crossed` as lines of `key=value`. [SoulPlots for other plugins](for-developers.md#events) describes them.
+What changes the ground takes longer than a call. It is an **order**: the call answers at once, and the event `soulplots:done` tells the end.
+
+- **The plugin that orders makes up the id,** a random UUID, and notes it if the end matters to it. The same id again begins nothing: the answer has `end` if the order is over, otherwise the event follows. So whoever does not know whether a call has arrived makes it once more.
+- **The server may stop or crash at any time.** The work goes on after the start, nothing is there twice and nothing is lost, and the end is told once. A plugin that was not there when it was told asks `work.get` at its own start. If that answers `not-found`, the crash came before the order was on the disk, within about a second, and nothing has changed: order it once more with the same id.
+- **How many orders of a plugin can be open** says `api.max-open-orders`; one more is refused with `limit`.
+
+### `plot.work`
+
+Orders a work on the ground of a plot, with the same locks and backups as the command. Whom it belongs to and what it is joined with counts at once, and the ground follows. Meanwhile the plot is closed to players, and everything else that would change it is refused with `busy`. The event `soulplots:done` tells the end. What cannot be done at all is refused at once, but for `paste`, whose file is read after the answer. If the server stops or crashes, the work goes on after the start. Restricted. It changes something.
+
+Request:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `id` | a UUID as text | not allowed | The id of the order: a random UUID the caller makes up. The same one again does nothing. |
+| `area` | a text | not allowed | The name of the area. |
+| `plot` | a text | not allowed | The id of the plot or of any part of it. |
+| `work` | a word | not allowed | What to do. |
+| `way` | a word |  | With `merge`: which plots to join it with. |
+| `to` | fields |  | With `copy`, `move` and `swap`: the other plot. |
+| `to.area` | a text |  | The name of its area. Missing: the same area. |
+| `to.plot` | a text | not allowed | Its id. |
+| `schematic` | a text |  | With `paste`: the name of a file in the folder of schematics, as `/plot schematic paste` takes it. |
+| `component` | a word |  | With `set`: which part. |
+| `blocks` | a text |  | With `set`: the blocks as players type them, `stone` or `50%stone,dirt`. |
+| `biome` | a text |  | With `biome`: the id of the biome, `minecraft:desert`. |
+
+Words of `work`; later versions may have more:
+
+- `clear`: Puts the untouched ground back.
+- `delete`: Gives the plot up and puts the untouched ground back. Nobody gets money for it.
+- `merge`: Joins it with the plots of the same owners that lie `way`.
+- `unlink`: Makes plots of its parts again, with the roads between them.
+- `copy`: Copies it to the plot `to`, which nobody owns. The copy gets the same owner.
+- `move`: Brings it to the plot `to`, which nobody owns.
+- `swap`: Exchanges it with the plot `to`.
+- `paste`: Puts the `schematic` on it.
+- `set`: Gives its `component` other `blocks`.
+- `biome`: Gives it another `biome`.
+
+Words of `way`; later versions may have more:
+
+- `north`: Towards lower z.
+- `east`: Towards higher x.
+- `south`: Towards higher z.
+- `west`: Towards lower x.
+- `all`: All around.
+
+Words of `component`; later versions may have more:
+
+- `main`: Below the floor, without the bedrock.
+- `floor`: The floor.
+- `air`: Everything above the floor.
+- `all`: Everything but the bedrock.
+- `border`: The top of the wall.
+- `wall`: The wall without its top.
+- `outline`: The outermost blocks from the floor up, and the highest layer.
+- `middle`: One block of the floor.
+
+Answer:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `end` | fields |  | How the order has ended, as the event says it. Missing: not yet. |
+| `end.id` | a UUID as text | not allowed | Its id. |
+| `end.plugin` | a text | not allowed | The plugin that gave it. |
+| `end.end` | a word | not allowed | How it has ended. |
+| `end.text` | a text |  | What went wrong, one sentence for a log. |
+| `end.work` | a word | not allowed | What it was about. |
+| `end.area` | a text | not allowed | The name of the area. |
+| `end.plot` | a text | not allowed | The plot, the lowest id of a merged one. |
+
+Words of `end.end`; later versions may have more:
+
+- `done`: The ground is as it should be, and the plot is open again.
+- `failed`: It has come to nothing, as `text` says. The plot is as it was.
+
+Words of `end.work`; later versions may have more:
+
+- `clear`: Puts the untouched ground back.
+- `delete`: Gives the plot up and puts the untouched ground back. Nobody gets money for it.
+- `merge`: Joins it with the plots of the same owners that lie `way`.
+- `unlink`: Makes plots of its parts again, with the roads between them.
+- `copy`: Copies it to the plot `to`, which nobody owns. The copy gets the same owner.
+- `move`: Brings it to the plot `to`, which nobody owns.
+- `swap`: Exchanges it with the plot `to`.
+- `paste`: Puts the `schematic` on it.
+- `set`: Gives its `component` other `blocks`.
+- `biome`: Gives it another `biome`.
+
+### `work.get`
+
+How far an order of the calling plugin is, or how it ended. The last 1,024 that are over are remembered for each plugin, also when the server is started anew. `not-found` for all others. Restricted.
+
+Request:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `id` | a UUID as text | not allowed | Its id. |
+
+Answer:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `state` | a word | not allowed | Whether it waits, runs, is failing or is over. |
+| `text` | a text |  | With `failing`: what went wrong, one sentence for a log. |
+| `next-ms` | a whole number |  | With `failing`: when it is tried again, in milliseconds from now. |
+| `end` | fields |  | Once it is over: how it ended, as the event says it. |
+| `end.id` | a UUID as text | not allowed | Its id. |
+| `end.plugin` | a text | not allowed | The plugin that gave it. |
+| `end.end` | a word | not allowed | How it has ended. |
+| `end.text` | a text |  | What went wrong, one sentence for a log. |
+| `end.work` | a word | not allowed | What it was about. |
+| `end.area` | a text | not allowed | The name of the area. |
+| `end.plot` | a text | not allowed | The plot, the lowest id of a merged one. |
+
+Words of `state`; later versions may have more:
+
+- `waiting`: It has not begun, or not gone on since the server has started. Others may be before it.
+- `running`: It is under way.
+- `failing`: It did not work, and is tried again until it does.
+- `ended`: It is over.
+
+Words of `end.end`; later versions may have more:
+
+- `done`: The ground is as it should be, and the plot is open again.
+- `failed`: It has come to nothing, as `text` says. The plot is as it was.
+
+Words of `end.work`; later versions may have more:
+
+- `clear`: Puts the untouched ground back.
+- `delete`: Gives the plot up and puts the untouched ground back. Nobody gets money for it.
+- `merge`: Joins it with the plots of the same owners that lie `way`.
+- `unlink`: Makes plots of its parts again, with the roads between them.
+- `copy`: Copies it to the plot `to`, which nobody owns. The copy gets the same owner.
+- `move`: Brings it to the plot `to`, which nobody owns.
+- `swap`: Exchanges it with the plot `to`.
+- `paste`: Puts the `schematic` on it.
+- `set`: Gives its `component` other `blocks`.
+- `biome`: Gives it another `biome`.
+
+### `soulplots:done`
+
+An order of a plugin is over, and that is on the disk: it is told once, and the same id begins nothing any more. After a crash the plot can be in work again for a moment, for chunks the world had not saved. Works of players do not appear here; `soulplots:ground` tells of all works.
+
+Fields:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `id` | a UUID as text | not allowed | Its id. |
+| `plugin` | a text | not allowed | The plugin that gave it. |
+| `end` | a word | not allowed | How it has ended. |
+| `text` | a text |  | What went wrong, one sentence for a log. |
+| `work` | a word | not allowed | What it was about. |
+| `area` | a text | not allowed | The name of the area. |
+| `plot` | a text | not allowed | The plot, the lowest id of a merged one. |
+
+Words of `end`; later versions may have more:
+
+- `done`: The ground is as it should be, and the plot is open again.
+- `failed`: It has come to nothing, as `text` says. The plot is as it was.
+
+Words of `work`; later versions may have more:
+
+- `clear`: Puts the untouched ground back.
+- `delete`: Gives the plot up and puts the untouched ground back. Nobody gets money for it.
+- `merge`: Joins it with the plots of the same owners that lie `way`.
+- `unlink`: Makes plots of its parts again, with the roads between them.
+- `copy`: Copies it to the plot `to`, which nobody owns. The copy gets the same owner.
+- `move`: Brings it to the plot `to`, which nobody owns.
+- `swap`: Exchanges it with the plot `to`.
+- `paste`: Puts the `schematic` on it.
+- `set`: Gives its `component` other `blocks`.
+- `biome`: Gives it another `biome`.
+
+## Other events
+
+SoulPlots tells also `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and `soulplots:crossed` as lines of `key=value`. [SoulPlots for other plugins](for-developers.md#events) describes them.
 
 ---
 
