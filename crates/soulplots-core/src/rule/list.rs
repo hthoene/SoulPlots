@@ -55,7 +55,7 @@ pub fn of(action: Action) -> &'static Rule {
         }
         Action::Light => {
             &const {
-                Rule::new(Way::Rights(Guests::Any(&[flag::PLACE])))
+                Rule::new(Way::Rights(Guests::Fire))
                     .building(Deed::Build)
                     .needs(flag::BLOCK_IGNITION)
             }
@@ -65,17 +65,16 @@ pub fn of(action: Action) -> &'static Rule {
         | Action::LightCandle
         | Action::PutOutCampfire
         | Action::FillPortalFrame
-        | Action::Trample
         | Action::SpawnBeing
         | Action::SpawnInFluid => &BUILDERS,
 
+        Action::Trample => &const { BUILDERS.needs_by_itself(flag::ENTITY_CHANGE_BLOCK) },
+
         // Using blocks.
-        Action::LightTnt
-        | Action::Fertilize
+        Action::Fertilize
         | Action::ShearBlock
         | Action::Operate
         | Action::UseWorkstation
-        | Action::OpenContainer
         | Action::UseAnvil
         | Action::AdjustBlock
         | Action::PutOutCandle
@@ -96,8 +95,8 @@ pub fn of(action: Action) -> &'static Rule {
         Action::PutOutSelf => &const { using(&[flag::USE, flag::BREAK]) },
         Action::CopyBlock => &const { EVERYBODY.keeps(flag::PREVENT_CREATIVE_COPY) },
 
-        // Beings and things.
-        Action::UseBeing | Action::Mount => {
+        // Beings and things, and blocks of the same use: TNT and sulfur cubes, chests and horses.
+        Action::UseBeing | Action::Mount | Action::OpenContainer | Action::LightTnt => {
             &const { Rule::new(Way::Rights(Guests::Using)).deed(Deed::Interact) }
         }
         Action::Trade => &const { using(&[flag::VILLAGER_INTERACT]) },
@@ -106,9 +105,11 @@ pub fn of(action: Action) -> &'static Rule {
         Action::OpenMinecart => &const { using(&[flag::VEHICLE_USE]) },
         Action::UseInteraction => &const { using(&[flag::INTERACTION_INTERACT]) },
         Action::ChangeArmorStand | Action::TurnFrame => &const { using(&[flag::MISC_INTERACT]) },
+        Action::BreakHanging => {
+            &const { Rule::new(Way::Rights(Guests::TakingDown)).deed(Deed::Destroy) }
+        }
         Action::ChangeFrame
         | Action::UseKnot
-        | Action::BreakHanging
         | Action::DestroyThing(Thing::Frame | Thing::Painting) => {
             &const { using(&[flag::HANGING_BREAK]).deed(Deed::Destroy) }
         }

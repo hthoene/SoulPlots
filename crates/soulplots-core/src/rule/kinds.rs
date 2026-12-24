@@ -1,6 +1,6 @@
 //! What a rule is made of.
 
-use soulkit_protect::catalog::Kind;
+use soulkit_protect::catalog::{Harm, Kind};
 use soulkit_protect::{Origin, What};
 
 use crate::flag::{self, Defaults, Flag, Flags};
@@ -13,6 +13,8 @@ pub struct Rule {
     pub way: Way,
     /// This flag has to be on, for owners too.
     pub needs: Option<Flag>,
+    /// This flag has to be on if it is no player who does it.
+    pub needs_by_itself: Option<Flag>,
     /// This flag must not be on, for owners neither.
     pub forbids: Option<Flag>,
     /// If this flag is on, guests may not do it whatever `way` says.
@@ -50,10 +52,14 @@ pub enum Guests {
     Any(&'static [Flag]),
     /// All of these flags.
     Every(&'static [Flag]),
-    /// The flag for using this kind of being.
+    /// The flag for using this block or this kind of being.
     Using,
     /// The flag for placing this kind of thing.
     Placing,
+    /// The flag for taking down this kind of thing.
+    TakingDown,
+    /// Fire in the list of blocks they may place.
+    Fire,
 }
 
 /// The settings below `strict`, as in [`Strict`](crate::view::Strict).
@@ -89,6 +95,7 @@ impl Rule {
         Self {
             way,
             needs: None,
+            needs_by_itself: None,
             forbids: None,
             keeps: None,
             deed: None,
@@ -99,6 +106,11 @@ impl Rule {
 
     pub(super) const fn needs(mut self, flag: Flag) -> Self {
         self.needs = Some(flag);
+        self
+    }
+
+    pub(super) const fn needs_by_itself(mut self, flag: Flag) -> Self {
+        self.needs_by_itself = Some(flag);
         self
     }
 
@@ -161,6 +173,8 @@ impl Guests {
             Self::Every(flags) => flags.iter().all(is_on),
             Self::Using => using(what).iter().any(is_on),
             Self::Placing => placing(what).iter().any(is_on),
+            Self::TakingDown => taking_down(what).iter().any(is_on),
+            Self::Fire => defaults.names_block(own, flag::PLACE, "fire"),
         }
     }
 
@@ -171,28 +185,34 @@ impl Guests {
             Self::Any(flags) | Self::Every(flags) => flags,
             Self::Using => using(what),
             Self::Placing => placing(what),
+            Self::TakingDown => taking_down(what),
+            Self::Fire => &[flag::PLACE],
         }
     }
 }
 
-/// Which flags let strangers use a being.
+/// Which flags let strangers use a block or a being.
 fn using(what: What) -> &'static [Flag] {
-    let What::Being(being) = what else {
-        return &[];
+    let being = match what {
+        What::Being(being) => being,
+        What::Block(_) => return &[flag::USE],
+        What::Nothing => return &[],
     };
     match being.kind {
         Kind::Player => &[flag::PLAYER_INTERACT],
         Kind::Trader => &[flag::VILLAGER_INTERACT],
         Kind::Creeper | Kind::SulfurCube => &[flag::HOSTILE_INTERACT],
-        Kind::Allay | Kind::Steed | Kind::Saddled => &[flag::ANIMAL_INTERACT, flag::TAMED_INTERACT],
         Kind::Boat | Kind::Seat | Kind::ChestBoat | Kind::ChestMinecart | Kind::WorkMinecart => {
             &[flag::VEHICLE_USE]
         }
         Kind::Cushion | Kind::ArmorStand | Kind::Hanging => &[flag::MISC_INTERACT],
         Kind::Knot => &[flag::HANGING_BREAK],
         Kind::Interaction => &[flag::INTERACTION_INTERACT],
-        // Whether it is an animal or a monster, a kind does not say.
-        Kind::Other => &[flag::ANIMAL_INTERACT],
+        Kind::Allay | Kind::Steed | Kind::Saddled | Kind::Other => match being.harm {
+            _ if being.is_tame => &[flag::ANIMAL_INTERACT, flag::TAMED_INTERACT],
+            Harm::Monster => &[flag::HOSTILE_INTERACT],
+            _ => &[flag::ANIMAL_INTERACT],
+        },
         Kind::FallingBlock => &[],
     }
 }
@@ -203,7 +223,16 @@ fn placing(what: What) -> &'static [Flag] {
         What::Being(being) if matches!(being.kind, Kind::Hanging | Kind::Knot) => {
             &[flag::HANGING_PLACE]
         }
-        What::Being(_) => &[flag::MISC_PLACE],
-        _ => &[],
+        // With something in the hand that is put up on a block, the block clicked.
+        What::Being(_) | What::Block(_) => &[flag::MISC_PLACE],
+        What::Nothing => &[],
+    }
+}
+
+/// Which flags let strangers take something down.
+fn taking_down(what: What) -> &'static [Flag] {
+    match what {
+        What::Being(being) if being.kind == Kind::Cushion => &[flag::MISC_BREAK],
+        _ => &[flag::HANGING_BREAK],
     }
 }

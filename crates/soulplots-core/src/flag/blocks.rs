@@ -77,6 +77,15 @@ impl BlockList {
         behind > 0 && state.0 <= self.runs[behind - 1][1]
     }
 
+    /// Whether the block with this name is in it, or everything in the tag with this name. For
+    /// questions about a block that nobody has clicked or placed.
+    pub fn names(&self, block: &str) -> bool {
+        self.entries.iter().any(|entry| {
+            let name = entry.split('[').next().unwrap_or(entry);
+            name.strip_prefix('#').unwrap_or(name) == block
+        })
+    }
+
     /// The entries of both; `None` if they are too many.
     pub(super) fn with(&self, other: &Self) -> Option<Self> {
         let mut entries = self.entries.to_vec();

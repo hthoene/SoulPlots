@@ -14,18 +14,18 @@ publish = false
 soulplots-core = { path = "crates/soulplots-core" }
 soulplots-commands = { path = "crates/soulplots-commands" }
 # What all plugins share. It brings the SDK of Soulshale and the WASM guest along.
-soulkit = { git = "https://github.com/hthoene/SoulKit", tag = "v0.1.18", default-features = false }
-soulkit-server = { git = "https://github.com/hthoene/SoulKit", tag = "v0.1.18" }
+soulkit = { git = "https://github.com/hthoene/SoulKit", tag = "v0.2.0", default-features = false }
+soulkit-server = { git = "https://github.com/hthoene/SoulKit", tag = "v0.2.0" }
 # Protecting places, shared with SoulGuard.
-soulkit-protect = { git = "https://github.com/hthoene/SoulKit", tag = "v0.1.18" }
-soulkit-protect-server = { git = "https://github.com/hthoene/SoulKit", tag = "v0.1.18" }
+soulkit-protect = { git = "https://github.com/hthoene/SoulKit", tag = "v0.2.0" }
+soulkit-protect-server = { git = "https://github.com/hthoene/SoulKit", tag = "v0.2.0" }
 # Counts memory in tests and benchmarks.
-alloc-counter = { git = "https://github.com/hthoene/SoulKit", tag = "v0.1.18" }
+alloc-counter = { git = "https://github.com/hthoene/SoulKit", tag = "v0.2.0" }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 # SoulEdit's engine changes the ground. It has to name the same version of SoulKit. A commit until
 # SoulEdit's first release has a tag.
-souledit-core = { git = "https://github.com/hthoene/SoulEdit", rev = "38546a381666d7748abcb104d2e82453221b648f" }
-souledit-world = { git = "https://github.com/hthoene/SoulEdit", rev = "38546a381666d7748abcb104d2e82453221b648f" }
+souledit-core = { git = "https://github.com/hthoene/SoulEdit", rev = "9494d15f12bd37c2fef41c234afa2cd901774388" }
+souledit-world = { git = "https://github.com/hthoene/SoulEdit", rev = "9494d15f12bd37c2fef41c234afa2cd901774388" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
