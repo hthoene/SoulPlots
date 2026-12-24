@@ -9,6 +9,7 @@ use souledit_core::clipboard::{Clipboard, Content, HeldClipboard, Missing, Room}
 use souledit_core::common::tables::Tables;
 use souledit_core::engine::Memory;
 use souledit_core::format::{Format, FormatError, LoadOrder, Loading, SaveOrder, Saving};
+use souledit_core::upgrade::Upgraders;
 use soulkit::files::NewFile;
 use soulkit::message::Message;
 
@@ -27,12 +28,28 @@ const FORMAT: &str = "sponge.3";
 pub struct Loaded {
     /// Its blocks.
     pub clip: Arc<Clipboard>,
-    /// How many blocks this server does not know. There is air for them.
-    pub unknown: u64,
+    /// What did not come along.
+    pub losses: Losses,
 }
 
-/// Reads a file that takes so many bytes at most in the memory.
-pub fn load(path: &Path, tables: &Tables, most_bytes: usize) -> Result<Loaded, FormatError> {
+/// How much of a file did not come along.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Losses {
+    /// How many blocks this server does not know. There is air for them.
+    pub unknown: u64,
+    /// How many blocks have lost their data and how many beings are missing, because the server
+    /// could not upgrade them.
+    pub not_upgraded: u64,
+}
+
+/// Reads a file that takes so many bytes at most in the memory. One of an older version of the
+/// game is upgraded.
+pub fn load(
+    path: &Path,
+    tables: &Tables,
+    most_bytes: usize,
+    upgraders: &Upgraders,
+) -> Result<Loaded, FormatError> {
     let mut loading = Loading::new(LoadOrder {
         file: Box::new(File::open(path)?),
         format: None,
@@ -42,12 +59,17 @@ pub fn load(path: &Path, tables: &Tables, most_bytes: usize) -> Result<Loaded, F
         max_volume: MOST_BLOCKS,
         max_block_entities: MOST_CONTENTS,
         max_entities: MOST_CONTENTS,
+        upgraders: Some(upgraders.clone()),
     })?;
     loop {
         if let Some(loaded) = loading.step()? {
+            let left_out = loaded.left_out;
             return Ok(Loaded {
                 clip: Arc::new(loaded.clipboard),
-                unknown: loaded.unknown_count.into(),
+                losses: Losses {
+                    unknown: loaded.unknown_count.into(),
+                    not_upgraded: left_out.block_entities + left_out.entities,
+                },
             });
         }
     }
@@ -83,21 +105,23 @@ pub fn save(
     Ok(())
 }
 
-/// The schematics of an area below the folder of all, as far as there are any, and how many of
-/// their blocks this server does not know. An error names the file.
+/// The schematics of an area below the folder of all, as far as there are any, and what of
+/// them did not come along. An error names the file.
 pub fn designs(
     folder: &Path,
     area: &str,
     tables: &Tables,
     most_bytes: usize,
-) -> Result<(Designs, u64), (String, FormatError)> {
-    let mut unknown = 0;
+    upgraders: &Upgraders,
+) -> Result<(Designs, Losses), (String, FormatError)> {
+    let mut losses = Losses::default();
     let mut left = most_bytes;
     let mut read = |name| {
         let name = road_file(area, name);
-        match load(&name.below(folder), tables, left) {
+        match load(&name.below(folder), tables, left, upgraders) {
             Ok(loaded) => {
-                unknown += loaded.unknown;
+                losses.unknown += loaded.losses.unknown;
+                losses.not_upgraded += loaded.losses.not_upgraded;
                 let content = loaded.clip.content().ok();
                 left = left.saturating_sub(content.map_or(0, Content::bytes));
                 Ok(Some(loaded.clip))
@@ -112,7 +136,7 @@ pub fn designs(
         plot: read("plot")?,
         ..Designs::default()
     };
-    Ok((designs, unknown))
+    Ok((designs, losses))
 }
 
 /// Why a file cannot be read or written, for players and the log.
@@ -122,7 +146,9 @@ pub fn explain(error: &FormatError) -> Message {
             Message::new("file.gone")
         }
         FormatError::Io(error) => Message::new("file.io").arg(error.to_string()),
-        FormatError::Unread(_) | FormatError::Outdated(_) => Message::new("file.old"),
+        FormatError::Unread(_) | FormatError::TooOld(_) | FormatError::NotUpgraded => {
+            Message::new("file.old")
+        }
         FormatError::TooLarge { .. }
         | FormatError::TooManyBlockEntities { .. }
         | FormatError::MemoryFull

@@ -1519,6 +1519,7 @@ Files with buildings: .schem and .nbt.
 | `use-wall-in-road-schem-height` | `false` | Whether the wall counts for that as well if it is lower. Takes effect after a restart. |
 | `paste-mismatches` | `true` | Whether schematics can be put on plots that have not their size. What is beyond the plot is left out. |
 | `max-megabytes` | `64` | Megabytes a schematic may take in the memory, and those of an area's roads together. |
+| `upgrade-megabytes` | `200` | Megabytes of memory that the server may need at the same time to upgrade schematics and backups of older versions of the game. 200 are enough for the largest chest, sign or being that it takes, one with 2 MB of data. With less, the largest ones lose their data. |
 
 ### `[paths]`
 

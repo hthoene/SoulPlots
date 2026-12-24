@@ -22,6 +22,7 @@
   "soulplots.file.paste.begun": "The schematic %s is being put on plot %s.",
   "soulplots.file.paste.help": "Puts a schematic on a plot. What sticks out beyond the plot is left out.",
   "soulplots.file.paste.misfit": "This schematic is %s blocks wide, but the plot %s.",
+  "soulplots.file.paste.not-upgraded": "It is of an older version of the game, and the server could not upgrade %s of its chests, signs, other blocks with data, and beings. The blocks come without their data, the beings not at all.",
   "soulplots.file.paste.unknown": "This server does not know %s of its blocks. There is air instead.",
   "soulplots.file.paste.unusable": "The schematic %s cannot be used: %s",
   "soulplots.file.save.begun": "Plot %s is being written into a schematic.",

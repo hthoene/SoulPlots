@@ -412,12 +412,13 @@ impl Works {
         if !work.is_prepared {
             shelf.begin(number).map_err(|error| wrong(&error))?;
         }
-        let tables = self.0.areas.files().tables()?;
+        let files = self.0.areas.files();
+        let tables = files.tables()?;
         let settings = self.settings().schematics.clone();
         let mut schematic = None;
         if work.is_prepared && work.order.lays_schematic() {
             let path = shelf.schematic(number);
-            let loaded = schematic::load(&path, tables, settings.most_bytes());
+            let loaded = schematic::load(&path, tables, settings.most_bytes(), &files.upgraders());
             let loaded = loaded.map_err(|error| wrong(&error))?;
             schematic = Some((loaded.clip, settings.plots_from()));
         }
@@ -750,9 +751,10 @@ impl Works {
         };
         if let Some(backup) = backup {
             // Nobody has looked at it so far, and later the ground has changed already.
-            let tables = self.0.areas.files().tables();
-            let tables = tables.map_err(|error| error.to_string())?;
-            let read = schematic::load(&backup, tables, settings.schematics.most_bytes());
+            let files = self.0.areas.files();
+            let tables = files.tables().map_err(|error| error.to_string())?;
+            let most = settings.schematics.most_bytes();
+            let read = schematic::load(&backup, tables, most, &files.upgraders());
             read.map_err(|error| format!("{file}: {error}"))?;
             let taken = self.0.shelf.take(run.number, &backup);
             return taken.map_err(|error| format!("{file}: {error}"));

@@ -680,7 +680,12 @@ pub(crate) mod tests {
 
     /// Blocks for the ground, and some for players to build with.
     pub(crate) fn tables() -> Tables {
-        let mut states = StateTableBuilder::new(DataVersion(1));
+        tables_of(DataVersion(4000))
+    }
+
+    /// The same as another version of the game had them.
+    pub(crate) fn tables_of(version: DataVersion) -> Tables {
+        let mut states = StateTableBuilder::new(version);
         let names = [
             "air",
             "bedrock",

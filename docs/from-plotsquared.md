@@ -146,7 +146,7 @@ The import takes these files over. A setting that differs from the default and h
 | `arkitektonika` | downloads stay on your server: `downloads.address` |
 | `chat.click-event-actions-to-remove` | clicks in texts of players never work |
 
-New here are `op-permissions`, `commands`, `messages`, `colors`, `comments`, `storage`, `paths.downloads`, `downloads`, `forcefield`, `backup.keep-deleted-hours`, `schematics.max-megabytes`, `enabled-components.kill-road-interval-ticks`, and `road.offset` and `strict` of an area: [reference](reference.md#settings).
+New here are `op-permissions`, `commands`, `messages`, `colors`, `comments`, `storage`, `paths.downloads`, `downloads`, `forcefield`, `backup.keep-deleted-hours`, `schematics.max-megabytes`, `schematics.upgrade-megabytes`, `enabled-components.kill-road-interval-ticks`, and `road.offset` and `strict` of an area: [reference](reference.md#settings).
 
 ## What is different
 

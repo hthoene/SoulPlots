@@ -118,6 +118,10 @@ settings! {
         paste_mismatches: bool = true => Switch,
         /// Megabytes a schematic may take in the memory, and those of an area's roads together.
         max_megabytes: u32 = 64 => Whole(1, 4096),
+        /// Megabytes of memory that the server may need at the same time to upgrade schematics and backups
+        /// of older versions of the game. 200 are enough for the largest chest, sign or being that it takes,
+        /// one with 2 MB of data. With less, the largest ones lose their data.
+        upgrade_megabytes: u32 = 200 => Whole(1, 65_536),
     }
 }
 

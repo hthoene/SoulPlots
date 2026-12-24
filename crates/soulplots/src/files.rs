@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime};
 
-use souledit_world::{Tables, read_tables};
+use souledit_core::upgrade::{UpgradeRoom, Upgraders};
+use souledit_world::{Tables, Upgrader, read_tables};
 use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
@@ -59,6 +60,8 @@ struct Shared {
     waiting: Mutex<Vec<Saved>>,
     /// Read when the first area needs them, else in the background.
     tables: OnceLock<Tables>,
+    /// Bounds the memory for upgrades of schematics.
+    upgrades: Arc<UpgradeRoom>,
     /// Where texts go, as soon as there is something that knows them.
     texts: OnceLock<Arc<Texts>>,
     /// One reads files at a time.
@@ -96,6 +99,7 @@ impl Files {
                 presets: State::new(presets),
                 waiting: Mutex::default(),
                 tables: OnceLock::new(),
+                upgrades: Arc::default(),
                 texts: OnceLock::new(),
                 reading: Mutex::default(),
                 is_import_in: AtomicBool::new(false),
@@ -149,6 +153,19 @@ impl Files {
         }
         let tables = read_tables()?;
         Ok(self.shared.tables.get_or_init(|| tables))
+    }
+
+    /// Who upgrades schematics of older versions of the game: the thread that loads them.
+    pub fn upgraders(&self) -> Upgraders {
+        let megabytes = self.settings().schematics.upgrade_megabytes;
+        let bytes = usize::try_from(megabytes).unwrap_or(usize::MAX);
+        let room = Arc::clone(&self.shared.upgrades);
+        room.limit(bytes.saturating_mul(1 << 20));
+        Upgraders {
+            by: Arc::new(Upgrader(None)),
+            workers: 1,
+            room,
+        }
     }
 
     /// The same if they are read; never waits.

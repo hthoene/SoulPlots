@@ -696,7 +696,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 > **`/plot schematic <save | paste <name> | list | saveall <area>>`** (`sch`, `schem`; `exportall` = `saveall`) · `[plot]` · `soulplots.schematic`, `.save`, `.paste`, `.list`; `soulplots.admin.command.schematic.save`, `.paste` · common · plot; `saveall` console, *player too*
 
-- Files lie in the folder `paths.schematics`. Written is Sponge's format `.schem`; read are `.schem` and the old `.schematic`, with the same code and limits as in SoulEdit (23.2). Files from before Minecraft 1.13 wait for Soulshale. `schematics.max-megabytes` limits what one may take in the memory.
+- Files lie in the folder `paths.schematics`. Written is Sponge's format `.schem`; read are `.schem` and the old `.schematic`, with the same code and limits as in SoulEdit (23.2). Files of older versions, from Minecraft 1.13 on, are upgraded while they are read, also those of roads and backups; older ones wait for Soulshale. `schematics.max-megabytes` limits what one may take in the memory, `schematics.upgrade-megabytes` (200) what the server may need for upgrades.
 - `save` writes `<area>-<X;Z>-<owner>.schem`, a merged plot as one file. Files are complete or not there: they are written beside their name first.
 - A file as large as the plot is pasted from the lowest block or on top of the floor, as `schematics.paste-on-top` says. Others only with `paste-mismatches` (on): cut off at the plot's edge [S]. What the plot had is gone, as in the original; it is not asked before, but a backup is made if the settings for backups say so (15.3).
 - Names of files never lead out of the folder.

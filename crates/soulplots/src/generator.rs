@@ -225,14 +225,19 @@ impl Grounds {
         };
         let folder = files.folder(&common.paths.schematics);
         let most = common.schematics.most_bytes();
-        let designs = schematic::designs(&folder, area, tables, most);
-        let (mut designs, unknown) = designs.map_err(|(file, error)| {
+        let designs = schematic::designs(&folder, area, tables, most, &files.upgraders());
+        let (mut designs, losses) = designs.map_err(|(file, error)| {
             let what = Message::new("setup.no-schematic").arg(file);
             refuse(what.arg(schematic::explain(&error)))
         })?;
-        if unknown > 0 {
-            let what = Message::new("setup.unknown-blocks").arg(unknown.to_string());
-            self.log(settings::Areas::problem(area, None, what));
+        for (count, what) in [
+            (losses.unknown, "setup.unknown-blocks"),
+            (losses.not_upgraded, "setup.not-upgraded"),
+        ] {
+            if count > 0 {
+                let what = Message::new(what).arg(count.to_string());
+                self.log(settings::Areas::problem(area, None, what));
+            }
         }
         designs.roads_from = common.schematics.roads_from();
         designs.plots_from = common.schematics.plots_from();

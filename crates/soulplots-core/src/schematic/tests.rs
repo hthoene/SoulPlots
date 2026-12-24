@@ -2,14 +2,15 @@ use std::sync::Arc;
 
 use souledit_core::clipboard::{Clipboard, Filter, HeldClipboard, PastedEntities};
 use souledit_core::common::section::{BlockSet, SectionContent};
-use souledit_core::common::state::StateId;
+use souledit_core::common::state::{DataVersion, StateId};
 use souledit_core::common::tables::Tables;
 use souledit_core::op::EntityOperation as _;
+use souledit_core::upgrade::{RecordKind, Upgrade, UpgradeRoom, Upgraders};
 use soulkit::message::Message;
 use soulkit::testing::{Rng, folder};
 
 use super::*;
-use crate::blank::{clip, tables};
+use crate::blank::{clip, tables, tables_of};
 
 /// All blocks with their data, and where the beings are.
 fn content(clip: &Arc<Clipboard>, tables: &Tables) -> (Vec<(StateId, bool)>, Vec<[f64; 3]>) {
@@ -51,6 +52,59 @@ fn content(clip: &Arc<Clipboard>, tables: &Tables) -> (Vec<(StateId, bool)>, Vec
     )
 }
 
+/// Takes everything over but beings.
+#[derive(Debug)]
+struct NoBeings(Tables);
+
+impl Upgrade for NoBeings {
+    fn state(&self, _: DataVersion, text: &str) -> Option<StateId> {
+        self.0.states.parse(text).ok()
+    }
+
+    fn biome(&self, _: DataVersion, name: &str) -> Option<String> {
+        Some(name.to_owned())
+    }
+
+    fn record(&self, kind: RecordKind, _: DataVersion, nbt: &[u8]) -> Option<Vec<u8>> {
+        (kind == RecordKind::BlockEntity).then(|| nbt.to_vec())
+    }
+
+    fn helpers(&self) -> usize {
+        0
+    }
+
+    fn help(&self, _: Box<dyn FnMut() -> bool + Send>) {}
+
+    fn rest(&self) {}
+}
+
+fn upgraders() -> Upgraders {
+    let room = Arc::new(UpgradeRoom::default());
+    room.limit(1 << 20);
+    Upgraders {
+        by: Arc::new(NoBeings(tables())),
+        workers: 1,
+        room,
+    }
+}
+
+#[test]
+fn a_file_of_an_older_version_is_upgraded() {
+    let (old, now) = (tables_of(DataVersion(3000)), tables());
+    let written = clip([5, 3, 9], &mut Rng::new(126), Some([1.5, 1.0, 1.5]));
+    let path = folder("schematic-old").join("a.schem");
+    save(&path, &written, &old, 0).unwrap();
+    let read = load(&path, &now, 1 << 20, &upgraders()).unwrap();
+    let losses = Losses {
+        unknown: 0,
+        not_upgraded: 1,
+    };
+    assert_eq!(read.losses, losses);
+    let (blocks, beings) = content(&read.clip, &now);
+    assert_eq!(blocks, content(&written, &now).0);
+    assert_eq!(beings.len(), 0);
+}
+
 #[test]
 fn a_file_brings_back_what_was_written() {
     let tables = tables();
@@ -60,14 +114,14 @@ fn a_file_brings_back_what_was_written() {
     let path = Name::parse("a/b").unwrap().written().below(&folder);
     save(&path, &written, &tables, 0).unwrap();
     save(&path, &written, &tables, 0).unwrap();
-    let read = load(&path, &tables, 1 << 20).unwrap();
-    assert_eq!(read.unknown, 0);
+    let read = load(&path, &tables, 1 << 20, &upgraders()).unwrap();
+    assert_eq!(read.losses, Losses::default());
     let content = |clip| content(clip, &tables);
     assert_eq!(content(&read.clip), content(&written));
     assert_eq!(content(&read.clip).1.len(), 1);
     let files = path.parent().unwrap().read_dir().unwrap().count();
     assert_eq!(files, 1, "nothing stays beside it");
-    let error = load(&path, &tables, 100).unwrap_err();
+    let error = load(&path, &tables, 100, &upgraders()).unwrap_err();
     assert_eq!(explain(&error), Message::new("file.large"));
 }
 
