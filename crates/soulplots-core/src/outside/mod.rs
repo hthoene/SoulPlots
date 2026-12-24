@@ -9,6 +9,7 @@ mod event;
 mod placeholder;
 
 pub use event::{
-    ASK, CROSSED, GROUND, Lines, PLOT, ask, changes, crossing, ground_done, player, players,
+    ASK, CLUSTER, CROSSED, GROUND, Lines, PLOT, ask, ask_cluster, changes, cluster_changes,
+    crossing, ground_done, player, players,
 };
 pub use placeholder::{Around, Asked, Placeholder, about};

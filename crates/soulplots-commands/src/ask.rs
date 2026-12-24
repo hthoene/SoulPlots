@@ -2,7 +2,8 @@
 //! [`ASK`](outside::ASK) and can refuse; `docs/for-developers.md` lists what they are told.
 
 use soulkit::message::Message;
-use soulplots_core::outside;
+use soulplots_core::outside::{self, Lines};
+use soulplots_core::view::{Area, Cluster};
 
 use crate::access::{self, Spot};
 use crate::{Asker, begin};
@@ -15,6 +16,10 @@ pub type More<'a> = &'a [(&'a str, String)];
 pub fn others(caller: Asker<'_>, what: &str, spot: Spot, more: More<'_>) -> Result<(), Message> {
     let area = access::area(&caller.own().view, spot)?;
     let lines = outside::ask(what, begin::who(caller), area, spot.id);
+    sent(caller, lines, more)
+}
+
+fn sent(caller: Asker<'_>, lines: Lines, more: More<'_>) -> Result<(), Message> {
     let lines = more
         .iter()
         .fold(lines, |lines, (key, value)| lines.with(key, value));
@@ -22,6 +27,18 @@ pub fn others(caller: Asker<'_>, what: &str, spot: Spot, more: More<'_>) -> Resu
         return Err(Message::new("access.refused-by-plugin"));
     }
     Ok(())
+}
+
+/// The same about a cluster: how it will be, or how it was before it goes.
+pub fn about_cluster(
+    caller: Asker<'_>,
+    what: &str,
+    area: &Area,
+    cluster: &Cluster,
+    more: More<'_>,
+) -> Result<(), Message> {
+    let lines = outside::ask_cluster(what, begin::who(caller), area, cluster);
+    sent(caller, lines, more)
 }
 
 /// The same for what also concerns another plot, where the ground goes to.

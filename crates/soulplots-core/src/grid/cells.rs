@@ -57,6 +57,28 @@ pub enum GridError {
 }
 
 impl Limits {
+    /// Those of the rectangle with these two at opposite corners.
+    pub fn between(one: PlotId, other: PlotId) -> Self {
+        Self {
+            min: PlotId::new(one.x.min(other.x), one.z.min(other.z)),
+            max: PlotId::new(one.x.max(other.x), one.z.max(other.z)),
+        }
+    }
+
+    /// Whether an id lies between both these and the others.
+    pub const fn meets(&self, other: &Self) -> bool {
+        self.min.x <= other.max.x
+            && other.min.x <= self.max.x
+            && self.min.z <= other.max.z
+            && other.min.z <= self.max.z
+    }
+
+    /// How many ids lie between them.
+    pub fn count(&self) -> u64 {
+        let along = |from: i32, to: i32| u64::from(to.abs_diff(from)) + 1;
+        along(self.min.x, self.max.x).saturating_mul(along(self.min.z, self.max.z))
+    }
+
     /// Whether this id lies between them.
     #[inline]
     pub const fn has(&self, id: PlotId) -> bool {

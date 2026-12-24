@@ -8,7 +8,7 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 
 - **Native only.** WASM plugins cannot make worlds yet, so there is no `soulplots.wasm`.
 - **Read the [known limits on beta.38](docs/for-operators.md#known-limits-on-soulshale-beta38):** players who are added to a plot can use SoulEdit there while an owner is online, and the flag `no-worldedit` does not hold for SoulEdit.
-- **[Not there yet](docs/from-plotsquared.md#not-there-yet):** single plots from a selection, managing clusters, and some rare commands. Java plugins that need PlotSquared do not find it with SoulPlots.
+- **[Not there yet](docs/from-plotsquared.md#not-there-yet):** single plots from a selection and some rare commands. Java plugins that need PlotSquared do not find it with SoulPlots.
 
 ### Plot worlds
 
@@ -27,7 +27,7 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 - New plots can get a schematic, always the same with `schematic.on_claim`, or one the player chooses from `schematic.schematics`.
 - `/plot grant add <player>` lets somebody have a plot beyond their limit.
 - Plots can cost money and be sold: `economy.use` and the prices of an area, `/plot flag set price 500` and `/plot buy`. That needs a plugin that keeps the players' money. Every payment is written down first, and the console names those a crash has interrupted.
-- In clusters, which come with an import, only invited players claim plots.
+- `/plot cluster` makes rectangles of plots in which only their owner, helpers and invited players claim: `create`, `delete`, `resize`, `invite`, `kick`, `leave`, `helpers`, `tp`, `sethome`, `list` and `info`. How many somebody can have, permissions such as `soulplots.cluster.2` say. Clusters come over with an import, their home included.
 - A claimed plot gets another wall top and a sign with its owner. Nobody waits for a chunk: the plot is one's own at once, and wall and sign follow.
 
 ### Members, finding and visiting
@@ -82,4 +82,4 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 ### Other plugins
 
 - Placeholders for chat, tab list and scoreboard: those of PlotSquared behind `%soulplots_…%`, and behind `%plotsquared_…%` so that old texts go on working. `enabled-components.external-placeholders` turns them off.
-- SoulEdit and other plugins that ask the server learn where plots refuse something. They can refuse what happens to a plot and hear what has changed, with four events that [For developers](docs/for-developers.md) describes. Entering and leaving is told only with `enabled-components.plot-crossing-events`.
+- SoulEdit and other plugins that ask the server learn where plots refuse something. They can refuse what happens to a plot and hear what has changed, with five events that [For developers](docs/for-developers.md) describes. Entering and leaving is told only with `enabled-components.plot-crossing-events`.

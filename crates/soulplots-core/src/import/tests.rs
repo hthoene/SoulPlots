@@ -225,6 +225,28 @@ fn the_tables_with_swapped_names_are_read_the_right_way() {
 }
 
 #[test]
+fn a_cluster_keeps_its_home_if_that_lies_in_it() {
+    let (old, own) = plugins("import-cluster-home");
+    // Its name and its home stand side by side in the file. It has 2 by 2 plots of 20 blocks.
+    let at = FILE.windows(10).position(|part| part == b"CluDEFAULT");
+    let at = at.unwrap() + 3;
+    for (written, home) in [(b"9,63,45", Some([9.0, 63.0, 45.0])), (b"9,63,46", None)] {
+        let mut file = FILE.to_vec();
+        file[at..at + written.len()].copy_from_slice(written);
+        fs::write(old.join("storage.db"), file).unwrap();
+        let new = plan(&old, &own, &View::default());
+        let (_, area) = new.view.find("p6").unwrap();
+        let cluster = area.cluster("Clu").unwrap();
+        assert_eq!(cluster.home.map(|home| home.at), home);
+        let is_lost = new.lost.iter().any(|lost| {
+            let text = format!("{:?}", lost.what);
+            text.contains("import.cluster.home")
+        });
+        assert_eq!(is_lost, home.is_none());
+    }
+}
+
+#[test]
 fn what_is_here_stays() {
     let (old, own) = plugins("import-again");
     fs::write(own.join("config.toml"), "limit.max-plots = 9\n").unwrap();

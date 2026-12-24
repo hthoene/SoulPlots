@@ -70,8 +70,9 @@ load.on_custom("soulplots:ask")?.handle(|_, _, event| {
 
 | Event | When | Cancelling it |
 |---|---|---|
-| `soulplots:ask` | somebody wants to change a plot or go to one, and SoulPlots permits it | **keeps it from happening**; the player reads that another plugin does not allow it |
+| `soulplots:ask` | somebody wants to change a plot or a cluster, or go to a plot, and SoulPlots permits it | **keeps it from happening**; the player reads that another plugin does not allow it |
 | `soulplots:plot` | plots have changed | changes nothing |
+| `soulplots:cluster` | clusters have changed | changes nothing |
 | `soulplots:ground` | a work on the ground of a plot is done | changes nothing |
 | `soulplots:crossed` | a player has come to a plot or left one | changes nothing |
 
@@ -105,7 +106,15 @@ It comes before the change and before any payment, once all of SoulPlots' own ru
 | `flag` | `flag`, and `value`: what it will be; missing if the flag is removed. `/plot desc` is the flag `description` |
 | `done`, `continue` | |
 | `rate` | `points` |
-| `teleport` | `cause`: `command`, `claim`, `auto`, `login` or `death` |
+| `teleport` | `cause`: `command`, `claim`, `auto`, `login` or `death`. For a cluster it is about the plot in its middle |
+
+**If `what` begins with `cluster-`** it is about a rectangle of plots in which only invited players claim. Instead of `plot` and `owners` there are `cluster`, its name, `owner`, and `from` and `to`, the plots at its ends:
+
+| `what` | More |
+|---|---|
+| `cluster-create`, `cluster-resize` | `from` and `to` are those it will have |
+| `cluster-delete` | |
+| `cluster-invite`, `cluster-kick`, `cluster-leave`, `cluster-helpers-add`, `cluster-helpers-remove` | `players`: who is named |
 
 ### `soulplots:plot`
 
@@ -126,6 +135,20 @@ It comes a moment after the change, on the server's global thread, whichever com
 | `flag.<flag>` | value of a flag, for each one that is set on the plot |
 
 For `removed` and `joined` the values are the last ones. With `all` there is only the area: it was read from the files, has gone, or very many of its plots have changed at once.
+
+### `soulplots:cluster`
+
+It comes like `soulplots:plot`, whose `all` stands for the clusters of the area as well.
+
+| Key | Value |
+|---|---|
+| `change` | `made`, `changed` or `removed` |
+| `area`, `world`, `cluster` | names of the area, its world and the cluster |
+| `differs` | only with `changed`: which of the keys below are different, with spaces between them |
+| `owner` | who |
+| `from`, `to` | ids of the plots at its ends, the lowest and the highest one |
+| `helpers`, `invited` | with commas between them |
+| `home` | the place `x,y,z` where one arrives, x and z from the first block of the plot `from`; empty if there is none |
 
 ### `soulplots:ground`
 

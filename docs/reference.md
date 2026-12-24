@@ -690,6 +690,122 @@ Makes the ground of the area you are in anew, if it lies inside of another world
 
 - Also: `/plot world regen`
 - Permission: `soulplots.area.regen`
+## Clusters
+
+Rectangles of plots in which only their owner, helpers and invited players claim. How many a player can have, a permission such as `soulplots.cluster.2` says.
+
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+
+### `/plot cluster`
+
+Shows the commands for clusters, in which only invited players can claim.
+
+- Also: `/plot clusters`
+- Permission: `soulplots.cluster`
+
+### `/plot cluster list [area] [page]`
+
+Shows the clusters of the area you are in, or of the one named.
+
+- Also: `/plot clusters list`
+- `area` – the name of an area or of its world
+- `page` – a whole number from 1 to 100000
+- Permission: `soulplots.cluster.list`
+
+### `/plot [plot] cluster info [name]`
+
+Shows whose a cluster is, where it lies and who can claim there.
+
+- Also: `/plot clusters info`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `name` – the name of a cluster
+- Permission: `soulplots.cluster.info`
+
+### `/plot cluster create <name> <from> <to>`
+
+Makes a cluster of the plots between two ids: only its owner and invited players can claim there.
+
+- Also: `/plot clusters create`
+- `name` – a text; put it in quotes if it contains spaces
+- `from` – a plot such as 3;-2 or plotworld;3;-2
+- `to` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.cluster.create`
+- Only for players in the game
+
+### `/plot [plot] cluster delete [name]`
+
+Takes a cluster away. The plots in it stay whose they are.
+
+- Also: `/plot clusters delete`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `name` – the name of a cluster
+- Permission: `soulplots.cluster.delete`
+
+### `/plot [plot] cluster resize <from> <to>`
+
+Gives the cluster you stand in other ends. Its owner and helpers can do that.
+
+- Also: `/plot clusters resize`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `from` – a plot such as 3;-2 or plotworld;3;-2
+- `to` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.cluster.resize`
+
+### `/plot [plot] cluster invite <players>`
+
+Lets players claim plots in the cluster you stand in.
+
+- Also: `/plot clusters invite`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `players` – players by name or UUID, several with commas: Kim,Lee
+- Permission: `soulplots.cluster.invite`
+
+### `/plot [plot] cluster kick <players>`
+
+Takes players off the lists of the cluster you stand in. Plots they have there stay theirs.
+
+- Also: `/plot clusters kick`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `players` – players by name or UUID, several with commas: Kim,Lee
+- Permission: `soulplots.cluster.kick`
+
+### `/plot [plot] cluster leave [name]`
+
+Takes you off somebody else's cluster. Plots you have there stay yours.
+
+- Also: `/plot clusters leave`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `name` – the name of a cluster
+- Permission: `soulplots.cluster.leave`
+- Only for players in the game
+
+### `/plot [plot] cluster helpers <way> <players>`
+
+Says who manages the cluster you stand in besides you: they invite, kick and resize.
+
+- Also: `/plot clusters helpers`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `way` – one of: add, remove
+- `players` – players by name or UUID, several with commas: Kim,Lee
+- Permission: `soulplots.cluster.helpers`
+
+### `/plot [plot] cluster tp [name]`
+
+Brings you to a cluster.
+
+- Also: `/plot clusters tp`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `name` – the name of a cluster
+- Permission: `soulplots.cluster.tp`
+- Only for players in the game
+
+### `/plot cluster sethome [none]`
+
+Has everybody arrive at the cluster where you stand now. With none they arrive at the plot in its middle.
+
+- Also: `/plot clusters sethome`
+- `none` – one of: none
+- Permission: `soulplots.cluster.sethome`
 - Only for players in the game
 
 ## Administration
@@ -852,6 +968,29 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.claim` | operators | `/plot claim` |
 | `soulplots.claim.<schematic>` | operators | Choosing this schematic for a new plot, if the area offers it |
 | `soulplots.clear` | operators | `/plot clear` |
+| `soulplots.cluster` | operators | `/plot cluster` |
+| `soulplots.cluster.<number>` | operators | How many clusters one can have; `*` for no limit |
+| `soulplots.cluster.create` | operators | `/plot cluster create` |
+| `soulplots.cluster.create.other` | operators | Making clusters around other people's plots |
+| `soulplots.cluster.delete` | operators | `/plot cluster delete` |
+| `soulplots.cluster.delete.other` | operators | Giving up other people's clusters |
+| `soulplots.cluster.helpers` | operators | `/plot cluster helpers` |
+| `soulplots.cluster.helpers.other` | operators | Naming helpers of other people's clusters |
+| `soulplots.cluster.info` | operators | `/plot cluster info` |
+| `soulplots.cluster.invite` | operators | `/plot cluster invite` |
+| `soulplots.cluster.invite.other` | operators | Inviting players into other people's clusters |
+| `soulplots.cluster.kick` | operators | `/plot cluster kick` |
+| `soulplots.cluster.kick.other` | operators | Taking players off the lists of other people's clusters |
+| `soulplots.cluster.leave` | operators | `/plot cluster leave` |
+| `soulplots.cluster.list` | operators | `/plot cluster list` |
+| `soulplots.cluster.resize` | operators | `/plot cluster resize` |
+| `soulplots.cluster.resize.expand` | operators | Taking more plots into a cluster |
+| `soulplots.cluster.resize.other` | operators | Changing the ends of other people's clusters, and taking in plots of others |
+| `soulplots.cluster.resize.shrink` | operators | Leaving plots out of a cluster |
+| `soulplots.cluster.sethome` | operators | `/plot cluster sethome` |
+| `soulplots.cluster.sethome.other` | operators | Saying where one arrives at other people's clusters |
+| `soulplots.cluster.tp` | operators | `/plot cluster tp` |
+| `soulplots.cluster.tp.other` | operators | Going to clusters one does not belong to |
 | `soulplots.comment` | operators | `/plot comment` |
 | `soulplots.comments.notifications.enabled` | operators | Hearing on the own plot how many comments are new (`comment-notifier`) |
 | `soulplots.components` | operators | `/plot components` |
@@ -1075,6 +1214,7 @@ is there as `%plotsquared_…%` too, so that texts made for the original stay as
 | `%soulplots_currentplot_rating%` | The average of its ratings, such as `7.5` |
 | `%soulplots_currentplot_biome%` | The biome the player is in. It follows a moment after they have reached another one |
 | `%soulplots_currentplot_size%` | How many plots a merged one consists of |
+| `%soulplots_currentplot_cluster%` | The name of the cluster it lies in |
 | `%soulplots_currentplot_creationdate%` | When it was claimed, as the section `timeformat` of the settings writes it |
 | `%soulplots_currentplot_flag_<flag>%` | The value of a flag that holds on the plot |
 | `%soulplots_currentplot_localflag_<flag>%` | The value of a flag if it is set on the plot itself |

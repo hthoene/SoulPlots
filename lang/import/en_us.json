@@ -7,7 +7,7 @@
   "soulplots.import.area.other": "there is an area of this name here whose plots lie in other places. It stays, and the old one is left out",
   "soulplots.import.area.terrain": "SoulPlots cannot make the ground \"%s\" yet, so the area is left out with its plots",
   "soulplots.import.area.twice": "another area has the same name except for capitals; this one is left out",
-  "soulplots.import.cluster.home": "the home of the cluster \"%s\" is left out; clusters have none here",
+  "soulplots.import.cluster.home": "the home of the cluster \"%s\", \"%s\", is no place in it; it has none now",
   "soulplots.import.cluster.member": "an entry for everybody or nobody in the cluster \"%s\" is left out; it has a list of players here",
   "soulplots.import.cluster.no-area": "there is no such area here, so its clusters are left out",
   "soulplots.import.cluster.unreadable": "a cluster has no owner or no corners, and is left out",

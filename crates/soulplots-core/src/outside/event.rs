@@ -3,19 +3,22 @@
 
 use std::collections::BTreeSet;
 use std::fmt::{Display, Write as _};
+use std::sync::Arc;
 
 use soulkit::uuid;
 
 use crate::grid::PlotId;
 use crate::plot::{Plot, Role};
 use crate::set::Place;
-use crate::view::{Area, Here, View};
+use crate::view::{Area, Cluster, Here, View};
 use crate::work::Work;
 
 /// Something is about to happen to a plot. Whoever cancels it keeps it from happening.
 pub const ASK: &str = "soulplots:ask";
 /// Plots have changed.
 pub const PLOT: &str = "soulplots:plot";
+/// Clusters have changed.
+pub const CLUSTER: &str = "soulplots:cluster";
 /// The ground of a plot is done.
 pub const GROUND: &str = "soulplots:ground";
 /// A player has come to a plot or left one.
@@ -60,6 +63,17 @@ pub fn ask(what: &str, by: Option<u128>, area: &Area, id: PlotId) -> Lines {
         .with("owners", owners)
 }
 
+/// The same about a cluster as it will be, or as it was before it goes.
+pub fn ask_cluster(what: &str, by: Option<u128>, area: &Area, cluster: &Cluster) -> Lines {
+    let lines = Lines::of("what", what)
+        .with("player", player(by))
+        .with("area", &area.name)
+        .with("world", &area.world)
+        .with("cluster", &cluster.name);
+    let ends = cluster_data(cluster).into_iter().take(ENDS);
+    ends.fold(lines, |lines, (key, value)| lines.with(key, value))
+}
+
 /// The UUID of a player; nothing for the console.
 pub fn player(player: Option<u128>) -> String {
     player.map_or_else(String::new, uuid::write)
@@ -94,6 +108,70 @@ pub fn changes(old: &View, new: &View, most: usize) -> Vec<Lines> {
     let gone = old.areas().filter(|(number, _)| is_gone(*number));
     told.extend(gone.map(|(_, area)| all(area)));
     told
+}
+
+/// What is different in the clusters, one text for each. An area that has just been read, or has
+/// gone, is told by [`changes`].
+pub fn cluster_changes(old: &View, new: &View) -> Vec<Lines> {
+    let mut told = Vec::new();
+    for (number, area) in new.areas() {
+        let Some(before) = old.area(number).filter(|old| old.is_open && area.is_open) else {
+            continue;
+        };
+        if Arc::ptr_eq(&before.clusters, &area.clusters) {
+            continue;
+        }
+        let begin = |change: &str, cluster: &Cluster| {
+            Lines::of("change", change)
+                .with("area", &area.name)
+                .with("world", &area.world)
+                .with("cluster", &cluster.name)
+        };
+        let whole = |lines: Lines, cluster: &Cluster| {
+            let data = cluster_data(cluster).into_iter();
+            data.fold(lines, |lines, (key, value)| lines.with(key, value))
+        };
+        let named = |all: &[Cluster], name: &str| all.iter().position(|one| *one.name == *name);
+        for cluster in area.clusters.iter() {
+            let was = named(&before.clusters, &cluster.name).map(|at| &before.clusters[at]);
+            match was {
+                None => told.push(whole(begin("made", cluster), cluster)),
+                Some(was) if was != cluster => {
+                    let (was, now) = (cluster_data(was), cluster_data(cluster));
+                    let differs = was.iter().zip(&now).filter(|(was, now)| was != now);
+                    let differs: Vec<_> = differs.map(|(_, (key, _))| *key).collect();
+                    let lines = begin("changed", cluster).with("differs", differs.join(" "));
+                    told.push(whole(lines, cluster));
+                }
+                Some(_) => {}
+            }
+        }
+        for cluster in before.clusters.iter() {
+            if named(&area.clusters, &cluster.name).is_none() {
+                told.push(whole(begin("removed", cluster), cluster));
+            }
+        }
+    }
+    told
+}
+
+/// How many entries of [`cluster_data`] say whose it is and where it lies.
+const ENDS: usize = 3;
+
+/// Everything others are told of a cluster, always the same keys.
+fn cluster_data(cluster: &Cluster) -> [(&'static str, String); 6] {
+    let home = cluster.home.map(|home| {
+        let [x, y, z] = home.at;
+        format!("{x},{y},{z}")
+    });
+    [
+        ("owner", uuid::write(cluster.owner)),
+        ("from", cluster.limits.min.to_string()),
+        ("to", cluster.limits.max.to_string()),
+        ("helpers", players(cluster.helpers.iter().copied())),
+        ("invited", players(cluster.invited.iter().copied())),
+        ("home", home.unwrap_or_default()),
+    ]
 }
 
 /// Everything about the plots of an area can be different.
@@ -248,7 +326,7 @@ mod tests {
 
     use super::*;
     use crate::flag::{self, Reading, Value};
-    use crate::grid::{Grid, Side};
+    use crate::grid::{Grid, Limits, Side};
     use crate::set::Plots;
     use crate::view::WorldKey;
 
@@ -370,6 +448,39 @@ mod tests {
         // Nobody hears of what only the area's rules say.
         let (_, said) = told(&old, |area| area.rules = std::sync::Arc::default());
         assert_eq!(said, [""; 0]);
+    }
+
+    #[test]
+    fn clusters_are_told_when_they_change() {
+        let changed = |old: &View, edit: &dyn Fn(&mut Area)| {
+            let mut new = old.clone();
+            let (number, _) = new.find("town").unwrap();
+            edit(new.area_mut(number).unwrap());
+            let told = cluster_changes(old, &new);
+            (new, told)
+        };
+        let limits = Limits::between(PlotId::new(0, 0), PlotId::new(3, 2));
+        let (made, told) = changed(&town(), &|area| {
+            area.add_cluster(Cluster::new("market", 1, limits)).unwrap();
+        });
+        let one = "00000000-0000-0000-0000-000000000001";
+        let rest = format!("owner={one}\nfrom=0;0\nto=3;2\nhelpers=\n");
+        assert_eq!(
+            told[0].as_str(),
+            format!("change=made\narea=town\nworld=world\ncluster=market\n{rest}invited=\nhome=\n")
+        );
+        let (invited, told) = changed(&made, &|area| {
+            let mut cluster = area.cluster("market").unwrap().clone();
+            cluster.invite(1).unwrap();
+            cluster.invite(2).unwrap();
+            assert!(area.set_cluster(&cluster));
+        });
+        assert_eq!(told.len(), 1);
+        let text = told[0].as_str();
+        assert!(text.contains("change=changed\n") && text.contains("differs=invited\n"));
+        let (_, told) = changed(&invited, &|area| area.remove_cluster("market"));
+        assert!(told[0].as_str().starts_with("change=removed\n"));
+        assert_eq!(changed(&invited, &|_| ()).1, []);
     }
 
     #[test]

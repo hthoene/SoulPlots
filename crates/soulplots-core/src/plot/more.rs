@@ -146,7 +146,8 @@ impl More {
     }
 }
 
-pub(super) fn check_name(name: &str) -> Result<(), NameError> {
+/// Whether a plot or a cluster can be called so.
+pub(crate) fn check_name(name: &str) -> Result<(), NameError> {
     if !(1..=MAX_NAME).contains(&name.chars().count()) {
         Err(NameError::Length)
     } else if name.contains(char::is_whitespace) {

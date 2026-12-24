@@ -162,6 +162,11 @@ const OF_PLOT: &[(&str, &str, OfPlot)] = &[
         |_, here| Some(here.plot.map_or(1, |plot| plot.lots().len()).to_string()),
     ),
     (
+        "cluster",
+        "The name of the cluster it lies in",
+        |_, here| Some(here.area.cluster_of(here.id)?.name.to_string()),
+    ),
+    (
         "creationdate",
         "When it was claimed, as the section `timeformat` of the settings writes it",
         |asked, here| Some(asked.settings.timeformat.write(here.plot?.claimed_ms)),
@@ -423,9 +428,10 @@ fn name(asked: &Asked<'_>, player: u128) -> String {
 mod tests {
     use super::*;
     use crate::flag::{self, Value};
-    use crate::grid::{Grid, Side};
+    use crate::grid::{Grid, Limits, Side};
     use crate::plot::Rating;
     use crate::set::Plots;
+    use crate::view::Cluster;
 
     const KEY: WorldKey = WorldKey {
         index: 0,
@@ -496,7 +502,12 @@ mod tests {
         let mut other = Plots::new(grid);
         other.insert(Plot::new(PlotId::new(1, 1), 1, 0)).unwrap();
         let mut view = View::default();
-        view.insert(Area::new("world", "world", plots)).unwrap();
+        let mut world = Area::new("world", "world", plots);
+        let limits = Limits::between(PlotId::new(2, 1), PlotId::new(3, 3));
+        world
+            .add_cluster(Cluster::new("market", 1, limits))
+            .unwrap();
+        view.insert(world).unwrap();
         view.insert(Area::new("far:one", "far", other)).unwrap();
         view.load(KEY, "world");
         view
@@ -541,6 +552,7 @@ mod tests {
             ("rating", "7.5"),
             ("biome", "minecraft:plains"),
             ("size", "2"),
+            ("cluster", "market"),
             ("creationdate", "01/01/1970 00:00"),
             ("flag_pvp", "true"),
             ("flag_leaf_decay", "true"),
