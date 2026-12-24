@@ -32,7 +32,7 @@ worlds:
   old: {generator: {type: AUGMENTED}}
   world:
     generator: {plugin: PlotSquared, type: PARTIAL, terrain: NONE}
-    plot: {size: 16, floor: gold_block}
+    plot: {size: 16, floor: andesite}
     road: {width: 5, offset: {x: 997, z: 997}}
     areas:
       yard-1;1-6;6: {road: {offset: {x: 997, z: 997}}, flags: {pvp: true}}
@@ -41,7 +41,7 @@ worlds:
       more-2;2-3;3: {}
       odd: {}
 ";
-const COMPONENTS: &str = "presets:\n- {component: floor, pattern: '##wool', name: <red>Disco}\n";
+const COMPONENTS: &str = "presets:\n- {component: floor, pattern: 'andesite', name: <red>Disco}\n";
 const SETTINGS: &str = "\
 auto-clear:
   task1: {threshold: 1, days: 7}
@@ -198,7 +198,7 @@ fn areas_inside_of_a_world_lie_where_they_were() {
     assert!(yard.plots.at(PlotId::new(3, 3)).is_some());
     let areas = Areas::load(&own, &Settings::default().area_defaults, &[]);
     let [yard, wild] = ["world:yard", "world:wild"].map(|name| areas.get(name).unwrap());
-    assert_eq!((yard.plot.size, &*yard.plot.floor), (16, "gold_block"));
+    assert_eq!((yard.plot.size, &*yard.plot.floor), (16, "andesite"));
     assert_eq!(yard.flags["pvp"], "true");
     assert!(wild.is_wild() && wild.flags.is_empty());
     assert_eq!(wild.generator.min, PlotId::new(-3, -3));

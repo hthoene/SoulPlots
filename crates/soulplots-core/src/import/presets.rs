@@ -140,7 +140,7 @@ mod tests {
 presets:
 - component: floor
   cost: 0.0
-  pattern: '##wool'
+  pattern: 'andesite'
   name: <rainbow:2>Disco Floor</rainbow>
   icon: yellow_wool
   description:
@@ -163,7 +163,7 @@ presets:
         };
         assert_eq!(
             (disco.component, &*disco.pattern),
-            (Component::Floor, "##wool")
+            (Component::Floor, "andesite")
         );
         assert_eq!(disco.name, "<rainbow:2>Disco Floor</rainbow>");
         assert_eq!(disco.description, ["<gold>Spice up your plot floor</gold>"]);
