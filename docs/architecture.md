@@ -33,6 +33,7 @@ Basis: the [behaviour specification](specification.md) ("the specification") wit
 13. Open assumptions
 14. Risks
 15. Each plot a world of its own (PL27)
+16. The interface for other plugins (PL25)
 
 ---
 
@@ -760,7 +761,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL22** `condense`, limits per chunk, analysis of plots, `download world`, import of backups and templates, *done*; `uuidconvert` is left out | M3; each on its own |
 | **PL23** `trim`, `auto-trim` | gaps 5 and 6 |
 | **PL24** Augmented worlds, terrain `road` and `ore` | Vanilla's ground apart from the world, gap 7 |
-| **PL25** Service and flags for other plugins | the first plugin that asks |
+| **PL25** Functions and flags for other plugins: plan in section 16, packages SP1 to SP6 | the next beta of Soulshale, and SoulKit's part |
 | **PL26** WASM package | gap 8 |
 | **PL27** Each plot a world of its own: plan in section 15, packages OW1 to OW8 | the decision to build it; gap 15 before a release |
 
@@ -1222,3 +1223,100 @@ flowchart LR
 | Memory of an unloaded world is given back | OW1, T20 |
 | SoulGuard has read the files of a world before the player arrives | OW3 |
 | Undo works in a world that was loaded again | OW7 |
+
+---
+
+## 16. The interface for other plugins (PL25)
+
+*State: 2026-12-24, a plan. Nothing of it is built.* Names, versions, encoding, refusals, orders, extensions, crates and settings are the same for all plugins of this project: [SoulKit, section 13](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md#13-interfaces-for-other-plugins). Here is what SoulPlots offers with them.
+
+### 16.1 What plugins use of the original
+
+From PlotSquared's public documentation ([API](https://intellectualsites.gitbook.io/plotsquared/api/api-documentation), [flags](https://intellectualsites.gitbook.io/plotsquared/api/flag-api), [reference of the interface](https://intellectualsites.github.io/plotsquared-javadocs/core/com/plotsquared/core/PlotAPI.html)) and the plugins section 22.4 of the specification names (HoloPlots, Plot2Dynmap, PlotHider). How often each is used is our estimate **[A]**.
+
+| Use | How often | With SoulPlots |
+|---|---|---|
+| Which plot is here, who owns it, who belongs to it: shops, pets, holograms | very | `plots.at`, `plot.get`; may somebody build: `services::may` |
+| Enter and leave, claim, delete, merge, flags: hear it or stop it | very | there: the events `soulplots:*` |
+| All plots, all of a player: maps, menus | often | `plots.list` |
+| Add, trust, deny, remove people; owner | often | `plot.change` |
+| Read and set flags | often | `flags.at`, `plot.change` |
+| Flags of their own, also hidden ones as a place for data | sometimes | extension (16.4) |
+| Claim for a player, `/plot auto` from a menu | sometimes | `plot.claim` |
+| Clear, delete, merge, paste a schematic | sometimes | `plot.work` |
+| Teleport to a plot | sometimes | `/plot visit` through the server; a function later |
+| Own kinds of areas and generators | rare | no: an area is a section in `worlds.toml` |
+| Block queue, chunk manager, schematic handler | rare, for work on blocks | SoulEdit's interface |
+
+### 16.2 Functions
+
+API `soulplots`, version 1.0. A plot is named by `area` and `plot` (`3;-2`); any part of a merged plot stands for the whole.
+
+| Function | Request | Answer |
+|---|---|---|
+| `plots.at` (open) | `world`, `at` or `places`: up to 1,000 | `area`, `plot`, `on` (`plot`, `road`), `owned`; nothing outside of areas |
+| `flags.at` (open) | `flags`, and `world`, `at`, or `area`, `plot` | the value of each flag for this plot as text, the default of the area included |
+| `areas.list` | | names, worlds, kind, sizes, heights |
+| `plot.get` | `area`, `plot` | everything the event `soulplots:plot` has, as fields, and the box of each part |
+| `plots.list` | `area`, `owner`, `member`, `after`, `count`, `only` | a page of plots |
+| `player.limit` | `player`, `area` | how many plots the player has and may have; `offline` if unknown |
+| **`plot.change`** | `area`, `plot`; `flags` (text or `null`), `trust`, `add`, `deny`, `remove`, `alias`, `home`, `owner` | what has changed, or a refusal |
+| **`plot.claim`** | `player`; `area` and `plot`, or `auto` with `size`; `free` | `plot`; or `exists`, `limit`, `no-money`, `refused-by-plugin` |
+| **`plot.work`** (order) | `id`, `area`, `plot`, `work` | `taken` |
+| `work.get` | `id` | `state`: `waiting`, `running`, `ended`, `failing` with the time of the next try |
+
+**Works:** `clear`, `delete`, `merge` (`way`), `unlink`, `copy`, `move`, `swap` (`to`), `paste` (`schematic`), `set` (`component`, `blocks`), `biome`. They are exactly those of section 7, with their locks, backups and repetition after a crash.
+
+- **A claim follows the rules of `/plot claim`:** limit, price, one plot after the other. `free = true` leaves limit and price away.
+- **Money:** `plot.claim` pays through the same ledger as the command (7.6). After `Unclear` the caller asks `plot.get` who owns the plot. No function pays anything back.
+- **Everything goes the one way changes go already:** first `soulplots:ask`, which other plugins can refuse, then the change, then `soulplots:plot`. Both get a key `by` with the id of the calling plugin, and `player` stays empty unless the call names one. The calling plugin itself does not hear the question it has caused.
+- **The end of an order** is the event `soulplots:done` with `id`, `plugin`, `end`. `soulplots:ground` stays what it is, the news of every work for everybody.
+- **The id of an order is written down with the work,** so that `work.get` still knows it after a crash. A work that cannot write its files goes on trying (7.2); it is `failing`, not ended.
+- **A plot in work** answers changes of its data as for a command.
+
+**Later, each as an addition:** clusters, comments, ratings, teleporting, making areas, limits that a plugin decides instead of permissions.
+
+### 16.3 What is not offered
+
+- **No blocks.** Whoever wants to build on plots gives the edit to SoulEdit with `player`; the plots protect themselves.
+- **No generators.** What the ground of an area is stands in one place, from which clearing and unlinking make it again (6). A foreign generator would have to answer for every block for ever.
+- **No answers of the protection by plugins.** `soulplots:ask` refuses, permissions and flags permit.
+
+### 16.4 Flags of other plugins
+
+An extension `my-shop:soulplots`, version 1.0, with `describe`: `flags`, each with `name`, `kind`, `default`, `category`, `help`, `hidden`. Kinds in the first version: `switch`, `whole`, `decimal`, `text`, `words`, `blocks`.
+
+- **They are flags like ours:** `/plot flag`, suggestions, `/plot info`, placeholders, defaults of an area in `worlds.toml`, permissions `soulplots.set.flag.<flag>`.
+- **`hidden`** flags are for data that a plugin keeps with a plot. They appear nowhere, no command sets them, and they go with the plot when it is deleted. At most 32 KiB for a plot.
+- **Two plots become one:** as with ours; lists are joined, otherwise the value of the plot that takes in the other one stays.
+- **Unknown again,** because the plugin is gone: the value stays in the file and comes back with the plugin.
+- **They lie behind the pointer `More`** (3.1), away from what a decision reads, so they cost nothing there.
+
+### 16.5 The way through the code
+
+| Part | Holds |
+|---|---|
+| `crates/soulplots-api` (new) | requests, answers, `Plot`, `Flag<T>`, `Work`, the events, `SoulPlots::extend` |
+| `soulplots-commands/src/foreign/` (new) | without a server: what a call may do, through the same functions as the commands |
+| `soulplots-core/src/flag/foreign.rs` (new) | the table of foreign flags; values in `More` |
+| `soulplots-core/src/work/record.rs` | the id of the order in the line of a work |
+| `soulplots/src/foreign/` (new) | functions, orders, extension, settings `[api]` |
+
+### 16.6 Work packages
+
+| Package | Holds | Needs |
+|---|---|---|
+| **SP1** Foreign flags | table, values, files, hidden ones, merging | nothing, works on beta.38 |
+| **SP2** Changes without a sender | claiming, changing and works for a plugin instead of a player; the id in the line | nothing, works on beta.38 |
+| **SP3** Reading and changing | the crate, all of 16.2 but `plot.work` | AP3 of SoulKit, SP2 |
+| **SP4** Works | `plot.work`, `work.get`, `soulplots:done` | SP3 |
+| **SP5** Extension | `describe` | SP1, SP3 |
+| **SP6** Events | `crossed` as soon as somebody listens (`plot-crossing-events` gets `auto`), `events.publish`, key `by` | the next beta only |
+
+**Test cases**
+
+- **SP1:** a value before, with and after its plugin; merging and unlinking; 32 KiB and one byte more; deleting a plot leaves nothing; memory of a plot without such flags stays at 249 bytes.
+- **SP2:** two claims for one plot at the same moment; limit and price with and without `free`; refused by `soulplots:ask`: no money moved; the server is stopped between payment and claim.
+- **SP3:** each part of a merged plot answers the same; roads, crossings, outside; 100,000 plots in pages while others are claimed; a handler of `soulplots:ask` that asks `plot.get`.
+- **SP4:** each work once with a crash in the middle: the order ends once, no item doubled or lost; the same id again after the restart; a plot already in work.
+- **SP5, SP6:** as SG4 and SG5 of SoulGuard's plan.
