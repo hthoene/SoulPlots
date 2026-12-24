@@ -1,6 +1,7 @@
 //! `docs/reference.md`: written from the descriptions of everything, and compared with them.
 
 use soulkit::testing::Reference;
+use soulplots_core::decide::Pass;
 use soulplots_core::flag::{Concerns, Flag, Kind};
 use soulplots_core::settings::{GroundSettings, Settings};
 
@@ -23,6 +24,10 @@ As shipped nobody has any of them by themselves. \"operators\" holds only with
 
 /// Permissions no command asks for: they get past a refusal.
 const EXTRA: &[(&str, &str)] = &[
+    (
+        "soulplots.admin",
+        "All permissions that begin with soulplots.admin",
+    ),
     ("soulplots.admin.build.road", "Building on roads"),
     (
         "soulplots.admin.build.unowned",
@@ -100,6 +105,16 @@ const EXTRA: &[(&str, &str)] = &[
 const FLAGS: &str = "\
 What holds on a plot besides who belongs to it. `true` or `false` is what holds where neither the
 plot nor its area says anything.";
+
+#[test]
+fn whatever_gets_past_a_refusal_is_listed() {
+    for pass in Pass::all() {
+        assert!(
+            EXTRA.iter().any(|(node, _)| *node == pass.node()),
+            "{pass:?}"
+        );
+    }
+}
 
 const SETTINGS: &str = "They are in `plugins/soulplots/config.toml`.";
 

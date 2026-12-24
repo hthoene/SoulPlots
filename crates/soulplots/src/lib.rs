@@ -2,8 +2,14 @@
 
 #![deny(unsafe_code)]
 
+mod areas;
 mod generator;
+mod needs;
 mod nodes;
 mod plugin;
+mod protects;
+mod rights;
+mod said;
+mod trial;
 
 soulkit_server::sdk::export_plugin!(concurrent plugin::SoulPlots);

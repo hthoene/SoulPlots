@@ -650,7 +650,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL4** Blank ground and generator, *done (13.3)* | `blank`, `generator`; a plot world from the settings of `worlds.toml`; without schematics | PL1; PL2 helps |
 | **PL5** Storage and settings | `store`, `settings` with server, area defaults and areas (8.3), prefix and colours, daily copies, closed areas, `reload` | types of PL3, K3 |
 | **PL6** Commands 1 | `access`; `claim`, `auto`, `info`, `list`, `visit`, `home`, `middle`, `trust`, `add`, `deny`, `remove`, `kick`, `leave`, `flag` | types of PL3, K3 |
-| **PL7** Connection to the protection | `protects`, `needs`, bypass, texts of refusals; breaking, placing and using as proof | PL3, P1 |
+| **PL7** Connection to the protection, *done (13.4)* | `protects`, `needs`, bypass, texts of refusals; breaking, placing and using as proof | PL3, P1 |
 
 **M1:** a new plot world, `/plot auto`, a stranger can neither build nor open anything, a friend can, a restart keeps everything. T1, T3, T4, T6, T12 and T13 measured.
 
@@ -837,7 +837,7 @@ A throwaway plugin on Soulshale beta.38, 2026-12-24, on the shared machine with 
 | **T13** 100,000 plots with three members and three flags each | 25 MB | 24.9 MB, 249 bytes each |
 | **T13** build the tables for them, without reading the file | 1 s with the file | 0.27 s |
 
-T4 begins here with reading the state; what the server's handler adds is measured with PL7, claiming and reading the file with PL5 and PL6. The values are averages; the longest single question was not measured.
+T4 begins here with reading the state; what the server's handler adds is in 13.4, claiming and reading the file with PL5 and PL6. The values are averages; the longest single question was not measured.
 
 ### 13.3 Speed of the generator (PL4)
 
@@ -851,6 +851,21 @@ The plugin's release build on Soulshale beta.38, 2026-12-24, on the shared machi
 | Ours, plains, `plot.filling = "stone:70,andesite:30"` | 1.5 to 1.9 ms | 0.69 to 0.96, on average 0.78 |
 
 The trial (13.1) had plains, which the server puts everywhere by itself, so it did not see what other biomes cost (gap 11).
+
+### 13.4 What the handlers on a server cost (PL7)
+
+The plugin's release build on Soulshale beta.38, 2026-12-24, on the shared machine. Instructions are counted with callgrind and include what the server does for the handler; they do not depend on the load. Times are of the whole handler, with a load of 119, so they are upper bounds.
+
+| Event | Instructions | Median time |
+|---|---|---|
+| A piston moves a block | 1,600 | 0.15 µs |
+| Water flows | 1,200 | 0.27 µs |
+| A being is about to spawn | 1,000 | 0.16 µs |
+| A hopper hands on an item | 3,700, of which 1,450 to read two block states | 0.40 µs |
+| A player breaks or places a block, without the message of a refusal | 2,000 | 0.14 µs to break, 1.8 µs to place |
+| Send the message of a refusal, at most once in 5 s for the same text | 64,000 | about 10 µs |
+
+T4 (0.3 µs on average) holds in the median for pistons, water, spawning and breaking. **Hoppers miss it**: 3,700 instructions do not fit into 0.3 µs; they stay below 1 µs in the median. Placing took far longer than breaking, though both run the same code; why is open, and so is the average on a quiet machine: with this load the averages were 0.2 to 0.7 µs for pistons, water, spawning, breaking and hoppers, 2.5 µs for placing.
 
 ---
 

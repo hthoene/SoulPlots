@@ -26,6 +26,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 
 | Permission | Default | Allows |
 |---|---|---|
+| `soulplots.admin` | operators | All permissions that begin with soulplots.admin |
 | `soulplots.admin.build.heightlimit` | operators | Building above and below the heights of the area |
 | `soulplots.admin.build.other` | operators | Building on other people's plots |
 | `soulplots.admin.build.road` | operators | Building on roads |
@@ -168,6 +169,12 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 | Setting | Default | What it does |
 |---|---|---|
 | `familiar-names` | `true` | Whether /plot also answers to the other names players know from elsewhere: /plots, /p, /plotsquared, /p2, /ps, /2 and /plotme. A name another plugin has already taken stays with it. Takes effect after a restart. |
+
+### `[messages]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `repeat-after-ms` | `5000` | After how many thousandths of a second a player who is refused something reads the same text again at the earliest. Another text comes at once. 0: every time. Takes effect after a restart. |
 
 ### `[colors]`
 

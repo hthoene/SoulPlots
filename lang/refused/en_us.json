@@ -1,0 +1,16 @@
+{
+  "soulplots.refused.area": "The rules of this area do not allow that.",
+  "soulplots.refused.bedrock": "The lowest layer stays as it is.",
+  "soulplots.refused.closed": "The plots here cannot be read right now, so nobody can change anything. Please tell an admin.",
+  "soulplots.refused.crosses": "That would reach beyond the edge of the plot.",
+  "soulplots.refused.denied": "You are denied on this plot.",
+  "soulplots.refused.done": "This plot is done, so nobody builds on it any more.",
+  "soulplots.refused.flag": "The flag %s does not allow that here.",
+  "soulplots.refused.height": "Plots cannot be built on at this height.",
+  "soulplots.refused.other": "This is somebody else's plot.",
+  "soulplots.refused.owner-away": "You are added to this plot and can use it only while an owner is online.",
+  "soulplots.refused.permission": "You would need the permission %s.",
+  "soulplots.refused.road": "This is a road.",
+  "soulplots.refused.unowned": "This plot has no owner yet.",
+  "soulplots.refused.working": "Work is still running on this plot. Please wait until it is done."
+}
