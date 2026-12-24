@@ -139,6 +139,21 @@ def sprint(server, ticks):
     server.ask(f"tick sprint {ticks}", "Sprint completed", 600)
 
 
+def tick_length(server):
+    """Of the last 100 ticks."""
+    return server.ask("tick query", "[Pp]ercentiles", 60).split(": ", 1)[1]
+
+
+def tick_threads(server):
+    """How many seconds the threads that tick have run so far, and waited for a core while others had it."""
+    found = [0, 0]
+    for task in pathlib.Path(f"/proc/{server.process.pid}/task").iterdir():
+        if (task / "comm").read_text().startswith(("Server thread", "World ")):
+            for place, ns in enumerate((task / "schedstat").read_text().split()[:2]):
+                found[place] += int(ns) / 1e9
+    return found
+
+
 def load(server, world, chunks=CHUNKS):
     """Keeps so many chunks to each side of the middle loaded."""
     half = chunks // 2
@@ -412,13 +427,15 @@ def single(new_server, player):
         ("laying it again", "clear", "The plot is cleared"),
     ):
         # Until the light is there, or the claim is over.
-        time.sleep(5)
-        before = server.memory_mb("VmRSS")
+        time.sleep(6)
+        # The same server with nothing to do: how long its ticks are on this machine now.
+        say(f"before {what}: {tick_length(server)}")
+        before, so_far = server.memory_mb("VmRSS"), tick_threads(server)
         server.reset_peak()
         took = at.types(olga, line, wanted, seconds=600)
-        ticks = server.ask("tick query", "[Pp]ercentiles", 60).split(": ", 1)[1]
+        ran, waited = (now - old for now, old in zip(tick_threads(server), so_far))
         size = sum(file.stat().st_size for file in server.folder.glob("plugins/**/originals/*")) / 1024
-        say(f"{what}: {took:.1f} s, {ticks}; the server {before} MiB before, at most {server.memory_mb('VmHWM')} MiB; {size:.0f} KiB on the disk")
+        say(f"{what}: {took:.1f} s, {tick_length(server)}; the threads that tick ran {ran:.1f} s and waited {waited:.1f} s for a core; the server {before} MiB before, at most {server.memory_mb('VmHWM')} MiB; {size:.0f} KiB on the disk")
         if line != "clear":
             at.go(olga, 0, -60, 0, "overworld")
             at.types(olga, "claim", "is yours now")
