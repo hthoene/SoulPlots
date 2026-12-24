@@ -852,7 +852,8 @@ impl Areas {
     /// The keys of an area with a wrong value, wherever it comes from; an empty one if it is the
     /// whole file.
     fn wrong_keys(&self, name: &str) -> Vec<&str> {
-        let own = self.problems.iter().filter_map(|problem| {
+        let wrong = self.problems.iter().filter(|problem| !problem.is_notice());
+        let own = wrong.filter_map(|problem| {
             let Some(rest) = problem.key.strip_prefix(AREAS) else {
                 return problem.key.is_empty().then_some("");
             };

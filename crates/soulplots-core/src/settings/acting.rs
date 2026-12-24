@@ -54,6 +54,9 @@ settings! {
         /// plots.
         external_placeholders: bool = true => Switch,
     }
+    gone {
+        "plot-crossing-events" => "Players are followed for other plugins whenever one listens.",
+    }
 }
 
 settings! {

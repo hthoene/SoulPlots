@@ -1324,7 +1324,7 @@ An extension `my-shop:soulplots`, version 1.0, with `describe`: `flags`, each wi
 | **SP3** Reading and changing | the crate, all of 16.2 but `plot.work` | AP3 of SoulKit, SP2 |
 | **SP4** Works | `plot.work`, `work.get`, `soulplots:done` | SP3 |
 | **SP5** Extension | `describe` | SP1, SP3 |
-| **SP6** Events | `crossed` as soon as somebody listens (`plot-crossing-events` gets `auto`), `events.publish`, key `by` | the next beta only |
+| **SP6** Events | `crossed` as soon as somebody listens (done; `plot-crossing-events` is gone, and a file that still has it gets a note), `events.publish`, key `by` | the next beta only |
 
 **Test cases**
 

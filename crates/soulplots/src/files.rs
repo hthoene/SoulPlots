@@ -408,13 +408,15 @@ impl Files {
         let (presets, wrong) = Presets::load(&shared.folder);
         problems.extend(wrong);
         problems.extend(self.plan(&settings, &new).1);
-        if !problems.is_empty() {
+        if !problems.iter().all(Problem::is_notice) {
             return Renewed {
                 problems,
                 ..Renewed::default()
             };
         }
-        let mut waiting = settings.waiting_for_restart(&self.settings());
+        // What is gone from the settings, which holds nothing up.
+        let mut waiting = problems;
+        waiting.extend(settings.waiting_for_restart(&self.settings()));
         let (areas, more) = self.areas().renewed(new);
         waiting.extend(more);
         let (plan, _) = self.plan(&settings, &areas);
