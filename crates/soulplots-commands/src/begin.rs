@@ -113,6 +113,7 @@ pub fn asked(caller: Asker<'_>) -> Asked {
 /// Why a work cannot begin, for the player.
 pub fn refused(why: &WorkError, view: &View, spot: Spot) -> Message {
     match (why, view.area(spot.area)) {
+        (WorkError::Wild, _) => Message::new("access.wild"),
         (WorkError::Closed, _) => Message::new("access.closed"),
         (WorkError::Busy(work), _) => access::busy(view, *work, spot.id),
         (WorkError::Change(why), Some(area)) => access::refused(why, area),

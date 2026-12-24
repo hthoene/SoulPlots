@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::Component;
-use crate::grid::{Joins, Plan, PlotId};
+use crate::grid::{Grid, Joins, Plan, PlotId};
 use crate::view::{View, WorkNo};
 
 /// What a work does. Roads, walls and signs around its plots follow by themselves.
@@ -35,6 +35,8 @@ pub enum Order {
     },
     /// Changes the biome to the one with this name.
     Biome(Box<str>),
+    /// Makes the ground of the whole area, roads and unowned plots included.
+    Ground,
     /// Copies the ground to the goal.
     Copy {
         /// New ids of beings are made of it, the same ones each time.
@@ -96,6 +98,7 @@ impl Order {
             Self::Load { .. } => "load",
             Self::Paste { .. } => "paste",
             Self::Roads { .. } => "roads",
+            Self::Ground => "ground",
         }
     }
 }
@@ -244,6 +247,18 @@ impl Work {
         [&self.at].into_iter().chain(&self.goal)
     }
 
+    /// The parts of the world it changes at one of its places, in the grid of the area there.
+    pub fn plans(&self, place: &Place, grid: &Grid) -> Vec<Plan> {
+        match self.order {
+            Order::Ground => grid.extent().into_iter().collect(),
+            Order::Roads { part, .. } => vec![part],
+            _ => {
+                let ids = place.lots.iter().map(|lot| lot.0);
+                ids.map(|id| grid.whole_cell(id)).collect()
+            }
+        }
+    }
+
     fn places_mut(&mut self) -> impl Iterator<Item = &mut Place> {
         [&mut self.at].into_iter().chain(&mut self.goal)
     }
@@ -364,6 +379,9 @@ impl View {
         for place in work.places().filter(|_| work.order.locks()) {
             let area = self.find(&place.area).map(|(area, _)| area);
             if let Some(area) = area.and_then(|area| self.area_mut(area)) {
+                if work.order == Order::Ground {
+                    has_all &= area.locks.lock_all(number).is_ok();
+                }
                 for &(id, _) in &place.lots {
                     has_all &= area.locks.lock([id], number).is_ok();
                 }
@@ -382,8 +400,16 @@ impl View {
 
     /// The ground becomes a backup before this work changes it, if something could be lost.
     pub fn keep_backup(&mut self, number: WorkNo) {
+        let area = self.works.get(number).map(|work| &work.at.area);
+        let area = area.and_then(|area| self.find(area));
+        let is_wild = area.is_some_and(|(_, area)| area.is_wild());
         self.edit_work(number, |work| {
-            if work.order.destroys() || work.order == Order::Save {
+            let destroys = match work.order {
+                Order::Set { .. } => true,
+                // On the world's own ground these change nothing.
+                _ => work.order.destroys() && !is_wild,
+            };
+            if destroys || work.order == Order::Save {
                 (work.has_backup, work.is_prepared) = (true, false);
             }
         });
@@ -421,7 +447,7 @@ impl View {
     ) {
         let is_here = |view: &Self, place: &Place| {
             let area = view.find(&place.area);
-            area.is_some_and(|(_, area)| *area.world == *world)
+            area.is_some_and(|(_, area)| area.world.eq_ignore_ascii_case(world))
         };
         let works = self.works.iter().filter(|(number, work)| {
             let mut places = work.places();

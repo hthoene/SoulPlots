@@ -2,8 +2,10 @@
 
 use std::sync::{Arc, OnceLock, Weak};
 
+use soulkit::message::Message;
 use soulkit_server::sdk::{Result, World, WorldHandle};
 use soulplots_commands::Renewed;
+use soulplots_core::settings::AreaSettings;
 use soulplots_core::store::Closed;
 use soulplots_core::view::View;
 
@@ -146,6 +148,11 @@ impl Areas {
     /// Adds an area with the default settings; see [`Files::set_up`].
     pub fn set_up(&self, name: &str) {
         self.files.set_up(&*self.handlers, name);
+    }
+
+    /// Adds an area somebody asks for; see [`Files::add`].
+    pub fn add(&self, name: &str, settings: &AreaSettings) -> std::result::Result<(), Message> {
+        self.files.add(&*self.handlers, name, settings)
     }
 
     /// The areas of this world count from now on.

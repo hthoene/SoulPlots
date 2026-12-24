@@ -11,7 +11,7 @@ use soulplots_core::flag::{Flag, Kind, MAX_ENTRIES, Reading, Value, Wrong};
 use crate::access::{self, Spot};
 use crate::{Asker, Command, SoulPlots, ask, look};
 
-soulkit::area! { Command: overview, set, add, remove, list, info }
+soulkit::area! { Command: overview, set, add, remove, list, info, music }
 
 /// For the plots of others.
 const OTHER: &str = "soulplots.set.flag.other";
@@ -71,7 +71,18 @@ fn change(
     flag: Flag,
     edit: impl FnOnce(Option<&Value>) -> Result<Option<Value>, Message>,
 ) -> Answer<SoulPlots> {
-    let right = access::manage(caller, spot, OTHER)?;
+    change_as(caller, spot, OTHER, flag, edit)
+}
+
+/// The same with another permission for the plots of others.
+fn change_as(
+    caller: Asker<'_>,
+    spot: Spot,
+    other: &'static str,
+    flag: Flag,
+    edit: impl FnOnce(Option<&Value>) -> Result<Option<Value>, Message>,
+) -> Answer<SoulPlots> {
+    let right = access::manage(caller, spot, other)?;
     let seen = caller.own();
     let area = access::area(&seen.view, spot)?;
     let (_, plot) = access::owned(area, spot.id)?;
@@ -172,6 +183,31 @@ mod tests {
             "There is no flag pvv. Did you mean pve, pvp?"
         );
         assert!(typed("/plot flag set done 5")[0].starts_with("There is no flag done."));
+    }
+
+    #[test]
+    fn music_is_chosen_from_a_menu() {
+        let town = town();
+        // Each line sees the plots as they are then.
+        let typed = |line: &str| lines(line, &town.ordinary(1).without("soulplots.set.flag"));
+        assert_eq!(
+            typed("/plot music"),
+            [
+                "Music for plot 1;1",
+                "minecraft:music_disc_cat /plot 1;1 music cat cat",
+                "minecraft:barrier /plot 1;1 music none No music",
+            ]
+        );
+        assert_eq!(
+            typed("/plot music cat"),
+            ["Flag music is music_disc_cat on plot 1;1 now."]
+        );
+        assert_eq!(typed("/plot music dog")[0], "There is no music disc dog.");
+        assert_eq!(
+            typed("/plot music none"),
+            ["Flag music does not say anything on plot 1;1 any more."]
+        );
+        assert!(typed("/plot 2;1 music cat")[0].ends_with("soulplots.admin.music.other."));
     }
 
     #[test]

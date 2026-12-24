@@ -21,6 +21,8 @@ const WAS: u8 = 2;
 const OURS: u8 = 4;
 /// It has an owner now.
 const CLAIMED: u8 = 8;
+/// It lies in the area.
+const IN: u8 = 16;
 
 /// The cells of a work and those around them.
 #[derive(Debug)]
@@ -49,6 +51,8 @@ pub(super) enum Scope {
     Walls,
     /// Nothing but signs.
     Signs,
+    /// Everything in the area.
+    Area,
 }
 
 /// A column of blocks.
@@ -68,6 +72,8 @@ pub(super) struct Column {
     pub is_claimed: bool,
     /// In a plot and next to a column outside of all plots.
     pub is_edge: bool,
+    /// In the area. Nothing is ever changed outside of it.
+    pub is_in_area: bool,
 }
 
 /// The columns of a chunk, x first.
@@ -149,7 +155,7 @@ impl Site {
         *last = Some((id, cell));
         let (is_now, was) = (cell.now.has(part), cell.was.has(part));
         let bit = |is_set: bool, bit: u8| if is_set { bit } else { 0 };
-        bit(is_now, NOW)
+        IN | bit(is_now, NOW)
             | bit(was, WAS)
             | bit(cell.is_ours && (is_now || was), OURS)
             | bit(cell.is_claimed && is_now, CLAIMED)
@@ -189,13 +195,18 @@ impl Site {
             let wanted = move |part: &Part| match scope {
                 Scope::Changed => cell.was.has(*part) != cell.now.has(*part),
                 Scope::Whole | Scope::Walls => cell.was.has(*part) || cell.now.has(*part),
-                Scope::Signs => false,
+                Scope::Signs | Scope::Area => false,
             };
             let parts: Vec<Part> = parts.iter().copied().filter(wanted).collect();
             parts
                 .into_iter()
                 .filter_map(move |part| self.grid.part(id, part))
         })
+    }
+
+    /// The blocks of the area; `None` if it has no end.
+    pub fn extent(&self) -> Option<Plan> {
+        self.grid.extent()
     }
 
     /// The chunks in the scope of the work, walls included.
@@ -231,7 +242,8 @@ impl Site {
 
     /// How many columns lie in its scope, about.
     pub fn count(&self, scope: Scope) -> u64 {
-        let plans = self.plans(scope).map(|plan| {
+        let all = self.extent().filter(|_| scope == Scope::Area);
+        let plans = self.plans(scope).chain(all).map(|plan| {
             let [x, z] = [0, 1].map(|axis| u64::from(plan.max[axis].abs_diff(plan.min[axis])) + 1);
             if scope == Scope::Walls {
                 2 * (x + z)
@@ -262,6 +274,17 @@ pub(super) fn around(chunks: &BTreeSet<[i32; 2]>, low: i32, high: i32) -> BlockB
 /// A column from the bits of itself and those around it, itself in the middle.
 fn column(around: [u8; 9]) -> Column {
     let own = around[4];
+    if own & IN == 0 {
+        return Column {
+            was: Cover::Road,
+            now: Cover::Road,
+            is_inside: false,
+            is_beside: false,
+            is_claimed: false,
+            is_edge: false,
+            is_in_area: false,
+        };
+    }
     let others = around.iter().enumerate().filter(|&(at, _)| at != 4);
     let others = others.map(|(_, bits)| *bits);
     let any = others.clone().fold(0, |all, bits| all | bits);
@@ -282,6 +305,7 @@ fn column(around: [u8; 9]) -> Column {
         is_beside: any & OURS != 0,
         is_claimed: any & CLAIMED != 0,
         is_edge: own & NOW != 0 && every & NOW == 0,
+        is_in_area: true,
     }
 }
 

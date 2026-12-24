@@ -21,6 +21,7 @@
   "soulplots.admin.debug.open": "open",
   "soulplots.admin.debug.saved": "Everything is saved.",
   "soulplots.admin.debug.trouble": "Plot %s in %s: the work on its ground has failed %s times, last because of: %s. It is tried again in %s s, or at once with /plot reload.",
+  "soulplots.admin.debug.trouble-ground": "The ground of %s: making it has failed %s times, last because of: %s. It is tried again in %s s, or at once with /plot reload.",
   "soulplots.admin.debug.trouble-roads": "Roads in %s: making some of them anew has failed %s times, last because of: %s. It is tried again in %s s, or at once with /plot reload.",
   "soulplots.admin.debug.unloaded": "its world is not loaded",
   "soulplots.admin.debug.unsaved": "Some changes are not saved yet.",

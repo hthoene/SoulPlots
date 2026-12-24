@@ -32,6 +32,7 @@ mod reference;
 mod road;
 pub mod seen;
 mod setting;
+mod setup;
 mod social;
 #[cfg(test)]
 mod testing;
@@ -42,7 +43,8 @@ use soulkit::pos::BlockPos;
 
 use arrive::Trip;
 pub use pay::{Bank, Unpaid};
-pub use seen::{Change, Edit, Renewed, Running, Saved, Seen, Server, Stand};
+pub use seen::{Change, Edit, LoadedWorld, Renewed, Running, Saved, Seen, Server, Stand};
+pub use setup::Draft;
 
 use access::Spot;
 pub use file::{Export, ExportAnswer, Exports, Found, Schematics};
@@ -107,6 +109,8 @@ pub struct Button {
     pub item: String,
     /// What it stands for.
     pub name: Message,
+    /// What stands below that.
+    pub lore: Vec<Message>,
     /// The command it types for the player.
     pub line: String,
 }
@@ -197,6 +201,7 @@ pub const COMMANDS: command::Commands<SoulPlots> = &[
     setting::COMMANDS,
     social::COMMANDS,
     road::COMMANDS,
+    setup::COMMANDS,
     cluster::COMMANDS,
     admin::COMMANDS,
 ];
@@ -252,6 +257,12 @@ mod tests {
             "delete",
             "2,2",
             "grant",
+            "setup",
+            "area",
+            "create",
+            "size=5",
+            "pos1",
+            "defaults",
             "help",
             "purge",
             "owner:Ben",

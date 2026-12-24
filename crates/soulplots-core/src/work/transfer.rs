@@ -131,6 +131,9 @@ impl View {
         asked: Asked,
     ) -> Result<WorkNo, WorkError> {
         self.check_alike(from.0, to.0)?;
+        if self.open(from.0)?.is_wild() {
+            return Err(WorkError::Wild);
+        }
         let source = self.source(from)?;
         if source.plot.is_merged() {
             return Err(WorkError::Merged);

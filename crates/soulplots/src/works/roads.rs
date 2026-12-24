@@ -33,8 +33,7 @@ pub fn meet(view: &View, plots: &Work, roads: &Work) -> bool {
             let grid = area.plots.grid();
             // The walls and roads around it change with it.
             let more = grid.road().saturating_add(1);
-            place.lots.iter().any(|&(id, _)| {
-                let cell = grid.whole_cell(id);
+            plots.plans(place, grid).iter().any(|cell| {
                 (0..2).all(|axis| {
                     cell.min[axis].saturating_sub(more) <= part.max[axis]
                         && cell.max[axis].saturating_add(more) >= part.min[axis]

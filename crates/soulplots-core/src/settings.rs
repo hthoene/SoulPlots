@@ -3,6 +3,7 @@
 
 mod acting;
 mod expiry;
+mod presets;
 mod social;
 mod time;
 mod visit;
@@ -22,13 +23,15 @@ use crate::backup::Limits;
 use crate::blank::Base;
 pub use acting::{EnabledComponents, PaperComponents, Redstone};
 pub use expiry::Expiry;
+pub use presets::{Preset, Presets};
 pub use social::{AreaEconomy, AreaPrices, Claim, Comments, Done, Ratings};
 pub use time::{TimeFormat, Zone};
 pub use visit::{Chat, Forcefield, Titles};
 pub use ways::{Limit, Teleport};
 pub use worlds::{
-    AreaChat, AreaSettings, Areas, ClaimSettings, Common, Events, FlagText, HomeSettings,
-    PlotGround, RoadGround, SpawnEvents, StrictSettings, WallGround, WorldGround,
+    AreaChat, AreaKind, AreaSettings, Areas, ClaimSettings, Common, Events, FlagText, Generation,
+    HomeSettings, Names, PlotGround, RoadGround, RoadOffset, SpawnEvents, StrictSettings, TERRAIN,
+    WallGround, WorldGround,
 };
 
 /// The name of the file.

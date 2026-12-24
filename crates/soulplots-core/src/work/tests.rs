@@ -25,16 +25,16 @@ use soulkit::testing::Rng;
 use super::*;
 use crate::blank::{Base, Blank, tables};
 use crate::flag::{self, Reading, Value};
-use crate::grid::{Grid, PlotId, Side};
+use crate::grid::{Grid, Limits, Plan, PlotId, Side};
 use crate::plot::Plot;
 use crate::set::Plots;
 use crate::settings::AreaSettings;
-use crate::view::{Area, AreaNo, View, WorkNo};
+use crate::view::{Area, AreaNo, Rules, Terrain, View, WorkNo};
 
 /// Heights of the world in sections, and of its floor.
 const SECTIONS: std::ops::RangeInclusive<i32> = 0..=1;
 const FLOOR: i32 = 10;
-/// The ids that are used, on each axis from 0.
+/// The ids that are looked at, on each axis from 0.
 const IDS: i32 = 3;
 
 struct Ground {
@@ -46,6 +46,8 @@ struct Ground {
     area: AreaNo,
     /// What players have placed.
     built: HashMap<BlockPos, StateId>,
+    /// The ids that are used, on each axis from 0.
+    ids: i32,
     /// Where ground is written down.
     folder: PathBuf,
     /// What is put on plots.
@@ -105,12 +107,38 @@ impl Ground {
             view,
             area,
             built: HashMap::new(),
+            ids: IDS,
             schematic: None,
             folder: {
                 static COUNT: AtomicU32 = AtomicU32::new(0);
                 let number = (std::process::id(), COUNT.fetch_add(1, Relaxed));
                 std::env::temp_dir().join(format!("soulplots-work-{}-{}", number.0, number.1))
             },
+        }
+    }
+
+    /// The first ids of it as an area in a world that is andesite everywhere.
+    fn partial(size: u32, road: u32) -> Self {
+        let mut ground = Self::new(size, road);
+        let around = ground.state("andesite");
+        ground.each_of(|world, at| world.set_state(at, around));
+        ground.ids = IDS - 1;
+        let limits = Limits {
+            min: id(0, 0),
+            max: id(IDS - 2, IDS - 2),
+        };
+        let grid = Grid::new(size, road, Some(limits)).unwrap();
+        ground.view.remove(ground.area);
+        let area = Area::new("w:a", "w", Plots::new(grid));
+        ground.area = ground.view.insert(area).unwrap();
+        ground
+    }
+
+    fn each_of(&mut self, mut change: impl FnMut(&mut SimWorld, BlockPos)) {
+        let mut all = Vec::new();
+        self.each(|at| all.push(at));
+        for at in all {
+            change(&mut self.world, at);
         }
     }
 
@@ -236,7 +264,10 @@ impl Ground {
         }
         let bounds = job.blocks.bounds();
         let before = self.world.clone();
-        let mut chunks = job.blocks.chunks().unwrap();
+        let [low, high] = [bounds.min(), bounds.max()].map(|at| at.section().chunk());
+        let all = (low.x..=high.x).flat_map(|x| (low.z..=high.z).map(move |z| (x, z)));
+        let all = all.map(|(x, z)| ChunkPos::new(x, z));
+        let mut chunks = job.blocks.chunks().unwrap_or_else(|| all.collect());
         let count = chunks.len();
         for _ in 0..count.min(most) {
             let chunk =
@@ -328,7 +359,9 @@ impl Ground {
                 FLOOR => surface,
                 _ => air,
             };
-            let expected = if is_ground(at.x, at.z) {
+            let expected = if plots.find(at.x, at.z).is_none() {
+                self.state("andesite")
+            } else if is_ground(at.x, at.z) {
                 self.built
                     .get(&at)
                     .copied()
@@ -379,6 +412,109 @@ fn works_leave_the_ground_the_plots_ask_for() {
     });
 }
 
+#[test]
+fn an_area_in_a_world_changes_nothing_around_it() {
+    let mut random = Rng::new(7);
+    for road in [0, 1, 2, 3, 7] {
+        let mut ground = Ground::partial(5, road);
+        let make = |ground: &mut Ground, random: &mut Rng| {
+            let work = ground.view.make_ground(ground.area, None).unwrap();
+            let locks = &ground.view.area(ground.area).unwrap().locks;
+            assert_eq!(locks.by(id(1, 1)), Some(work));
+            ground.forget(|_, _| true);
+            ground.finish(work, random);
+        };
+        make(&mut ground, &mut random);
+        for _ in 0..12 {
+            step(&mut ground, &mut random);
+        }
+        // Owners and joined plots stay, what is built goes.
+        make(&mut ground, &mut random);
+        // All roads anew, in a part that is far larger than the area.
+        let part = Plan {
+            min: [-512; 2],
+            max: [511; 2],
+        };
+        let is_road = |at: &BlockPos| {
+            let found = ground.plots().find(at.x, at.z);
+            found.is_some_and(|(_, place)| !matches!(place, crate::set::Place::Plot(_)))
+        };
+        let mut all = Vec::new();
+        ground.each(|at| all.push(at));
+        let old = all
+            .into_iter()
+            .find(|at| at.y == FLOOR + 2 && is_road(at) && road > 0);
+        if let Some(at) = old {
+            let block = ground.state("andesite");
+            ground.world.set_state(at, block);
+        }
+        let area = ground.area;
+        assert_eq!(ground.view.make_roads(area, &[part], 5, None), Ok(1));
+        let (work, _) = ground.view.works().iter().last().unwrap();
+        ground.finish(work, &mut random);
+    }
+}
+
+#[test]
+fn ground_of_the_world_stays_as_it_is() {
+    let mut random = Rng::new(3);
+    let mut ground = Ground::partial(5, 7);
+    let area = ground.area;
+    let rules = Rules {
+        terrain: Terrain::All,
+        ..Rules::default()
+    };
+    ground.view.area_mut(area).unwrap().rules = rules.into();
+    let before = ground.content();
+    let ids = [id(0, 0), id(1, 0)];
+    for id in ids {
+        let plots = &mut ground.view.area_mut(area).unwrap().plots;
+        plots.insert(Plot::new(id, 7, 0)).unwrap();
+    }
+    let plot = ground.plots().at(ids[0]).unwrap();
+    assert_eq!(ground.view.make_ground(area, None), Err(WorkError::Wild));
+    let clear = ground.view.clone().clear(area, plot, None);
+    assert_eq!(clear, Err(WorkError::Wild));
+    let works = [
+        ground.view.frame(area, &ids, None),
+        ground.view.merge(area, &[(ids[0], Side::East)], true, None),
+    ];
+    for work in works {
+        assert!(ground.go(work.unwrap(), usize::MAX, &mut random));
+        ground.view.end_work(work.unwrap());
+    }
+    let plot = ground.plots().at(ids[0]).unwrap();
+    let work = ground.view.delete(area, plot, None).unwrap();
+    assert!(ground.go(work, usize::MAX, &mut random));
+    assert_eq!(ground.content(), before);
+    ground.view.end_work(work);
+
+    let plots = &mut ground.view.area_mut(area).unwrap().plots;
+    let plot = plots.insert(Plot::new(ids[1], 7, 0)).unwrap();
+    let goes = ground.view.move_plot((area, plot), (area, ids[0]), ASKED);
+    assert_eq!(goes, Err(WorkError::Wild));
+    assert_eq!(
+        ground.view.make_roads(area, &[], 0, None),
+        Err(WorkError::Wild)
+    );
+    let [to, from] = ids.map(|id| ground.blank.grid().plot(id));
+    let block = |plan: Plan| BlockPos::new(plan.min[0] + 1, FLOOR + 3, plan.min[1] + 2);
+    let stone = ground.state("stone");
+    ground.world.set_state(block(from), stone);
+    let mut wanted = ground.content();
+    let work = ground.view.copy_plot((area, plot), (area, ids[0]), ASKED);
+    assert!(ground.go(work.unwrap(), usize::MAX, &mut random));
+    for (at, state, ..) in &mut wanted {
+        if *at == block(to) {
+            *state = stone;
+        }
+    }
+    assert!(
+        ground.content() == wanted,
+        "only the plot looks like the other"
+    );
+}
+
 fn step(ground: &mut Ground, random: &mut Rng) {
     let area = ground.area;
     let [low, high] = edges(ground.blank.grid());
@@ -392,7 +528,8 @@ fn step(ground: &mut Ground, random: &mut Rng) {
             ground.build(at, "andesite");
         }
     }
-    let [x, z] = [0; 2].map(|_: i32| random.below(IDS.cast_unsigned()).cast_signed());
+    let ids = ground.ids.cast_unsigned();
+    let [x, z] = [0; 2].map(|_: i32| random.below(ids).cast_signed());
     let id = id(x, z);
     let Some(plot) = ground.plots().at(id) else {
         let plots = &mut ground.view.area_mut(area).unwrap().plots;

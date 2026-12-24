@@ -8,7 +8,7 @@ use souledit_core::op::{EntityOperation, Within};
 use souledit_core::world::Entity;
 use soulkit::pos::BlockBox;
 
-use super::repaint::{HEIGHTS, Repaint};
+use super::repaint::{HEIGHTS, Repaint, area_box};
 use super::site::{Columns, Scope, Site, around};
 use crate::blank::{Blank, is_from_design};
 use crate::grid::Plan;
@@ -36,7 +36,8 @@ impl Leaving {
         chunks: Option<BTreeSet<[i32; 2]>>,
         keeps_others: bool,
     ) -> Self {
-        let within = around(&site.chunks(scope), HEIGHTS[0], HEIGHTS[1]);
+        let within = area_box(&site, scope)
+            .unwrap_or_else(|| around(&site.chunks(scope), HEIGHTS[0], HEIGHTS[1]));
         let near = Plan {
             min: [within.min().x, within.min().z],
             max: [within.max().x, within.max().z],

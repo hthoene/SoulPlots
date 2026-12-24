@@ -3,7 +3,7 @@
 use std::fmt;
 use std::io;
 use std::mem;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime};
@@ -19,7 +19,7 @@ use soulplots_commands::{Renewed, Saved};
 use soulplots_core::flag::{Reading, StateTable};
 use soulplots_core::import::{self, Staged};
 use soulplots_core::profile::Profile;
-use soulplots_core::settings::{self, Areas, Settings};
+use soulplots_core::settings::{self, AreaSettings, Areas, Presets, Settings};
 use soulplots_core::store::{Checked, Closed, Plan, Planned, Store};
 use soulplots_core::view::View;
 
@@ -51,6 +51,8 @@ struct Shared {
     folder: PathBuf,
     settings: State<Settings>,
     areas: State<Areas>,
+    /// What players can choose for the parts of a plot.
+    presets: State<Presets>,
     store: Store,
     /// What follows when the changes up to now are on the disk.
     waiting: Mutex<Vec<Saved>>,
@@ -76,6 +78,8 @@ impl Files {
         let mut areas = Areas::load(&folder, &settings.area_defaults, &problems);
         problems.extend(areas.pin(&folder));
         problems.extend_from_slice(areas.problems());
+        let (presets, wrong) = Presets::load(&folder);
+        problems.extend(wrong);
         let shared = Arc::new_cyclic(|this: &std::sync::Weak<Shared>| {
             let this = this.clone();
             let report = move |problem| {
@@ -88,6 +92,7 @@ impl Files {
                 folder,
                 settings: State::new(settings),
                 areas: State::new(areas),
+                presets: State::new(presets),
                 waiting: Mutex::default(),
                 tables: OnceLock::new(),
                 texts: OnceLock::new(),
@@ -119,6 +124,16 @@ impl Files {
     /// The settings of the areas in force.
     pub fn areas(&self) -> Arc<Areas> {
         self.shared.areas.get()
+    }
+
+    /// What players can choose for the parts of a plot.
+    pub fn presets(&self) -> Arc<Presets> {
+        self.shared.presets.get()
+    }
+
+    /// The folder of the plugin.
+    pub fn home(&self) -> &Path {
+        &self.shared.folder
     }
 
     /// The plots as they are now.
@@ -312,6 +327,42 @@ impl Files {
         shared.log(&problems);
     }
 
+    /// Adds an area somebody asks for, and writes it into the file. An error changes nothing. Its
+    /// plots count as soon as its world is loaded. Touches files.
+    pub fn add(
+        &self,
+        follow: &impl Follow<View>,
+        name: &str,
+        settings: &AreaSettings,
+    ) -> std::result::Result<(), Message> {
+        let _one = self.reading();
+        let shared = &self.shared;
+        if !shared.store.is_read() {
+            return Err(Message::new("access.closed"));
+        }
+        if shared.store.has_old_plots(name) {
+            return Err(Message::new("setup.old-plots").arg(name.to_owned()));
+        }
+        shared.areas.change(&(), |now| {
+            if let Some(refusal) = now.refusal(name, settings) {
+                return Err(refusal);
+            }
+            let mut next = now.clone();
+            let problems = next.set_up(&shared.folder, name, |area| *area = settings.clone());
+            match problems.into_iter().next() {
+                Some(problem) => Err(problem.what),
+                None => Ok((next, ())),
+            }
+        })?;
+        let (plan, problems) = self.plan(&self.settings(), &self.areas());
+        shared.log(&problems);
+        if let Some(area) = plan.iter().find(|area| *area.name == *name) {
+            shared.store.put(follow, area);
+            self.saving.ask();
+        }
+        Ok(())
+    }
+
     /// Writes these lines into a file; see
     /// [`Server::write_report`](soulplots_commands::Server::write_report).
     pub fn write_report(&self, lines: &[Message]) -> std::result::Result<String, Message> {
@@ -333,6 +384,8 @@ impl Files {
         let (settings, mut problems) = settings::read(&shared.folder);
         let new = Areas::read(&shared.folder, &settings.area_defaults, &problems);
         problems.extend_from_slice(new.problems());
+        let (presets, wrong) = Presets::load(&shared.folder);
+        problems.extend(wrong);
         problems.extend(self.plan(&settings, &new).1);
         if !problems.is_empty() {
             return Renewed {
@@ -348,6 +401,7 @@ impl Files {
         shared.store.keep_copies(copies(&settings));
         set(&shared.settings, settings);
         set(&shared.areas, areas);
+        set(&shared.presets, presets);
         shared.use_looks();
         for area in &plan {
             shared.store.put(follow, area);

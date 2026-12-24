@@ -268,6 +268,7 @@ pub fn busy(view: &View, work: WorkNo, id: PlotId) -> Message {
         Order::Merge => "access.work.merge",
         Order::Unlink | Order::Release => "access.work.unlink",
         Order::Biome(_) => "access.work.biome",
+        Order::Ground => "access.work.ground",
         Order::Set { .. } | Order::Frame | Order::Signs => "access.work.set",
         Order::Copy { .. } => "access.work.copy",
         Order::Move { .. } => "access.work.move",

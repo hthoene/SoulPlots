@@ -1,0 +1,98 @@
+//! `/plot area info`: what an area is like.
+
+use soulkit::arguments;
+use soulkit::command::{Optional, Outcome};
+use soulkit::message::Message;
+use soulplots_core::settings::{AreaKind, TERRAIN};
+use soulplots_core::view::AreaNo;
+
+use super::make;
+use crate::kind::OneArea;
+use crate::{Asker, Command, PLOT, SoulPlots, access, look};
+
+arguments! {
+    struct Input for SoulPlots {
+        area: Option<AreaNo> = Optional(OneArea),
+    }
+}
+
+pub const COMMAND: Command = Command::new(
+    &["area info", "world info"],
+    "soulplots.area.info",
+    |given, call| {
+        let area = Input::read(given)?.area;
+        let area = area.or_else(|| access::area_here(call.caller()));
+        let area = area.ok_or_else(|| Message::new("setup.which-area"))?;
+        // Looks at each plot.
+        Ok(Outcome::later(move |caller| Ok(show(caller, area)?.into())))
+    },
+)
+.within(&PLOT)
+.takes(Input::PARAMS)
+.text("setup.info");
+
+fn show(caller: Asker<'_>, number: AreaNo) -> Result<Vec<Message>, Message> {
+    let seen = caller.own();
+    let area = seen.view.area(number).ok_or_else(access::no_area)?;
+    let title = Message::new("setup.info.title").arg(look::value(&*area.name));
+    let mut lines = vec![title.heading()];
+    if !area.is_open {
+        lines.push(look::error(Message::new("setup.info.closed")));
+    } else if seen.view.world_of(number).is_none() {
+        lines.push(look::error(Message::new("setup.info.not-loaded")));
+    }
+    let claimed: u64 = area
+        .plots
+        .iter()
+        .map(|(_, plot)| plot.lots().len() as u64)
+        .sum();
+    let grid = area.plots.grid();
+    let is_partial = grid.extent().is_some();
+    let kind = if is_partial {
+        AreaKind::Partial
+    } else {
+        AreaKind::Normal
+    };
+    lines.push(
+        Message::new("setup.info.kind")
+            .arg(look::value(AreaKind::NAMES.of(kind)))
+            .arg(look::value(TERRAIN.of(area.rules.terrain))),
+    );
+    if is_partial {
+        let limits = grid.limits();
+        let all = make::count(limits);
+        lines.push(
+            Message::new("setup.info.plots")
+                .arg(look::value(all.to_string()))
+                .arg(look::value(limits.min.to_string()))
+                .arg(look::value(limits.max.to_string())),
+        );
+        let share = (claimed * 100 / all.max(1)).to_string();
+        lines.push(
+            Message::new("setup.info.share")
+                .arg(look::value(claimed.to_string()))
+                .arg(look::value(share)),
+        );
+    } else {
+        lines.push(Message::new("setup.info.claimed").arg(look::value(claimed.to_string())));
+    }
+    let areas = seen.server.areas();
+    if let Some(settings) = areas.get(&area.name) {
+        let shown = |key: &str| look::value(settings.shown(key));
+        let line = |text: &'static str, keys: &[&str]| {
+            keys.iter()
+                .fold(Message::new(text), |line, key| line.arg(shown(key)))
+        };
+        lines.push(line(
+            "setup.info.sizes",
+            &["plot.size", "road.width", "plot.height"],
+        ));
+        if !settings.is_wild() {
+            let keys = ["plot.floor", "plot.filling", "plot.biome"];
+            lines.push(line("setup.info.blocks", &keys));
+            let keys = ["wall.filling", "wall.block", "wall.block_claimed", "road.block"];
+            lines.push(line("setup.info.roads", &keys));
+        }
+    }
+    Ok(lines)
+}

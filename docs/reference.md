@@ -126,6 +126,14 @@ Swaps two plots with everything that belongs to them.
 - `goal` – a plot such as 3;-2 or plotworld;3;-2
 - Permission: `soulplots.swap`
 
+### `/plot [plot] components [preset]`
+
+Shows blocks you can choose for the parts of your plot.
+
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `preset` – an entry of the menu
+- Permission: `soulplots.components`
+
 ### `/plot confirm`
 
 Agrees to what you were asked last.
@@ -450,6 +458,14 @@ Shows what a flag does and what it says on this plot.
 - `flag` – the name of a flag
 - Permission: `soulplots.flag.info`
 
+### `/plot [plot] music [disc]`
+
+Shows the music discs. The one you click on plays on your plot.
+
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `disc` – a music disc such as cat, or none
+- Permission: `soulplots.music`
+
 ## Settings of a plot and of a player
 
 `/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
@@ -612,6 +628,69 @@ Leaves the roads that are still to be made anew as they are.
 
 - Also: `/plot rgar stop`
 - Permission: `soulplots.regenallroads`
+
+## Setting up areas
+
+A world of plots, or some plots inside of another world.
+
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+
+### `/plot setup [answer]`
+
+Sets up an area, one question after the other.
+
+- Also: `/plot create`
+- `answer` – the answer to the open question
+- Permission: `soulplots.admin.command.setup`
+- Only for players in the game
+
+### `/plot area`
+
+Shows the commands for areas.
+
+- Also: `/plot world`
+- Permission: `soulplots.area`
+
+### `/plot area create [wanted]`
+
+Sets up an area with everything in one line.
+
+- Also: `/plot world create`
+- `wanted` – a world such as plotworld or world:town, then what differs, such as size=30 gap=5
+- Permission: `soulplots.area.create`
+
+### `/plot area list [page]`
+
+Lists all areas.
+
+- Also: `/plot world list`
+- `page` – a whole number from 1 to 100000
+- Permission: `soulplots.area.list`
+
+### `/plot area info [area]`
+
+Shows what an area is like.
+
+- Also: `/plot world info`
+- `area` – the name of an area or of its world
+- Permission: `soulplots.area.info`
+
+### `/plot area tp <area>`
+
+Takes you to an area.
+
+- Also: `/plot world tp`
+- `area` – the name of an area or of its world
+- Permission: `soulplots.area.tp`
+- Only for players in the game
+
+### `/plot area regen`
+
+Makes the ground of the area you are in anew, if it lies inside of another world.
+
+- Also: `/plot world regen`
+- Permission: `soulplots.area.regen`
+- Only for players in the game
 
 ## Clusters
 
@@ -839,9 +918,11 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.command.setbiome` | operators | Changing the biome of other people's plots |
 | `soulplots.admin.command.sethome` | operators | Saying where one arrives at other people's plots |
 | `soulplots.admin.command.setowner` | operators | `/plot setowner` |
+| `soulplots.admin.command.setup` | operators | `/plot setup` |
 | `soulplots.admin.command.swap` | operators | Swapping other people's plots |
 | `soulplots.admin.command.trust` | operators | Trusting players on other people's plots |
 | `soulplots.admin.command.unlink` | operators | Unlinking other people's plots |
+| `soulplots.admin.components.other` | operators | Using `/plot components` on other people's plots |
 | `soulplots.admin.destroy.groundlevel` | operators | Breaking the lowest layer |
 | `soulplots.admin.destroy.other` | operators | Breaking on other people's plots |
 | `soulplots.admin.destroy.road` | operators | Breaking on roads |
@@ -857,6 +938,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.interact.other` | operators | Using blocks, beings and things on other people's plots |
 | `soulplots.admin.interact.road` | operators | Using blocks, beings and things on roads |
 | `soulplots.admin.interact.unowned` | operators | Using blocks, beings and things on plots without an owner |
+| `soulplots.admin.music.other` | operators | Choosing the music of other people's plots |
 | `soulplots.admin.projectile.other` | operators | Shooting, throwing and fishing on other people's plots |
 | `soulplots.admin.projectile.road` | operators | Shooting, throwing and fishing on roads |
 | `soulplots.admin.projectile.unowned` | operators | Shooting, throwing and fishing on plots without an owner |
@@ -871,6 +953,12 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.visit.untrusted` | operators | Visiting plots that take no strangers |
 | `soulplots.alias.remove` | operators | Taking the name of a plot away |
 | `soulplots.alias.set` | operators | `/plot alias` |
+| `soulplots.area` | operators | `/plot area` |
+| `soulplots.area.create` | operators | `/plot area create` |
+| `soulplots.area.info` | operators | `/plot area info` |
+| `soulplots.area.list` | operators | `/plot area list` |
+| `soulplots.area.regen` | operators | `/plot area regen` |
+| `soulplots.area.tp` | operators | `/plot area tp` |
 | `soulplots.auto` | operators | `/plot auto` |
 | `soulplots.auto.mega` | operators | Claiming several plots at once by `auto 2,2`, as many as `soulplots.merge.<number>` allows |
 | `soulplots.backup` | operators | `/plot backup` |
@@ -907,6 +995,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.cluster.tp.other` | operators | Going to clusters one does not belong to |
 | `soulplots.comment` | operators | `/plot comment` |
 | `soulplots.comments.notifications.enabled` | operators | Hearing on the own plot how many comments are new (`comment-notifier`) |
+| `soulplots.components` | operators | `/plot components` |
 | `soulplots.confirm` | operators | `/plot confirm` |
 | `soulplots.confirm.bypass` | operators | Never being asked before something is destroyed |
 | `soulplots.continue` | operators | `/plot continue` |
@@ -954,6 +1043,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.merge.other` | operators | Joining with other people's plots, if they agree |
 | `soulplots.middle` | operators | `/plot middle` |
 | `soulplots.move` | operators | `/plot move` |
+| `soulplots.music` | operators | `/plot music` |
 | `soulplots.near` | operators | `/plot near` |
 | `soulplots.plot` | operators | Nothing by itself: with a number behind it, how many plots one can have |
 | `soulplots.plot.<number>` | operators | How many plots one can have, each part of a merged one counted; `*` for no limit |
@@ -1160,6 +1250,7 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 | Setting | Default | What it does |
 |---|---|---|
 | `economy` | `false` | Whether plots can cost money. It needs a plugin that provides an economy, and economy.use of the area. |
+| `component-presets` | `true` | Whether /plot components offers the entries of components.toml. |
 | `disable-beacon-effect-overflow` | `true` | Whether a beacon acts only on players in its own plot. |
 | `comment-notifier` | `true` | Whether owners hear on entering their plot how many new comments there are, if they have the permission soulplots.comments.notifications.enabled. |
 | `plot-expiry` | `false` | Whether plots of players who stay away expire: [auto-clear-defaults]. |
@@ -1414,6 +1505,17 @@ What shapes the ground (plot, wall, road, and the heights of generation) cannot 
 | `misc_spawn_unowned` | `false` | Whether item frames, armour stands and the like can be put up on plots nobody owns. |
 | `flags` | `{}` | Flags for all plots that do not say otherwise, such as { pvp = true, use = "stone_button" }. |
 
+### `[area-defaults.generator]`
+
+Where the area lies.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `type` | `"normal"` | "normal" for a world of its own, which has the name of the area. "partial" for some plots in a world that is there already; such an area is called [worlds."world:name"]. |
+| `terrain` | `"none"` | "none": the ground is what the settings below say. "all": it stays as the world has it, and the plots are only borders in it. Only for "partial". |
+| `min` | `"1;1"` | The lowest plot of a "partial" area. |
+| `max` | `"1;1"` | Its highest plot. |
+
 ### `[area-defaults.plot]`
 
 Blocks are given as one, as several in equal parts ("stone,andesite"), or by weight ("stone:50,andesite:30"). Which one comes where depends only on the place. Chests, signs and other blocks with data stay without it in new chunks, so that a chest cannot be opened.
@@ -1551,6 +1653,17 @@ What shapes the ground (plot, wall, road, and the heights of generation) cannot 
 | `misc_spawn_unowned` | `false` | Whether item frames, armour stands and the like can be put up on plots nobody owns. |
 | `flags` | `{}` | Flags for all plots that do not say otherwise, such as { pvp = true, use = "stone_button" }. |
 
+### `[generator]`
+
+Where the area lies.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `type` | `"normal"` | "normal" for a world of its own, which has the name of the area. "partial" for some plots in a world that is there already; such an area is called [worlds."world:name"]. |
+| `terrain` | `"none"` | "none": the ground is what the settings below say. "all": it stays as the world has it, and the plots are only borders in it. Only for "partial". |
+| `min` | `"1;1"` | The lowest plot of a "partial" area. |
+| `max` | `"1;1"` | Its highest plot. |
+
 ### `[plot]`
 
 Blocks are given as one, as several in equal parts ("stone,andesite"), or by weight ("stone:50,andesite:30"). Which one comes where depends only on the place. Chests, signs and other blocks with data stay without it in new chunks, so that a chest cannot be opened.
@@ -1672,6 +1785,21 @@ Switches that close gaps PlotSquared has as well.
 |---|---|---|
 | `pushing-vehicles` | `false` | Whether walking into a boat or minecart moves it only if one may use it (vehicle-use). |
 | `double-chests` | `false` | Whether placing a chest beside one of another plot, and breaking one half of a double chest, are asked at the other half, too. Matters only without a road between the plots. |
+
+## The menu of `/plot components`
+
+They are in `plugins/soulplots/components.toml`, below a name of your own for each entry:
+`[presets.oak]`. A new file has one as an example. `/plot reload` reads it again.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `component` | `"border"` | The part of the plot that gets other blocks: main, floor, air, all, border, wall, outline or middle. Nobody needs the permission for the part itself. |
+| `pattern` | `"stone_slab"` | The blocks, as behind /plot set. |
+| `cost` | `0.0` | What it costs. Only with an economy, and where plots cost something. |
+| `permission` | `""` | The permission one needs to see and use it; empty for none. |
+| `name` | `""` | What it is called in the menu. |
+| `icon` | `"minecraft:stone_slab"` | The item in the menu. |
+| `description` | `[]` | What stands below the name. |
 
 ---
 

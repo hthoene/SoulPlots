@@ -20,7 +20,7 @@ use soulkit_server::{Texts, target, who};
 use soulplots_commands::seen::Trouble;
 use soulplots_core::backup::Backups;
 use soulplots_core::blank::{Blank, Levels};
-use soulplots_core::grid::{Grid, PlotId};
+use soulplots_core::grid::{Grid, Joins, PlotId};
 use soulplots_core::plot::Plot;
 use soulplots_core::schematic::{self, Name};
 use soulplots_core::settings;
@@ -218,7 +218,7 @@ impl Works {
         let running = works
             .find(|(number, work)| roads::part(work).is_some() && self.is_running(*number))
             .map(|(_, work)| &**work);
-        let mut busy: BTreeMap<&str, HashSet<PlotId>> = BTreeMap::new();
+        let mut busy: BTreeMap<&str, Busy> = BTreeMap::new();
         for (number, work) in view.works().iter() {
             let (phase, is_large) = {
                 let state = self.state();
@@ -233,13 +233,16 @@ impl Works {
             }
             // Works that touch each other go one after another, also those that lock nothing.
             let mut is_free = !running.is_some_and(|roads| roads::meet(view, work, roads));
+            let is_all = work.order == work::Order::Ground;
             for place in work.places() {
                 let busy = busy.entry(&*place.area).or_default();
-                is_free &= !place.lots.iter().any(|(id, _)| busy.contains(id));
+                is_free &= busy.is_free(is_all, &place.lots);
             }
             for place in work.places() {
                 let busy = busy.entry(&*place.area).or_default();
-                busy.extend(place.lots.iter().flat_map(|&(id, _)| around(id)));
+                busy.is_all |= is_all;
+                busy.plots
+                    .extend(place.lots.iter().flat_map(|&(id, _)| around(id)));
             }
             let is_waiting = phase.is_none_or(|phase| phase == Phase::Waiting);
             // Thousands can wait for the few places there are for large ones.
@@ -741,6 +744,7 @@ impl Works {
             _ if !is_news => {}
             Some(_) => self.say(work, line("work.roads-failed")),
             None if is_over => self.tell(work, line("work.given-up")),
+            None if work.order == work::Order::Ground => self.tell(work, line("work.failed-area")),
             None => self.tell(work, line("work.failed")),
         }
         // Others may have waited for the place it had in the engine.
@@ -797,7 +801,19 @@ impl Works {
         if let Err(error) = self.lift(&run.work) {
             error!("players could not be lifted out of blocks: {error}");
         }
+        let is_wild = {
+            let view = self.0.areas.get();
+            let area = view.find(&run.work.at.area);
+            area.is_some_and(|(_, area)| area.is_wild())
+        };
         let key = match run.work.order {
+            work::Order::Ground => {
+                let name = Message::new("work.ground").arg(run.work.at.area.to_string());
+                return self.tell(&run.work, name.tone(Tone::Done));
+            }
+            work::Order::Delete if is_wild => "work.freed",
+            // There are no roads and walls that could change.
+            work::Order::Merge | work::Order::Unlink if is_wild => return,
             work::Order::Clear => "work.cleared",
             work::Order::Delete => "work.deleted",
             work::Order::Merge => "work.merged",
@@ -966,6 +982,26 @@ impl Works {
     }
 }
 
+/// What the works that go first touch in an area.
+#[derive(Default)]
+struct Busy {
+    plots: HashSet<PlotId>,
+    /// One makes the ground of the whole area.
+    is_all: bool,
+}
+
+impl Busy {
+    /// Whether nothing before touches these ids, or anything at all if the work `takes_all`.
+    fn is_free(&self, takes_all: bool, lots: &[(PlotId, Joins)]) -> bool {
+        !self.is_all
+            && if takes_all {
+                self.plots.is_empty()
+            } else {
+                !lots.iter().any(|(id, _)| self.plots.contains(id))
+            }
+    }
+}
+
 impl State {
     fn known(&mut self, number: WorkNo) -> &mut Known {
         self.known.entry(number).or_insert_with(|| Known {
@@ -1008,9 +1044,11 @@ fn pause(tries: u32) -> Duration {
 /// A work as the log names it.
 fn named(number: WorkNo, work: &Work) -> String {
     let (number, name, at) = (number.0, work.order.name(), &work.at);
-    match roads::part(work) {
-        Some(_) => format!("work {number} ({name}) in area {}", at.area),
-        None => format!(
+    match work.order {
+        work::Order::Roads { .. } | work::Order::Ground => {
+            format!("work {number} ({name}) in area {}", at.area)
+        }
+        _ => format!(
             "work {number} ({name}) on plot {} in area {}",
             at.id(),
             at.area
@@ -1051,7 +1089,7 @@ fn places_in(view: &View, work: &Work, world: &str) -> Vec<usize> {
     let places = work.places().enumerate();
     let is_here = |place: &work::Place| {
         let area = view.find(&place.area);
-        area.is_some_and(|(_, area)| *area.world == *world)
+        area.is_some_and(|(_, area)| area.world.eq_ignore_ascii_case(world))
     };
     let here = places.filter(|(_, place)| is_here(place));
     here.map(|(at, _)| at).collect()

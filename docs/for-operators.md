@@ -122,6 +122,10 @@ world.gamemode = "survival"
 flags = { pvp = true, use = "#buttons,#wooden_doors" }
 ```
 
+`/plot setup` asks for all of this and makes the world without a restart; `/plot area create city size=100` does it in one line. Both write the section into `worlds.toml` and leave your comments there as they are.
+
+**Plots in a part of a world that exists:** `/plot area create world:town`, then go to two corners, or `selection` for what is selected with SoulEdit. Nothing outside of the area changes. With `terrain=all` the ground stays, and the plots are only borders in it; they cannot be cleared then.
+
 - **What shapes the ground cannot change any more once the world exists,** or new chunks would not fit the old ones: `plot`, `wall`, `road` and the heights of generation. SoulPlots therefore writes these values into the section at the start. Decide on size and roads before anybody builds.
 - **Everything else can change at any time:** game mode, flags for all plots (`flags`) or for the road (`road.flags`), mobs, prices, plot chat, border.
 - **Creative is the default** in plot worlds. Players get back their own game mode when they leave, also after a crash.

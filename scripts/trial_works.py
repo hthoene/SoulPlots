@@ -29,7 +29,7 @@ class Works:
         return self.server.ask(f"execute in minecraft:{world} run {command}", pattern, seconds)
 
     def passes(self, condition, world=WORLD):
-        return "passed" in self.server.ask(f"execute in minecraft:{world} {condition}", r"Test (passed|failed)")
+        return "passed" in self.server.ask(f"execute in minecraft:{world} {condition}", r"Test (passed|failed)|not loaded")
 
     def block(self, x, y, z, kind, world=WORLD):
         return self.passes(f"if block {x} {y} {z} {kind}", world)
@@ -56,27 +56,37 @@ class Works:
     def is_same(self, one, two, size, world=WORLD, heights=(-64, 95)):
         """Whether two squares have the same blocks with the same contents. What is asked first is
         answered first, so all is asked at once."""
-        start, count = len(self.server.lines), 0
+        boxes = []
         for x in range(0, size, 32):
             for z in range(0, size, 32):
                 x_end, z_end = (min(low + 31, size - 1) for low in (x, z))
                 for y in range(heights[0], heights[1] + 1, 32):
                     y_end = min(y + 31, heights[1])
-                    self.server.say(
-                        f"execute in minecraft:{world} if blocks {one[0] + x} {y} {one[1] + z}"
-                        f" {one[0] + x_end} {y_end} {one[1] + z_end} {two[0] + x} {y} {two[1] + z} all"
+                    boxes.append(
+                        f"{one[0] + x} {y} {one[1] + z} {one[0] + x_end} {y_end} {one[1] + z_end}"
+                        f" {two[0] + x} {y} {two[1] + z}"
                     )
-                    count += 1
-        answers = lambda: [l for l in self.server.lines[start:] if re.search(r"Test (passed|failed)", l)]
-        with self.server.news:
-            self.server.news.wait_for(lambda: len(answers()) >= count, SECONDS)
-        found = answers()
-        return len(found) == count and all("passed" in line for line in found)
+        end = time.time() + SECONDS
+        while boxes:
+            start = len(self.server.lines)
+            for box in boxes:
+                self.server.say(f"execute in minecraft:{world} if blocks {box} all")
+            answers = lambda: [l for l in self.server.lines[start:] if re.search(r"Test (passed|failed)|not loaded", l)]
+            with self.server.news:
+                self.server.news.wait_for(lambda: len(answers()) >= len(boxes), SECONDS)
+            found = answers()
+            if len(found) < len(boxes) or any("failed" in line for line in found) or time.time() > end:
+                print("not the same:", *(f"{box}: {line}" for box, line in zip(boxes, found) if "passed" not in line), sep="\n", flush=True)
+                return False
+            # After a start, chunks in the middle can come after those at the edge.
+            boxes = [box for box, line in zip(boxes, found) if "passed" not in line]
+            time.sleep(0.1 if boxes else 0)
+        return True
 
-    def is_untouched(self, at, size, world=WORLD, cell=CELL):
+    def is_untouched(self, at, size, world=WORLD, cell=CELL, heights=(-64, 95)):
         """Whether a square looks like the same one of cells nobody ever owned, which are three
         further."""
-        return self.is_same(at, [place + 3 * cell for place in at], size, world)
+        return self.is_same(at, [place + 3 * cell for place in at], size, world, heights)
 
     def count(self, kind, at=None, size=SIZE, world=WORLD):
         """How many beings of a kind stand on a square, or anywhere in the world."""
@@ -106,6 +116,8 @@ class Works:
         start = len(player.heard)
         self.ask(f"tp {player.name} {x + 0.5} {y} {z + 0.5}", "Teleported", world)
         player.wait_for("at", start)
+        # Plugins know it a tick later, as the answer to this.
+        self.passes(f"if entity {player.name}", world)
 
     # The trials
 

@@ -3,21 +3,22 @@
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, OnceLock, PoisonError};
 
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
+use soulkit::selection::Selection;
 use soulkit_protect::catalog::Catalog;
 use soulkit_server::sdk::{
     self, Ctx, Key, OfflinePlayer, Owner, Player, PlayerView, Uuid, Vec3, World, WorldHandle,
-    scheduler,
+    scheduler, services,
 };
 use soulkit_server::{PlayerData, Reply, worlds};
 use soulplots_commands::access::Spot;
 use soulplots_commands::{
-    Bank, BeingsAnswer, BiomeAnswer, Change, Edit, Renewed, Running, Saved, Schematics, Server,
-    Stand,
+    Bank, BeingsAnswer, BiomeAnswer, Change, Draft, Edit, LoadedWorld, Renewed, Running, Saved,
+    Schematics, Server, Stand,
 };
 use soulplots_core::backup::Backup;
 use soulplots_core::blank::Levels;
@@ -26,7 +27,7 @@ use soulplots_core::flag::StateTable;
 use soulplots_core::grid::{Plan, PlotId};
 use soulplots_core::profile::Profile;
 use soulplots_core::set::Place;
-use soulplots_core::settings::Areas as AreaFile;
+use soulplots_core::settings::{self, AreaSettings, Presets};
 use soulplots_core::store::Checked;
 use soulplots_core::view::{AreaNo, Here, View, WorkNo, WorldKey};
 use soulplots_core::work::Tables;
@@ -35,11 +36,19 @@ use crate::areas::Areas;
 use crate::bank::Till;
 use crate::borders::Borders;
 use crate::expiry::Expiry;
+use crate::generator::{self, Grounds};
 use crate::handler::caps;
 use crate::library::Library;
 use crate::rights::{Rights, key};
 use crate::works::Works;
 use crate::{files, nodes, regions};
+
+/// The plugin for selections, with its placeholder.
+const SELECTION: (&str, &str) = ("souledit", "selection");
+/// What the names of music discs begin with.
+const DISCS: &str = "minecraft:music_disc_";
+const VANILLA: &str = "minecraft:";
+const OVERWORLD: &str = "minecraft:overworld";
 
 /// Everything commands ask for.
 #[derive(Clone)]
@@ -50,6 +59,8 @@ pub struct Around {
     pub borders: Borders,
     pub rights: Rights,
     pub expiry: Expiry,
+    /// Known once the plugin is loaded, before the first command.
+    pub grounds: Arc<OnceLock<Arc<Grounds>>>,
     pub library: Library,
     /// Whether operators have all permissions by themselves.
     pub op_permissions: bool,
@@ -207,6 +218,73 @@ impl Server for Around {
         items.is_ok_and(|items| items.contains(&name))
     }
 
+    fn discs(&self) -> Vec<String> {
+        let items = sdk::registry_entries("minecraft:item").unwrap_or_default();
+        let discs = items.iter().filter(|item| item.starts_with(DISCS));
+        discs
+            .filter_map(|disc| disc.strip_prefix(VANILLA))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn presets(&self) -> Arc<Presets> {
+        self.areas.files().presets()
+    }
+
+    fn areas(&self) -> Arc<settings::Areas> {
+        self.areas.files().areas()
+    }
+
+    fn loaded_world(&self, name: &str) -> Option<LoadedWorld> {
+        let world = World::find(name).ok()?;
+        let key = key(world.0);
+        let mut heights = [0; 2];
+        let read = world.info(|info| {
+            heights = [info.min_y, info.min_y + info.height.cast_signed() - 1];
+        });
+        read.ok()?;
+        // A world has several names; its areas have to agree on one.
+        let view = self.areas.get();
+        let areas = view.world(key).unwrap_or_default();
+        let known = areas.first().and_then(|area| view.area(*area));
+        let name = if let Some(area) = known {
+            area.world.to_string()
+        } else {
+            let own = worlds::name(world)?;
+            if own.id == OVERWORLD {
+                own.folder
+            } else {
+                own.id.strip_prefix(VANILLA).unwrap_or(&own.id).to_owned()
+            }
+        };
+        Some(LoadedWorld { key, name, heights })
+    }
+
+    fn makes_worlds(&self) -> bool {
+        generator::IS_POSSIBLE
+    }
+
+    fn add_area(&self, name: &str, settings: &AreaSettings) -> Result<(), Message> {
+        let grounds = self.grounds.get();
+        let grounds = grounds.ok_or_else(|| Message::new("access.closed"))?;
+        grounds.add(name, settings)
+    }
+
+    fn draft(&self, player: u128, change: &mut dyn FnMut(&mut Draft)) -> bool {
+        let Some(online) = self.rights.kept.players.get(player) else {
+            return false;
+        };
+        let draft = &online.own.draft;
+        change(&mut draft.lock().unwrap_or_else(PoisonError::into_inner));
+        true
+    }
+
+    fn selection(&self, player: u128) -> Option<Selection> {
+        let (plugin, what) = SELECTION;
+        let answer = services::placeholder(plugin, what, Some(Uuid::from_u128(player)));
+        answer.ok().flatten()?.parse().ok()
+    }
+
     fn due(&self) -> Option<Arc<Found>> {
         Some(Arc::clone(&self.expiry.expired()?.found))
     }
@@ -243,10 +321,6 @@ impl Server for Around {
 
     fn folder(&self) -> PathBuf {
         self.areas.files().folder("")
-    }
-
-    fn areas(&self) -> Arc<AreaFile> {
-        self.areas.files().areas()
     }
 
     fn write_report(&self, lines: &[Message]) -> Result<String, Message> {

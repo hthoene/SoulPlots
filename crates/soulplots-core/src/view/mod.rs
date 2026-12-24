@@ -50,4 +50,4 @@ pub use arrival::Arrival;
 pub use cluster::{Cluster, ClusterError};
 pub use locks::{Locked, Locks, WorkNo};
 pub use needs::Needs;
-pub use rules::{Chat, OnClaim, Origins, Rules, Strict};
+pub use rules::{Chat, OnClaim, Origins, Rules, Strict, Terrain};

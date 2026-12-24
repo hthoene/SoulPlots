@@ -21,6 +21,8 @@ pub enum WorkError {
     Busy(WorkNo),
     /// The plots cannot be changed like that.
     Change(ChangeError),
+    /// Nobody knows what the ground was like: it is the world's own.
+    Wild,
     /// Several plots that are joined cannot go elsewhere.
     Merged,
     /// The ground of one area does not fit into the other.
@@ -94,11 +96,34 @@ impl View {
         by: Option<u128>,
     ) -> Result<WorkNo, WorkError> {
         let (place, lots) = self.idle(area, plot)?;
+        if place.is_wild() {
+            return Err(WorkError::Wild);
+        }
         place
             .plots
             .change(plot, |plot| plot.flags.remove(flag::DONE))?;
         let base = get(&place.plots, plot)?.id();
         self.begin(area, Order::Clear, lots, vec![base], by)
+    }
+
+    /// Makes the ground of a whole area, which has to have an end. Its plots keep their owners and
+    /// stay joined.
+    pub fn make_ground(&mut self, area: AreaNo, by: Option<u128>) -> Result<WorkNo, WorkError> {
+        let place = self.open(area)?;
+        if place.is_wild() {
+            return Err(WorkError::Wild);
+        }
+        if let Some(work) = place.locks.any() {
+            return Err(WorkError::Busy(work));
+        }
+        let plots = place.plots.iter();
+        let done = plots.filter(|(_, plot)| plot.flags.get(flag::DONE).is_some());
+        for number in done.map(|(number, _)| number).collect::<Vec<_>>() {
+            place
+                .plots
+                .change(number, |plot| plot.flags.remove(flag::DONE))?;
+        }
+        self.begin(area, Order::Ground, Vec::new(), Vec::new(), by)
     }
 
     /// Gives up a plot and puts its untouched ground back.
@@ -258,7 +283,11 @@ impl View {
         height: u32,
         by: Option<u128>,
     ) -> Result<usize, WorkError> {
-        let name = Arc::clone(&self.open(area)?.name);
+        let place = self.open(area)?;
+        if place.is_wild() {
+            return Err(WorkError::Wild);
+        }
+        let name = Arc::clone(&place.name);
         let works = self
             .works()
             .iter()

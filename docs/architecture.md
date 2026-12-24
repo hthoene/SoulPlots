@@ -355,6 +355,9 @@ Normal case: a plot world with a region of SoulGuard around the spawn, or plots 
 - **Bound:** schematics are kept packed; one that takes more than 64 MB is refused with a message.
 - **Heights, block entities and biomes** come from the same function, so `clear` also gives back the area's biome.
 
+- **Partial areas** need no generator: their ground is a work like clearing, with the same columns (7). It writes only between the ends of the area; the rest of a chunk on the edge is left alone, biomes included. While it runs, all plots of the area are locked.
+- **An area that is added while the server runs** is written into `worlds.toml` first, together with everything that shapes its ground, then put into the state. For a world of its own the command waits in the background until Soulshale has loaded it, at most 30 seconds.
+
 **Not possible yet:** terrain `road` and `ore`, augmented worlds. They need Vanilla's ground apart from the world (section 11). `blank` then gets a second source for the columns below; nothing else changes.
 
 ---
@@ -418,7 +421,7 @@ A work is written down as an order ("clear plot 12"), not as a list of what is d
 - **Files** are those of SoulEdit's history: packed, with names instead of numbers, a checksum per piece. One is written while the world is read, piece by piece, and read again chunk by chunk.
 - **If saving fails** three times, a work that has not changed anything yet is given up and the player is told (`clear`, `set`, making and restoring backups). Where the plots have changed hands already (`delete`, `unlink`, `copy`, `move`, `swap`), they stay locked and it is tried again.
 - **Trying again** never ends: after 5 seconds, then twice as long each time, at most 10 minutes (`works/runner`). An attempt that fails is one line in the log, and a waiting one costs a task of the scheduler and nothing per tick. `/plot reload` begins all of them at once, since what made them fail is mended by then, and `/plot debug` names them. It is safe for the same reason as going on after a crash: each attempt starts from the order and the files. While a work waits, others on its plots wait behind it; making roads anew goes on elsewhere, and neither runs while the other touches its chunks.
-- **Until the server has saved the chunks** a finished work stays written down, with the chunks it has changed and that are not saved yet. If the server crashes before, exactly these are done again: the others may have been built on meanwhile. The event `CHUNKS_SAVED` crosses them off. It is silent about chunks in which only beings have changed (section 11): these stand apart, are done again as well after a crash, and are forgotten together with the last of the others. What was saved while the work still ran counts as saved. One moment stays open: a player builds in a cleared chunk, the server saves it, and crashes before our line is written, within milliseconds. Then that chunk is cleared once more.
+- **Until the server has saved the chunks** a finished work stays written down, with the chunks it has changed and that are not saved yet. If the server crashes before, exactly these are done again: the others may have been built on meanwhile. The event `CHUNKS_SAVED` crosses them off. It is silent about chunks in which only beings have changed (section 11), and about those where the engine has written what was there already, such as the text of a sign when a work is done again: these stand apart, are done again as well after a crash, and are forgotten together with the last of the others. What was saved while the work still ran counts as saved. One moment stays open: a player builds in a cleared chunk, the server saves it, and crashes before our line is written, within milliseconds. Then that chunk is cleared once more.
 - **Saved is not yet on the disk:** `CHUNKS_SAVED` comes when Soulshale hands chunks to its storage. They are on the disk only a moment later: in a trial a server killed about a second after the event had lost half a copied plot, and our line was gone already. So a crash while the server saves the ground of a finished work can cost part of that ground. Waiting for some seconds would be no answer: whatever was saved with what players built or took out since would be written over, and items doubled. It needs word from Soulshale (section 11).
 - **Several works on one plot after a crash:** if a finished one was not saved yet when the next one began, both stand there after the start. They go on in their order, and the plot stays locked from the first to the last.
 - **When the plugin ends** in order, finished works are forgotten, because the server saves its worlds after that. Unfinished ones go on at the next start.
@@ -798,7 +801,7 @@ PL1 is short; the types of PL3 land right after it. With fewer developers the or
 | `core/blank`, `plugin/generator` | PL4 | | PL13 |
 | `core/{store,settings}` | PL5 | on their own | on their own |
 | `core/rule`, `plugin/{handler,needs}` | PL7 | PL9 | PL16 adds files |
-| `core/work`, `plugin/works` | | PL8 | PL12, PL13 one file each |
+| `core/work`, `plugin/works` | | PL8 | PL12, PL13 one file each, PL15 the ground of an area |
 | `core/import` | | | PL14 |
 | `plugin/visit` | | PL10 | |
 | `core/outside`, `plugin/contract` | | | PL17 |
@@ -806,6 +809,7 @@ PL1 is short; the types of PL3 land right after it. With fewer developers the or
 | `commands/{ground,merge}` | | PL8 | PL12 |
 | `commands/social` | | PL11 | |
 | `commands/{file,setup,admin}` | | | PL13, PL15, PL16 |
+| `commands/ground/components`, `commands/flag/music` | | | PL15 |
 
 ### 12.8 Growing: how something new is added
 

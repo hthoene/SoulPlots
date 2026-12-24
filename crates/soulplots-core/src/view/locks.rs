@@ -11,7 +11,11 @@ pub struct WorkNo(pub u32);
 /// The cells of an area that are locked, each by one work. They may have an owner or not; for a
 /// merged plot all of its ids are locked.
 #[derive(Clone, Debug, Default)]
-pub struct Locks(Option<Arc<Vec<(PlotId, WorkNo)>>>);
+pub struct Locks {
+    cells: Option<Arc<Vec<(PlotId, WorkNo)>>>,
+    /// Has the whole area, and then nothing else runs in it.
+    all: Option<WorkNo>,
+}
 
 /// This work runs there already.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,7 +25,10 @@ impl Locks {
     /// The work that has locked a cell.
     #[inline]
     pub fn by(&self, id: PlotId) -> Option<WorkNo> {
-        let all = self.0.as_deref()?;
+        if self.all.is_some() {
+            return self.all;
+        }
+        let all = self.cells.as_deref()?;
         let at = all.binary_search_by_key(&id, |entry| entry.0).ok()?;
         Some(all[at].1)
     }
@@ -29,7 +36,23 @@ impl Locks {
     /// Whether nothing is locked.
     #[inline]
     pub const fn is_empty(&self) -> bool {
-        self.0.is_none()
+        self.cells.is_none() && self.all.is_none()
+    }
+
+    /// One of the works that have locked something.
+    pub fn any(&self) -> Option<WorkNo> {
+        self.all.or_else(|| Some(self.cells.as_deref()?.first()?.1))
+    }
+
+    /// Locks the whole area for a work.
+    pub fn lock_all(&mut self, work: WorkNo) -> Result<(), Locked> {
+        match self.any() {
+            Some(other) if other != work => Err(Locked(other)),
+            _ => {
+                self.all = Some(work);
+                Ok(())
+            }
+        }
     }
 
     /// Locks cells for a work, all or none. Quick for thousands of works in one change if they come
@@ -50,7 +73,7 @@ impl Locks {
         if new.is_empty() {
             return Ok(());
         }
-        let all = Arc::make_mut(self.0.get_or_insert_default());
+        let all = Arc::make_mut(self.cells.get_or_insert_default());
         for id in new {
             if let Err(at) = all.binary_search_by_key(&id, |entry| entry.0) {
                 all.insert(at, (id, work));
@@ -61,11 +84,12 @@ impl Locks {
 
     /// The work is done: gives its cells back.
     pub fn unlock(&mut self, work: WorkNo) {
-        let Some(all) = &mut self.0 else {
+        self.all = self.all.filter(|other| *other != work);
+        let Some(all) = &mut self.cells else {
             return;
         };
         if all.iter().all(|entry| entry.1 == work) {
-            self.0 = None;
+            self.cells = None;
         } else if all.iter().any(|entry| entry.1 == work) {
             Arc::make_mut(all).retain(|entry| entry.1 != work);
         }
@@ -92,7 +116,12 @@ mod tests {
             [1, 2, 3].map(|x| locks.by(id(x))),
             [None, None, Some(WorkNo(2))]
         );
+        assert_eq!(locks.lock_all(WorkNo(3)), Err(Locked(WorkNo(2))));
         locks.unlock(WorkNo(2));
+        assert!(locks.is_empty());
+        assert_eq!(locks.lock_all(WorkNo(3)), Ok(()));
+        assert_eq!(locks.lock([id(9)], WorkNo(4)), Err(Locked(WorkNo(3))));
+        locks.unlock(WorkNo(3));
         assert!(locks.is_empty());
     }
 }

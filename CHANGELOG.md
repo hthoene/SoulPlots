@@ -13,6 +13,8 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 ### Plot worlds
 
 - Every section `[worlds.<name>]` in `worlds.toml` is a world of plots, roads and walls, made or loaded at the start. Size, heights, blocks and biome are settings with PlotSquared's defaults. A world can also name the generator itself, `plugin:soulplots` or `plugin:soulplots:<name>`.
+- `/plot setup` makes a world of plots, one question after the other, and takes you there without a restart. `/plot area create fields size=30` does it in one line; `/plot area list`, `info` and `tp` find areas.
+- Plots inside of a world that exists: `/plot area create world:town` and two corners, or `selection` for what is selected with SoulEdit. Nothing outside of the area changes. With `terrain=all` the ground stays, and the plots are only borders in it. `/plot area regen` makes the ground anew.
 - What shapes the ground is written into the section of an area, so that a changed default never changes a world that exists. `road.offset` says where the grid begins.
 - Areas have PlotSquared's rules as settings: which beings appear, default flags for plots and roads, building heights, game mode (`world.gamemode`, creative) and more. `[area-defaults]` in `config.toml` holds for all areas that do not say otherwise.
 - With `world.border` a world has an end that grows with the claims.
@@ -50,6 +52,7 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 
 - `/plot clear`, `delete`, `set`, `setbiome`, `merge`, `unlink` and `setowner` change plots and their ground. The ground follows in the background, at most `queue.max-iteration-time` of a tick; meanwhile the plot is locked for everybody and everything. After a crash the work goes on by itself.
 - Work on a plot that fails is tried again until it works, at growing intervals and without a restart. The console says why, `/plot debug` lists it, and `/plot reload` tries it at once.
+- `/plot components` is a menu of blocks for the parts of a plot, which `components.toml` describes; `/plot music` is one of music discs.
 - `clear`, `delete`, `unlink` and `setowner` ask first, `/plot confirm` agrees. `unlink` says how many blocks on the former road will be lost.
 - `/plot copy`, `move` and `swap` bring plots elsewhere, with blocks, contents, biomes and beings. Merged plots can only be copied.
 - `/plot backup save`, `list` and `load` keep the ground of a plot and bring it back. Before `clear`, `delete`, `unlink` and `set` a backup is made by itself (`backup.automatic-backups`), three are kept for each plot (`backup.backup-limit`), and those of a deleted plot stay for admins for 24 hours (`backup.keep-deleted-hours`).

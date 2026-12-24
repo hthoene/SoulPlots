@@ -5,7 +5,7 @@ use std::sync::Arc;
 use soulkit::pos::BlockPos;
 use soulkit_protect::Action;
 
-use super::{Acting, Cluster, Locks, Needs, Rules};
+use super::{Acting, Cluster, Locks, Needs, Rules, Terrain};
 use crate::plot::Plot;
 use crate::rule;
 use crate::set::{Place, Plots};
@@ -93,10 +93,20 @@ impl Area {
         }
     }
 
+    /// Whether its ground is the world's own. Then nothing changes it but what somebody asks for
+    /// with blocks of their own.
+    pub fn is_wild(&self) -> bool {
+        self.rules.terrain == Terrain::All
+    }
+
     /// Where the world ends, in blocks from its middle in each direction; `None`: nowhere. It lies
-    /// behind the farthest plot somebody has claimed since the start.
+    /// behind the farthest plot somebody has claimed since the start. An area inside of a world
+    /// has none: the world goes on around it.
     #[inline]
     pub fn border(&self) -> Option<i32> {
+        if self.plots.grid().extent().is_some() {
+            return None;
+        }
         let more = i32::try_from(self.rules.border?).unwrap_or(i32::MAX);
         let cell = self.plots.grid().cell();
         let reach = self.plots.reach().max(cell);
@@ -158,7 +168,9 @@ impl View {
     /// The world with this name is loaded: its areas count from now on.
     pub fn load(&mut self, key: WorldKey, name: &str) {
         self.unload(key.index);
-        let here = self.areas().filter(|(_, area)| *area.world == *name);
+        let here = self
+            .areas()
+            .filter(|(_, area)| area.world.eq_ignore_ascii_case(name));
         let areas: Arc<[AreaNo]> = here.map(|(number, _)| number).collect();
         if areas.is_empty() {
             return;

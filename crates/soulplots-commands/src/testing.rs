@@ -3,15 +3,18 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use souledit_core::common::biome::BiomeTable;
 use souledit_core::common::state::{DataVersion, StateId, StateInfo, StateTableBuilder};
 use soulkit::command::caller::Sender;
+use soulkit::config::Section as _;
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
-use soulkit::testing::{English, Somebody, type_line};
+use soulkit::selection::Selection;
+use soulkit::testing::{English, Somebody, folder, type_line};
 use soulplots_core::backup::Backup;
 use soulplots_core::blank::Levels;
 use soulplots_core::expiry::{self, Due, Reason};
@@ -22,7 +25,7 @@ use soulplots_core::plot::{Plot, Role};
 use soulplots_core::profile::Profile;
 use soulplots_core::schematic::Name;
 use soulplots_core::set::Plots;
-use soulplots_core::settings::{AreaSettings, Areas, Settings};
+use soulplots_core::settings::{AreaSettings, Areas, Presets, Settings};
 use soulplots_core::store::Checked;
 use soulplots_core::view::{Area, AreaNo, Rules, View, WorkNo, WorldKey};
 use soulplots_core::work::{Order, Tables};
@@ -31,8 +34,8 @@ use crate::access::Spot;
 use crate::arrive::Trip;
 use crate::seen::Trouble;
 use crate::{
-    Bank, COMMANDS, Change, Edit, Effect, Export, Found, Renewed, Running, Saved, Schematics, Seen,
-    Server, SoulPlots, Stand, Unpaid,
+    Bank, COMMANDS, Change, Draft, Edit, Effect, Export, Found, LoadedWorld, Renewed, Running,
+    Saved, Schematics, Seen, Server, SoulPlots, Stand, Unpaid,
 };
 
 /// Who types.
@@ -49,7 +52,9 @@ const WORLD: WorldKey = WorldKey {
 /// Permissions with a number behind them.
 const NUMBERED: [&str; 6] = ["plot", "merge", "trust", "add", "deny", "cluster"];
 /// What only admins have.
-const ADMIN: [&str; 50] = [
+const ADMIN: [&str; 52] = [
+    "soulplots.admin.components.other",
+    "soulplots.admin.music.other",
     "soulplots.admin",
     "soulplots.confirm.bypass",
     "soulplots.admin.command.clear",
@@ -129,6 +134,14 @@ struct State {
     hidden: Option<u128>,
     /// What comes of reading the files again.
     renewed: Renewed,
+    /// Where its files are.
+    folder: PathBuf,
+    areas: Areas,
+    drafts: BTreeMap<u128, Draft>,
+    selection: Option<Selection>,
+    presets: Presets,
+    /// Cannot make worlds of plots.
+    is_wasm: bool,
     /// What has expired; `None` if nothing can.
     found: Option<expiry::Found>,
     /// The works that have failed.
@@ -138,8 +151,6 @@ struct State {
     /// Those of every plot.
     backups: Vec<Backup>,
     schematics: Vec<Found>,
-    /// That of the plugin.
-    folder: PathBuf,
     /// The last one that was written.
     report: Vec<Message>,
 }
@@ -147,11 +158,20 @@ struct State {
 impl Town {
     /// Anna stands on 1;1, Ben on the road. Nobody owns anything.
     pub fn new() -> Self {
+        static NUMBER: AtomicUsize = AtomicUsize::new(0);
         let mut view = View::default();
         let plots = Plots::new(Grid::new(10, 4, None).unwrap());
         view.insert(Area::new("world", "world", plots)).unwrap();
         view.load(WORLD, "world");
+        let number = NUMBER.fetch_add(1, Ordering::Relaxed);
+        let folder = folder(&format!("town-{number}"));
         let town = Self(Arc::new(Mutex::new(State {
+            areas: Areas::read(&folder, &AreaSettings::default(), &[]),
+            folder,
+            drafts: BTreeMap::new(),
+            selection: None,
+            presets: Presets::default(),
+            is_wasm: false,
             view,
             settings: Settings::default(),
             at: BTreeMap::from([(BEN, BlockPos::new(0, 64, 0))]),
@@ -172,7 +192,6 @@ impl Town {
             is_unsafe: false,
             backups: Vec::new(),
             schematics: Vec::new(),
-            folder: PathBuf::new(),
             report: Vec::new(),
         })));
         town.stand(ANNA, 1, 1);
@@ -212,7 +231,17 @@ impl Town {
     }
 
     pub fn edit(&self, change: impl FnOnce(&mut Area)) {
-        let area = self.area();
+        self.change_in(self.area(), change);
+    }
+
+    /// Nothing is in the world any more, and its area has another one.
+    pub fn clear_world(&self) {
+        self.edit(|area| area.world = "elsewhere".into());
+        self.state().view.load(WORLD, "world");
+    }
+
+    /// The same for any area.
+    pub fn change_in(&self, area: AreaNo, change: impl FnOnce(&mut Area)) {
         change(self.state().view.area_mut(area).unwrap());
     }
 
@@ -264,6 +293,34 @@ impl Town {
             min: [-blocks; 2],
             max: [blocks - 1; 2],
         });
+    }
+
+    /// Anna has selected this with SoulEdit.
+    pub fn select(&self, selection: &str) {
+        self.state().selection = Some(selection.parse().unwrap());
+    }
+
+    /// What `components.toml` says.
+    pub fn offer(&self, presets: &str) {
+        let (presets, problems) = Presets::parse("", presets);
+        assert_eq!(problems, []);
+        self.state().presets = presets;
+    }
+
+    /// It has the WASM build.
+    pub fn without_worlds(&self) {
+        self.state().is_wasm = true;
+    }
+
+    /// What `worlds.toml` says.
+    pub fn written(&self) -> String {
+        let file = self.state().folder.join("worlds.toml");
+        std::fs::read_to_string(file).unwrap_or_default()
+    }
+
+    /// Moves a player.
+    pub fn put(&self, player: u128, x: i32, z: i32) {
+        self.state().at.insert(player, BlockPos::new(x, 64, z));
     }
 
     pub fn hide(&self, player: u128) {
@@ -319,7 +376,9 @@ impl Town {
 
     /// The plugin has this folder.
     pub fn lies_in(&self, folder: &Path) {
-        self.state().folder = folder.to_owned();
+        let mut state = self.state();
+        state.areas = Areas::read(folder, &AreaSettings::default(), &[]);
+        state.folder = folder.to_owned();
     }
 
     /// How many lines the last report had.
@@ -497,7 +556,17 @@ impl Server for Town {
 
     fn states(&self) -> Option<Arc<StateTable>> {
         let mut builder = StateTableBuilder::new(DataVersion(1));
-        for (number, name) in (0..).zip(["air", "stone", "dirt", "oak_sign"]) {
+        let names = ["air", "stone", "dirt", "oak_sign"];
+        // What the ground of an area consists of by itself.
+        let ground = [
+            "bedrock",
+            "grass_block",
+            "stone_slab",
+            "sandstone_slab",
+            "quartz_block",
+            "oak_wall_sign",
+        ];
+        for (number, name) in (0..).zip(names.into_iter().chain(ground)) {
             let name = format!("minecraft:{name}");
             let id = StateId::new(number).unwrap();
             let info = StateInfo {
@@ -513,7 +582,11 @@ impl Server for Town {
     fn tables(&self) -> Option<Tables> {
         Some(Tables {
             states: self.states()?,
-            biomes: Arc::new(BiomeTable::new(["minecraft:plains", "minecraft:desert"])),
+            biomes: Arc::new(BiomeTable::new([
+                "minecraft:plains",
+                "minecraft:desert",
+                "minecraft:forest",
+            ])),
             entity_types: Arc::new([]),
         })
     }
@@ -554,6 +627,58 @@ impl Server for Town {
         name == "music_disc_cat"
     }
 
+    fn discs(&self) -> Vec<String> {
+        vec!["music_disc_cat".to_owned()]
+    }
+
+    fn presets(&self) -> Arc<Presets> {
+        Arc::new(self.state().presets.clone())
+    }
+
+    fn areas(&self) -> Arc<Areas> {
+        Arc::new(self.state().areas.clone())
+    }
+
+    fn loaded_world(&self, name: &str) -> Option<LoadedWorld> {
+        let names = ["world", "minecraft:overworld"];
+        names.contains(&name).then(|| LoadedWorld {
+            key: WORLD,
+            name: "world".to_owned(),
+            heights: [-64, 319],
+        })
+    }
+
+    fn makes_worlds(&self) -> bool {
+        !self.state().is_wasm
+    }
+
+    fn add_area(&self, name: &str, settings: &AreaSettings) -> Result<(), Message> {
+        let mut state = self.state();
+        let state = &mut *state;
+        let problems = state
+            .areas
+            .set_up(&state.folder, name, |area| *area = settings.clone());
+        assert_eq!(problems, []);
+        let mut area = Area::new(
+            name,
+            settings.world_of(name),
+            Plots::new(settings.grid().unwrap()),
+        );
+        Arc::make_mut(&mut area.rules).terrain = settings.generator.terrain;
+        state.view.insert(area).unwrap();
+        state.view.load(WORLD, "world");
+        Ok(())
+    }
+
+    fn draft(&self, player: u128, change: &mut dyn FnMut(&mut Draft)) -> bool {
+        change(self.state().drafts.entry(player).or_default());
+        true
+    }
+
+    fn selection(&self, player: u128) -> Option<Selection> {
+        self.state().selection.clone().filter(|_| player == ANNA)
+    }
+
     fn due(&self) -> Option<Arc<expiry::Found>> {
         self.state().found.clone().map(Arc::new)
     }
@@ -591,10 +716,6 @@ impl Server for Town {
 
     fn folder(&self) -> PathBuf {
         self.state().folder.clone()
-    }
-
-    fn areas(&self) -> Arc<Areas> {
-        Arc::new(Areas::read(&self.folder(), &AreaSettings::default(), &[]))
     }
 
     fn write_report(&self, lines: &[Message]) -> Result<String, Message> {
@@ -684,7 +805,9 @@ pub fn lines(line: &str, who: &Somebody<SoulPlots>) -> Vec<String> {
         Some(Effect::Menu { title, buttons }) => {
             let buttons = buttons.into_iter().map(|button| {
                 let text = format!("{} {} ", button.item, button.line);
-                Message::join([Message::text(text), button.name])
+                let lore = button.lore.into_iter();
+                let lore = lore.flat_map(|line| [Message::text(" | "), line]);
+                Message::join([Message::text(text), button.name].into_iter().chain(lore))
             });
             std::iter::once(title).chain(buttons).collect()
         }

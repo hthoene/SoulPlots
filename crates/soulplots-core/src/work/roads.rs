@@ -11,7 +11,7 @@ use soulkit::pos::{BlockBox, BlockPos, ChunkPos};
 
 use super::repaint::HEIGHTS;
 use super::sign::Signs;
-use super::site::{Site, around};
+use super::site::{Column, Site, around};
 use crate::blank::{Blank, Cover, columns, is_from_design, layers};
 use crate::grid::{Grid, Joins, Plan, PlotId};
 use crate::set::Plots;
@@ -61,6 +61,11 @@ pub fn roads_beside(grid: &Grid, id: PlotId) -> Plan {
     part
 }
 
+/// Whether a column is a road or wall of the area. Beyond its end nothing is one.
+fn is_road(column: Column) -> bool {
+    column.is_in_area && column.now != Cover::Plot
+}
+
 impl Roads {
     /// `height` is how many layers of air come above the ground.
     pub fn new(
@@ -106,7 +111,7 @@ impl Roads {
         let is_asked = |only: &BTreeSet<_>| only.contains(&[chunk.x, chunk.z]);
         self.only.as_ref().is_none_or(is_asked)
             && self.has(at)
-            && self.site.column(at.x, at.z).now != Cover::Plot
+            && is_road(self.site.column(at.x, at.z))
     }
 }
 
@@ -120,10 +125,16 @@ impl ColumnOperation for Roads {
         if let Some(only) = &self.only {
             chunks.retain(|chunk| only.contains(&[chunk.x, chunk.z]));
         }
-        let grid = self.site.grid();
+        let (grid, extent) = (self.site.grid(), self.site.extent());
         chunks.retain(|chunk| {
             // Most chunks of large plots have no road at all.
-            let first = chunk.section(0).bounds().min();
+            let bounds = chunk.section(0).bounds();
+            let (first, last) = (bounds.min(), bounds.max());
+            if let Some(Plan { min, max }) = extent
+                && (last.x < min[0] || last.z < min[1] || first.x > max[0] || first.z > max[1])
+            {
+                return false;
+            }
             let is_road =
                 |axis, from: i32| (0..16).any(|step| grid.from_plot(axis, from + step) != 0);
             is_road(0, first.x) || is_road(1, first.z)
@@ -146,8 +157,10 @@ impl ColumnOperation for Roads {
             set.intersect(&part);
             set
         };
-        let covers = [Cover::Wall, Cover::Road]
-            .map(|cover| (cover, within(all.pick(|column| column.now == cover))));
+        let covers = [Cover::Wall, Cover::Road].map(|cover| {
+            let is_it = |column: &Column| is_road(*column) && column.now == cover;
+            (cover, within(all.pick(is_it)))
+        });
         let claimed = within(all.pick(|column| column.now == Cover::Wall && column.is_claimed));
         for section in &mut *new {
             let place = at.section(section.y);

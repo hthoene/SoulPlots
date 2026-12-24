@@ -190,6 +190,7 @@ impl Work {
             ("release", ..) => Order::Release,
             ("frame", ..) => Order::Frame,
             ("signs", ..) => Order::Signs,
+            ("ground", ..) => Order::Ground,
             ("set", Some(component), Some(blocks), _) => Order::Set {
                 component: Component::named(&component).ok_or_else(|| wrong(&component))?,
                 blocks: blocks.into(),

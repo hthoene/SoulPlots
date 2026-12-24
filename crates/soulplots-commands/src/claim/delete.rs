@@ -24,7 +24,12 @@ pub const COMMAND: Command = Command::new(
         let caller = call.caller();
         let spot = access::spot(caller, Input::read(given)?.plot)?;
         let right = access::manage(caller, spot, "soulplots.admin.command.delete")?;
-        let sure = Message::new("claim.delete.sure").arg(begin::name(caller, spot));
+        let [sure, begun] = if access::area(&call.own().view, spot)?.is_wild() {
+            ["claim.delete.sure-wild", "claim.delete.begun-wild"]
+        } else {
+            ["claim.delete.sure", "claim.delete.begun"]
+        };
+        let sure = Message::new(sure).arg(begin::name(caller, spot));
         begin::sure(caller, &call.agreement(), spot, sure)?;
         let trips = if call.own().settings.teleport.on_delete {
             begin::empty(caller, spot)?
@@ -44,7 +49,7 @@ pub const COMMAND: Command = Command::new(
             },
             move |caller, more| {
                 let id = begin::name(caller, spot);
-                let line = look::done(Message::new("claim.delete.begun").arg(id));
+                let line = look::done(Message::new(begun).arg(id));
                 Ok(pay::with(begin::answer(line, trips), more))
             },
         )

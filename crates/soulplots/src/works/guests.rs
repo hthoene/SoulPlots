@@ -16,13 +16,10 @@ const ARM: i32 = 10;
 
 /// The parts of the world a work changes.
 pub fn plans(work: &Work, place: &Place, grid: &Grid) -> Vec<Plan> {
-    match roads::part(work) {
-        Some(part) => vec![*part],
-        None if work.order.locks() => {
-            let lots = place.lots.iter();
-            lots.map(|&(id, _)| grid.whole_cell(id)).collect()
-        }
-        None => Vec::new(),
+    if work.order.locks() || roads::part(work).is_some() {
+        work.plans(place, grid)
+    } else {
+        Vec::new()
     }
 }
 

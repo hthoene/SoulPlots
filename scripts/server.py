@@ -35,6 +35,7 @@ from trial_admin import test_admin, test_purge
 from trial_import import test_import
 from trial_players import build_player, test_players
 from trial_schematics import test_schematics
+from trial_setup import test_setup
 from trial_together import FILES, REGIONS, test_together
 from trial_visit import test_visits
 from trial_works import test_works
@@ -232,6 +233,10 @@ def report(*words):
 
 
 def test():
+    # By themselves the server's workers get only cores nobody else wants. On a busy machine chunks
+    # then come after seconds, and ticks that need them wait as long.
+    os.environ["SOULSHALE_PERFORMANCE__THREADS__COMPUTE_IDLE"] = "false"
+    os.environ["SOULSHALE_PERFORMANCE__THREADS__COMPUTE_NICE"] = "0"
     # Side by side: most of the time is the start of the servers.
     failed = []
     player = build_player(ROOT, CACHE, TARGET)
@@ -264,6 +269,10 @@ def test():
         start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
         test_works(start, player, lambda ok, what: report(ok, "native", what))
 
+    def areas(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda files: Server(wasm, trial="-setup", files=files)
+        test_setup(start, player, lambda ok, what: report(ok, build, what), wasm)
     def admins(wasm):
         build = "WASM" if wasm else "native"
         start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
@@ -290,7 +299,7 @@ def test():
             report("FAILED", "WASM:" if wasm else "native:", end)
 
     # The longest first. Only the native build has plot worlds.
-    trials = [(works, False), (schematics, False), (purge, False)]
+    trials = [(works, False), (schematics, False), (purge, False), (areas, False), (areas, True)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
     trials += [(trial, wasm) for trial in (visits, rights, admins, neighbour, imports, test_build, test_files) for wasm in (False, True)]

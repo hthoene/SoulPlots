@@ -2,6 +2,7 @@
 
 use soulkit::command::Outcome;
 use soulkit::message::Message;
+use soulplots_core::grid::Side;
 
 use crate::access;
 use crate::file::{Export, Exports};
@@ -16,6 +17,13 @@ pub const COMMAND: Command = Command::new(
         let area = access::area(&caller.own().view, spot)?;
         if area.plots.grid().road() == 0 {
             return Err(Message::new("roads.none").into());
+        }
+        if area.is_wild() {
+            return Err(Message::new("access.wild").into());
+        }
+        let has = |side| area.plots.grid().limits().has(spot.id.next(side));
+        if !has(Side::West) || !has(Side::North) {
+            return Err(Message::new("roads.create.edge").into());
         }
         let owned = access::owned(area, spot.id).ok();
         if owned.is_some_and(|(_, plot)| plot.lots().len() > 1) {

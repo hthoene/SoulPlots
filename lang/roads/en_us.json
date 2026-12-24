@@ -1,6 +1,7 @@
 {
   "soulplots.roads.create.begun": "The road west of plot %s and the crossing beside it are being saved.",
   "soulplots.roads.create.done": "New chunks of %s have these roads from now on. %s makes the old ones anew.",
+  "soulplots.roads.create.edge": "Half of the road here lies outside of the area. Please go to a plot further inside.",
   "soulplots.roads.create.help": "Saves the road west of the plot you are on and the crossing beside it. All roads of new chunks look like them.",
   "soulplots.roads.create.joined": "Please go to a plot that is not joined with others.",
   "soulplots.roads.create.owned": "The road west of plot %s and the crossing beside it are being saved. This plot has an owner, so its wall and sign will be beside every road.",

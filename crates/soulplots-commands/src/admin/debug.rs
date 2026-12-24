@@ -62,6 +62,7 @@ fn trouble(it: &Trouble) -> Message {
     let at = &it.work.at;
     let line = match it.work.order {
         Order::Roads { .. } => Message::new("admin.debug.trouble-roads"),
+        Order::Ground => Message::new("admin.debug.trouble-ground"),
         _ => Message::new("admin.debug.trouble").arg(look::value(at.id().to_string())),
     };
     line.arg(look::value(&*at.area))

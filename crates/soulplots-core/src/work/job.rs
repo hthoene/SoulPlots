@@ -28,7 +28,7 @@ use super::site::{Scope, Site};
 use super::{Order, Place, SignText, Work};
 use crate::blank::{Base, Blank, Cover};
 use crate::grid::{Plan, PlotId};
-use crate::plot::Plot;
+use crate::plot::{Lot, Plot};
 use crate::view::Area;
 
 /// What works are made with.
@@ -130,7 +130,9 @@ impl ColumnOperation for Only {
     }
 
     fn chunks(&self) -> Option<Vec<ChunkPos>> {
-        let mut chunks = self.blocks.chunks()?;
+        let chunks = self.blocks.chunks();
+        let own = || self.chunks.iter().map(|&[x, z]| ChunkPos::new(x, z));
+        let mut chunks = chunks.unwrap_or_else(|| own().collect());
         chunks.retain(|chunk| self.chunks.contains(&[chunk.x, chunk.z]));
         Some(chunks)
     }
@@ -326,6 +328,8 @@ impl Work {
             (Order::Move { .. }, Which::Here) => (None, [Scope::Whole, Scope::Signs]),
             (Order::Swap { .. }, Which::Here) => (Some(Which::Goal), [Scope::Signs; 2]),
             (Order::Swap { .. } | Order::Load { .. }, _) => (Some(Which::Here), [Scope::Signs; 2]),
+            // There are no roads and walls that could change.
+            _ if area.is_wild() => (Some(Which::Here), [Scope::Signs; 2]),
             _ => (Some(Which::Here), [Scope::Changed, Scope::Walls]),
         };
         let mut leaves = |kept: &Kept| -> Result<(), RecordError> {
@@ -364,19 +368,31 @@ impl Work {
 
     fn whole_job(&self, area: &Area, with: &Materials<'_>) -> Result<Job, UnusableBlocks> {
         let plots = &area.plots;
+        // Its plots are only borders. What a player asks for with their own blocks is done.
+        let is_wild = area.is_wild();
         let [scope, tops] = match self.order {
+            _ if is_wild => [Scope::Signs; 2],
+            Order::Ground => [Scope::Area, Scope::Signs],
             Order::Clear | Order::Delete => [Scope::Whole, Scope::Signs],
             Order::Merge | Order::Unlink => [Scope::Changed, Scope::Signs],
             Order::Release => [Scope::Changed, Scope::Walls],
             Order::Frame => [Scope::Signs, Scope::Walls],
             _ => [Scope::Signs; 2],
         };
-        let lots = self.at.lots.iter().map(|&(id, was)| match self.order {
-            // Nothing keeps these plots as they were when it began.
-            Order::Frame | Order::Signs => (id, plots.joins(id).unwrap_or_default()),
-            _ => (id, was),
-        });
-        let site = Arc::new(Site::new(plots, &lots.collect::<Vec<_>>()));
+        let lots: Vec<_> = if self.order == Order::Ground {
+            let all = plots.iter().flat_map(|(_, plot)| plot.lots());
+            let ids = all.map(Lot::id);
+            ids.map(|id| (id, plots.joins(id).unwrap_or_default()))
+                .collect()
+        } else {
+            let lots = self.at.lots.iter().map(|&(id, was)| match self.order {
+                // Nothing keeps these plots as they were when it began.
+                Order::Frame | Order::Signs => (id, plots.joins(id).unwrap_or_default()),
+                _ => (id, was),
+            });
+            lots.collect()
+        };
+        let site = Arc::new(Site::new(plots, &lots));
         let levels = with.blank.levels();
         let height = |heights| height(with.blank, heights);
         match &self.order {
@@ -410,15 +426,26 @@ impl Work {
                 let clears = joins
                     || matches!(
                         order,
-                        Order::Clear | Order::Delete | Order::Unlink | Order::Release
+                        Order::Clear
+                            | Order::Delete
+                            | Order::Unlink
+                            | Order::Release
+                            | Order::Ground
                     );
+                let clears = clears && !is_wild;
                 let leaving = || {
                     let site = Arc::clone(&site);
                     let chunks = self.is_settled.then(|| self.at.left.all());
                     Leaving::new(site, with.blank, scope, chunks, joins)
                 };
                 let beings = clears.then(|| Box::new(leaving()) as Box<dyn EntityOperation>);
-                let signs = sign_texts(&self.at, area, with);
+                let signs = if *order == Order::Ground {
+                    let mut all = self.at.clone();
+                    all.signs = plots.iter().map(|(_, plot)| plot.id()).collect();
+                    sign_texts(&all, area, with)
+                } else {
+                    sign_texts(&self.at, area, with)
+                };
                 let blank = Arc::clone(with.blank);
                 let scopes = [scope, tops];
                 let continues = with.continues_walls && *order == Order::Merge;
@@ -462,6 +489,9 @@ fn height(blank: &Blank, [low, high]: [i32; 2]) -> u64 {
 
 fn sign_texts(place: &Place, area: &Area, with: &Materials<'_>) -> Signs {
     let mut signs = Signs::default();
+    if area.is_wild() {
+        return signs;
+    }
     for &id in &place.signs {
         let plot = area.plots.at(id).and_then(|plot| area.plots.get(plot));
         let own = plot.filter(|plot| plot.id() == id);
