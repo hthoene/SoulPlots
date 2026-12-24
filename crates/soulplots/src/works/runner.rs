@@ -277,6 +277,9 @@ impl Works {
             if !is_free || !is_waiting || !is_there(view, work) || !has_place {
                 continue;
             }
+            if !self.is_as_now(number, work) {
+                continue;
+            }
             if !work.is_prepared {
                 let known = folders.works.as_mut();
                 known.map(|works| works.insert(number));
@@ -290,11 +293,22 @@ impl Works {
                 let phase = self.phase(number);
                 matches!(phase, Some(Phase::Settled | Phase::Failed))
             };
-            if let Some((number, work)) = roads::next(view, is_over) {
+            let next = roads::next(view, is_over);
+            if let Some((number, work)) =
+                next.filter(|(number, work)| self.is_as_now(*number, work))
+            {
                 self.start(view, number, work, &mut free);
             }
         }
         self.condense(view);
+    }
+
+    /// Whether a work of the state on the disk is still the same. If not, it is over or has gone on
+    /// meanwhile, and that state comes here as well.
+    fn is_as_now(&self, number: WorkNo, work: &Arc<Work>) -> bool {
+        let view = self.0.areas.get();
+        let now = view.works().get(number);
+        now.is_some_and(|now| Arc::ptr_eq(now, work))
     }
 
     /// How many works wait, run, have failed, and are done but not saved with their chunks yet.
@@ -759,10 +773,9 @@ impl Works {
             let Some(known) = state.current(run) else {
                 return;
             };
-            (known.phase, known.run) = (Phase::Waiting, None);
             (known.tries, known.is_told) = (0, false);
             if is_all {
-                state.known.remove(&number);
+                (known.phase, known.run) = (Phase::Settled, None);
             }
         }
         let _: std::result::Result<(), Closed> = self.0.areas.change(|view| {
@@ -782,6 +795,13 @@ impl Works {
             }
             Ok(())
         });
+        if !is_all {
+            // Only now, or it would be prepared once more.
+            if let Some(known) = self.state().current(run) {
+                (known.phase, known.run) = (Phase::Waiting, None);
+            }
+            self.look();
+        }
         if is_all {
             let line = if work.order == work::Order::Note {
                 Message::new("work.noted").arg(work.at.area.to_string())
@@ -907,10 +927,8 @@ impl Works {
                 return;
             };
             let changed = known.changed.each_ref().map(Changed::left);
+            // Not forgotten yet: the state on the disk still has it.
             (known.phase, known.run) = (Phase::Settled, None);
-            if changed.iter().all(|left| left.unsaved.is_empty()) {
-                state.known.remove(&run.number);
-            }
             changed
         };
         // Closed areas keep their plots, but works in them can end.
