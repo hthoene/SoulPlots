@@ -403,6 +403,8 @@ impl Table {
 mod tests {
     use std::io::Cursor;
 
+    use souledit_core::common::testing::side_by_side;
+
     use super::*;
 
     /// Made by the usual library: pages of 512 bytes, 300 rows, one of 5000 letters.
@@ -448,7 +450,7 @@ mod tests {
 
     #[test]
     fn a_damaged_file_ends_with_an_answer() {
-        for at in 0..FILE.len() {
+        side_by_side(0..FILE.len(), |at| {
             for byte in [0, 0xFF] {
                 let mut file = FILE.to_vec();
                 file[at] = byte;
@@ -456,7 +458,7 @@ mod tests {
                     let _ = database.read("many", ["text"], |_| ());
                 }
             }
-        }
+        });
         let cut = Database::open(Cursor::new(&FILE[..700])).unwrap();
         assert!(cut.tables.len() <= 1);
         assert!(Database::open(Cursor::new(b"worlds: {}")).is_err());

@@ -29,11 +29,20 @@ impl Plots {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use soulkit::testing::Rng;
 
     use super::*;
     use crate::grid::{Grid, PlotId, Side};
     use crate::set::PlotNo;
+
+    /// The plots by their ids, of which each is there once.
+    fn by_id(all: &[Plot]) -> HashMap<PlotId, &Plot> {
+        let by_id: HashMap<_, _> = all.iter().map(|plot| (plot.id(), plot)).collect();
+        assert_eq!(by_id.len(), all.len());
+        by_id
+    }
 
     #[test]
     fn only_what_differs_is_found() {
@@ -61,6 +70,7 @@ mod tests {
             let all =
                 |plots: &Plots| -> Vec<Plot> { plots.iter().map(|(_, p)| p.clone()).collect() };
             let (before, after) = (all(&old), all(&plots));
+            let (was, is) = (by_id(&before), by_id(&after));
             let changed = plots.changed_since(Some(&old));
             let gone = changed.iter().filter_map(|(old, _)| *old);
             let gone: Vec<_> = gone.cloned().collect();
@@ -69,8 +79,18 @@ mod tests {
                 .filter_map(|(_, new)| *new)
                 .cloned()
                 .collect();
-            assert!(before.iter().filter(|plot| !after.contains(plot)).eq(&gone));
-            assert!(after.iter().filter(|plot| !before.contains(plot)).eq(&new));
+            assert!(
+                before
+                    .iter()
+                    .filter(|plot| is.get(&plot.id()) != Some(plot))
+                    .eq(&gone)
+            );
+            assert!(
+                after
+                    .iter()
+                    .filter(|plot| was.get(&plot.id()) != Some(plot))
+                    .eq(&new)
+            );
         }
         assert_eq!(plots.changed_since(None).len(), plots.len());
     }
