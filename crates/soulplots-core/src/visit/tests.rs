@@ -259,14 +259,14 @@ fn a_plot_decides_what_holds_for_whom() {
     let there = town.stay(OWNER);
     assert_eq!(there.wants.time, Some(Time::Fixed(18_000)));
     assert_eq!(there.wants.weather, Some(Weather::Rain));
-    assert_eq!(there.flies, Some(false));
+    assert_eq!(there.wants.flight, Some(false));
     assert_eq!(there.music.as_deref(), Some("music_disc_cat"));
     let steps = [there.wants.feed, there.wants.heal].map(|steps| steps.unwrap());
     let steps = steps.map(|steps| (steps.every, steps.by.to_bits()));
     assert_eq!(steps, [(3, 2f64.to_bits()), (5, 1f64.to_bits())]);
 
     let staff = stay(&town.view, PLOT, GUEST, false, |_| true);
-    assert_eq!((staff.wants.mode, staff.flies), (None, None));
+    assert_eq!((staff.wants.mode, staff.wants.flight), (None, None));
     assert_eq!((staff.wants.time, staff.wants.weather), (None, None));
     let road = stay(&town.view, ROAD, GUEST, true, |_| false);
     assert_eq!(road.wants.mode, Some(GameMode::Creative));
@@ -283,7 +283,7 @@ fn a_plot_decides_what_holds_for_whom() {
     });
     let road = stay(&town.view, ROAD, GUEST, true, |pass| pass == Pass::Border);
     assert_eq!(
-        (road.wants.mode, road.flies, road.border),
+        (road.wants.mode, road.wants.flight, road.border),
         (None, Some(true), None)
     );
     assert_eq!(town.stay(GUEST).border, Some(28));

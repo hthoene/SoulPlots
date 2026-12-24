@@ -110,7 +110,7 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 | `needs` | which flag, area or setting wakes which handler; tells `visit` when something else holds |
 | `generator` | the blank ground as Soulshale's generator |
 | `works` | queue of works, locks, progress, going on after a start |
-| `visit` | players who come and go, on top of the shared `movement`: `felt` (flight, music, border), `said` (titles, greetings, notices), `ways` (bringing out, back and home), `chat` (plot chat, blocked commands), `push` (`forcefield`) |
+| `visit` | players who come and go, on top of the shared `movement`: `felt` (music, border), `said` (titles, greetings, notices), `ways` (bringing out, back and home), `chat` (plot chat, blocked commands), `push` (`forcefield`) |
 | `travel` | trips of commands, with waiting and without holding up the tick for a chunk |
 | `contract` | placeholders and events; the answers to `may` are in `rights` |
 | `input` | commands, menus, suggestions |
@@ -125,7 +125,7 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 
 | From | What | State | Package |
 |---|---|---|---|
-| **SoulKit** `soulkit`, `soulkit-server` | commands, settings, messages, the palette of colours, files, `Kit`, `Soon`, background work | there, version 0.3.3 | |
+| **SoulKit** `soulkit`, `soulkit-server` | commands, settings, messages, the palette of colours, files, `Kit`, `Soon`, background work | there, version 0.4.0 | |
 | | an argument before the subcommand, names of two words, several players in one argument, confirming, sections with free names, writing one setting back | there: `command::Before`, `command::players::SomePlayers`, `Call::confirm`, `config::Named`, `Current::change` | **K3** |
 | | data per player (8.4) | there: `PlayerData`, `soulkit::records` | **K4** |
 | | `soulkit-protect`, `soulkit-protect-server` | there, moved from SoulGuard with version 0.1.17 | **P1** |
@@ -267,7 +267,7 @@ Six requirements. They are cheap because none of this is written yet. They stand
 
 ### 4.3 What stays in SoulPlots
 
-Caps, redstone switched off where nobody is, updates of blocks (`disable-physics`), beacons, dropped blocks, `instabreak`, clean roads, flight, music, titles, plot chat. They use the same form of handler and are put to rest with the shared ones.
+Caps, redstone switched off where nobody is, updates of blocks (`disable-physics`), beacons, dropped blocks, `instabreak`, clean roads, music, titles, plot chat. They use the same form of handler and are put to rest with the shared ones.
 
 - **Caps** are counted only for plots with such a flag: once from the loaded chunks when the first being wants to appear, then with each one that comes or goes, and again after 30 seconds **[A]**, because beings that walk from plot to plot are not reported cheaply (11, gap 4).
 - **`disable-physics` and `redstone`** wake very frequent events. They are awake only while a loaded area uses the flag.
@@ -303,7 +303,7 @@ Normal case: a plot world with a region of SoulGuard around the spawn, or plots 
 - **Time and weather** go the same way, without an earlier value: what is given back is that of the world.
 - **`world.gamemode` of an area is an effect, too,** held as long as somebody is in the area (specification, 16.4). A new base mode, as planned first, would have needed a file of its own to say who had which mode before, and would last where an area ends inside a world.
 - **Entering a plot and a region with one step or teleport:** either may be the last one. While both hold, one value is seen; outside, the player's own one is back in any case.
-- **Flight** is SoulPlots' alone and is applied after the game mode, because changing the mode changes flight. `movement::Follows::stays` calls for it, and once more when a mode has to be noted down before it is set. Joining restores it from the mode, so no file is needed.
+- **Flight** goes the same way as an effect of its own (`Wants::flight`), which SoulGuard has, too. It is applied after the game mode, because changing the mode changes flight, and what the player had before stands in the same file.
 - **Tried** with both plugins on one server, native and as WASM (`scripts/trial_together.py`): in and out in both orders, a crash with both holding, and refusals of either.
 - **With `soulguard` or `soulplots` alone** nothing of this runs.
 
@@ -319,7 +319,7 @@ Normal case: a plot world with a region of SoulGuard around the spawn, or plots 
 |---|---|
 | Denied in one, wanted in the other | one refusal: the player stays outside |
 | Greeting and title of both | both are shown, as with the originals; SoulPlots' `titles` flag switches its own off |
-| Flying | SoulPlots only |
+| Flying | like the game mode (5.2) |
 | Cost | the second plugin adds its own search per event (T3); in a world only one protects, the other ends after one look at the world |
 | Same command names | none |
 

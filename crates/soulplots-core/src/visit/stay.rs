@@ -18,8 +18,6 @@ const DAY: u32 = 24_000;
 pub struct Stay {
     /// What SoulKit applies and takes back.
     pub wants: Wants,
-    /// Whether one can fly; `None`: as the game mode has it.
-    pub flies: Option<bool>,
     /// The disc that is played, by the name of its item.
     pub music: Option<Arc<str>>,
     /// How far the world goes, in blocks from its middle.
@@ -59,7 +57,7 @@ pub fn stay(
             Weather::Clear
         }
     });
-    let flies = match here.choice(flag::FLY) {
+    let flight = match here.choice(flag::FLY) {
         Some("enabled") => Some(true),
         Some("disabled") if !has(Pass::Flight) => Some(false),
         _ => None,
@@ -71,9 +69,9 @@ pub fn stay(
             weather: weather.filter(|_| sees_time),
             heal: steps(flag::HEAL),
             feed: steps(flag::FEED),
-            is_safe: false,
+            flight,
+            ..Wants::default()
         },
-        flies,
         music: match here.value(flag::MUSIC) {
             Some(Value::Text(disc)) => Some(Arc::clone(disc)),
             _ => None,
