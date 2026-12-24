@@ -13,7 +13,7 @@ use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulkit_api::Refused;
-use soulkit_server::sdk::{Ctx, Error, Owner, Result, error, raw, scheduler};
+use soulkit_server::sdk::{Ctx, Error, Owner, Result, error, has_handlers, raw, scheduler};
 use soulkit_server::{Texts, by_target, who, worlds};
 use soulplots_commands::arrive::Trip;
 use soulplots_commands::foreign::{Job, Refusal};
@@ -172,6 +172,7 @@ impl Caller<Commands> for Call<'_> {
             view: files.plots(),
             settings: files.settings(),
             server: Arc::clone(server),
+            by: Some(Arc::clone(&self.around.by)),
         })
     }
 
@@ -184,9 +185,15 @@ impl Caller<Commands> for Call<'_> {
     }
 
     fn is_refused(&self, event: &str, data: &[u8]) -> bool {
-        let refused = raw::events::kind_of(event).and_then(|kind| match self.ctx {
-            Some(ctx) => ctx.fire(kind, data),
-            None => ask_from_afar(kind, data.to_vec()),
+        let refused = raw::events::kind_of(event).and_then(|kind| {
+            // Nobody waits for a tick in which nobody is asked.
+            if !has_handlers(kind)? {
+                return Ok(false);
+            }
+            match self.ctx {
+                Some(ctx) => raw::events::publish(ctx, 0, kind, data),
+                None => ask_from_afar(kind, data.to_vec()),
+            }
         });
         refused.unwrap_or_else(|error| {
             error!("other plugins are not asked about {event}: {error}");
@@ -203,7 +210,7 @@ fn ask_from_afar(kind: u32, data: Vec<u8>) -> Result<bool> {
     let (answer, waits) = sync_channel(1);
     scheduler::run_on(Owner::Global, 0, move |ctx| {
         // Fails only if nobody waits any more.
-        let _ = answer.send(ctx.fire(kind, &data)?);
+        let _ = answer.send(raw::events::publish(ctx, 0, kind, &data)?);
         Ok(())
     })?;
     let answer = waits.recv_timeout(patience);

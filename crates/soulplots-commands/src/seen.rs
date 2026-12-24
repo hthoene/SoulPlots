@@ -31,8 +31,9 @@ use crate::setup::Draft;
 /// What commands need of the server around them. The plugin implements it, and tests do.
 pub trait Server: Send + Sync {
     /// Changes the plots in one step. An error changes nothing. The change counts at once and is
-    /// saved soon. `edit` must not ask the server for anything.
-    fn change(&self, edit: Edit<'_>) -> Result<(), Message>;
+    /// saved soon. `edit` must not ask the server for anything. `by` is the plugin that wants it, if
+    /// it is one, which others are told.
+    fn change(&self, by: Option<&Arc<str>>, edit: Edit<'_>) -> Result<(), Message>;
 
     /// The plots as they are now, which can be ahead of [`Seen::view`].
     fn newest(&self) -> Arc<View>;
@@ -260,6 +261,8 @@ pub struct Seen {
     pub settings: Arc<Settings>,
     /// The server, through which plots are changed.
     pub server: Arc<dyn Server>,
+    /// The other plugin that acts here, if nobody has typed anything.
+    pub by: Option<Arc<str>>,
 }
 
 impl Seen {
@@ -272,7 +275,7 @@ impl Seen {
     ) -> Result<R, Message> {
         let mut edit = Some(edit);
         let mut result = None;
-        self.server.change(&mut |view| {
+        self.server.change(self.by.as_ref(), &mut |view| {
             if let Some(edit) = edit.take() {
                 result = Some(edit(view)?);
             }

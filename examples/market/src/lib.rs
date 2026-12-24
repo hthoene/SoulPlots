@@ -12,6 +12,7 @@
 //! | `work <plot>` | `do=clear`, any work: `do=merge way=east`, `do=swap to=3;1`, `do=set component=floor blocks=stone`; the log says when it is over. The same `id=<uuid>` again begins nothing |
 //! | `order <id>` | tells how far an order is, also after a start of the server |
 //! | `show <plot>` | tells what a plot has |
+//! | `stall <plot>` | tells what a sale there costs, what is sold and what the market has noted, which are flags of this plugin: `/plot flag set market-tax 7` for owners, and `change 1;2 flag.market-note=paid` for the last one, which nobody else sees |
 //! | `list` | tells which plots there are: `area=plots owner=Kim member=Kim count=5` |
 //! | `areas` | tells which areas there are |
 //! | `at <x,y,z>` | tells which plot is there and what `flag=pvp` comes to |
@@ -38,9 +39,9 @@ use soulkit::uuid;
 use soulkit_server::sdk::{self, BlockPos, Ctx, info, prelude::*};
 use soulkit_server::{Act, Kit, act};
 use soulplots_api::{
-    ASK, Asked, At, CROSSED, Change, Claim, Component, Done, Fault, Goal, Home, LIST, List, On,
-    Outcome, PLOT, PLOTS_AT, Part, SOULPLOTS, Side, Size, WORKS, Who, Work, areas, change, claim,
-    flag_at, flag_of, limit, plot, plot_at, plots, progress,
+    ASK, Asked, At, CROSSED, Change, Claim, Component, Done, Fault, Flag, Goal, Home, LIST, List,
+    On, Outcome, PLOT, PLOTS_AT, Part, SOULPLOTS, Side, Size, WORKS, Who, Work, add_flags, areas,
+    change, claim, flag_at, flag_of, limit, plot, plot_at, plots, progress,
 };
 
 /// The area of the market, unless `area=` says something else.
@@ -49,6 +50,10 @@ const AREA: &str = "plotworld";
 const WORLD: &str = "minecraft:plotworld";
 /// How the names of its plots begin.
 const NAME: &str = "market";
+
+const TAX: Flag<u32> = Flag::new("market-tax", "What a sale on this plot costs.").default("5");
+const GOODS: Flag<Vec<String>> = Flag::new("market-goods", "What is sold on this plot.");
+const NOTE: Flag<String> = Flag::new("market-note", "What the market notes.").hidden();
 
 /// What the library has to know about the plugin.
 #[derive(Debug)]
@@ -66,6 +71,7 @@ enum Deed {
     Work,
     Order,
     Show,
+    Stall,
     List,
     Areas,
     At,
@@ -80,6 +86,7 @@ const DEEDS: Choice<Deed> = Choice(&[
     (&["work"], Deed::Work),
     (&["order"], Deed::Order),
     (&["show"], Deed::Show),
+    (&["stall"], Deed::Stall),
     (&["list"], Deed::List),
     (&["areas"], Deed::Areas),
     (&["at"], Deed::At),
@@ -183,6 +190,15 @@ fn run(ctx: &Ctx<'_>, deed: Deed, text: &str, fields: &Fields<'_>) -> Result<Str
             ))
         }
         Deed::Show => show(ctx, fields.area(), text),
+        Deed::Stall => {
+            let area = fields.area();
+            let tax = TAX.of(ctx, area, text)?.unwrap_or_default();
+            let goods = GOODS.of(ctx, area, text)?.unwrap_or_default();
+            let note = NOTE.of(ctx, area, text)?;
+            Ok(format!(
+                "a sale costs {tax}, sells {goods:?}, note {note:?}"
+            ))
+        }
         Deed::List => list(ctx, fields),
         Deed::Areas => {
             let areas = areas(ctx)?.into_iter().map(|area| {
@@ -473,6 +489,11 @@ struct MarketPlugin;
 impl Plugin for MarketPlugin {
     fn load(load: &mut Load<Self>) -> Result<Self> {
         WORKS.listen(load)?;
+        add_flags(
+            load,
+            "market",
+            [TAX.describe(), GOODS.describe(), NOTE.describe()],
+        )?;
         ASK.listen(load, |_, ctx, asked| {
             if is_kept(ctx, asked) {
                 info!("market keeps {:?} from {}", asked.plot, asked.what);
@@ -483,7 +504,11 @@ impl Plugin for MarketPlugin {
         PLOT.listen(load, |_, _, told| {
             let plot = told.plot.as_ref().map_or("all", |plot| &plot.plot);
             let differs = told.differs.join(" ");
-            info!("market hears: {} {plot} [{differs}]", told.change.word());
+            let by = told.by.as_deref().unwrap_or("nobody else");
+            info!(
+                "market hears: {} {plot} [{differs}], by {by}",
+                told.change.word()
+            );
             Ok(())
         })?;
         CROSSED.listen(load, |_, _, step| {

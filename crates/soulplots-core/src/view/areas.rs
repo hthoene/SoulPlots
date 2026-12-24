@@ -38,6 +38,8 @@ pub struct View {
     pub(crate) works: Works,
     /// The flags of other plugins.
     pub(crate) foreign: Arc<ForeignFlags>,
+    /// How many of the steps that led here were noted as those of plugins.
+    pub(crate) plugin_changes: u64,
 }
 
 #[derive(Clone, Debug)]

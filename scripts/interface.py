@@ -36,6 +36,9 @@ FILES = {
     "config.toml": "[messages]\nrepeat-after-ms = 0\n[enabled-components]\neconomy = true\n[api]\nenabled = true\n",
 }
 HERE = "area=world world=minecraft:overworld"
+ADDS = "market adds flags: market-goods, market-note"
+# What an area says for a flag of Market.
+TAXED = f"{AREA}flags = {{ market-tax = 9 }}\n"
 
 
 class Trial(Server):
@@ -45,7 +48,7 @@ class Trial(Server):
         self.pair, self.failed = pair, []
         self.ours_wasm, self.market_wasm = (build == "wasm" for build in pair.split("-"))
         market = ROOT / "dist" / f"market.{'wasm' if self.market_wasm else 'soul'}"
-        super().__init__(self.ours_wasm, trial=f"-interface-{pair}", files=files, beside={market: {}}, examples=["purses"])
+        super().__init__(self.ours_wasm, trial=f"-interface-{pair}", files=files, beside={market: {}}, examples=["purses", "neighbour"])
         self.data = self.folder / ("plugins/wasm" if self.ours_wasm else "plugins") / "soulplots"
 
     def check(self, is_right, what):
@@ -69,6 +72,11 @@ class Trial(Server):
             self.failed.append(what)
             report("FAILED", f"{self.pair}: {what}: no line like {pattern!r} in\n     {tail}")
 
+    def expect_not(self, what, pattern, start):
+        """After something that comes later."""
+        line = next((l for l in self.lines[start:] if re.search(pattern, l)), None)
+        self.check(not line, f"{what}{f': {line}' if line else ''}")
+
     def try_it(self, what, command, *patterns):
         start = len(self.lines)
         self.say(command)
@@ -78,13 +86,24 @@ class Trial(Server):
     def market(self, what, command, *patterns):
         self.try_it(what, f"market {command} {HERE}", *patterns)
 
-    def turn(self, on):
+    def turn(self, on, plugin="soulplots"):
         word = "(turned )?on|enabled" if on else "(turned )?off|disabled"
         self.try_it(
-            f"SoulPlots is {'on' if on else 'off'}",
-            f"soulshale plugins {'enable' if on else 'disable'} soulplots",
-            rf"(?i)soulplots.* (is )?({word})",
+            f"{plugin} is {'on' if on else 'off'}",
+            f"soulshale plugins {'enable' if on else 'disable'} {plugin}",
+            rf"(?i){plugin}.* (is )?({word})",
         )
+
+    def finds(self, what, start):
+        """SoulPlots finds the flags of Market when it is switched on after Market."""
+        with self.news:
+            line = self.news.wait_for(lambda: next((l for l in self.lines[start:] if re.search(f"{ADDS}|WrongPhase", l)), None), 10)
+        if line and "WrongPhase" in line:
+            # Until the WebAssembly layer lets a plugin call others in its `enable`.
+            report("WAITS ", f"{self.pair}: for Soulshale: a WASM build asks other plugins in its `enable`")
+            start = len(self.lines)
+            self.say("plot reload")
+        self.expect(what, ADDS, start)
 
     def reads(self, **files):
         """Writes files of SoulPlots and has it read them."""
@@ -98,10 +117,14 @@ class Trial(Server):
 
 def trial(server, program):
     market = server.market
+    server.expect("flags are found at the start", ADDS, 0)
     market("an open function", "at 9,70,9", r"At: plot 1;1 of world, owned, pvp is Some")
     if server.market_wasm:
         market("without the grant", "areas", "market Areas: .*(?i:denied|grant)")
         server.try_it("the grant", "wasm grant market plugins.call.soulplots", "market may call every function of soulplots")
+        if server.ours_wasm:
+            # The sandbox lets nobody ask one who may do more than they.
+            server.try_it("a grant back", "wasm grant soulplots plugins.call.market", "soulplots may call every function of market")
 
     market("the former road", "at 27,70,9", "At: plot 1;1 of world, owned")
     market("the other part", "at 35,70,9", "At: plot 1;1 of world, owned")
@@ -122,6 +145,8 @@ def trial(server, program):
 
     claims(server, program)
     changes(server)
+    flags(server)
+    events(server)
     orders(server)
     ends(server)
 
@@ -129,7 +154,7 @@ def trial(server, program):
 def claims(server, program):
     market = server.market
     market("not in the game", "open nobody", "SoulPlots refuses, offline: ")
-    market("a gift", "open nobody free plot=5;5", "Open: 5;5 is claimed", "hears: made 5;5", r"hears: changed 5;5 \[flag.pvp\]")
+    market("a gift", "open nobody free plot=5;5", "Open: 5;5 is claimed", "hears: made 5;5 .*, by market", r"hears: changed 5;5 \[flag.pvp\], by market")
     market("the flag of the shop", "at 117,70,117", "At: plot 5;5 of world, owned, pvp is Some..true")
     market("a plot with an owner", "open nobody free plot=5;5", "SoulPlots refuses, exists: ")
     server.try_it("no such area", "market show 1;1 area=other", "SoulPlots refuses, not-found: .*other")
@@ -144,7 +169,7 @@ def claims(server, program):
     market("theirs", "list owner=Olga", "List: 2 plots")
 
     server.reads(worlds=f"{AREA}economy.use = true\neconomy.prices.claim = 700\n")
-    market("a price", "open Olga plot=8;8", "Open: 8;8 is being paid", "hears: made 8;8")
+    market("a price", "open Olga plot=8;8", "Open: 8;8 is being paid", "hears: made 8;8 .*, by market")
     market("it is paid", "show 8;8", "8;8 is .* owned true, owners 1")
     market("no more money", "open Olga plot=9;9", "SoulPlots refuses, no-money: ")
     market("a present", "open Olga plot=9;9 free", "Open: 9;9 is claimed")
@@ -189,9 +214,69 @@ def changes(server):
     server.olga.leave()
 
 
+def flags(server):
+    """Flags of Market, set by hand, by an area and by a call, and those of a second plugin."""
+    market, try_it = server.market, server.try_it
+    server.expect("flags of two plugins", "neighbour adds flags: .*neighbour-note", 0)
+    server.expect("another kind", "neighbour adds the flag neighbour-note in vain: neighbour has a flag", 0)
+    server.expect("one of ours", "neighbour adds the flag pvp in vain: SoulPlots has", 0)
+    server.expect("no name", "neighbour adds the flag Note in vain: a name has", 0)
+    server.expect_not("a shared one", "adds the flag market-tax in vain", 0)
+    market("the default of a flag", "stall 5;5", r"Stall: a sale costs 5, sells \[\], note None")
+    try_it("a flag by hand", "plot world;5;5 flag set market-tax 7", r"hears: changed 5;5 \[flag.market-tax\], by nobody else")
+    try_it("a wrong value", "plot world;5;5 flag set market-tax much", "much does not fit the flag market-tax")
+    try_it("words by hand", "plot world;5;5 flag set market-goods Axe,hoe", r"hears: changed 5;5 \[flag.market-goods\]")
+    try_it("words are added", "plot world;5;5 flag add market-goods bow", r"hears: changed 5;5 \[flag.market-goods\]")
+    start = len(server.lines)
+    market("something of its own", "change 5;5 flag.market-note=paid", r"Change: \[\] changed")
+    market("what it comes to", "stall 5;5", r'Stall: a sale costs 7, sells \["axe", "hoe", "bow"\], note Some\("paid"\)')
+    server.expect_not("nobody hears of that", "hears: changed 5;5", start)
+    try_it("nobody sets it by hand", "plot world;5;5 flag set market-note mine", "(?i)market-note")
+    market("as wrong as by hand", "change 5;5 flag.market-tax=much", "SoulPlots refuses, unreadable: ")
+    market("so it is as before", "stall 5;5", r'note Some\("paid"\)')
+
+    server.reads(worlds=TAXED)
+    market("an area sets it", "stall 6;6", "Stall: a sale costs 9, ")
+    market("the plot goes first", "stall 5;5", "Stall: a sale costs 7, ")
+    start = len(server.lines)
+    server.reads(worlds=TAXED.replace("= 9", '= "much"'))
+    server.expect("an area with a wrong value", "This is no value of the flag market-tax", start)
+    market("the default counts", "stall 6;6", "Stall: a sale costs 5, ")
+    server.reads(worlds=TAXED)
+
+    server.turn(False, "market")
+    try_it("they stay without their plugin", "plot world;5;5 flag set market-tax 8", "heard soulplots:plot: .*differs=flag.market-tax")
+    start = len(server.lines)
+    server.turn(True, "market")
+    market("their plugin is back", "stall 5;5", r'Stall: a sale costs 8, .* note Some\("paid"\)')
+    server.expect_not("a flag that is known is not new", "market adds", start)
+
+
+def events(server):
+    """A second plugin says things in the name of SoulPlots, and hears whom a change comes from."""
+    start = len(server.lines)
+    place = "area=world|world=world|plot=66;6"
+    for event, lines in (("plot", f"change=removed|{place}"), ("ask", f"what=delete|player=|{place}|owners=")):
+        server.try_it("a lie", f"neighbour forge soulplots:{event} {lines}", "neighbour: forged")
+    server.market(
+        "the truth", "change 5;5 flag.pvp=false",
+        r"hears: changed 5;5 \[flag.pvp\], by market", r"heard soulplots:ask: what=flag\|player=\|.*by=market",
+        r"heard soulplots:plot: change=changed\|.*\|by=market",
+    )  # fmt: skip
+    server.try_it("nobody by hand", "plot world;5;5 flag set pvp true", "heard soulplots:plot: change=changed")
+    server.expect_not("nobody believes a lie", "hears: removed|heard soulplots:plot: .*66;6|66;6 is: ", start)
+    asked = [line for line in server.lines[start:] if "heard soulplots:plot: change=changed" in line]
+    server.check([line.endswith("|by=market") for line in asked] == [True, False], "only the plugin is named")
+    server.market("work on the ground", "work 5;5 do=set component=floor blocks=stone", r"heard soulplots:ground: work=set\|.*\|by=market")
+
+
 def ends(server):
     market = server.market
     crash(server)
+    market("flags after a crash", "stall 5;5", "Stall: a sale costs 8, sells .*axe.*, note Some")
+    market("those of areas", "stall 6;6", "Stall: a sale costs 9, ")
+    if not server.ours_wasm:
+        server.expect_not("they are known before the plots", "Nobody on this server knows this flag", 0)
     server.api("log-changes = true")
     market("a line in the log", "change 5;5 alias=logged", "the plugin market has called plot.change")
     server.api('denied-plugins = ["market"]')
@@ -203,7 +288,10 @@ def ends(server):
     if server.ours_wasm:
         server.turn(False)
         market("without SoulPlots", "at 9,70,40", "no SoulPlots: ")
+        start = len(server.lines)
         server.turn(True)
+        server.finds("flags are found again", start)
+        market("with their values", "stall 5;5", "Stall: a sale costs 8, sells .*axe.*, note Some")
     market("with it again", "at 117,70,117", "At: plot 5;5 of world, owned, pvp is Some..true")
     # In the sandbox 50 ms are the end of a call.
     market("cost", f"cost {200 if server.market_wasm else 20_000}", "market Cost: .* µs a call")
@@ -224,7 +312,7 @@ def main():
         build = os.environ | {"SOULPLOTS_TRIAL": "1"}
         for plugin in (".", "examples/market"):
             subprocess.run([ROOT / "scripts/package.sh"], check=True, env=build | {"PLUGIN": plugin})
-        subprocess.run(["cargo", "build", "--locked", "-p", "soulplots", "--example", "purses"], check=True, cwd=ROOT)
+        subprocess.run(["cargo", "build", "--locked", "-p", "soulplots", "--example", "purses", "--example", "neighbour"], check=True, cwd=ROOT)
     program = tester.build(ROOT, CACHE) / "player"
     failed = {pair: ["it did not come to its end"] for pair in pairs}
 

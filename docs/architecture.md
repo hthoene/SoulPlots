@@ -764,7 +764,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL22** `condense`, limits per chunk, analysis of plots, `download world`, import of backups and templates, *done*; `uuidconvert` is left out | M3; each on its own |
 | **PL23** `trim`, `auto-trim` | gaps 5 and 6 |
 | **PL24** Augmented worlds, terrain `road` and `ore` | Vanilla's ground apart from the world, gap 7 |
-| **PL25** Functions and flags for other plugins: section 16, packages SP1 to SP6, of which SP1 to SP4 are built | the next beta of Soulshale |
+| **PL25** Functions and flags for other plugins: section 16, packages SP1 to SP6, all built | a build of Soulshale's `dev`, until the next beta |
 | **PL26** WASM package | gap 8 |
 | **PL27** Each plot a world of its own: plan in section 15, packages OW1 to OW8 | the decision to build it; gap 15 before a release |
 
@@ -1245,7 +1245,7 @@ flowchart LR
 
 ## 16. The interface for other plugins (PL25)
 
-*State: 2026-12-24. SP1 to SP4 of 16.6 are built: other plugins can read, claim and change plots and work on their ground. The [reference for authors](api.md) is written from the code and says what there is; describing flags and the key `by` are a plan.* Names, versions, encoding, refusals, orders, extensions, crates and settings are the same for all plugins of this project: [SoulKit, section 13](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md#13-interfaces-for-other-plugins). Here is what SoulPlots offers with them.
+*State: 2026-12-24. All packages (16.6) are built. The [reference for authors](api.md) is written from the code and says what there is; "As built" says where it differs from what was planned.* Names, versions, encoding, refusals, orders, extensions, crates and settings are the same for all plugins of this project: [SoulKit, section 13](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md#13-interfaces-for-other-plugins). Here is what SoulPlots offers with them.
 
 ### 16.1 What plugins use of the original
 
@@ -1301,7 +1301,7 @@ API `soulplots`, version 1.0. A plot is named by `area` and `plot` (`3;-2`); any
 
 ### 16.4 Flags of other plugins
 
-An extension `my-shop:soulplots`, version 1.0, with `describe`: `flags`, each with `name`, `kind`, `default`, `category`, `help`, `hidden`. Kinds in the first version: `switch`, `whole`, `decimal`, `text`, `words`, `blocks`.
+An extension `my-shop:soulplots`, version 1.0, with `describe`: `flags`, each with `name`, `kind`, `default`, `help`, `hidden`. Kinds in the first version: `switch`, `whole`, `decimal`, `text`, `words`, `blocks`.
 
 - **They are flags like ours:** `/plot flag`, suggestions, `/plot info`, placeholders, defaults of an area in `worlds.toml`, permissions `soulplots.set.flag.<flag>`.
 - **`hidden`** flags are for data that a plugin keeps with a plot. They appear nowhere, no command sets them, and they go with the plot when it is deleted. At most 32 KiB for a plot.
@@ -1315,19 +1315,27 @@ As built (SP1):
 - **The 32 KiB are for all values** of such flags of a plot together, because nobody knows which ones are hidden while their plugin is gone. What a file has, or two plots together, is never cut; only more is refused.
 - **Lists of ours are not joined** when two plots become one, as before; those of other plugins are, if somebody describes them at that moment.
 - **Each part of a merged plot keeps them** when it is taken apart, and a copy has them as well, as with our flags.
-- **`category` is not kept:** `/plot flag list` sorts by kind of value.
+- **There is no `category`:** `/plot flag list` sorts by kind of value. It could be added later as a field that may be missing.
 - **A flag stays described** until the server stops, also if its plugin stops before. A plugin that describes its flags again replaces its own.
+
+As built (SP5):
+
+- **SoulPlots looks for such plugins in `enable`, before the plots are read,** so that the console names no flag of an area as unknown that is known a moment later. After `/plot reload` those are asked again that had no good answer.
+- **Nothing is read again when flags come,** as values are text all the time. Only the settings of areas are looked through once more: a value that does not fit the new flag is named on the console.
+- **What is wrong with a flag** is one line, once for each plugin, however often it is asked.
+- **SoulPlots' WASM build finds flags at the start only after the plots are read,** and after `/wasm reload soulplots` with `/plot reload`: Soulshale lets no WASM plugin call others in its `enable` yet ([SoulKit](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md#1314-gaps-in-soulshale), gap 8).
 
 ### 16.5 The way through the code
 
 | Part | Holds |
 |---|---|
-| `crates/soulplots-api` | requests, answers, `Plot`, the events, a function for each call. Its test writes `docs/api.md`. `Flag<T>` and the extension follow |
+| `crates/soulplots-api` | requests, answers, `Plot`, the events, a function for each call; `Flag<T>`, a flag of a plugin's own with the type of its values, and `add_flags`. Its test writes `docs/api.md` |
 | `soulplots-commands/src/foreign/` | without a server: what a call may do, through the same functions as the commands |
 | `soulplots-core/src/flag/foreign.rs` | the table of foreign flags; values in `More` |
+| `soulplots-core/src/outside/authors.rs` | which plugin has changed a plot, for the key `by` |
 | `soulplots-core/src/work/record.rs` | the id of the order in the line of a work |
 | `soulplots-core/src/work/ended.rs` | how orders have ended |
-| `soulplots/src/foreign/` | `mod`: the functions and what they are offered with. `here`: a place. `list`: areas and plots. `change`: claiming and changing. `caller`: the server as the functions of the commands see it. `orders`: works and their ends. The extension follows |
+| `soulplots/src/foreign/` | `mod`: the functions and what they are offered with. `here`: a place. `list`: areas and plots. `change`: claiming and changing. `caller`: the server as the functions of the commands see it. `orders`: works and their ends. `flags`: takes in the flags of others |
 
 As built (SP2), `soulplots_commands::foreign` has `claim`, `change` and `work`:
 
@@ -1358,6 +1366,14 @@ As built (SP4), with the reasons where it differs from what was planned:
 - **`api.max-open-orders` counts works that are noted and files being read.** Calls at the same moment from several threads can go one over it.
 - **A copy a plugin orders** belongs to the owners of the original, as there is no player who could be the owner.
 
+As built (SP6):
+
+- **Events with lines go out through `LineEvent` of SoulKit** (`events.publish`), so the server vouches for SoulPlots as their source, and the crate hears only genuine ones.
+- **Without a listener nothing is prepared:** no comparison of old and new plots, no text, no question about a teleport. A call that goes on in the background waits for no tick then.
+- **`by` belongs to the plot, not to the event as a whole.** Changes that meet are told as one comparison, whoever makes them. So the step in which a plugin changes something notes which plots it was (`Authors`), under a number that goes along with the state, and whoever tells takes out what the state has. This is done only while somebody listens to `soulplots:plot`.
+- **`soulplots:ground` has `by`, too,** which was not planned: the plugin stands with the work already.
+- **Events of clusters have none,** since no function changes clusters.
+
 ### 16.6 Work packages
 
 | Package | Holds | Needs |
@@ -1366,8 +1382,8 @@ As built (SP4), with the reasons where it differs from what was planned:
 | **SP2** Changes without a sender, *done* | claiming, changing and works for a plugin instead of a player; the id in the line | nothing, works on beta.38 |
 | **SP3** Reading and changing, *done* | the crate, all of 16.2 but `plot.work` | AP3 of SoulKit, SP2 |
 | **SP4** Works, *done* | `plot.work`, `work.get`, `soulplots:done` | SP3 |
-| **SP5** Extension | `describe` | SP1, SP3 |
-| **SP6** Events | `crossed` as soon as somebody listens (done; `plot-crossing-events` is gone, and a file that still has it gets a note), `events.publish`, key `by` | the next beta only |
+| **SP5** Extension, *done* | `describe` | SP1, SP3 |
+| **SP6** Events, *done* | `crossed` as soon as somebody listens (`plot-crossing-events` is gone, and a file that still has it gets a note), `events.publish`, key `by` | `LineEvent` of SoulKit |
 
 **Test cases**
 

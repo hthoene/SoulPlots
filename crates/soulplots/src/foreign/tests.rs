@@ -2,14 +2,16 @@ use std::collections::BTreeMap;
 
 use soulkit_api::{Fault, Page, Reason, Value};
 use soulkit_server::sdk::{BlockPos, Uuid};
-use soulplots_api::{At, Change, Flags, Kind, List, On, Part, Place, Which, Who};
-use soulplots_core::flag::{self, Defaults, Foreign, Kind as FlagKind};
+use soulplots_api::{
+    self as api, At, Blocks, Change, Flags, Kind, List, NewFlags, On, Part, Place, Which, Who,
+};
+use soulplots_core::flag::{self, Defaults, Foreign, Kind as FlagKind, NoFlag};
 use soulplots_core::grid::{Grid, PlotId, Side};
 use soulplots_core::plot::{AnyFlag, Home, Plot, Role};
 use soulplots_core::set::Plots;
 use soulplots_core::view::{Area, AreaNo, View, WorldKey};
 
-use super::{change, here, list};
+use super::{change, flags, here, list};
 
 const WORLD: WorldKey = WorldKey {
     index: 0,
@@ -251,6 +253,54 @@ fn a_hidden_flag_is_only_told_by_its_name() {
     });
     assert!(list::one(&view, &which("1;1")).unwrap().flags.is_empty());
     let value = flag_of(&view, "shop-data", "1;1").unwrap();
+    assert_eq!(value.as_deref(), Some("5"));
+}
+
+#[test]
+fn flags_of_two_plugins_come_and_come_back() {
+    const TAX: api::Flag<u32> = api::Flag::new("town-tax", "What a sale costs.").default("5");
+    const FLOOR: api::Flag<Blocks> = api::Flag::new("town-floor", "What the floor is made of.");
+    let mut view = view().0;
+    let mut takes_in = |plugin: &str, adds: Vec<api::NewFlag>| {
+        let (known, mut refused) = flags::read(NewFlags { flags: adds });
+        refused.extend(view.foreign_mut().add(plugin, known));
+        let refused = refused.into_iter();
+        let lines = refused.map(|(name, why)| format!("{name}: {why}"));
+        lines.collect::<Vec<_>>().join("; ")
+    };
+    assert_eq!(
+        takes_in("taxes", vec![TAX.describe(), FLOOR.describe()]),
+        ""
+    );
+    let mut long = TAX.describe();
+    long.help = format!(" a\n{}", "b".repeat(300));
+    let (read, _) = flags::read(NewFlags { flags: vec![long] });
+    assert!(read[0].help.starts_with("a bb") && read[0].help.len() == 256);
+    let mut day = TAX.describe();
+    (day.name, day.kind) = ("town-day".to_owned(), "weekday".into());
+    let other = vec![
+        TAX.describe(),
+        api::Flag::<String>::new("town-floor", "").describe(),
+        api::Flag::<bool>::new("pvp", "").describe(),
+        day,
+    ];
+    assert_eq!(
+        takes_in("fights", other),
+        "town-day: the kinds are switch, whole, decimal, text, words and blocks; town-floor: taxes \
+         has a flag with this name already, of another kind; pvp: SoulPlots has a flag with this \
+         name itself"
+    );
+    let mut wrong = TAX.describe();
+    wrong.default = Some("much".to_owned());
+    assert_eq!(
+        takes_in("more", vec![wrong]),
+        format!("town-tax: {}", NoFlag::Default)
+    );
+    assert_eq!(
+        takes_in("taxes", vec![TAX.describe(), FLOOR.describe()]),
+        ""
+    );
+    let value = flag_of(&view, "town-tax", "4;4").unwrap();
     assert_eq!(value.as_deref(), Some("5"));
 }
 

@@ -2,6 +2,7 @@
 //! read by this table each time, so nothing has to change when a plugin comes or goes.
 
 use std::borrow::Cow;
+use std::fmt;
 use std::sync::Arc;
 
 use super::{Flag, Kind, MAX_ENTRIES, Reading, Unread, Value};
@@ -44,6 +45,28 @@ pub enum NoFlag {
     Taken(Arc<str>),
     /// The plugin has more than [`MAX_FLAGS`].
     TooMany,
+}
+
+/// For the console, behind the name of the flag.
+impl fmt::Display for NoFlag {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Name => write!(
+                f,
+                "a name has 1 to {MAX_NAME} small letters a to z, digits, - and _"
+            ),
+            Self::Own => f.write_str("SoulPlots has a flag with this name itself"),
+            Self::Kind => {
+                f.write_str("the kinds are switch, whole, decimal, text, words and blocks")
+            }
+            Self::Default => f.write_str("its default is no value of its kind"),
+            Self::Taken(plugin) => write!(
+                f,
+                "{plugin} has a flag with this name already, of another kind"
+            ),
+            Self::TooMany => write!(f, "a plugin adds at most {MAX_FLAGS}"),
+        }
+    }
 }
 
 /// All flags other plugins have described since the start.

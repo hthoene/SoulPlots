@@ -10,11 +10,13 @@ use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulkit::selection::Selection;
 use soulkit_protect::catalog::Catalog;
+use soulkit_server::api::Extensions;
 use soulkit_server::sdk::{
     self, Ctx, Key, OfflinePlayer, Owner, Player, PlayerView, Uuid, Vec3, World, WorldHandle,
     scheduler, services,
 };
 use soulkit_server::{PlayerData, Reply, worlds};
+use soulplots_api::NewFlags;
 use soulplots_commands::access::Spot;
 use soulplots_commands::{
     Bank, BeingsAnswer, BiomeAnswer, Change, Draft, Edit, LoadedWorld, Renewed, Running, Saved,
@@ -62,6 +64,8 @@ pub struct Around {
     /// Known once the plugin is loaded, before the first command.
     pub grounds: Arc<OnceLock<Arc<Grounds>>>,
     pub library: Library,
+    /// The plugins that add flags.
+    pub flags: Extensions<NewFlags>,
     /// Whether operators have all permissions by themselves.
     pub op_permissions: bool,
 }
@@ -75,8 +79,8 @@ impl fmt::Debug for Around {
 }
 
 impl Server for Around {
-    fn change(&self, edit: Edit<'_>) -> Result<(), Message> {
-        self.areas.change(edit)
+    fn change(&self, by: Option<&Arc<str>>, edit: Edit<'_>) -> Result<(), Message> {
+        self.areas.change_by(by, edit)
     }
 
     fn newest(&self) -> Arc<View> {
@@ -328,7 +332,12 @@ impl Server for Around {
     }
 
     fn reload(&self) -> Renewed {
-        self.areas.reload()
+        let renewed = self.areas.reload();
+        if renewed.problems.is_empty() {
+            // The operator may let other plugins in now.
+            self.flags.look_soon();
+        }
+        renewed
     }
 }
 
