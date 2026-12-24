@@ -1,0 +1,168 @@
+//! The order of the questions for one place.
+
+use soulkit::pos::BlockPos;
+use soulkit_protect::{Action, Case, Subject};
+
+use super::Why;
+use crate::flag;
+use crate::grid::PlotId;
+use crate::plot::{Online, Plot, Standing};
+use crate::rule::{Guests, Rule, Way};
+use crate::set::{Place, PlotNo};
+use crate::view::{Area, AreaNo, Rules};
+
+/// A place that was looked up. Everything in the same plot has the same answer, except for
+/// heights.
+#[derive(Clone, Copy)]
+pub(super) struct Found<'a> {
+    /// `None` outside of all areas.
+    pub(super) area: Option<(AreaNo, &'a Area)>,
+    pub(super) id: PlotId,
+    pub(super) place: Place,
+}
+
+impl Found<'_> {
+    fn is_same(&self, other: &Self) -> bool {
+        self.place == other.place && self.area.map(|area| area.0) == other.area.map(|area| area.0)
+    }
+}
+
+/// Whether something may be done at a place. `from` is where it comes from, if that is known.
+pub(super) fn judge(
+    rule: &Rule,
+    case: &Case,
+    at: &Found<'_>,
+    from: Option<&Found<'_>>,
+    online: &dyn Online,
+) -> Result<(), Why> {
+    let Some((_, area)) = at.area else {
+        // Nothing is protected there, but what belongs to an area stays inside.
+        return if from.is_some_and(|from| from.area.is_some()) {
+            Err(Why::Crosses)
+        } else {
+            Ok(())
+        };
+    };
+    if !rule.is_used(&area.rules) {
+        return Ok(());
+    }
+    if !area.is_open {
+        return Err(Why::Closed);
+    }
+    if let Some(work) = area.locks.by(at.id) {
+        return Err(Why::Working(work));
+    }
+    if let Way::Appear(origin) = rule.way {
+        return if area.rules.origins.has(origin) {
+            Ok(())
+        } else {
+            Err(Why::Area)
+        };
+    }
+    match at.place {
+        Place::Road => road(rule, case, &area.rules)?,
+        Place::Unowned(_) if rule.way != Way::Rights(Guests::Everybody) => {
+            return Err(Why::Unowned);
+        }
+        // Without an owner only the area's own flags are there.
+        Place::Unowned(_) => switches(rule, &area.rules, &flag::Flags::default())?,
+        Place::Plot(number) => {
+            let plot = area.plots.get(number).ok_or(Why::Unowned)?;
+            if from.is_some_and(|from| !from.is_same(at)) {
+                return Err(Why::Crosses);
+            }
+            return owned(rule, case, &area.rules, (number, plot), online);
+        }
+        Place::Outside => return Ok(()),
+    }
+    if from.is_some_and(|from| !from.is_same(at)) {
+        return Err(Why::Crosses);
+    }
+    Ok(())
+}
+
+/// What has to be on or off for everybody.
+#[inline]
+fn switches(rule: &Rule, rules: &Rules, own: &flag::Flags) -> Result<(), Why> {
+    match (rule.needs, rule.forbids) {
+        (Some(flag), _) if !rules.flags.is_on(own, flag) => Err(Why::Flag(flag)),
+        (_, Some(flag)) if rules.flags.is_on(own, flag) => Err(Why::Flag(flag)),
+        _ => Ok(()),
+    }
+}
+
+/// On the road only its own flags permit something; nobody has rights there.
+fn road(rule: &Rule, case: &Case, rules: &Rules) -> Result<(), Why> {
+    let own = rules.roads.flags();
+    let is_on = |flag| rules.roads.is_on(own, flag);
+    let may = match rule.way {
+        Way::Rights(guests) => {
+            rule.needs.is_none_or(is_on)
+                && !rule.forbids.is_some_and(is_on)
+                && !rule.keeps.is_some_and(is_on)
+                && guests.may(&rules.roads, own, case.what)
+        }
+        _ => rule.needs.is_some_and(|flag| own.is_on(flag)),
+    };
+    if may { Ok(()) } else { Err(Why::Road) }
+}
+
+/// A plot with an owner.
+#[inline]
+fn owned(
+    rule: &Rule,
+    case: &Case,
+    rules: &Rules,
+    (number, plot): (PlotNo, &Plot),
+    online: &dyn Online,
+) -> Result<(), Why> {
+    switches(rule, rules, &plot.flags)?;
+    let Way::Rights(guests) = rule.way else {
+        return Ok(());
+    };
+    if rule.is_building && rules.done_restricts_building && plot.flags.has(flag::DONE) {
+        return Err(Why::Done(number));
+    }
+    let is_away = match case.subject {
+        // It is in the same plot, or it would have been refused by now.
+        Subject::Place(_) => return Ok(()),
+        Subject::Unknown => false,
+        Subject::Player(player) => match plot.standing(player) {
+            Standing::Owner | Standing::Trusted => return Ok(()),
+            Standing::Added if plot.is_attended(online) => return Ok(()),
+            Standing::Added => true,
+            Standing::Guest => false,
+            Standing::Denied => return Err(Why::Denied(number)),
+        },
+    };
+    let is_kept = rule
+        .keeps
+        .is_some_and(|flag| rules.flags.is_on(&plot.flags, flag));
+    if !is_kept && guests.may(&rules.flags, &plot.flags, case.what) {
+        return Ok(());
+    }
+    Err(if is_away {
+        Why::OwnerAway(number)
+    } else {
+        Why::NotYours {
+            plot: number,
+            flag: guests.flags(case.what).first().copied(),
+        }
+    })
+}
+
+/// Whether a player builds at a height where one may.
+pub(super) fn height(rule: &Rule, case: &Case, rules: &Rules, at: BlockPos) -> Result<(), Why> {
+    if !rule.is_building || !matches!(case.subject, Subject::Player(_)) {
+        return Ok(());
+    }
+    if case.action == Action::Break && rules.bedrock.is_some_and(|bedrock| at.y <= bedrock) {
+        return Err(Why::Bedrock);
+    }
+    let [low, high] = rules.heights;
+    if (low..=high).contains(&at.y) {
+        Ok(())
+    } else {
+        Err(Why::Height)
+    }
+}

@@ -2,4 +2,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod decide;
+pub mod flag;
+pub mod grid;
+pub mod plot;
+pub mod rule;
+pub mod set;
 pub mod settings;
+pub mod view;

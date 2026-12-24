@@ -1,0 +1,250 @@
+//! The areas of all worlds.
+
+use std::sync::Arc;
+
+use soulkit::pos::BlockPos;
+use soulkit_protect::Action;
+
+use super::{Locks, Needs, Rules};
+use crate::plot::Plot;
+use crate::rule;
+use crate::set::{Place, Plots};
+
+/// The server's number for a loaded world. An unloaded world's index is used again, with another
+/// generation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct WorldKey {
+    /// The index, a small number.
+    pub index: u32,
+    /// Which of the worlds with this index is meant.
+    pub generation: u32,
+}
+
+/// The number of an area in its [`View`]. It stays the same until the server stops.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AreaNo(u32);
+
+/// All areas, also those of worlds that are not loaded.
+#[derive(Clone, Debug, Default)]
+pub struct View {
+    areas: Vec<Option<Arc<Area>>>,
+    /// The loaded worlds with areas, by index.
+    worlds: Vec<Option<World>>,
+}
+
+#[derive(Clone, Debug)]
+struct World {
+    key: WorldKey,
+    areas: Arc<[AreaNo]>,
+}
+
+/// A grid of plots in a world.
+#[derive(Clone, Debug)]
+pub struct Area {
+    /// Its full name: that of its world, or `world:id` for one of several.
+    pub name: Arc<str>,
+    /// The name of its world.
+    pub world: Arc<str>,
+    /// Where its cells lie, and its plots.
+    pub plots: Plots,
+    /// What holds in it.
+    pub rules: Arc<Rules>,
+    /// Where work runs.
+    pub locks: Locks,
+    /// Whether its plots and rules are known. As long as they are not, everything is refused.
+    pub is_open: bool,
+}
+
+/// Where somebody is: equal as long as they stay in the same plot, or on roads of the same area.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Here {
+    /// In which area.
+    pub area: AreaNo,
+    /// Where in it, never [`Place::Outside`].
+    pub place: Place,
+}
+
+/// This area already has the name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NameTaken(pub AreaNo);
+
+impl Area {
+    /// An open area with the original's default rules.
+    pub fn new(name: impl Into<Arc<str>>, world: impl Into<Arc<str>>, plots: Plots) -> Self {
+        Self {
+            name: name.into(),
+            world: world.into(),
+            plots,
+            rules: Arc::default(),
+            locks: Locks::default(),
+            is_open: true,
+        }
+    }
+}
+
+impl View {
+    /// Puts in a new area. In a loaded world it counts only from the next [`View::load`] on.
+    pub fn insert(&mut self, area: Area) -> Result<AreaNo, NameTaken> {
+        if let Some((number, _)) = self.find(&area.name) {
+            return Err(NameTaken(number));
+        }
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "nobody has that many areas"
+        )]
+        let number = AreaNo(self.areas.len() as u32);
+        self.areas.push(Some(Arc::new(area)));
+        Ok(number)
+    }
+
+    /// Takes an area out.
+    pub fn remove(&mut self, area: AreaNo) {
+        if let Some(entry) = self.areas.get_mut(area.0 as usize) {
+            *entry = None;
+        }
+    }
+
+    /// The area with this number.
+    #[inline]
+    pub fn area(&self, area: AreaNo) -> Option<&Area> {
+        self.areas.get(area.0 as usize)?.as_deref()
+    }
+
+    /// The same to change it. Views that share it do not see the change.
+    pub fn area_mut(&mut self, area: AreaNo) -> Option<&mut Area> {
+        let area = self.areas.get_mut(area.0 as usize)?.as_mut()?;
+        Some(Arc::make_mut(area))
+    }
+
+    /// All areas.
+    pub fn areas(&self) -> impl Iterator<Item = (AreaNo, &Area)> {
+        let all = (0..).map(AreaNo).zip(&self.areas);
+        all.filter_map(|(number, area)| Some((number, area.as_deref()?)))
+    }
+
+    /// The area with this full name; upper and lower case do not matter.
+    pub fn find(&self, name: &str) -> Option<(AreaNo, &Area)> {
+        let mut areas = self.areas();
+        areas.find(|(_, area)| area.name.eq_ignore_ascii_case(name))
+    }
+
+    /// The world with this name is loaded: its areas count from now on.
+    pub fn load(&mut self, key: WorldKey, name: &str) {
+        self.unload(key.index);
+        let here = self.areas().filter(|(_, area)| *area.world == *name);
+        let areas: Arc<[AreaNo]> = here.map(|(number, _)| number).collect();
+        if areas.is_empty() {
+            return;
+        }
+        let index = key.index as usize;
+        if index >= self.worlds.len() {
+            self.worlds.resize(index + 1, None);
+        }
+        self.worlds[index] = Some(World { key, areas });
+    }
+
+    /// The world with this index is not loaded any more. Its areas stay, without a world.
+    pub fn unload(&mut self, index: u32) {
+        if let Some(world) = self.worlds.get_mut(index as usize) {
+            *world = None;
+        }
+    }
+
+    /// The areas of a loaded world; `None` if it has none.
+    #[inline]
+    pub fn world(&self, key: WorldKey) -> Option<&[AreaNo]> {
+        let world = self.worlds.get(key.index as usize)?.as_ref()?;
+        (world.key == key).then_some(&*world.areas)
+    }
+
+    /// The areas of all loaded worlds.
+    pub fn loaded(&self) -> impl Iterator<Item = (AreaNo, &Area)> {
+        let worlds = self.worlds.iter().flatten();
+        let numbers = worlds.flat_map(|world| world.areas.iter().copied());
+        numbers.filter_map(|number| Some((number, self.area(number)?)))
+    }
+
+    /// Where a block is; `None` outside of all areas.
+    #[inline]
+    pub fn here(&self, world: WorldKey, at: BlockPos) -> Option<Here> {
+        self.world(world)?.iter().find_map(|&area| {
+            let (_, place) = self.area(area)?.plots.find(at.x, at.z)?;
+            Some(Here { area, place })
+        })
+    }
+
+    /// The plot somebody is in, with its area.
+    pub fn plot(&self, here: Here) -> Option<(&Area, &Plot)> {
+        let area = self.area(here.area)?;
+        match here.place {
+            Place::Plot(plot) => Some((area, area.plots.get(plot)?)),
+            _ => None,
+        }
+    }
+
+    /// All plots of a player, area by area.
+    pub fn plots_of(&self, owner: u128) -> impl Iterator<Item = (AreaNo, &Plot)> {
+        self.areas().flat_map(move |(number, area)| {
+            let plots = area.plots.of(owner);
+            plots.map(move |(_, plot)| (number, plot))
+        })
+    }
+
+    /// Whether an area in a loaded world has a say in this action. If not, whoever hears of it
+    /// need not listen.
+    pub fn asks(&self, action: Action) -> bool {
+        let rule = rule::of(action);
+        !rule.is_free() && self.loaded().any(|(_, area)| rule.is_used(&area.rules))
+    }
+
+    /// What the areas of loaded worlds want to hear of besides.
+    pub fn needs(&self) -> Needs {
+        self.loaded()
+            .map(|(_, area)| Needs::of(area))
+            .fold(Needs::default(), Needs::and)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::grid::{Grid, Limits, PlotId};
+
+    const KEY: WorldKey = WorldKey {
+        index: 2,
+        generation: 1,
+    };
+
+    fn plots(from: i32, to: i32) -> Plots {
+        let limits = Limits {
+            min: PlotId::new(from, from),
+            max: PlotId::new(to, to),
+        };
+        Plots::new(Grid::new(10, 4, Some(limits)).unwrap())
+    }
+
+    #[test]
+    fn areas_count_only_in_the_loaded_world() {
+        let mut view = View::default();
+        let one = view.insert(Area::new("w:one", "w", plots(1, 2))).unwrap();
+        let two = view.insert(Area::new("w:two", "w", plots(5, 6))).unwrap();
+        let again = view.insert(Area::new("W:ONE", "w", plots(1, 2)));
+        assert_eq!(again.unwrap_err(), NameTaken(one));
+        let at = |x| BlockPos::new(x, 64, x);
+        assert!(view.here(KEY, at(5)).is_none() && !view.asks(Action::Break));
+        view.load(KEY, "w");
+        assert_eq!(view.here(KEY, at(5)).map(|here| here.area), Some(one));
+        assert_eq!(view.here(KEY, at(60)).map(|here| here.area), Some(two));
+        assert_eq!(view.here(KEY, at(40)), None);
+        assert!(view.asks(Action::Break) && !view.asks(Action::CrossTripwire));
+        let next = WorldKey {
+            generation: 2,
+            ..KEY
+        };
+        assert_eq!(view.here(next, at(5)), None);
+        view.remove(one);
+        assert_eq!(view.here(KEY, at(5)), None);
+        view.unload(KEY.index);
+        assert!(!view.asks(Action::Break) && view.find("w:TWO").is_some());
+    }
+}

@@ -1,0 +1,44 @@
+//! What SoulPlots knows about all areas at one moment.
+//!
+//! The present [`View`] lies in a [`State`](soulkit_protect::State). A handler reads it once per
+//! event and so sees the same plots and rules to the end. A change copies it, which costs next to
+//! nothing, and changes the copy:
+//!
+//! ```
+//! use soulkit_protect::State;
+//! use soulplots_core::grid::{Grid, PlotId};
+//! use soulplots_core::plot::Plot;
+//! use soulplots_core::set::Plots;
+//! use soulplots_core::view::{Area, View};
+//!
+//! let mut view = View::default();
+//! let plots = Plots::new(Grid::new(42, 7, None).unwrap());
+//! let area = view.insert(Area::new("plotworld", "plotworld", plots)).unwrap();
+//! let state = State::new(view);
+//!
+//! let claimed = state.change(&(), |view| {
+//!     let mut next = view.clone();
+//!     let area = next.area_mut(area).ok_or("the area is gone")?;
+//!     let plot = area.plots.insert(Plot::new(PlotId::new(0, 0), 7, 0));
+//!     let plot = plot.map_err(|_| "the plot is taken")?;
+//!     Ok::<_, &str>((next, plot))
+//! });
+//! assert!(claimed.is_ok());
+//! ```
+//!
+//! | File | For |
+//! |---|---|
+//! | `areas` | [`View`], [`Area`]: which areas there are, and in which loaded worlds |
+//! | `rules` | [`Rules`] of an area |
+//! | `locks` | [`Locks`]: where work runs |
+//! | `needs` | [`Needs`]: what the areas want to hear of |
+
+mod areas;
+mod locks;
+mod needs;
+mod rules;
+
+pub use areas::{Area, AreaNo, Here, NameTaken, View, WorldKey};
+pub use locks::{Locked, Locks, WorkNo};
+pub use needs::Needs;
+pub use rules::{Origins, Rules, Strict};
