@@ -8,7 +8,8 @@ use soulkit::message::Message;
 use soulplots_core::grid::PlotId;
 use soulplots_core::plot::{Lot, Plot};
 use soulplots_core::set::{ChangeError, Place, PlotNo};
-use soulplots_core::view::{Area, AreaNo, View};
+use soulplots_core::view::{Area, AreaNo, View, WorkNo};
+use soulplots_core::work::Order;
 
 use crate::{Asker, look};
 
@@ -205,8 +206,13 @@ pub fn owned(area: &Area, id: PlotId) -> Result<(PlotNo, &Plot), Message> {
 /// The right of the sender to change a plot: they own it, or have the permission for those of
 /// others. The error says why not.
 pub fn manage(caller: Asker<'_>, spot: Spot, node: &'static str) -> Result<Right, Failure> {
-    let area = area(&caller.own().view, spot)?;
+    let view = &caller.own().view;
+    let area = area(view, spot)?;
     let (_, plot) = owned(area, spot.id)?;
+    let mut lots = plot.lots().iter();
+    if let Some(work) = lots.find_map(|lot| area.locks.by(lot.id())) {
+        return Err(busy(view, work, spot.id).into());
+    }
     let player = match caller.sender() {
         Sender::Player(player) => Some(player),
         _ => None,
@@ -229,6 +235,22 @@ pub fn no_area() -> Message {
 /// Said while work runs on a plot.
 pub fn working(id: PlotId) -> Message {
     Message::new("access.working").arg(look::value(id.to_string()))
+}
+
+/// The same with what is being done.
+pub fn busy(view: &View, work: WorkNo, id: PlotId) -> Message {
+    let Some(work) = view.works().get(work) else {
+        return working(id);
+    };
+    let what = match work.order {
+        Order::Clear | Order::Delete => "access.work.clear",
+        Order::Merge => "access.work.merge",
+        Order::Unlink | Order::Release => "access.work.unlink",
+        Order::Biome(_) => "access.work.biome",
+        Order::Set { .. } | Order::Frame | Order::Signs => "access.work.set",
+    };
+    let line = Message::new("access.busy").arg(look::value(id.to_string()));
+    line.arg(Message::new(what))
 }
 
 /// Why plots could not be changed, for the player.

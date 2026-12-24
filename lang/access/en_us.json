@@ -1,4 +1,5 @@
 {
+  "soulplots.access.busy": "Work is still running on plot %s: %s. Please wait until it is done.",
   "soulplots.access.changed": "The plot has changed in the meantime. Nothing was done, please try again.",
   "soulplots.access.closed": "The plots here cannot be read right now, so nobody can change anything. Please tell an admin.",
   "soulplots.access.full": "No more plots can be claimed until the server restarts. Please tell an admin.",
@@ -21,5 +22,10 @@
   "soulplots.access.too-many-members": "A plot cannot have that many members.",
   "soulplots.access.unowned": "Plot %s has no owner.",
   "soulplots.access.which-area": "There are several areas. Please put the name of one in front: %s",
+  "soulplots.access.work.biome": "it is getting another biome",
+  "soulplots.access.work.clear": "its ground is being put back",
+  "soulplots.access.work.merge": "it is being joined with others",
+  "soulplots.access.work.set": "it is getting other blocks",
+  "soulplots.access.work.unlink": "the roads inside are being put back",
   "soulplots.access.working": "Work is still running on plot %s. Please wait until it is done."
 }

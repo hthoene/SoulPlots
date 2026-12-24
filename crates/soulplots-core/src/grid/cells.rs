@@ -201,6 +201,31 @@ impl Grid {
         }
     }
 
+    /// The blocks of a part of a cell; `None` if the road is too narrow for it. The id has to lie
+    /// within the limits.
+    pub fn part(&self, id: PlotId, part: Part) -> Option<Plan> {
+        let (cell, plot) = (self.whole_cell(id), self.plot(id));
+        // Before the plot, along it, behind it.
+        let along = |axis: usize, step: i32| match step {
+            ..0 => [cell.min[axis], plot.min[axis].saturating_sub(1)],
+            0 => [plot.min[axis], plot.max[axis]],
+            _ => [plot.max[axis].saturating_add(1), cell.max[axis]],
+        };
+        let steps = match part {
+            Part::Plot => [0, 0],
+            Part::Side(side) => side.step(),
+            Part::Corner(side) => {
+                let (one, two) = (side.step(), side.clockwise().step());
+                [one[0] + two[0], one[1] + two[1]]
+            }
+        };
+        let (x, z) = (along(0, steps[0]), along(1, steps[1]));
+        (x[0] <= x[1] && z[0] <= z[1]).then_some(Plan {
+            min: [x[0], z[0]],
+            max: [x[1], z[1]],
+        })
+    }
+
     /// The block in the middle of a plot in x and z, with an even size the lower one of two.
     pub const fn middle(&self, id: PlotId) -> [i32; 2] {
         let [x, z] = self.plot(id).min;

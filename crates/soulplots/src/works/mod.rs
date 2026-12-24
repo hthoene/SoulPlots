@@ -1,0 +1,69 @@
+//! Does the [works](soulplots_core::work) that stand in the state, one after another where they
+//! meet and side by side elsewhere.
+//!
+//! | File | For |
+//! |---|---|
+//! | `runner` | [`Works`]: which work begins when, and what follows when it is over |
+//! | `listener` | one running work: progress, what it has changed, its end |
+//! | `counting` | how many blocks unlinking would destroy |
+//! | `guests` | players on the plots: closes their menus before, lifts them out of blocks after |
+//!
+//! Whoever begins a work only puts it into the state. [`Areas`](crate::areas::Areas) calls
+//! [`Works::look`] for each change of them, and it begins as soon as it is on the disk.
+
+mod counting;
+mod guests;
+mod listener;
+mod runner;
+
+use soulkit::pos::ChunkPos;
+use soulkit_protect_server::{Handlers, Wake};
+use soulkit_server::sdk::Concurrent;
+use soulkit_server::sdk::prelude::*;
+
+use crate::plugin::SoulPlots;
+pub use runner::Works;
+
+/// What the works hear of, each only as long as they need it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Topic {
+    /// The entities of a chunk have come. The engine waits for them.
+    Entities,
+    /// Chunks are saved. A finished work waits for that.
+    Saved,
+}
+
+/// Registers the handlers besides those for worlds.
+pub fn register(load: &mut Load<SoulPlots, Concurrent>) -> Result<Wake<Topic>> {
+    let mut wake = Wake::default();
+    let mut handlers = Handlers::new(load, &mut wake);
+    handlers.add::<event::EntitiesLoad>(Topic::Entities, |plugin, _, event| {
+        let chunk = ChunkPos::new(event.x(), event.z());
+        plugin.works.entities_came(event.world(), chunk);
+    })?;
+    handlers.add::<event::ChunksSaved>(Topic::Saved, |plugin, _, event| {
+        let chunks = event.chunks().iter().map(|chunk| unpack(*chunk));
+        plugin.works.saved(event.world(), chunks);
+    })?;
+    Ok(wake)
+}
+
+/// The chunk with this number: x stands in the lower half, z in the upper one.
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "each half is taken by itself"
+)]
+const fn unpack(chunk: i64) -> [i32; 2] {
+    [chunk as i32, (chunk >> 32) as i32]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunks_are_unpacked_with_their_signs() {
+        assert_eq!(unpack(0x0000_0002_ffff_fffd), [-3, 2]);
+        assert_eq!(unpack(-2), [-2, -1]);
+    }
+}

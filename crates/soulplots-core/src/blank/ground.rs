@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use souledit_core::common::biome::BiomeId;
 use souledit_core::common::section::{BlockSet, SectionContent};
-use souledit_core::common::state::StateId;
+use souledit_core::common::state::{Block, StateId};
 use souledit_core::common::tables::Tables;
 use souledit_core::parse::Context;
 use souledit_core::pattern::Pattern;
@@ -13,9 +13,11 @@ use souledit_core::world::OldWorld;
 use soulkit::pos::{BlockBox, BlockIndex, BlockPos, ChunkPos, SectionPos};
 
 use super::{BlankError, bucket};
-use crate::grid::Grid;
+use crate::grid::{Grid, PlotId};
 use crate::settings::AreaSettings;
 
+/// The narrowest road with room for a sign between the walls.
+const SIGN_ROAD: u32 = 3;
 /// Blocks of a layer of a chunk or section.
 const LAYER: usize = 16 * 16;
 
@@ -42,6 +44,24 @@ pub struct Blank {
     /// The same cut into heights at which nothing changes in any of them, without those that are
     /// air everywhere.
     bands: Vec<Band>,
+    levels: Levels,
+    /// The wall's top while nobody owns the plot, and as soon as somebody does.
+    tops: [Arc<dyn Pattern>; 2],
+    /// What says whose a plot is; `None` if there are no signs.
+    sign: Option<StateId>,
+}
+
+/// The heights of an area. Each layer named here is included.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Levels {
+    /// The lowest layer that is not bedrock.
+    pub lowest: i32,
+    /// The floor of the plots.
+    pub floor: i32,
+    /// The highest layer of the wall without its top.
+    pub wall: i32,
+    /// The highest layer that is generated.
+    pub highest: i32,
 }
 
 /// The same blocks from the layer below, up to a height.
@@ -130,6 +150,12 @@ impl Blank {
         let body = blocks(3, "wall.filling", &wall.filling)?;
         let top = blocks(4, "wall.block", &wall.block)?;
         let surface = blocks(5, "road.block", &road.block)?;
+        let claimed = if wall.place_top_block {
+            blocks(6, "wall.block-claimed", &wall.block_claimed)?
+        } else {
+            Arc::clone(&air)
+        };
+        let sign = plot.create_signs.then(|| sign(&plot.sign_material, tables));
 
         let stack = |layers: &[(i32, &Arc<dyn Pattern>)]| {
             // Without bedrock its layer ends where the air below does, so there is none.
@@ -155,8 +181,37 @@ impl Blank {
             biome,
             heights: [low, high],
             bands: bands(&stacks, low),
+            levels: Levels {
+                lowest: low + i32::from(plot.bedrock),
+                floor: plot.height,
+                wall: wall.height,
+                highest: high,
+            },
+            tops: [if wall.place_top_block { top } else { air }, claimed],
+            sign: sign.transpose()?.filter(|_| road.width >= SIGN_ROAD),
             stacks,
         })
+    }
+
+    /// Where its layers lie.
+    pub const fn levels(&self) -> Levels {
+        self.levels
+    }
+
+    /// The sign of a claimed plot, facing north; `None` if plots have none.
+    pub const fn sign(&self) -> Option<StateId> {
+        self.sign
+    }
+
+    /// Where the sign of the plot with this id hangs: on the outside of its north wall, at the
+    /// west end.
+    pub const fn sign_place(&self, id: PlotId) -> BlockPos {
+        let [x, z] = self.grid.plot(id).min;
+        BlockPos::new(
+            x.saturating_sub(1),
+            self.levels.floor + 1,
+            z.saturating_sub(2),
+        )
     }
 
     /// How its cells lie. It fills the world, whatever ids the area allows.
@@ -218,6 +273,36 @@ impl Blank {
                 break;
             }
             low = top + 1;
+        }
+    }
+
+    /// Puts a wall into these columns, up to its top and nothing above.
+    pub fn fill_wall(
+        &self,
+        is_claimed: bool,
+        at: SectionPos,
+        set: &BlockSet,
+        new: &mut SectionContent,
+    ) {
+        let mut body = layers(at, i32::MIN, self.levels.wall);
+        body.intersect(set);
+        self.fill_as(Cover::Wall, at, &body, new);
+        self.fill_top(is_claimed, at, set, new);
+    }
+
+    /// Puts the top of the wall into these columns.
+    pub fn fill_top(
+        &self,
+        is_claimed: bool,
+        at: SectionPos,
+        set: &BlockSet,
+        new: &mut SectionContent,
+    ) {
+        let height = self.levels.wall + 1;
+        let mut top = layers(at, height, height);
+        top.intersect(set);
+        if !top.is_empty() {
+            self.tops[usize::from(is_claimed)].fill(at, &Nowhere, &top, new);
         }
     }
 
@@ -294,14 +379,52 @@ impl Blank {
     /// The columns of each [`Cover`] in a chunk, as blocks of any of its sections.
     fn columns(&self, chunk: ChunkPos) -> [BlockSet; 3] {
         let covers = self.covers(chunk);
-        Cover::ALL.map(|cover| {
-            let layer: [u64; LAYER / 64] = array::from_fn(|word| {
-                let covers = covers[word * 64..].iter().take(64).rev();
-                covers.fold(0, |bits, &own| bits << 1 | u64::from(own == cover))
-            });
-            BlockSet::from_words(array::from_fn(|word| layer[word % layer.len()]))
-        })
+        Cover::ALL.map(|cover| columns(|at| covers[at] == cover))
     }
+}
+
+/// Whole columns of a section: those of the numbers, x first, for which `is_in` says so.
+pub(crate) fn columns(is_in: impl Fn(usize) -> bool) -> BlockSet {
+    let layer: [u64; LAYER / 64] = array::from_fn(|word| {
+        let numbers = (word * 64..(word + 1) * 64).rev();
+        numbers.fold(0, |bits, at| bits << 1 | u64::from(is_in(at)))
+    });
+    BlockSet::from_words(array::from_fn(|word| layer[word % layer.len()]))
+}
+
+/// The layers of a section from one height of the world to another, both included.
+pub(crate) fn layers(at: SectionPos, low: i32, high: i32) -> BlockSet {
+    let bounds = at.bounds();
+    let (low, high) = (low.max(bounds.min().y), high.min(bounds.max().y));
+    if low > high {
+        BlockSet::EMPTY
+    } else {
+        rows(low, high)
+    }
+}
+
+/// The state of a sign that looks north.
+fn sign(text: &str, tables: &Tables) -> Result<StateId, BlankError> {
+    let states = &tables.states;
+    let wrong = || BlankError::Blocks {
+        key: "plot.sign-material",
+        from: text.to_owned(),
+    };
+    let state = states.parse(text).map_err(|_| wrong())?;
+    let block = states.block_of(state).ok_or_else(wrong)?;
+    if !block.name().ends_with("_sign") {
+        return Err(wrong());
+    }
+    // One on the wall and one on a post.
+    let turned = [("facing", "north"), ("rotation", "8")];
+    let mut turned = turned
+        .into_iter()
+        .filter_map(|(property, value)| states_with(block, state, property, value));
+    Ok(turned.next().unwrap_or(state))
+}
+
+fn states_with(block: &Block, state: StateId, property: &str, value: &str) -> Option<StateId> {
+    block.with(state, block.property(property)?, value)
 }
 
 /// The blocks of a section from one height to another, both in it.
@@ -351,16 +474,17 @@ fn seed(name: &str) -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::Arc;
 
     use souledit_core::common::biome::BiomeTable;
-    use souledit_core::common::state::{DataVersion, StateInfo, StateTableBuilder};
+    use souledit_core::common::state::{DataVersion, Fact, StateInfo, StateTableBuilder};
     use soulkit::testing::Rng;
 
     use super::*;
 
-    fn tables() -> Tables {
+    /// Blocks for the ground, and some for players to build with.
+    pub(crate) fn tables() -> Tables {
         let mut states = StateTableBuilder::new(DataVersion(1));
         let names = [
             "air",
@@ -370,13 +494,15 @@ mod tests {
             "stone_slab",
             "quartz_block",
             "andesite",
+            "sandstone_slab",
+            "oak_wall_sign",
         ];
         for (number, name) in (0..).zip(names) {
             let name = format!("minecraft:{name}");
             let state = StateId::new(number).unwrap();
             let info = StateInfo {
                 text: name.clone(),
-                facts: Vec::new(),
+                facts: (number == 0).then_some(Fact::Air).into_iter().collect(),
                 map_color: 0,
             };
             states.add_block(&name, state, state, vec![info]).unwrap();

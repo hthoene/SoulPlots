@@ -14,5 +14,6 @@ mod rights;
 mod said;
 mod travel;
 mod trial;
+mod works;
 
 soulkit_server::sdk::export_plugin!(concurrent plugin::SoulPlots);

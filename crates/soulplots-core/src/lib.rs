@@ -12,3 +12,4 @@ pub mod set;
 pub mod settings;
 pub mod store;
 pub mod view;
+pub mod work;

@@ -1,6 +1,6 @@
 //! The areas as they are now, and the worlds they lie in.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use soulkit_server::sdk::{Result, World, WorldHandle};
 use soulplots_commands::Renewed;
@@ -10,6 +10,7 @@ use soulplots_core::view::View;
 use crate::files::Files;
 use crate::needs::Handlers;
 use crate::rights::key;
+use crate::works::Works;
 
 /// All areas. Whoever claims, sets a flag or reads files changes them here: the handlers follow,
 /// and the change is written down. Copies share it.
@@ -17,6 +18,8 @@ use crate::rights::key;
 pub struct Areas {
     files: Files,
     handlers: Arc<Handlers>,
+    /// Does what changes leave to do on the ground.
+    works: Arc<OnceLock<Works>>,
 }
 
 impl Areas {
@@ -25,12 +28,28 @@ impl Areas {
         Self {
             files,
             handlers: Arc::new(handlers),
+            works: Arc::default(),
         }
     }
 
     /// Settings and files.
     pub const fn files(&self) -> &Files {
         &self.files
+    }
+
+    /// From now on these are told of new works.
+    pub fn follow_with(&self, works: Works) {
+        self.works.get_or_init(|| works);
+    }
+
+    /// What happens on the ground, once that is known.
+    pub fn works(&self) -> Option<&Works> {
+        self.works.get()
+    }
+
+    /// All areas as they are now.
+    pub fn get(&self) -> Arc<View> {
+        self.files.plots()
     }
 
     /// Changes a copy of the newest state, which then counts and is on the disk within a second.
@@ -40,7 +59,17 @@ impl Areas {
         &self,
         edit: impl FnOnce(&mut View) -> std::result::Result<R, E>,
     ) -> std::result::Result<R, E> {
-        self.files.change(&*self.handlers, edit)
+        let mut has_work = false;
+        let result = self.files.change(&*self.handlers, |view| {
+            let before = view.works().clone();
+            let result = edit(view)?;
+            has_work = !view.works().is_same(&before);
+            Ok::<_, E>(result)
+        })?;
+        if let Some(works) = self.works.get().filter(|_| has_work) {
+            works.look();
+        }
+        Ok(result)
     }
 
     /// Reads the plots, and finds the areas of all worlds that are loaded. Belongs into `enable`.
@@ -54,7 +83,12 @@ impl Areas {
 
     /// Reads settings and areas again; see [`Files::reload`].
     pub fn reload(&self) -> Renewed {
-        self.files.reload(&*self.handlers)
+        let renewed = self.files.reload(&*self.handlers);
+        if let Some(works) = self.works.get() {
+            // Those of areas that were closed can go on.
+            works.look();
+        }
+        renewed
     }
 
     /// Adds an area with the default settings; see [`Files::set_up`].

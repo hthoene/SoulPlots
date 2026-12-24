@@ -8,7 +8,7 @@ mod worlds;
 use std::fs;
 use std::path::Path;
 
-use soulkit::config::{self, ChatStyle, Section as _, Switch, Text, Whole};
+use soulkit::config::{self, ChatStyle, List, Section as _, Switch, Text, Whole};
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
 use soulkit::palette::{Color, Palette, Style};
@@ -33,8 +33,11 @@ settings! {
         commands: Commands,
         limit: Limit,
         teleport: Teleport,
+        confirmation: Confirmation,
         timeformat: TimeFormat,
         messages: Messages,
+        general: General,
+        queue: Queue,
         colors: Colors,
         done: Done,
         storage: Storage,
@@ -70,9 +73,139 @@ settings! {
 }
 
 settings! {
+    /// Whoever clears, deletes or unlinks a plot or gives it away is asked first, and agrees with
+    /// /plot confirm. Not players with the permission soulplots.confirm.bypass.
+    pub struct Confirmation {
+        /// Seconds until a question does not count any more.
+        confirmation_timeout_seconds: u32 = 20 => Whole(1, 3600),
+    }
+}
+
+/// Blocks that fall off, open something, or do harm in great numbers.
+fn invalid_blocks() -> Vec<String> {
+    let blocks = [
+        "#doors",
+        "#trapdoors",
+        "#fence_gates",
+        "#buttons",
+        "#pressure_plates",
+        "#beds",
+        "#all_signs",
+        "#banners",
+        "#rails",
+        "#shulker_boxes",
+        "#flowers",
+        "#saplings",
+        "#crops",
+        "#candles",
+        "#corals",
+        "#wall_corals",
+        "#climbable",
+        "#fire",
+        "#portals",
+        "#anvil",
+        "#campfires",
+        "#cauldrons",
+        "short_grass",
+        "tall_grass",
+        "fern",
+        "large_fern",
+        "dead_bush",
+        "seagrass",
+        "tall_seagrass",
+        "kelp",
+        "kelp_plant",
+        "lily_pad",
+        "sugar_cane",
+        "bamboo",
+        "bamboo_sapling",
+        "cactus",
+        "brown_mushroom",
+        "red_mushroom",
+        "nether_wart",
+        "chorus_plant",
+        "chorus_flower",
+        "torch",
+        "wall_torch",
+        "soul_torch",
+        "soul_wall_torch",
+        "copper_torch",
+        "copper_wall_torch",
+        "redstone_torch",
+        "redstone_wall_torch",
+        "redstone_wire",
+        "repeater",
+        "comparator",
+        "lever",
+        "tripwire",
+        "tripwire_hook",
+        "chest",
+        "trapped_chest",
+        "ender_chest",
+        "barrel",
+        "furnace",
+        "blast_furnace",
+        "smoker",
+        "dispenser",
+        "dropper",
+        "hopper",
+        "crafter",
+        "brewing_stand",
+        "beacon",
+        "jukebox",
+        "lectern",
+        "spawner",
+        "trial_spawner",
+        "vault",
+        "tnt",
+        "observer",
+        "piston",
+        "sticky_piston",
+        "piston_head",
+        "moving_piston",
+        "command_block",
+        "chain_command_block",
+        "repeating_command_block",
+        "structure_block",
+        "jigsaw",
+        "dragon_egg",
+        "cake",
+    ];
+    blocks.map(str::to_owned).into()
+}
+
+settings! {
+    pub struct General {
+        /// Blocks and tags of blocks that /plot set does not take, because they fall off, open something
+        /// or bring machines to life. The permission soulplots.admin.unsafe allows them. What a version of
+        /// the game does not have is passed over.
+        invalid_blocks: Vec<String> = invalid_blocks() => List(Text, 10_000),
+        /// Whether the wall around joined plots is closed with the blocks of the present one. false: with
+        /// those of the area.
+        merge_replace_wall: bool = true => Switch,
+    }
+}
+
+settings! {
     pub struct Storage {
         /// How many daily copies of plots.log are kept in the folder copies. 0: none are made.
         daily_copies: u32 = 7 => Whole(0, 10_000),
+    }
+}
+
+settings! {
+    /// How plots are cleared, deleted, joined and changed. That runs in the background, and the server
+    /// goes on meanwhile.
+    pub struct Queue {
+        /// Whether players are told how far their work is.
+        notify_progress: bool = true => Switch,
+        /// Milliseconds until the first such message.
+        notify_wait: u32 = 5000 => Whole(0, 3_600_000),
+        /// Milliseconds between two of them.
+        notify_interval: u32 = 5000 => Whole(1000, 3_600_000),
+        /// Milliseconds of a tick that all works in a world may take together. When ticks are slow, they
+        /// take less. Takes effect after a restart.
+        max_iteration_time: u32 = 10 => Whole(1, 45),
     }
 }
 
@@ -156,6 +289,10 @@ impl Settings {
         let keys = [
             ("op-permissions", self.op_permissions != old.op_permissions),
             ("commands.familiar-names", self.commands != old.commands),
+            (
+                "queue.max-iteration-time",
+                self.queue.max_iteration_time != old.queue.max_iteration_time,
+            ),
         ];
         let changed = keys.iter().filter(|(_, is_changed)| *is_changed);
         changed

@@ -5,12 +5,11 @@ use soulkit::command::{Caller, Fault, Offers};
 use soulkit::message::Message;
 use soulplots_core::flag::{Flag, Kind};
 
-use crate::{Asker, SoulPlots, access, look};
+use crate::kind::offer_blocks;
+use crate::{SoulPlots, access, look};
 
 /// How many similar names are offered.
 const SIMILAR: usize = 3;
-/// How many blocks are suggested.
-const OFFERED: usize = 50;
 
 /// A flag players can set.
 #[derive(Debug)]
@@ -96,7 +95,7 @@ impl Argument<SoulPlots> for ValueOfFlag {
             Kind::Switch => ["true", "false"].iter().for_each(|text| offers.add(text)),
             Kind::Choice(choices) => choices.iter().for_each(|names| offers.add(names[0])),
             Kind::Until => ["true", "1w"].iter().for_each(|text| offers.add(text)),
-            Kind::Blocks => blocks(caller, offers),
+            Kind::Blocks => offer_blocks(caller, offers, "#"),
             _ => {}
         }
     }
@@ -110,23 +109,7 @@ impl Argument<SoulPlots> for ValueOfFlag {
     }
 }
 
-/// The blocks and tags that begin like the last entry of the list.
-fn blocks(caller: Asker<'_>, offers: &mut Offers<'_>) {
-    let Some(states) = caller.own().server.states() else {
-        return;
-    };
-    let start = offers.typed.rfind(',').map_or(0, |comma| comma + 1);
-    let typed = offers.typed.get(start..).unwrap_or_default();
-    let typed = typed.to_ascii_lowercase();
-    offers.from(start);
-    let short = |name: &str| name.strip_prefix("minecraft:").unwrap_or(name).to_owned();
-    let names = states.blocks().iter().map(|block| short(block.name()));
-    let tags = states.tags().map(|tag| format!("#{}", short(tag)));
-    let fitting = names.chain(tags).filter(|name| name.starts_with(&typed));
-    fitting.take(OFFERED).for_each(|name| offers.add(&name));
-}
-
-/// The same when something is taken out of the value: only what is in it.
+/// What is taken out of the value of the flag in front of it: only what is in it.
 #[derive(Debug)]
 pub struct EntryOfFlag;
 

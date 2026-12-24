@@ -8,7 +8,7 @@ Every command, permission and setting of SoulPlots. How they work together is in
 `<name>` has to be typed, `[name]` can be left out, `[name=2]` counts as 2 then, and of `[name…]`
 there can be several.
 
-## Getting plots
+## Getting and giving up plots
 
 How many plots a player can have, a permission such as `soulplots.plot.5` says.
 
@@ -30,6 +30,87 @@ Claims the next plot nobody owns.
 - Also: `/plot a`
 - Permission: `soulplots.auto`
 - Only for players in the game
+
+### `/plot [plot] delete`
+
+Gives up a plot: nobody owns it any more, and everything on it is gone.
+
+- Also: `/plot dispose`, `/plot del`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.delete`
+
+### `/plot [plot] setowner <owner>`
+
+Gives a plot to another player, or to nobody.
+
+- Also: `/plot owner`, `/plot so`, `/plot seto`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `owner` – a player, or none for nobody
+- Permission: `soulplots.admin.command.setowner`
+
+## The ground of a plot
+
+Commands that destroy something ask first.
+
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+
+### `/plot [plot] clear`
+
+Puts the ground of a plot back as it was before anybody built on it.
+
+- Also: `/plot reset`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.clear`
+
+### `/plot [plot] set <component> <blocks>`
+
+Gives a part of a plot other blocks.
+
+- Also: `/plot s`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `component` – one of: main, floor, air, all, border, wall, outline, middle
+- `blocks` – blocks such as stone,andesite or stone:50,andesite:30
+- Permission: `soulplots.set`
+
+### `/plot [plot] setbiome [biome]`
+
+Gives a plot another biome. Without one, all biomes are listed.
+
+- Also: `/plot biome`, `/plot sb`, `/plot setb`, `/plot b`, `/plot set biome`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `biome` – the name of a biome
+- Permission: `soulplots.set.biome`
+
+### `/plot confirm`
+
+Agrees to what you were asked last.
+
+- Permission: `soulplots.confirm`
+
+## Merging
+
+How many plots a merged one can have, a permission such as `soulplots.merge.4` says.
+
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+
+### `/plot [plot] merge [way] [removes_roads]`
+
+Joins a plot with its neighbours of the same owner, or with that of another player who agrees. Without a direction, it is the one you look at.
+
+- Also: `/plot m`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `way` – one of: all, n, e, s, w, auto
+- `removes_roads` – one of: true, false
+- Permission: `soulplots.merge`
+
+### `/plot [plot] unlink [creates_roads]`
+
+Makes single plots of a merged one again, with the roads between them.
+
+- Also: `/plot u`, `/plot unmerge`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `creates_roads` – one of: true, false
+- Permission: `soulplots.unlink`
 
 ## Members
 
@@ -237,11 +318,19 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.build.road` | operators | Building on roads |
 | `soulplots.admin.build.unowned` | operators | Building on plots without an owner |
 | `soulplots.admin.command.add` | operators | Adding players to other people's plots |
+| `soulplots.admin.command.clear` | operators | Clearing other people's plots |
+| `soulplots.admin.command.delete` | operators | Giving up other people's plots |
 | `soulplots.admin.command.deny` | operators | Denying players on other people's plots |
 | `soulplots.admin.command.kick` | operators | Bringing players off other people's plots |
+| `soulplots.admin.command.merge` | operators | Joining other people's plots |
+| `soulplots.admin.command.merge.other.offline` | operators | Joining with other people's plots while they are not there |
 | `soulplots.admin.command.reload` | operators | `/plot reload` |
 | `soulplots.admin.command.remove` | operators | Taking players off the lists of other people's plots |
+| `soulplots.admin.command.set` | operators | Changing the blocks of other people's plots |
+| `soulplots.admin.command.setbiome` | operators | Changing the biome of other people's plots |
+| `soulplots.admin.command.setowner` | operators | `/plot setowner` |
 | `soulplots.admin.command.trust` | operators | Trusting players on other people's plots |
+| `soulplots.admin.command.unlink` | operators | Unlinking other people's plots |
 | `soulplots.admin.destroy.groundlevel` | operators | Breaking the lowest layer |
 | `soulplots.admin.destroy.other` | operators | Breaking on other people's plots |
 | `soulplots.admin.destroy.road` | operators | Breaking on roads |
@@ -258,12 +347,17 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.pve.road` | operators | Hurting beings on roads |
 | `soulplots.admin.pve.unowned` | operators | Hurting beings on plots without an owner |
 | `soulplots.admin.pvp` | operators | Hurting players where it is off |
+| `soulplots.admin.unsafe` | operators | Using the blocks of `general.invalid-blocks` |
 | `soulplots.admin.vehicle.break.other` | operators | Breaking boats and minecarts on other people's plots |
 | `soulplots.admin.vehicle.break.road` | operators | Breaking boats and minecarts on roads |
 | `soulplots.admin.vehicle.break.unowned` | operators | Breaking boats and minecarts on plots without an owner |
 | `soulplots.admin.visit.untrusted` | operators | Visiting plots that take no strangers |
 | `soulplots.auto` | operators | `/plot auto` |
 | `soulplots.claim` | operators | `/plot claim` |
+| `soulplots.clear` | operators | `/plot clear` |
+| `soulplots.confirm` | operators | `/plot confirm` |
+| `soulplots.confirm.bypass` | operators | Never being asked before something is destroyed |
+| `soulplots.delete` | operators | `/plot delete` |
 | `soulplots.deny` | operators | `/plot deny` |
 | `soulplots.deny.<number>` | operators | How many players one can deny on a plot; `*` for no limit |
 | `soulplots.deny.everyone` | operators | Denying `*`, which is everybody |
@@ -280,10 +374,18 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.list.<filter>` | operators | Each list by its own name, such as `soulplots.list.mine` |
 | `soulplots.list.player` | operators | The plots of a player by name |
 | `soulplots.list.world.<world>` | operators | The plots of a world by name |
+| `soulplots.merge` | operators | `/plot merge` |
+| `soulplots.merge.<number>` | operators | How many plots a merged one can have; `*` for no limit |
+| `soulplots.merge.all` | operators | Joining a plot with all neighbours at once by `all` |
+| `soulplots.merge.keeproad` | operators | Joining plots without removing the road |
+| `soulplots.merge.other` | operators | Joining with other people's plots, if they agree |
 | `soulplots.middle` | operators | `/plot middle` |
 | `soulplots.plot` | operators | Nothing by itself: with a number behind it, how many plots one can have |
 | `soulplots.plot.<number>` | operators | How many plots one can have, each part of a merged one counted; `*` for no limit |
 | `soulplots.remove` | operators | `/plot remove` |
+| `soulplots.set` | operators | `/plot set` |
+| `soulplots.set.<component>` | operators | Changing this part of a plot, such as `soulplots.set.floor` |
+| `soulplots.set.biome` | operators | `/plot setbiome` |
 | `soulplots.set.flag` | operators | `/plot flag set` |
 | `soulplots.set.flag.<flag>` | operators | Changing this flag |
 | `soulplots.set.flag.<flag>.<value>` | operators | Giving it this value, a number up to this one, or this entry of a list; `*` for every value |
@@ -292,6 +394,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.trust` | operators | `/plot trust` |
 | `soulplots.trust.<number>` | operators | How many players one can trust on a plot; `*` for no limit |
 | `soulplots.trust.everyone` | operators | Trusting `*`, which is everybody |
+| `soulplots.unlink` | operators | `/plot unlink` |
 | `soulplots.use` | operators | `/plot plugin` |
 | `soulplots.visit` | operators | `/plot visit` |
 | `soulplots.visit.other` | operators | Going to other people's plots |
@@ -434,9 +537,19 @@ Permissions such as soulplots.plot.5 say how many plots a player can have, and s
 |---|---|---|
 | `on-claim` | `true` | Whether /plot claim takes the player to the plot. |
 | `on-auto` | `true` | The same for /plot auto. |
+| `on-clear` | `false` | Whether everybody on a plot is brought to the road when it is cleared. |
+| `on-delete` | `false` | The same for /plot delete. |
 | `delay` | `0` | Seconds one has to stand still before a command takes one to a plot. Not for players with the permission soulplots.teleport.delay.bypass. |
 | `per-world-visit` | `false` | Whether plots of several worlds are counted world by world instead of by age alone, as in /plot home 2. |
 | `visit-merged-owners` | `true` | Whether a merged plot is found by the names of all of its owners. false: only by that of the owner of its lowest id. |
+
+### `[confirmation]`
+
+Whoever clears, deletes or unlinks a plot or gives it away is asked first, and agrees with /plot confirm. Not players with the permission soulplots.confirm.bypass.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `confirmation-timeout-seconds` | `20` | Seconds until a question does not count any more. |
 
 ### `[timeformat]`
 
@@ -453,6 +566,24 @@ How the time is written at which a plot was claimed.
 |---|---|---|
 | `prefix` | `"Plots"` | The name in brackets in front of answers to players, or a whole prefix with colours, such as "\<dark_gray>[\</dark_gray>\<gold>Plots\</gold>\<dark_gray>]\</dark_gray>". "": none. |
 | `repeat-after-ms` | `5000` | After how many thousandths of a second a player who is refused something reads the same text again at the earliest. Another text comes at once. 0: every time. Takes effect after a restart. |
+
+### `[general]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `invalid-blocks` | `["#doors", "#trapdoors", "#fence_gates", "#buttons", "#pressure_plates", "#beds", "#all_signs", "#banners", "#rails", "#shulker_boxes", "#flowers", "#saplings", "#crops", "#candles", "#corals", "#wall_corals", "#climbable", "#fire", "#portals", "#anvil", "#campfires", "#cauldrons", "short_grass", "tall_grass", "fern", "large_fern", "dead_bush", "seagrass", "tall_seagrass", "kelp", "kelp_plant", "lily_pad", "sugar_cane", "bamboo", "bamboo_sapling", "cactus", "brown_mushroom", "red_mushroom", "nether_wart", "chorus_plant", "chorus_flower", "torch", "wall_torch", "soul_torch", "soul_wall_torch", "copper_torch", "copper_wall_torch", "redstone_torch", "redstone_wall_torch", "redstone_wire", "repeater", "comparator", "lever", "tripwire", "tripwire_hook", "chest", "trapped_chest", "ender_chest", "barrel", "furnace", "blast_furnace", "smoker", "dispenser", "dropper", "hopper", "crafter", "brewing_stand", "beacon", "jukebox", "lectern", "spawner", "trial_spawner", "vault", "tnt", "observer", "piston", "sticky_piston", "piston_head", "moving_piston", "command_block", "chain_command_block", "repeating_command_block", "structure_block", "jigsaw", "dragon_egg", "cake"]` | Blocks and tags of blocks that /plot set does not take, because they fall off, open something or bring machines to life. The permission soulplots.admin.unsafe allows them. What a version of the game does not have is passed over. |
+| `merge-replace-wall` | `true` | Whether the wall around joined plots is closed with the blocks of the present one. false: with those of the area. |
+
+### `[queue]`
+
+How plots are cleared, deleted, joined and changed. That runs in the background, and the server goes on meanwhile.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `notify-progress` | `true` | Whether players are told how far their work is. |
+| `notify-wait` | `5000` | Milliseconds until the first such message. |
+| `notify-interval` | `5000` | Milliseconds between two of them. |
+| `max-iteration-time` | `10` | Milliseconds of a tick that all works in a world may take together. When ticks are slow, they take less. Takes effect after a restart. |
 
 ### `[colors]`
 

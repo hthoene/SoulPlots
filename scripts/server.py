@@ -26,6 +26,7 @@ import urllib.request
 
 from project import ID, ROOT, TARGET, VERSION
 from trial_players import build_player, test_players
+from trial_works import test_works
 
 RELEASE = "0.1.0-beta.38"
 GAME = "26.4.1"
@@ -160,6 +161,11 @@ class Server:
         if code:
             sys.exit(f"the server ended with {code}, see {self.folder / 'console.log'}")
 
+    def kill(self):
+        """Ends it at once, as a crash does: nothing more is saved."""
+        self.process.kill()
+        self.process.wait(STOP_SECONDS)
+
     def memory_mb(self, field):
         status = pathlib.Path(f"/proc/{self.process.pid}/status").read_text()
         return int(re.search(rf"{field}:\s+(\d+)", status)[1]) // 1024
@@ -184,6 +190,10 @@ def test():
         start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
         test_players(start, player, lambda ok, what: report(ok, build, what))
 
+    def works(wasm):
+        start = lambda files: Server(wasm, trial="-works", files=files)
+        test_works(start, player, lambda ok, what: report(ok, "native", what))
+
     def one(trial, wasm):
         try:
             trial(wasm)
@@ -192,6 +202,7 @@ def test():
             report("FAILED", "WASM:" if wasm else "native:", end)
 
     trials = [(trial, wasm) for trial in (test_build, test_files, rights) for wasm in (False, True)]
+    trials.append((works, False))
     threads = [threading.Thread(target=one, args=trial) for trial in trials]
     for thread in threads:
         thread.start()

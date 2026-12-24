@@ -3,6 +3,7 @@
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use soulkit::command::Sender;
 use soulkit::command::spec::Familiar;
 use soulkit_protect::State;
 use soulkit_protect_server::{Kept, Wake, handler};
@@ -20,6 +21,7 @@ use crate::generator::Grounds;
 use crate::needs::Handlers;
 use crate::rights::Rights;
 use crate::travel::Travel;
+use crate::works::{self, Works};
 use crate::{nodes, trial};
 
 /// The plugin while it is loaded.
@@ -30,6 +32,8 @@ pub struct SoulPlots {
     pub(crate) rights: Rights,
     /// The plots.
     pub(crate) areas: Areas,
+    /// What happens on the ground.
+    pub(crate) works: Works,
     /// How long the same text waits until it is told again.
     pub(crate) repeat_after: Duration,
     grounds: Arc<Grounds>,
@@ -47,6 +51,7 @@ impl ConcurrentPlugin for SoulPlots {
         };
         let handlers = Handlers::new(wake, rights.clone());
         let state = Arc::clone(&rights.state);
+        let temp = folder.join("temp");
         let (files, problems) = Files::open(folder, settings, problems, state);
         let settings = files.settings();
         let areas = Areas::new(files, handlers);
@@ -54,12 +59,14 @@ impl ConcurrentPlugin for SoulPlots {
             .priority(Priority::LOWEST)
             .handle(|plugin, _, event| {
                 plugin.areas.loaded(event.world());
+                plugin.works.look();
                 Ok(())
             })?;
         load.on::<event::WorldUnload>()
             .priority(Priority::MONITOR)
             .ignore_cancelled()
             .handle(|plugin, _, event| {
+                plugin.works.leave_world(event.world());
                 plugin.areas.unloaded(event.world());
                 Ok(())
             })?;
@@ -88,10 +95,20 @@ impl ConcurrentPlugin for SoulPlots {
             trial::let_players_play(load)?;
         }
         let grounds = Grounds::load(&areas, kit.texts())?;
+        let wake = works::register(load)?;
+        let works = Works::new(
+            areas.clone(),
+            Arc::clone(&grounds),
+            Arc::clone(kit.texts()),
+            temp,
+            wake,
+        );
+        areas.follow_with(works.clone());
         Ok(Self {
             kit,
             rights,
             areas,
+            works,
             grounds,
             repeat_after: Duration::from_millis(settings.messages.repeat_after_ms.into()),
         })
@@ -102,10 +119,12 @@ impl ConcurrentPlugin for SoulPlots {
         self.rights.kept.enable()?;
         self.areas.enable()?;
         self.grounds.load_worlds();
+        self.works.look();
         self.areas.files().read_blocks()
     }
 
     fn disable(&self, _: &Ctx<'_>) -> Result<()> {
+        self.works.stop();
         self.areas.files().disable();
         Ok(())
     }
@@ -128,6 +147,14 @@ fn commands(server: Around, travel: &Arc<OnceLock<Travel>>) -> Kit<soulplots_com
             Effect::Travel { lines, trips } => {
                 if let Some(travel) = travel.get() {
                     trips.into_iter().try_for_each(|trip| travel.go(trip))?;
+                }
+                Ok(lines)
+            }
+            Effect::Tell { lines, others } => {
+                if let Some(travel) = travel.get() {
+                    for (player, line) in others {
+                        travel.texts.send(Sender::Player(player), vec![line]);
+                    }
                 }
                 Ok(lines)
             }

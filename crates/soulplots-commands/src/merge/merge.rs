@@ -1,0 +1,238 @@
+//! `/plot merge`: joins a plot with its neighbours.
+
+use std::collections::BTreeSet;
+
+use soulkit::arguments;
+use soulkit::command::confirm::Question;
+use soulkit::command::direction::Direction;
+use soulkit::command::kind::Choice;
+use soulkit::command::{Before, Failure, Optional};
+use soulkit::message::Message;
+use soulplots_core::grid::{PlotId, Side};
+use soulplots_core::plot::Plot;
+use soulplots_core::view::{Area, View, WorkNo};
+
+use super::ROADS;
+use crate::access::{self, Right, Spot};
+use crate::kind::OnePlot;
+use crate::{Asker, Command, PLOT, SoulPlots, begin, look};
+
+/// Behind it stands how many plots a merged one can have.
+const NODE: &str = "soulplots.merge";
+/// Leaves the blocks of the road.
+const KEEP_ROAD: &str = "soulplots.merge.keeproad";
+/// Joins with somebody else's plot if they agree.
+const OTHER: &str = "soulplots.merge.other";
+/// The same while they are not there.
+const OFFLINE: &str = "soulplots.admin.command.merge.other.offline";
+
+/// Where the neighbours are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Way {
+    To(Side),
+    All,
+    Auto,
+}
+
+const WAY: Choice<Way> = Choice(&[
+    (&["all"], Way::All),
+    (&["n", "north"], Way::To(Side::North)),
+    (&["e", "east"], Way::To(Side::East)),
+    (&["s", "south"], Way::To(Side::South)),
+    (&["w", "west"], Way::To(Side::West)),
+    (&["auto"], Way::Auto),
+]);
+
+arguments! {
+    struct Input for SoulPlots {
+        plot: Option<Spot> = Before(OnePlot),
+        way: Option<Way> = Optional(WAY),
+        removes_roads: Option<bool> = Optional(ROADS),
+    }
+}
+
+pub const COMMAND: Command = Command::new(&["merge", "m"], NODE, |given, call| {
+    let (input, caller) = (Input::read(given)?, call.caller());
+    let way = match input.way {
+        Some(way) => way,
+        None => Way::To(ahead(caller)?),
+    };
+    let removes_roads = input.removes_roads.unwrap_or(true);
+    let spot = access::spot(caller, input.plot)?;
+    let right = access::manage(caller, spot, "soulplots.admin.command.merge")?;
+    if way == Way::All {
+        access::needs(caller, "soulplots.merge.all")?;
+    }
+    if !removes_roads {
+        access::needs(caller, KEEP_ROAD)?;
+    }
+    let area = access::area(&call.own().view, spot)?;
+    let (_, plot) = right.check(area, spot.id)?;
+    let sides = match way {
+        Way::To(side) => vec![side],
+        Way::All | Way::Auto => Side::ALL.to_vec(),
+    };
+    let (mut partners, others) = neighbours(caller, area, plot, &sides);
+    if partners.is_empty() {
+        // `all` and `auto` are only about one's own.
+        let other = others.first().filter(|_| matches!(way, Way::To(_)));
+        if let Some(&other) = other {
+            let agreement = call.agreement();
+            let id = Spot { id: other, ..spot };
+            access::needs(caller, OTHER)?;
+            if let Some(question) = consent(caller, spot, id)? {
+                agreement.confirm(question)?;
+            }
+            partners.insert(other);
+        }
+    }
+    let most = access::limit(caller, NODE);
+    let merge = Merge {
+        spot,
+        right,
+        partners,
+        most,
+        removes_roads,
+        by: begin::who(caller),
+    };
+    let lots = call.own().change(|view| merge.make(view))?;
+    let line = Message::new("merge.done").arg(begin::name(caller, spot));
+    Ok(look::done(line.arg(look::value(lots))).into())
+})
+.within(&PLOT)
+.takes(Input::PARAMS)
+.text("merge.merge");
+
+/// Where the sender looks.
+fn ahead(caller: Asker<'_>) -> Result<Side, Message> {
+    let view = caller.view();
+    let view = view.ok_or_else(|| Message::new("merge.no-view"))?;
+    let [x, _, z] = Direction::compass(view, 0).step();
+    let is_it = |side: &Side| side.step() == [x, z];
+    let side = Side::ALL.into_iter().find(is_it);
+    side.ok_or_else(|| Message::new("merge.no-view"))
+}
+
+/// The plots beside one at some sides: those of the same owner, and others.
+fn neighbours(
+    caller: Asker<'_>,
+    area: &Area,
+    plot: &Plot,
+    sides: &[Side],
+) -> (BTreeSet<PlotId>, Vec<PlotId>) {
+    let player = begin::who(caller).filter(|player| plot.is_owner(*player));
+    let is_same = |other: &Plot| match player {
+        Some(player) => other.is_owner(player),
+        // An admin joins what belongs to the owners of the plot.
+        None => plot.owners().any(|owner| other.is_owner(owner)),
+    };
+    let (mut own, mut others) = (BTreeSet::new(), Vec::new());
+    for lot in plot.lots() {
+        for side in sides {
+            let Ok((_, other)) = access::owned(area, lot.id().next(*side)) else {
+                continue;
+            };
+            if other.id() == plot.id() {
+                // Closes the road inside, too.
+                if !lot.joins().has(*side) {
+                    own.insert(plot.id());
+                }
+            } else if is_same(other) {
+                own.insert(other.id());
+            } else {
+                others.push(other.id());
+            }
+        }
+    }
+    (own, others)
+}
+
+/// What an owner of the other plot has to agree to; `None` if nobody is there and the sender may
+/// go on without.
+fn consent(
+    caller: Asker<'_>,
+    spot: Spot,
+    other: Spot,
+) -> Result<Option<Question>, Failure> {
+    let area = access::area(&caller.own().view, spot)?;
+    let (_, plot) = access::owned(area, other.id)?;
+    let mut players = caller.players().into_iter();
+    let Some(owner) = players.find(|player| plot.is_owner(player.id)) else {
+        if access::may(caller, OFFLINE) {
+            return Ok(None);
+        }
+        let id = begin::name(caller, other);
+        let away = Message::new("merge.nobody-there").arg(id);
+        let needed = access::missing(OFFLINE);
+        return Err(Message::join([away, Message::text(" "), needed]).into());
+    };
+    let asker = begin::who(caller).map_or_else(
+        || look::value(Message::new("merge.server")),
+        |player| look::player(caller, player),
+    );
+    let what = Message::new("merge.sure").arg(asker);
+    let what = what.arg(begin::name(caller, spot));
+    let what = what.arg(begin::name(caller, other));
+    Ok(Some(
+        begin::question(caller, what, &[spot, other])?.by(owner),
+    ))
+}
+
+/// What is to be joined, by whom.
+struct Merge {
+    spot: Spot,
+    right: Right,
+    /// The first ids of the other plots.
+    partners: BTreeSet<PlotId>,
+    /// How many plots one can have; `None` without a limit.
+    most: Option<usize>,
+    removes_roads: bool,
+    by: Option<u128>,
+}
+
+impl Merge {
+    /// Joins them and answers how many lots that are now.
+    fn make(self, view: &mut View) -> Result<usize, Message> {
+        let spot = self.spot;
+        let area = access::area(view, spot)?;
+        let (_, plot) = self.right.check(area, spot.id)?;
+        if self.partners.is_empty() {
+            return Err(Message::new("merge.nobody"));
+        }
+        let mut lots: Vec<_> = plot.lots().to_vec();
+        for &id in self.partners.iter().filter(|id| **id != spot.id) {
+            let (_, partner) = access::at_rest(area, id)?;
+            lots.extend_from_slice(partner.lots());
+        }
+        self.check(plot.lots().len(), lots.len())?;
+        // Wherever two of them touch, so that no road stays inside.
+        let ids: BTreeSet<_> = lots.iter().map(soulplots_core::plot::Lot::id).collect();
+        let mut joins = Vec::new();
+        for lot in &lots {
+            for side in [Side::East, Side::South] {
+                if ids.contains(&lot.id().next(side)) && !lot.joins().has(side) {
+                    joins.push((lot.id(), side));
+                }
+            }
+        }
+        let begun = view.merge(spot.area, &joins, self.removes_roads, self.by);
+        begun
+            .map(|_: WorkNo| lots.len())
+            .map_err(|why| begin::refused(&why, view, spot))
+    }
+
+    fn check(&self, now: usize, then: usize) -> Result<(), Message> {
+        let Some(most) = self.most.filter(|&most| then > now && then > most) else {
+            return Ok(());
+        };
+        let why = if most == 0 {
+            Message::new("merge.no-number")
+        } else {
+            Message::new("merge.too-many")
+                .arg(look::value(then))
+                .arg(look::value(most))
+        };
+        let needed = access::missing(&format!("{NODE}.{then}"));
+        Err(Message::join([why, Message::text(" "), needed]))
+    }
+}

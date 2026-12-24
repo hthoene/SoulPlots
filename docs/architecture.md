@@ -404,6 +404,9 @@ A work is written down as an order ("clear plot 12"), not as a list of what is d
 - **Between saving and writing** stands one line in the storage: "saved". Before it, a crash has changed nothing and saving starts over. After it, the files are the truth and are written again. They are deleted when the work is done.
 - **Beings** keep their unique id when they move and get a new one in a copy, computed from the number of the work and the old id. The engine never adds one whose id is there already, so a repeated work does not double them.
 - **Files** are written with SoulEdit's copies on disk: packed, with names instead of numbers, a checksum per piece.
+- **Until the server has saved the chunks** a finished work stays written down, with the chunks it has changed and that are not saved yet. If the server crashes before, exactly these are done again: the others may have been built on meanwhile. The event `CHUNKS_SAVED` crosses them off. One moment stays open: a player builds in a cleared chunk, the server saves it, and crashes before our line is written, within milliseconds. Then that chunk is cleared once more.
+- **When the plugin ends** in order, finished works are forgotten, because the server saves its worlds after that. Unfinished ones go on at the next start.
+- **Daily copies hold no works:** whoever goes back to one would have the ground of that day changed again.
 - **Data and ground:** the change of the data (owner gone, plots joined) stands in the same line as the work. From this moment the data are right and the ground follows. A deleted plot is therefore free at once, but locked until it is cleared.
 
 ### 7.3 Locks, and why no item is doubled or lost
@@ -419,6 +422,7 @@ While a work runs, the plots it touches are locked in the state. Every question 
 | The goal of a copy is claimed meanwhile | it belongs to the player from the first line on |
 | Another plugin or a command writes there | the engine compares before each write; what others change on purpose is not our matter |
 
+- Grass that dies below what is about to be cleared is the one change nobody refuses: the shared protection does not ask about it, and the engine writes only what differed when it read. It grows back within minutes.
 - Players stay in the plot. Whoever stands in blocks afterwards is lifted to the next safe height; `teleport.on-clear` brings them out beforehand.
 - `copy` copies the contents of chests, as the original does. That doubles items on purpose; the permission is the admin's decision.
 - A test counts all items of both plots before and after each work, also when it is cut off after every step.
@@ -426,7 +430,7 @@ While a work runs, the plots it touches are locked in the state. Every question 
 ### 7.4 Tick time and memory
 
 - **Budget:** at most 10 ms per tick and world, less when ticks are slow. In this time about 170,000 blocks are written **[M]**.
-- **Small works first:** wall tops, signs and works up to 32,768 blocks go before large ones. At most four large works per world run side by side, the others wait. A purge of 500 plots is a queue, not 500 works at once.
+- **Small works first:** wall tops, signs and works up to 32,768 blocks go before large ones. At most four large and 16 small works run side by side, the others wait. Works on plots that touch each other go one after another. A purge of 500 plots is a queue, not 500 works at once.
 - **Memory:** one pool of 64 MiB for all works together, however large the plots are. Files on disk hold what copying and swapping need.
 - **Untouched parts cost almost nothing:** a section that is one block in both, blank ground and world, is one comparison.
 - **Expiry and roads** run only while nothing else waits.
@@ -668,7 +672,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 
 | Package | Goal | Needs |
 |---|---|---|
-| **PL8** Works | `work`, queue, locks, going on after a start; `clear`, `delete`, `set`, `setbiome`, `merge`, `unlink`, wall top and sign, `setowner`; progress messages | M1, E2 |
+| **PL8** Works, *done (13.5)* | `work`, queue, locks, going on after a start; `clear`, `delete`, `set`, `setbiome`, `merge`, `unlink`, wall top and sign, `setowner`; progress messages | M1, E2 |
 | **PL9** All flags for blocks, beings, nature and machines | sections 5, 6, 7.2 and 7.3 of the specification: `rule`, the tables of situations; SoulPlots' own handlers: caps, redstone, updates, beacons, drops | M1 |
 | **PL10** Movement and effects | sections 7.4, 8 and 14.1: entering, titles, greetings, flight, music, feeding, `deny`, `forcefield`, border, teleports with waiting, plot chat; the two plugins together (5.2) | M1, K4 |
 | **PL11** Commands 2 | limits, grants, economy and `buy`, `alias`, `desc`, `sethome`, `done`, ratings, comments, `toggle`, `near`, `caps`, `help` | M1, K3, K4 |
@@ -876,6 +880,23 @@ The plugin's release build on Soulshale beta.38, 2026-12-24, on the shared machi
 | Send the message of a refusal, at most once in 5 s for the same text | 64,000 | about 10 µs |
 
 T4 (0.3 µs on average) holds in the median for pistons, water, spawning and breaking. **Hoppers miss it**: 3,700 instructions do not fit into 0.3 µs; they stay below 1 µs in the median. Placing took far longer than breaking, though both run the same code; why is open, and so is the average on a quiet machine: with this load the averages were 0.2 to 0.7 µs for pistons, water, spawning, breaking and hoppers, 2.5 µs for placing.
+
+### 13.5 How fast works are (PL8)
+
+The plugin's release build on Soulshale beta.38, 2026-12-24, on the shared machine. Seconds from the command to the moment the plot is free again, for the small ones five times each; `/plot clear` and `merge` as an admin types them, all chunks loaded.
+
+| | Target | Measured | Load |
+|---|---|---|---|
+| **T7** Clear 42 × 42, filled 18 high | 1 s | 0.34 to 0.54 s | 106 |
+| **T8** Clear 519 × 519 (four plots of 256, merged), built up to y 128, with changing light | 40 s | 36 and 43 s: met once, missed once | 55, 60 |
+| The same again, nothing to change | none | 7 and 9 s | 55, 60 |
+| **T9** Clear a plot of 42 × 42 nobody has built on | 0.1 s | **missed:** 0.36 to 0.50 s | 106 |
+| **T10** Merge two of 42 × 42; unlink them | 0.5 s | 0.29 to 0.35 s; 0.30 to 0.40 s | 106 |
+| **T11** Our memory | 64 MB | 64 MiB is the engine's limit for all works; the whole server grew from 0.6 to 1.4 and 1.7 GiB during T8, and was back at 0.8 GiB 5 s later | 55, 60 |
+
+- **T9 is not work but waiting.** The line is on the disk after 1 ms; then the server's next tick begins the work, and the engine needs four to five ticks to read, compare, look for beings and finish. In none of them does it take noticeable time. Fewer ticks need a change in SoulEdit's engine: beings and blocks in the same tick.
+- **Ticks during T8:** 18 ms in the median with our 10 ms, before and afterwards 2 to 3 ms. How much of the time and of the memory goes into the server's light was not separated.
+- **Killed in the middle** of clearing 256 × 256 and right after a merge, both went on after the start by themselves. All blocks were as they should be, and nothing lay around.
 
 ---
 

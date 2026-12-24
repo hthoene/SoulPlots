@@ -9,6 +9,7 @@
 pub mod access;
 mod admin;
 pub mod arrive;
+mod begin;
 #[allow(
     clippy::module_inception,
     reason = "the command has the name of its section"
@@ -16,9 +17,11 @@ pub mod arrive;
 mod claim;
 mod find;
 mod flag;
+mod ground;
 mod kind;
 mod look;
 mod member;
+mod merge;
 #[cfg(test)]
 mod reference;
 pub mod seen;
@@ -51,6 +54,13 @@ pub enum Effect {
         /// Who goes where.
         trips: Vec<Trip>,
     },
+    /// Tells the sender something, and other players, too.
+    Tell {
+        /// What the sender is told.
+        lines: Vec<Message>,
+        /// Who else is told what.
+        others: Vec<(u128, Message)>,
+    },
     /// Looks up the biome of a block and answers with it.
     Biome {
         /// The name of the world.
@@ -72,6 +82,11 @@ impl std::fmt::Debug for Effect {
                 .debug_struct("Travel")
                 .field("lines", lines)
                 .field("trips", trips)
+                .finish(),
+            Self::Tell { lines, others } => f
+                .debug_struct("Tell")
+                .field("lines", lines)
+                .field("others", others)
                 .finish(),
             Self::Biome { world, at, .. } => f
                 .debug_struct("Biome")
@@ -105,6 +120,8 @@ const PLOT: Group = Group::new(&["plot", "soulplots"]).familiar(&[
 /// The commands of each area, which has a folder here and in `lang/`.
 pub const COMMANDS: command::Commands<SoulPlots> = &[
     claim::COMMANDS,
+    ground::COMMANDS,
+    merge::COMMANDS,
     member::COMMANDS,
     find::COMMANDS,
     flag::COMMANDS,
@@ -147,6 +164,11 @@ mod tests {
             "fuzzy",
             "home",
             "reload",
+            "confirm",
+            "merge",
+            "all",
+            "floor",
+            "stone:50,dirt",
         ];
         check_random_lines(COMMANDS, &anna, &words);
     }
