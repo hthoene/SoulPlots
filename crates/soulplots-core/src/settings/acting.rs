@@ -53,9 +53,9 @@ settings! {
         /// the texts of other plugins, and those of other plugins in greetings, farewells and titles of
         /// plots.
         external_placeholders: bool = true => Switch,
-        /// Whether other plugins hear who comes to plots and leaves them, by the event soulplots:crossed. It
-        /// is off because the server tells no plugin whether anybody listens.
-        plot_crossing_events: bool = false => Switch,
+    }
+    gone {
+        "plot-crossing-events" => "Players are followed for other plugins whenever one listens.",
     }
 }
 

@@ -447,6 +447,43 @@ fn nothing_reaches_over_the_edge_of_a_plot() {
     }
 }
 
+/// Also not into a plot where the same player may build, however narrow the road is.
+#[test]
+fn trees_and_bone_meal_stay_in_the_plot_they_begin_in() {
+    for (road, inside, outside) in [(4, 11, 12), (1, 10, 11), (0, 9, 10)] {
+        let mut town = Town::new(road);
+        let plots = &mut town.area().plots;
+        let next = plots.at(PlotId::new(2, 1)).unwrap();
+        let trust = |plot: &mut Plot| {
+            assert_eq!(plot.members.put(OWNER, Role::Trusted), Ok(true));
+        };
+        plots.change(next, trust).unwrap();
+        let ground = Protection::new(&town.view, KEY, &|_| true).unwrap();
+        let next_door = outside + road.cast_signed();
+        let places = [at(inside - 1), at(inside), at(outside), at(next_door)];
+        let grows = |action, from, subject| {
+            let mut case = Case::new(action, STONE).from(at(from));
+            let mut stay = Vec::new();
+            let answer = ask::each(&ground, &mut case, &places, || subject, |i| stay.push(i));
+            assert_eq!(answer, Ok(()));
+            stay
+        };
+        for action in [Action::GrowTree, Action::FertilizeGround] {
+            for subject in [Subject::Player(OWNER), Subject::Place(at(inside))] {
+                assert_eq!(grows(action, inside, subject), [2, 3], "{action:?}, {road}");
+            }
+            let from_next_door = grows(action, next_door, Subject::Player(OWNER));
+            assert_eq!(
+                from_next_door,
+                [0, 1]
+                    .into_iter()
+                    .chain((road > 0).then_some(2))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+}
+
 #[test]
 fn a_merged_plot_is_one_with_its_former_road() {
     let mut town = Town::new(4);
@@ -648,7 +685,8 @@ fn a_box_is_judged_like_its_blocks() {
         let far = [wide, high, wide].map(|most| random.below(most).cast_signed());
         let within = BlockBox::new(min, min.offset(far));
         let tool = Tool {
-            player: random.below(7).into(),
+            // Nobody known now and then.
+            player: Some(random.below(8).into()).filter(|&player| player < 7),
             action: [Action::Break, Action::Place][random.below(2) as usize],
             is_unbound: random.below(4) == 0,
         };
@@ -656,7 +694,7 @@ fn a_box_is_judged_like_its_blocks() {
         let gets_past = |why: Why| all_pass && why.pass(rule::of(tool.action).deed).is_some();
         let by_hand = |at: BlockPos| {
             let mut case = Case::new(tool.action, What::Nothing);
-            let ask = || Subject::Player(tool.player);
+            let ask = || tool.player.map_or(Subject::Unknown, Subject::Player);
             let answer = ask::all(&ground, &mut case, &[at], ask);
             answer.map_or_else(gets_past, |()| true)
         };
@@ -664,7 +702,7 @@ fn a_box_is_judged_like_its_blocks() {
             let Place::Plot(number) = area.plots.place(at.x, at.z) else {
                 return by_hand(at);
             };
-            let is_added = tool.player == ADDED && !all_pass;
+            let is_added = tool.player == Some(ADDED) && !all_pass;
             by_hand(at) && (tool.is_unbound || (number != quiet && !is_added))
         };
         let mut closed = Vec::new();
@@ -703,7 +741,7 @@ fn a_huge_box_is_cut_by_whoever_asks() {
     let town = Town::new(3);
     let ground = Protection::new(&town.view, KEY, &|_| true).unwrap();
     let tool = Tool {
-        player: OWNER,
+        player: Some(OWNER),
         action: Action::Place,
         is_unbound: false,
     };

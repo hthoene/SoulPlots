@@ -2,6 +2,18 @@
 
 Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises the middle number.
 
+## Unreleased
+
+- **Needs a build of Soulshale's `dev` branch from commit `7a8447e8f` (2026-12-24) on,** until the next beta is out: 0.1.0-beta.38 and the dev build of that day at 00:00 are too old.
+- **SoulEdit keeps to the player's own plots:** added players build by hand but do not edit, and with the flag `no-worldedit` nobody edits a plot. Whoever has `soulplots.worldedit.bypass` lifts both for themselves with `/plot toggle worldedit`.
+- **Work goes on where no player is:** wall and sign of a plot that has just been claimed, `/plot set` and the ground of a large new single plot no longer stop with "the world is no longer loaded".
+- `/plot regenallroads` also reaches parts of the world that are not loaded, in both of Soulshale's formats for worlds.
+- Trees and bone meal at an edge grow as far as they may, instead of not at all.
+- **Closed gaps:** sticky pistons pull nothing over the edge of a plot, and grass, vines, sculk and fire do not cross narrow roads. Between two hoppers the one that moves the item is asked, and a crafter that may not fill the container in front of it does not craft.
+- Torches and the like stay with `disable-physics`.
+- Schematics, backups and roads of older versions of the game, from Minecraft 1.13 on, are upgraded. `schematics.upgrade-megabytes` limits how large such a file may be.
+- **`enabled-components.plot-crossing-events` is gone:** entering and leaving is told whenever a plugin listens. The line in `config.toml` may stay: it does nothing, and the console notes that.
+
 ## 0.1.0
 
 The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands, flags and settings PlotSquared's users know. [Installation and first steps](README.md), [reference](docs/reference.md), [changing over from PlotSquared](docs/from-plotsquared.md), [for server operators](docs/for-operators.md).

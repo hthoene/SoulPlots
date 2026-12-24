@@ -14,7 +14,7 @@ SoulPlots hears what the server tells about players, beings and machines. What a
 
 **Whoever changes blocks directly** (setting, destroying, filling) **is not heard and cannot be stopped.** The server tells nobody about such a change. So a plugin that changes blocks for a player, such as a tree cutter, a drill or a spell, has to ask before each block, as the next section shows, and leave out what is refused.
 
-SoulEdit asks for each block of every edit, undo and redo included. An edit that reaches over several plots changes only those the player may build on.
+SoulEdit asks before every edit, undo and redo included. One that reaches over several plots changes only those the player may edit.
 
 ## Asking whether something may be
 
@@ -34,6 +34,14 @@ This works from any thread. It asks whichever protection plugins there are, and 
 | `Interact` | as if the player used something there. The question does not name the block, so where chests, doors and animals differ, the answer is the stricter one |
 | `Damage` | as if the player hit this being at this place |
 | `Enter` | whether the plot lets the player in, by whichever way: `denied` and the border of the area |
+
+**A tool that changes many blocks for a player** asks for a whole box with `services::may_area`, also when an edit is small. The answer comes much sooner than block by block, and only there SoulPlots can tell a tool from hands:
+
+- Added players may not edit, whether an owner is online or not.
+- With the flag `no-worldedit` nobody may.
+- A player with `soulplots.worldedit.bypass` who has typed `/plot toggle worldedit` is asked about neither.
+
+For all questions:
 
 - **Without a player** (`None`) the question is about nobody known, who is a stranger on every plot.
 - **Permissions count,** such as `soulplots.admin.build.other`.
@@ -163,7 +171,7 @@ The plots are free for players again by then. After a crash a work can be told t
 
 ### `soulplots:crossed`
 
-**It exists only with `enabled-components.plot-crossing-events = true`** in `plugins/soulplots/config.toml`. SoulPlots cannot find out whether anybody listens, and following every player for nobody would cost time. Tell the users of your plugin to switch it on.
+A player has come to another plot, or to none. SoulPlots makes this event only while another plugin has a handler for it.
 
 | Key | Value |
 |---|---|
@@ -176,7 +184,7 @@ Joining and leaving the server is no crossing. Read `%soulplots_currentplot_xy%`
 
 ## The WASM build
 
-SoulPlots' WASM build answers `services::may` and placeholders only with the grant `services.provide` in `plugins/wasm/permissions.toml`:
+SoulPlots' WASM build answers `services::may`, `may_area` and placeholders only with the grant `services.provide` in `plugins/wasm/permissions.toml`:
 
 ```toml
 [grants]

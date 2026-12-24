@@ -34,9 +34,14 @@ pub const COMMAND: Command = Command::new(
             let (_, found) = paste(caller, spot, right, &input.name, None)?;
             let line = Message::new("file.paste.begun").arg(look::value(found.name.text()));
             let mut lines = vec![look::done(line.arg(begin::name(caller, spot)))];
-            if found.unknown > 0 {
+            let losses = found.losses;
+            if losses.unknown > 0 {
                 let unknown = Message::new("file.paste.unknown");
-                lines.push(unknown.arg(look::value(found.unknown.to_string())));
+                lines.push(unknown.arg(look::value(losses.unknown.to_string())));
+            }
+            if losses.not_upgraded > 0 {
+                let lost = Message::new("file.paste.not-upgraded");
+                lines.push(lost.arg(look::value(losses.not_upgraded.to_string())));
             }
             Ok(lines.into())
         }))

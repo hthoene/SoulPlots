@@ -9,7 +9,7 @@
 - [Money](#money)
 - [Together with SoulEdit and SoulGuard](#together-with-souledit-and-soulguard)
 - [Stricter than PlotSquared](#stricter-than-plotsquared)
-- [Known limits on Soulshale beta.38](#known-limits-on-soulshale-beta38)
+- [Known limits](#known-limits)
 - [When work on a plot fails](#when-work-on-a-plot-fails)
 - [Switching things off, keeping an eye on it](#switching-things-off-keeping-an-eye-on-it)
 
@@ -223,11 +223,13 @@ Off by default. It needs a plugin that keeps the players' money and offers it to
 
 SoulPlots needs neither of them. If they are there, nothing has to be set.
 
-**[SoulEdit](https://github.com/hthoene/SoulEdit)** asks for each block. An edit over several plots changes only those where the player may build, brushes, `/undo` and `/redo` included.
+**[SoulEdit](https://github.com/hthoene/SoulEdit)** asks before every edit. One over several plots changes only those where the player may edit, brushes, `/undo` and `/redo` included.
 
-- The permission `souledit.bypass.regions` of SoulEdit lifts that for staff.
+- **Added players** build by hand while an owner is online, but do not edit. `/plot trust` is what allows editing.
+- **`/plot flag set no-worldedit true`** keeps everybody from editing the plot, its owner included.
+- **`soulplots.worldedit.bypass`** and then `/plot toggle worldedit` (or `/plot wea`) lifts these two for oneself. On plots of others one still needs `soulplots.admin.build.other` and `soulplots.admin.destroy.other`.
+- The permission `souledit.bypass.regions` of SoulEdit lifts everything for staff: SoulEdit does not ask then.
 - Outside of plot worlds everybody with the permissions of SoulEdit may edit. Whoever shall only edit on plots must not get into other worlds, or needs a protection there.
-- [What does not hold yet](#known-limits-on-soulshale-beta38).
 
 **[SoulGuard](https://github.com/hthoene/SoulGuard)** protects regions, also inside of plot worlds, such as a spawn on the road.
 
@@ -253,21 +255,14 @@ By default SoulPlots lets through what PlotSquared lets through, also where that
 
 All tricks we know, and what happens to each: [known tricks](known-tricks.md).
 
-## Known limits on Soulshale beta.38
+## Known limits
 
-These lie in the server. They go once SoulPlots is built for a newer version of Soulshale that has the remedy.
+These lie in the server or wait for something in it.
 
 | Limit | What you can do |
 |---|---|
-| **An added player can use SoulEdit on a plot while an owner is online.** They should only build by hand there; `/plot trust` is what allows editing | tell owners to add only people they would trust with an edit, or give the permissions of SoulEdit to fewer players |
-| **The flag `no-worldedit` does not hold for SoulEdit.** Whoever may build on the plot may edit it | the same |
-| **`/plot toggle worldedit` changes nothing yet** | give staff the permission `souledit.bypass.regions` |
 | **A crash of the whole server while it saves can lose part of a plot that has just been copied, moved, swapped or brought back.** SoulPlots repeats a work after a crash until the server says that its chunks are saved. In the seconds in which they are on their way to the disk, that word comes too early | type `/plot backup save` before you copy, move or swap something valuable, as no backup is made by itself then. Look at such plots after a crash |
-| **Work that only changes blocks stops with "the world is no longer loaded" if its chunks are not loaded,** although the world is there: wall and sign of a plot that has just been claimed, `/plot set` and the like. The first plot of a new world is nearly always hit. Clearing, moving and copying are not. **Writing down the ground of a new single plot is:** a large one is never loaded as a whole, and in our test it did not end | mostly nothing: it is [tried again by itself](#when-work-on-a-plot-fails) and works as soon as a player is near. Until then other work on the plot waits. For a large single plot, keep its chunks loaded with `/forceload add`, 256 chunks per command, until the ground is written down |
-| **Sticky pistons can pull a block over the edge of a plot, and grass, vines, sculk and fire can cross roads that are narrower than their reach** | do not make roads much narrower than the usual 7 blocks |
-| **Torches and the like fall off** in spite of `disable-physics` | |
 | **Who rides a horse onto a plot that denies them** is brought back only once they get off | |
-| **A tree that would cross the edge does not grow at all** | |
 
 ## When work on a plot fails
 

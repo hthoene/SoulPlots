@@ -12,6 +12,8 @@ use crate::plugin::SoulPlots;
 
 /// Contains all permissions that begin like it.
 pub const ADMIN: &str = "soulplots.admin";
+/// Lets players lift for themselves what holds only for tools such as SoulEdit.
+pub const ANY_EDIT: &str = "soulplots.worldedit.bypass";
 
 /// With `op-permissions = false` operators have neither the commands nor what gets past a refusal.
 /// Belongs into `load`, after the commands have named their permissions themselves.
@@ -23,7 +25,7 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>, settings: &Settings) -> 
     let passes = Pass::all().map(Pass::node);
     let throwing = Pass::all().filter_map(Pass::for_players);
     // The server gives operators whatever it does not know.
-    let others = visit::NODES.into_iter().chain([ADMIN]);
+    let others = visit::NODES.into_iter().chain([ADMIN, ANY_EDIT]);
     for node in commands.chain(passes).chain(throwing).chain(others) {
         load.permission(node, PermissionDefault::False)?;
     }

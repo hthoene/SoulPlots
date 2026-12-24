@@ -212,7 +212,7 @@ In the order of section 4.2 of the specification:
 - **Machines and nature** compare places: same (merged) plot or not, then the flag. Nothing about a player is asked.
 - **No answers are cached,** for the reason given in SoulGuard's plan (3.4).
 - **`/plot auto`** starts at the remembered lowest free place in the order of **[O5]**. A claim moves it on, giving up a plot moves it back.
-- **`may_area`:** the box is cut along the grid, one decision for each piece (`Protection::reach` in `decide/area.rs`). It is ready and tested; Soulshale asks for it from the release after beta.38 on.
+- **`may_area`:** the box is cut along the grid, one decision for each piece (`Protection::reach` in `decide/area.rs`). Before an answer for a tool the player's switch `worldedit` is looked up in memory, and the permission for it only if it is on.
 
 ### 3.4 Memory
 
@@ -657,8 +657,8 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **2** | Taking over the generator of an existing world: today only a setting per world, `generation.switch`, does it | PL14 | no: worlds straight from Paper need nothing, others one command to click, no restart (section 9) |
 | **3** | **New: a number for a payment.** A withdrawal can name an id; asking later tells whether it was carried out | PL11 | no: after a crash, money and plot may differ by the last second (7.6) |
 | **4** | Beings that entered another block, in one batch | PL9, PL16 | no: caps are counted again now and then; mobs that got out stay unnoticed |
-| **5** | Deleting chosen chunks of a plugin's world | later | `/plot trim` only |
-| **6** | Marking a chunk as not to be saved | later | `auto-trim` only |
+| **5** | Deleting chosen chunks of a plugin's world. There is `trim::remove_chosen`, but it, `run_create` and `remove` answer `UNSUPPORTED` in every world with a plugin's generator, also our own; `regions`, `scan_region` and `places` work there. `remove` would be no help: by its rules it deletes claimed plots of plain blocks | PL23 | `/plot trim` only |
+| **6** | Marking a chunk as not to be saved: still no call for it | PL23 | `auto-trim` only |
 | **7** | Populators only for chosen worlds | later | augmented worlds would slow down all others |
 | **8** | A generator that is described instead of called, a grid of ready columns the server repeats; possible for WASM, too | WASM | the WASM package only: native meets T6 with arrays **[PL2]** |
 | **9** | **New, a bug:** chests and signs a generator writes in the terrain steps never get their data; the chest cannot be opened or filled | PL13 | no: we set them when the chunk is loaded (section 6) |
@@ -666,7 +666,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **11** | **New, a bug:** biomes a generator writes in the step for biomes are lost if it writes the terrain, too. In the terrain step they are kept, but each costs 64 single writes: about 0.5 ms per chunk, a quarter of all | PL4 | no: they are written in the terrain step, which is documented |
 | **12** | **New:** `chunks.write` answers `WRONG_OWNER` in the event `CHUNK_LOAD`, where single blocks, their data and beings are allowed | PL13 | no: they are set one by one |
 | **13** | **New:** a plugin's own beings call its handler for `ENTITY_SPAWN`, which the server drops with a warning, once per start. A subscription cannot say that it does not want them | PL13 | no: they are not to be refused anyway |
-| **14** | **New:** no call names the chunks or region files a world has on disk | PL13 | no: we look into the world's folder |
+| **14** | *Closed:* which region files a world has on disk. `trim::regions` names them on beta.38, in both formats (`.vwr`, `.mca`) and in worlds of our generator | PL13 | no: `/plot regenallroads` uses it |
 | **15** | **New:** the server keeps a place for every world it has loaded since the start, 1,024 in all, and never gives one back | PL27 | a release of worlds as plots: after that many different worlds no further one opens until a restart |
 | **16** | **New:** no call deletes a world | PL27 | no: the plugin removes the folder, as documented; whether a crash can bring parts of it back is not known (15.4) |
 | **17** | **New:** opening and unloading a world run on the server's thread; unloading waits for the disk while all other worlds stand still | PL27 | depends on what OW1 measures |
@@ -677,11 +677,9 @@ The numbers are the order in which they should be reported to Soulshale: first w
 
 | | Package | Until then |
 |---|---|---|
-| *In the next release:* `may_area` | PL17 | `may` per block; added players with an owner online can use tools |
-| *In the next release:* whether anybody listens to an event (`has_handlers`) | PL17 | entering and leaving is told only with the setting `plot-crossing-events` |
 | A biome that can be read from any thread | PL17 | the placeholder looks it up in the background |
 | Vanilla's ground apart from the world | later | no augmented worlds, no terrain `road`, `ore` |
-| Blocks of a growing tree, of bone meal | PL9 | a tree that could cross the border does not grow |
+| The dispenser whose bone meal grows something | PL9 | the block in front of it counts as its place |
 | Riders of living mounts | PL10 | they are asked once they get off inside and brought back |
 | Which other names a command has | PL10 | `blocked-cmds` knows all names of `/plot` and the names with a plugin in front |
 | A renderer for chat that can remember something, such as the plot | PL10 | plot chat is sent as lines of its own, so it is not signed |
@@ -689,7 +687,8 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | Copper golems and jukeboxes moving items (26.4) | PL9 | mobs plan no way out of their plot; a jukebox reaches only the chest straight above |
 | Snowballs, eggs and charges from a dispenser fire no event when they start | PL9 | asked where they hit |
 | Updates of blocks in one batch, for typed handlers | PL9 | one event per block while a plot has `disable-physics` |
-| *In the next release:* what a sticky piston pulls; where grass, vines, sculk and fire spread from; updates of torches, plants and other shapes | PL9 | on beta.38 a pulled block can cross the border, whatever spreads can cross a road narrower than its reach, and torches fall off in spite of `disable-physics` |
+| Where a melon or pumpkin grows from | PL9 | without a road the fruit can grow onto the plot beside it |
+| Which of two hoppers moves an item (`pushed`, known to Soulshale since events 1.72, not yet to the WASM layer) | PL9 | refused only if neither may move it |
 | `may` tells containers, doors, animals apart | PL17 | answered as the stricter case |
 | Players' input side by side while a plugin listens to joining, leaving, breaking or clicking | PL18 | 1.2 ms of every tick with 100 players, for any plugin that listens (13.8) |
 | Light per section, beings in bulk, time left in the tick | PL8, PL12 | slower or less exact |
@@ -1344,7 +1343,7 @@ As built (SP2), `soulplots_commands::foreign` has `claim`, `change` and `work`:
 | **SP3** Reading and changing | the crate, all of 16.2 but `plot.work` | AP3 of SoulKit, SP2 |
 | **SP4** Works | `plot.work`, `work.get`, `soulplots:done` | SP3 |
 | **SP5** Extension | `describe` | SP1, SP3 |
-| **SP6** Events | `crossed` as soon as somebody listens (`plot-crossing-events` gets `auto`), `events.publish`, key `by` | the next beta only |
+| **SP6** Events | `crossed` as soon as somebody listens (done; `plot-crossing-events` is gone, and a file that still has it gets a note), `events.publish`, key `by` | the next beta only |
 
 **Test cases**
 

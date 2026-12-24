@@ -67,9 +67,8 @@ fn designed(size: u32, road: u32, random: &mut Rng) -> Ground {
         }
         ground.world.write(chunk, &new).unwrap();
     }
-    for being in ground.blank.beings(&part, |_| true) {
-        ground.world.add_entity(&being).unwrap();
-    }
+    let beings = ground.blank.beings(&part, |_| true);
+    added(&mut ground.world, &beings);
     ground
 }
 

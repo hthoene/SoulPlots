@@ -24,14 +24,14 @@ use soulkit::pos::BlockPos;
 use soulkit_protect::effect::Wants;
 use soulkit_protect_server::movement::{self, Cause, Place, Step, Walks, Way};
 use soulkit_protect_server::{Follows, Handlers, Kept, Told, Wake};
+use soulkit_server::Texts;
 use soulkit_server::sdk::event::{
     PlayerChat, PlayerCommand, PlayerJoin, PlayerRespawnLocation, PlayersMoved,
 };
 use soulkit_server::sdk::{Concurrent, Ctx, Load, Priority, Result, WorldHandle};
-use soulkit_server::{PlayerData, Texts};
 use soulplots_core::decide::{Pass, Why};
 use soulplots_core::flag;
-use soulplots_core::profile::{Personal, Profile};
+use soulplots_core::profile::Personal;
 use soulplots_core::view::View;
 use soulplots_core::visit::{self, At, How, Stay};
 
@@ -49,7 +49,6 @@ use crate::travel::Travel;
 pub struct Visits {
     pub rights: Rights,
     pub files: Files,
-    pub players: PlayerData<Profile>,
     /// There as soon as commands have texts.
     pub travel: Arc<OnceLock<Travel>>,
     pub walks: Walks,
@@ -133,12 +132,6 @@ impl Visits {
         self.travel.get().map(|travel| &*travel.texts)
     }
 
-    /// Whether something is on for a player who is online.
-    fn is_on(&self, player: u128, switch: Personal) -> bool {
-        let profile = self.players.get(player);
-        profile.map_or_else(|| switch.is_on_by_itself(), |profile| profile.is_on(switch))
-    }
-
     /// Tells a player that something may not be.
     fn refuse(&self, player: u128, why: Message) {
         if let Some(texts) = self.texts() {
@@ -166,7 +159,7 @@ impl Visits {
 
     fn stay(&self, player: u128, at: At) -> Stay {
         let has = |pass: Pass| nodes::may(player, pass.node());
-        let sees_time = self.is_on(player, Personal::Time);
+        let sees_time = self.rights.is_on(player, Personal::Time);
         visit::stay(&self.view(), at, player, sees_time, has)
     }
 }
@@ -246,14 +239,7 @@ impl Follows for Visits {
             self.bring_back(player, &from, why);
         } else if self.may_stay(player, &step.to).is_ok() {
             self.greet(player, step);
-            if self
-                .files
-                .settings()
-                .enabled_components
-                .plot_crossing_events
-            {
-                self.events.crossed(ctx, &self.view(), player, step);
-            }
+            self.events.crossed(ctx, &self.rights.state, player, step);
         }
     }
 

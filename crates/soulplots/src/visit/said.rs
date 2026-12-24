@@ -43,7 +43,7 @@ impl Visits {
             self.notify(player, &line, &settings);
         }
         if let Some(title) = said.title
-            && self.is_on(player, Personal::Titles)
+            && self.rights.is_on(player, Personal::Titles)
         {
             // Whoever leaves in this moment reads nothing.
             let _ = self.show(player, title, &settings);
@@ -67,7 +67,11 @@ impl Visits {
             return None;
         }
         let (area, plot) = plot_at(view, to)?;
-        let profile = self.players.get(player).filter(|_| plot.is_owner(player))?;
+        let profile = self
+            .rights
+            .players
+            .get(player)
+            .filter(|_| plot.is_owner(player))?;
         let new = profile.unread(&area.name, plot);
         let line = Message::new("arrival.comments")
             .arg(name(plot))
@@ -81,7 +85,7 @@ impl Visits {
         let here = view.here(to.world, to.block)?;
         let (area, plot) = plot_at(view, to)?;
         let reason = self.expiry.reason(view, here.area, plot.id())?;
-        if !nodes::may(player, STAFF) || !self.is_on(player, Personal::ClearConfirmation) {
+        if !nodes::may(player, STAFF) || !self.rights.is_on(player, Personal::ClearConfirmation) {
             return None;
         }
         let key = match reason {

@@ -7,7 +7,7 @@ use soulkit::command::{Caller, Fault, Offers};
 use soulkit::message::Message;
 use soulkit::uuid;
 use soulplots_core::plot::Plot;
-use soulplots_core::schematic::Name;
+use soulplots_core::schematic::{Losses, Name};
 
 use crate::access::Spot;
 use crate::{Asker, Command, Effect, SoulPlots, look};
@@ -36,8 +36,8 @@ pub struct Found {
     pub name: Name,
     /// Its blocks in x, y and z.
     pub size: [u32; 3],
-    /// How many blocks the server does not know.
-    pub unknown: u64,
+    /// What does not come along.
+    pub losses: Losses,
 }
 
 /// Something that becomes a file.
@@ -126,7 +126,7 @@ fn own_name(caller: Asker<'_>, area: &str, plot: &Plot) -> Name {
 
 #[cfg(test)]
 mod tests {
-    use soulplots_core::schematic::Name;
+    use soulplots_core::schematic::{Losses, Name};
     use soulplots_core::work::Order;
 
     use super::{Export, Found};
@@ -137,7 +137,10 @@ mod tests {
         Found {
             name,
             size,
-            unknown,
+            losses: Losses {
+                unknown,
+                not_upgraded: 0,
+            },
         }
     }
 

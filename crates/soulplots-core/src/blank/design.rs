@@ -18,7 +18,7 @@ use crate::grid::{Grid, Plan, PlotId};
 /// What all beings from these schematics carry among their tags, so that they can go again.
 const TAG: &str = "soulplots_design";
 /// The data of a being, as large as the game itself reads it.
-const BEING: Limits = Limits::of_bytes(2 << 20);
+pub const BEING: Limits = Limits::of_bytes(2 << 20);
 
 /// The schematics of an area.
 #[derive(Clone, Debug, Default)]

@@ -1,12 +1,12 @@
 //! SoulPlots' own events, which any plugin can hear by name.
 //!
 //! What a command is about to do, SoulKit asks for the command. Changes and finished works are rare
-//! and always told. Who comes and goes is told only with a setting, because nobody can find out
-//! here whether anybody listens.
+//! and always told. Who comes and goes is told only while somebody listens.
 
+use soulkit_protect::State;
 use soulkit_protect_server::movement::{Step, Way};
 use soulkit_server::sdk::{
-    Concurrent, ConcurrentPlugin, Ctx, Load, Owner, Result, error, scheduler,
+    Concurrent, ConcurrentPlugin, Ctx, Load, Owner, Result, error, has_handlers, scheduler,
 };
 use soulplots_core::outside::{self, ASK, CLUSTER, CROSSED, GROUND, Lines, PLOT};
 use soulplots_core::view::View;
@@ -60,7 +60,11 @@ impl Events {
     }
 
     /// Tells that a player has come to a plot or left one.
-    pub fn crossed(self, ctx: &Ctx<'_>, view: &View, player: u128, step: &Step) {
+    pub fn crossed(self, ctx: &Ctx<'_>, view: &State<View>, player: u128, step: &Step) {
+        if !has_handlers(self.crossed).unwrap_or(false) {
+            return;
+        }
+        let view = view.get();
         let here = |place| {
             let at = crate::visit::at(place);
             view.here(at.world, at.block)
@@ -72,7 +76,7 @@ impl Events {
             Way::Respawn => "respawn",
         };
         let places = [step.from.as_ref().and_then(here), here(&step.to)];
-        if let Some(lines) = outside::crossing(view, player, way, places)
+        if let Some(lines) = outside::crossing(&view, player, way, places)
             && let Err(error) = ctx.fire(self.crossed, lines.as_str().as_bytes())
         {
             error!("other plugins do not hear who comes to plots: {error}");

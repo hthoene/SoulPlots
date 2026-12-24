@@ -18,9 +18,11 @@ Plots for [Soulshale](https://soulshale.org) servers, as a native plugin written
 
 ## Install
 
-SoulPlots needs Soulshale 0.1.0-beta.38 or newer, on Linux or macOS (x86_64 and ARM64) or Windows (x86_64). Copy `soulplots.soul` into `plugins/` and restart the server.
+This state of SoulPlots needs a build of [Soulshale's `dev` branch](https://github.com/hthoene/soulshale/tree/dev) from commit `7a8447e8f` (2026-12-24) on, until the next beta is out. **It does not start on 0.1.0-beta.38.** Of the [dev builds](https://github.com/hthoene/soulshale/releases) take one that is newer than `dev-20261224-0000`. It runs on Linux and macOS (x86_64 and ARM64) and on Windows (x86_64).
 
-There is no WASM package: such plugins cannot make worlds yet. Read the [known limits on beta.38](docs/for-operators.md#known-limits-on-soulshale-beta38), above all if your players use SoulEdit.
+Copy `soulplots.soul` into `plugins/` and restart the server.
+
+There is no WASM package: such plugins cannot make worlds yet. Read the [known limits](docs/for-operators.md#known-limits).
 
 ## First steps
 

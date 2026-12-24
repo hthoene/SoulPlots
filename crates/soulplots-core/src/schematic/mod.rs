@@ -17,6 +17,6 @@ mod tests;
 mod world;
 
 pub use cut::{Copying, Part, Task};
-pub use file::{Loaded, designs, explain, load, save};
+pub use file::{Loaded, Losses, designs, explain, load, save};
 pub use name::{Name, ROADS, road_file};
 pub use world::{Title, save_world};

@@ -1,7 +1,8 @@
 """What other plugins get from SoulPlots: answers, placeholders and events. Part of `server.py test`.
 
 The other plugin is crates/soulplots/examples/neighbour.rs. With SOULEDIT=<folder with souledit.soul
-and souledit.wasm>, players also edit the ground with SoulEdit.
+and souledit.wasm>, players also edit the ground with SoulEdit: in plots, over their edges, with what
+holds only for tools, and in a single plot made of what they have selected.
 """
 
 import json
@@ -18,7 +19,7 @@ PLOTS = {
 FILES = {
     "worlds.toml": '[worlds.world]\nplot.size = 20\nworld.gamemode = "none"\n',
     "plots.log": json.dumps({"plots": PLOTS}),
-    "config.toml": "[messages]\nrepeat-after-ms = 0\n[enabled-components]\nplot-crossing-events = true\n",
+    "config.toml": "[messages]\nrepeat-after-ms = 0\n",
 }
 NODES = ("selection.pos", "region.set", "history.undo", "history.redo")
 
@@ -31,6 +32,11 @@ class Neighbour(Visits):
         self.asked(olga, greg)
         self.crossings(greg)
         if has_editor:
+            for name in ("Olga", "Greg"):
+                self.may_edit(name)
+            self.tools(olga, greg)
+            if not wasm:
+                self.shop(olga, greg)
             self.edits(olga, greg)
         olga.leave()
         greg.leave()
@@ -140,11 +146,108 @@ class Neighbour(Visits):
         greg.wait_for("walked", before)
         return self.hears("crossed: ", start)
 
+    def may_edit(self, name):
+        for node in NODES:
+            self.ask(f"grant {name} souledit.{node}")
+
+    def edit(self, player, *lines):
+        """Types them, and answers what came back for the last one."""
+        for line in lines:
+            told = self.answer(player, line)
+            # The server throws out whoever types ten commands at once.
+            time.sleep(0.5)
+        return told
+
+    def tools(self, olga, greg):
+        """What holds for tools and not for hands. Each edit fills a small box in Olga's plot."""
+        alan = self.trial.join("Alan")
+        self.may_edit("Alan")
+        x, z, block = 14, 14, iter(("stone", "dirt", "sand", "glass", "clay", "gravel", "bricks", "sponge", "ice", "tuff"))
+
+        selected = {}
+
+        def fills(player, may, when, z=z):
+            kind = next(block)
+            if selected.get(player.name) != z:
+                self.edit(player, f"//pos1 {x},{Y},{z}", f"//pos2 {x + 1},{Y},{z}")
+                selected[player.name] = z
+            told = self.edit(player, f"//set {kind}")
+            what = f"{player.name} {'edits' if may else 'does not edit'} {when}: {told}"
+            if may:
+                self.until(what, lambda: self.trial.block(x, z, kind))
+            else:
+                self.check(not self.trial.block(x, z, kind), what)
+
+        def by_hand(who, may, when):
+            found = self.ask(f"may {who} place {x} {Y} {z}")
+            self.check(found == str(may).lower(), f"by hand {who} may {when}: {found}")
+
+        def turns(player, state):
+            told = self.answer(player, "/plot toggle worldedit")
+            self.check(f"worldedit is {state} for you now." in told, f"{player.name} turns it {state}: {told}")
+
+        self.stands(alan, 12, 12)
+        self.stands(olga, 10, 10)
+        by_hand("Alan", True, "while the owner is online")
+        fills(alan, False, "though")
+        self.ask("grant Alan soulplots.worldedit.bypass")
+        fills(alan, False, "with the permission alone")
+        turns(alan, "on")
+        fills(alan, True, "after turning the limits off")
+        fills(alan, False, "on somebody else's plot even so", z=-14)
+        self.ask("grant Olga soulplots.set.flag.no-worldedit")
+        self.ask("grant Olga soulplots.set.flag.no-worldedit.*")
+        fills(olga, True, "on the own plot")
+        self.answer(olga, "/plot flag set no-worldedit true")
+        by_hand("Olga", True, "with no-worldedit")
+        fills(olga, False, "with no-worldedit, though it is the own plot")
+        fills(alan, True, "with no-worldedit, as the limits are off")
+        turns(alan, "off")
+        self.answer(olga, "/plot flag remove no-worldedit")
+        fills(olga, True, "once the flag is gone")
+        olga.leave()
+        by_hand("Alan", False, "once the owner has left")
+        fills(alan, False, "then")
+        turns(alan, "on")
+        fills(alan, False, "then, with the limits off either")
+        alan.leave()
+        olga.__init__(self.trial.program, self.server, "Olga")
+        self.may_edit("Olga")
+
+    def shop(self, olga, greg):
+        """A single plot of what is selected with SoulEdit, on the roof of the nether. Around it is no
+        plot, so there everybody edits."""
+        nether, low, high = "the_nether", (100, 150, 100), (109, 154, 109)
+        for player in (olga, greg):
+            self.server.say(f"execute in minecraft:{nether} run tp {player.name} 105.5 128 95.5")
+            self.wait(f"{player.name} is there", lambda: self.is_in_nether(player), 20)
+        self.ask("grant Olga soulplots.area.single")
+        corners = [f"//pos{number} {','.join(map(str, at))}" for number, at in ((1, low), (2, high))]
+        self.edit(olga, *corners)
+        start = len(olga.heard)
+        told = self.answer(olga, "/plot area single shop")
+        ready = lambda: "is written down" in " ".join(olga.told(start))
+        self.wait(f"the selection is a plot: {told}", ready, 30)
+        self.check(True, f"Olga makes a plot of the selection: {olga.told(start)}")
+        self.server.say(f"execute in minecraft:{nether} run tp Olga 105.5 156 105.5")
+        self.until("Olga claims it", lambda: "yours now" in " ".join(self.answer(olga, "/plot claim")), 20)
+
+        def block(x, kind):
+            return self.trial.passes(f"in minecraft:{nether} if block {x} 150 105 {kind}")
+
+        row = ("//pos1 95,150,105", "//pos2 114,150,105")
+        told = self.edit(greg, *row, "//set stone")
+        self.until(f"Greg edits beside it: {told}", lambda: block(99, "stone") and block(110, "stone"))
+        self.check(block(100, "air") and block(109, "air"), "but nothing in it")
+        told = self.edit(olga, *row, "//set dirt")
+        self.until(f"Olga edits both: {told}", lambda: all(block(x, "dirt") for x in (99, 100, 109, 110)))
+        for player, x in ((olga, 10), (greg, 12)):
+            self.server.say(f"execute in minecraft:overworld run tp {player.name} {x}.5 {Y} 10.5")
+            self.wait(f"{player.name} is back", lambda: not self.is_in_nether(player), 20)
+
     def edits(self, olga, greg):
         """One selection from Greg's plot over the road into Olga's: everybody changes the own part."""
-        for name in ("Olga", "Greg"):
-            for node in NODES:
-                self.ask(f"grant {name} souledit.{node}")
+        edit = self.edit
         depths = range(-6, 7)
         self.server.ask(f"fill 10 {Y} -6 10 {Y} 6 glass", "filled")
 
@@ -152,11 +255,6 @@ class Neighbour(Visits):
             """What stands at each depth, by the first letter."""
             kinds = ("glass", "stone", "dirt")
             return "".join(next((k[0] for k in kinds if self.trial.block(10, z, k)), "?") for z in depths)
-
-        def edit(player, *lines):
-            for line in lines:
-                told = self.answer(player, line)
-            return told
 
         select = (f"//pos1 10,{Y},-6", f"//pos2 10,{Y},6")
         self.stands(greg, 12, -10)
@@ -169,8 +267,8 @@ class Neighbour(Visits):
         told = edit(olga, "//undo")
         self.until(f"and undoes only that: {told}", lambda: blocks() == "sss" + 10 * "g")
         # Whose plot it is counts when somebody edits, not when they selected.
-        self.server.ask("plot 1;1 setowner Greg", "Type or click /plot confirm")
-        self.server.ask("plot confirm", "Plot 1;1 belongs to Greg now")
+        self.server.ask("plot world;1;1 setowner Greg", "Type or click /plot confirm")
+        self.server.ask("plot confirm", "1;1 belongs to Greg now")
         told = edit(olga, "//redo")
         time.sleep(1)
         self.check(blocks() == "sss" + 10 * "g", f"nor does Olga redo it on a plot that is Greg's now: {told}")

@@ -16,9 +16,9 @@ use soulkit::pos::ChunkPos;
 use soulkit_protect::State;
 use soulkit_protect_server::Wake;
 use soulkit_server::sdk::abi::slots::{GenStepMask, gen_step};
-use soulkit_server::sdk::abi::worlds::{WorldCreate, environment, world_create_flag as flag};
+use soulkit_server::sdk::abi::worlds::world_create_flag as flag;
 use soulkit_server::sdk::slots::{self, ChunkGenerator, GenChunkView, GenWorldView};
-use soulkit_server::sdk::{self, Error, Result, Vec3, World, WorldHandle, raw};
+use soulkit_server::sdk::{self, Error, NewWorld, Result, Vec3, World, WorldHandle};
 use soulkit_server::{Texts, by_target};
 use soulplots_core::blank::Blank;
 use soulplots_core::schematic;
@@ -27,6 +27,7 @@ use soulplots_core::settings::{self, AreaSettings};
 use crate::areas::Areas;
 use crate::files::Files;
 use crate::fresh::NewChunks;
+use crate::regions;
 use crate::rights::key;
 
 /// What worlds call the generator.
@@ -143,22 +144,16 @@ impl Grounds {
         // On the crossing of roads next to the middle of the world.
         let height = self.blank(name)?.surface(0, 0) + 1;
         let generator = format!("plugin:{NAME}:{name}");
-        let world = WorldCreate {
-            size: sdk::record_size::<WorldCreate>(),
-            name: sdk::abi::Str::new(name),
-            environment: environment::NORMAL,
-            generator: sdk::abi::Str::new(&generator),
-            seed: 0,
-            flags: flag::NO_STRUCTURES | flag::SPAWN,
-            dimension_type: sdk::abi::Str::new(""),
-            spawn: Vec3 {
-                x: 0.5,
-                y: height.into(),
-                z: 0.5,
-            },
-            spawn_yaw: 0.0,
+        let spawn = Vec3 {
+            x: 0.5,
+            y: height.into(),
+            z: 0.5,
         };
-        raw::worlds::create(&world).map(drop)
+        let world = NewWorld::new(name)
+            .generator(&generator)
+            .spawn(spawn, 0.0)
+            .flags(flag::NO_STRUCTURES);
+        world.create().map(drop)
     }
 
     /// The untouched ground of an area; an error if its settings are wrong or missing.
@@ -230,14 +225,19 @@ impl Grounds {
         };
         let folder = files.folder(&common.paths.schematics);
         let most = common.schematics.most_bytes();
-        let designs = schematic::designs(&folder, area, tables, most);
-        let (mut designs, unknown) = designs.map_err(|(file, error)| {
+        let designs = schematic::designs(&folder, area, tables, most, &files.upgraders());
+        let (mut designs, losses) = designs.map_err(|(file, error)| {
             let what = Message::new("setup.no-schematic").arg(file);
             refuse(what.arg(schematic::explain(&error)))
         })?;
-        if unknown > 0 {
-            let what = Message::new("setup.unknown-blocks").arg(unknown.to_string());
-            self.log(settings::Areas::problem(area, None, what));
+        for (count, what) in [
+            (losses.unknown, "setup.unknown-blocks"),
+            (losses.not_upgraded, "setup.not-upgraded"),
+        ] {
+            if count > 0 {
+                let what = Message::new(what).arg(count.to_string());
+                self.log(settings::Areas::problem(area, None, what));
+            }
         }
         designs.roads_from = common.schematics.roads_from();
         designs.plots_from = common.schematics.plots_from();
@@ -312,10 +312,8 @@ impl Grounds {
 /// would be loaded instead of a new world, with ground of its own.
 fn has_folder(plugin: &Path, name: &str) -> bool {
     let world = World::find("minecraft:overworld");
-    let found =
-        world.and_then(|world| raw::strings(|out| world.info(|info| out(&info.dimension_dir))));
     // Without an answer only the other place is looked at.
-    let overworld = found.unwrap_or_default().pop().unwrap_or_default();
+    let overworld = world.and_then(regions::folder).unwrap_or_default();
     // plugins/soulplots
     let Some(server) = plugin.parent().and_then(Path::parent) else {
         return false;

@@ -118,6 +118,10 @@ settings! {
         paste_mismatches: bool = true => Switch,
         /// Megabytes a schematic may take in the memory, and those of an area's roads together.
         max_megabytes: u32 = 64 => Whole(1, 4096),
+        /// Megabytes of memory that the server may need at the same time to upgrade schematics and backups
+        /// of older versions of the game. 200 are enough for the largest chest, sign or being that it takes,
+        /// one with 2 MB of data. With less, the largest ones lose their data.
+        upgrade_megabytes: u32 = 200 => Whole(1, 65_536),
     }
 }
 
@@ -481,6 +485,28 @@ mod tests {
     fn every_setting_is_explained_and_reads_its_own_default() {
         check_settings::<Settings>();
     }
+
+    #[test]
+    fn a_setting_that_is_gone_is_only_noted() {
+        for value in ["true", "false"] {
+            let folder = soulkit::testing::folder(&format!("settings-gone-{value}"));
+            let line = format!("[enabled-components]\nplot-crossing-events = {value}\n");
+            let text = Settings::default().text();
+            let old = text.replace("[enabled-components]\n", &line);
+            assert_ne!(old, text);
+            fs::write(folder.join(FILE), &old).unwrap();
+            let (settings, problems) = load(&folder);
+            assert_eq!(
+                (&settings, &problems),
+                (&Settings::default(), &read(&folder).1)
+            );
+            assert_eq!(problems.len(), 1, "{problems:?}");
+            assert!(problems[0].is_notice() && problems[0].line.is_some());
+            assert_eq!(problems[0].key, "enabled-components.plot-crossing-events");
+            assert_eq!(fs::read_to_string(folder.join(FILE)).unwrap(), old);
+        }
+    }
+
     #[test]
     fn a_mistake_about_expiry_switches_it_off() {
         let read = |text: &str| without_doubt(Settings::parse(FILE, text));

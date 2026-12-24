@@ -223,7 +223,7 @@ pub struct Trouble {
 pub struct Renewed {
     /// What is wrong with the settings; then the old ones stay in force.
     pub problems: Vec<Problem>,
-    /// What waits for the next start.
+    /// What waits for the next start, and settings the file has that are gone.
     pub waiting: Vec<Problem>,
     /// What is wrong with the file of the plots, if it had to be read again.
     pub plots: Vec<Problem>,

@@ -140,6 +140,7 @@
   "soulplots.setup.tp.help": "Takes you to an area.",
   "soulplots.setup.twice": "Another area has the same name, apart from upper and lower case.",
   "soulplots.setup.type": "Writes /plot setup, and you type the answer behind it.",
+  "soulplots.setup.not-upgraded": "The schematics of this area are of an older version of the game, and the server could not upgrade %s of their blocks with data and beings. The blocks come without their data, the beings not at all.",
   "soulplots.setup.unknown-blocks": "The schematics of this area have %s blocks this server does not know. There is air instead.",
   "soulplots.setup.unreadable": "No area can be added as long as this file has mistakes.",
   "soulplots.setup.which-area": "You are in no area, and there is more than one or none. Please name one.",

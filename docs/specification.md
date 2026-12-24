@@ -334,8 +334,9 @@ The rule behind all rows: a thing belongs to the plot it is in; the road, walls 
 | **Hopper** | Pulls and pushes only inside its plot; on refusal nothing moves, and nothing breaks **[A]**. A minecart with a hopper takes items as long as it and the container are well inside one plot, whoever pushed it there **[A]**. |
 | **Explosion** | Destroys blocks only with `explosion` true, and only in the (merged) plot where it started: the road, the wall and other plots stay, even if `explosion` is on there, too. Beings and players are hurt only with `pve` true, the owner as well, and only in this plot **[O6]**. TNT, a minecart or a sulfur cube with TNT that moved into another plot after it was lit or put down breaks nothing there **[A]**; a wither breaks no wall [IS 4049]. With `general.always-show-explosions` the effect is seen even if nothing breaks [S]. |
 | **Falling sand, anvils, dripstone, sulfur spikes, icicles** | Fall inside their plot, over a merged plot's former road too. Over the wall, the road or another plot they disappear, without an item **[O6]**; also when they come through a portal. |
-| **Trees, huge mushrooms** | Only the blocks inside the plot grow. *Until Soulshale names the blocks of a growing tree, one that would cross the border does not grow at all.* |
-| **Bone meal, grass, vines, mycelium, sculk, fire** | Spread only inside the plot, each with its own flag (7.3). |
+| **Trees, huge mushrooms** | Only the blocks inside the plot of the sapling grow, also if the next plot has the same owner; a sapling on the road stays one. With bone meal the player also has to be allowed to build there. |
+| **Bone meal** | Lets something grow only inside the plot, however narrow the road is, each block on its own. Both halves of a tall plant grow or none. If nothing may grow, a player keeps the bone meal. |
+| **Grass, vines, mycelium, sculk, fire** | Spread only inside the plot, each with its own flag (7.3). |
 | **Arrow, potion, trident** | The shooter counts at the place of the hit; a cloud belongs to whoever threw it, so it harms nobody whom they may not hurt there **[A]**. |
 | **Mob that walks out** | With `paper-components.entity-pathing` (on by default) mobs plan no way out of their plot [S]. That holds most animals and monsters, not those that fly or drift freely, such as ghasts, bats and squids, nor endermen (tried, section 13.1 of the plan). A mob that gets out in spite of that is removed on the road only if the area says so (17.7). |
 | **Copper golem, jukebox under a chest** | As a hopper. *Waits for events of Soulshale;* until then only `entity-pathing` keeps golems in their plot. |
@@ -695,7 +696,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 > **`/plot schematic <save | paste <name> | list | saveall <area>>`** (`sch`, `schem`; `exportall` = `saveall`) · `[plot]` · `soulplots.schematic`, `.save`, `.paste`, `.list`; `soulplots.admin.command.schematic.save`, `.paste` · common · plot; `saveall` console, *player too*
 
-- Files lie in the folder `paths.schematics`. Written is Sponge's format `.schem`; read are `.schem` and the old `.schematic`, with the same code and limits as in SoulEdit (23.2). Files from before Minecraft 1.13 wait for Soulshale. `schematics.max-megabytes` limits what one may take in the memory.
+- Files lie in the folder `paths.schematics`. Written is Sponge's format `.schem`; read are `.schem` and the old `.schematic`, with the same code and limits as in SoulEdit (23.2). Files of older versions, from Minecraft 1.13 on, are upgraded while they are read, also those of roads and backups; older ones wait for Soulshale. `schematics.max-megabytes` limits what one may take in the memory, `schematics.upgrade-megabytes` (200) what the server may need for upgrades.
 - `save` writes `<area>-<X;Z>-<owner>.schem`, a merged plot as one file. Files are complete or not there: they are written beside their name first.
 - A file as large as the plot is pasted from the lowest block or on top of the floor, as `schematics.paste-on-top` says. Others only with `paste-mismatches` (on): cut off at the plot's edge [S]. What the plot had is gone, as in the original; it is not asked before, but a backup is made if the settings for backups say so (15.3).
 - Names of files never lead out of the folder.
@@ -1138,7 +1139,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 | Question | Answer |
 |---|---|
 | `may` BREAK, PLACE, INTERACT, DAMAGE, ENTER | the decision of section 4 at this place |
-| `may_area` (in Soulshale's next release) | for a box: allowed, denied or mixed with one bit per block. **Counts as editing with a tool:** added players are refused, `no-worldedit` refuses all (23.2) |
+| `may_area` | for a box: allowed, denied or mixed with one bit per block. **Counts as editing with a tool:** added players are refused, `no-worldedit` refuses all (23.2) |
 
 - Soulshale asks providers one after the other until one says allowed or denied. **SoulPlots therefore only ever answers "denied" or "no opinion"** and asks to be placed first. So a region of SoulGuard inside a plot world is still heard, and one refusal of either is enough, as with the originals.
 - Answers come from any thread, from one consistent state, without waiting.
@@ -1162,7 +1163,7 @@ Before and after, where a plugin may refuse the first: claim, automatic claim (a
 - There are five of them, `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and `soulplots:crossed`, with lines `key=value` as in SoulGuard: [For developers](for-developers.md).
 - Others are asked last, when all rules of SoulPlots are met, and before any payment. Kicking, the name and the home of a plot are not asked.
 - What happened afterwards is told by comparing the plots before and after, so no change can be forgotten, whoever made it.
-- As long as Soulshale does not say whether anybody listens, entering and leaving is told only with the setting `enabled-components.plot-crossing-events` (off), as in SoulGuard.
+- Entering and leaving is told only while another plugin has a handler for it, which Soulshale knows.
 
 ### 22.4 Service, *later*
 
@@ -1207,8 +1208,8 @@ Storage, plots, menus and reading SQLite stay in SoulPlots until a second plugin
 **As a plugin on the same server**
 
 - Edits reach only plots the player may edit: owner and trusted, in unowned plots and on roads only with `soulplots.admin.build.unowned`, `.road` [WE]. SoulEdit asks the protection contract and leaves out what is refused.
-- **Added players may build by hand but not edit** [M]. `may` cannot tell the two apart, `may_area` can, because only tools ask it. Until it exists, an added player with an owner online can use SoulEdit in this plot. This is a stopgap, not intended.
-- `soulplots.worldedit.bypass` with `/plot toggle worldedit` lifts the limits for oneself [WE]. `enabled-components.worldedit-restrictions` false lifts them for all.
+- **Added players may build by hand but not edit** [M]. `may` cannot tell the two apart, `may_area` can, because only tools ask it.
+- `soulplots.worldedit.bypass` with `/plot toggle worldedit` lifts the limits for oneself [WE], as far as they hold only for tools: being added, and `no-worldedit`. The original lets such players edit everywhere; Soulshale's contract forbids an answer to tools that is more lenient than by hand, so plots of others need `soulplots.admin.build.other` as well. `enabled-components.worldedit-restrictions` false lifts them for all.
 - The original also forbids some WorldEdit commands and limits iterations and volume (50 million) for players without bypass [WE]. SoulEdit has limits of its own for this, so SoulPlots adds none.
 - `/plot area single` and the corners of partial areas read SoulEdit's selection.
 - `//wea` in SoulEdit shows the area one may edit; SoulPlots answers with the plot.
@@ -1308,6 +1309,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | `regenallroads` asks first, goes region file by region file and survives a restart | loss of data; ticks and memory |
 | Forbidden blocks for components are shipped as tags | the same effect, also for new versions of Minecraft |
 | WorldEdit is not needed | Soulshale; patterns and schematics come from SoulEdit's core |
+| `soulplots.worldedit.bypass` does not open plots of others, unowned ones and roads (23.2) | Soulshale: tools may not be permitted more than hands |
 | No commands or iterations of WorldEdit forbidden | SoulEdit's own limits do it |
 | `/plot setup` can take all defaults at once | addition, changes nothing else |
 | `/plot setup` does not ask for a generator | there is only one |
@@ -1317,7 +1319,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | Areas are not laid over others, and a new world does not take a folder that exists | loss of data |
 | `/plot import`, `/plot regenallroads stop` | additions; moving over |
 | `/plot 3;-2 cluster …`, names for `cluster tp` and `list` in other areas | additions, change nothing else; the console can manage clusters |
-| Trees that would cross a border do not grow; compass and trimming come later | Soulshale, until the gaps are closed |
+| Compass and trimming come later | Soulshale, until the gaps are closed |
 | Commands with a price are refused while no plugin keeps money | loss of data: plots would be given away because another plugin does not start |
 | Payments are written down first, and open ones named after a crash | loss of data |
 | At most 100 comments per box | anybody could fill the storage |
@@ -1408,7 +1410,6 @@ Each has its place already and needs no rebuild:
 |---|---|
 | Augmented worlds and terrain `ore`, `road` in partial areas | generating Vanilla's ground apart from the world, for clearing |
 | `/plot trim`, `auto-trim` | deleting or not saving chosen chunks of a plugin's world |
-| Trees and bone meal over borders | the list of blocks |
 | `/plot target` | compass of one player |
 | Riders of animals at the border | movement of riders |
 | Copper golems and jukeboxes that move items over a border | events for both |

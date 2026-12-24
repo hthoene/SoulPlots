@@ -14,7 +14,6 @@ use souledit_world::{Config, Edits, Order, Start, Work as Task};
 use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
-use soulkit::pos::ChunkPos;
 use soulkit_protect_server::Wake;
 use soulkit_server::sdk::{Ctx, Error, Owner, Result, WorldHandle, error, scheduler};
 use soulkit_server::{Texts, target, who};
@@ -366,7 +365,7 @@ impl Works {
             known.changed.clone()
         };
         // What is saved while it runs need not be done again.
-        self.0.wake.wake(|topic| topic == Topic::Saved);
+        self.0.wake.wake(|_| true);
         match edits {
             Err(error) => self.failed(&run, &error.to_string(), true),
             Ok(edits) if edits.is_empty() => self.ended(&run),
@@ -413,12 +412,13 @@ impl Works {
         if !work.is_prepared {
             shelf.begin(number).map_err(|error| wrong(&error))?;
         }
-        let tables = self.0.areas.files().tables()?;
+        let files = self.0.areas.files();
+        let tables = files.tables()?;
         let settings = self.settings().schematics.clone();
         let mut schematic = None;
         if work.is_prepared && work.order.lays_schematic() {
             let path = shelf.schematic(number);
-            let loaded = schematic::load(&path, tables, settings.most_bytes());
+            let loaded = schematic::load(&path, tables, settings.most_bytes(), &files.upgraders());
             let loaded = loaded.map_err(|error| wrong(&error))?;
             schematic = Some((loaded.clip, settings.plots_from()));
         }
@@ -637,7 +637,6 @@ impl Works {
             .states
             .with_fact(Fact::BlockEntity)
             .clone();
-        self.0.wake.wake(|topic| topic == Topic::Entities);
         // Two at a time would be two pools of memory.
         Ok(self
             .0
@@ -752,9 +751,10 @@ impl Works {
         };
         if let Some(backup) = backup {
             // Nobody has looked at it so far, and later the ground has changed already.
-            let tables = self.0.areas.files().tables();
-            let tables = tables.map_err(|error| error.to_string())?;
-            let read = schematic::load(&backup, tables, settings.schematics.most_bytes());
+            let files = self.0.areas.files();
+            let tables = files.tables().map_err(|error| error.to_string())?;
+            let most = settings.schematics.most_bytes();
+            let read = schematic::load(&backup, tables, most, &files.upgraders());
             read.map_err(|error| format!("{file}: {error}"))?;
             let taken = self.0.shelf.take(run.number, &backup);
             return taken.map_err(|error| format!("{file}: {error}"));
@@ -925,13 +925,6 @@ impl Works {
         }
     }
 
-    /// The entities of a chunk have come.
-    pub fn entities_came(&self, world: WorldHandle, chunk: ChunkPos) {
-        if let Some(edits) = self.0.edits.get() {
-            edits.entities_came(world, chunk);
-        }
-    }
-
     /// The server has saved chunks of a world.
     pub fn saved(&self, world: WorldHandle, chunks: impl Iterator<Item = [i32; 2]>) {
         let view = self.0.areas.get();
@@ -966,7 +959,7 @@ impl Works {
         });
         let hears = |known: &Known| matches!(known.phase, Phase::Settled | Phase::Running);
         if !state.known.values().any(hears) {
-            self.0.wake.rest(|topic| topic != Topic::Saved);
+            self.0.wake.rest(|_| false);
         }
     }
 

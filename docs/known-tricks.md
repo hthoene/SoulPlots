@@ -10,7 +10,7 @@ How players got around plots, and what SoulPlots does about each. Collected on 2
 
 | # | Trick | Seen | Answer |
 |---|---|---|---|
-| 1 | Pistons pull or push the wall away, with slime, too | [1483], [1283], 2016; [2103], 2018; [3716], 2022, open | Stopped, §6: every moved block is asked, not only the piston. *What a piston pulls, Soulshale names only from the release after beta.38 on* |
+| 1 | Pistons pull or push the wall away, with slime, too | [1483], [1283], 2016; [2103], 2018; [3716], 2022, open | Stopped, §6: every moved block is asked, not only the piston |
 | 2 | Place pistons that are extended already or have no head | [1484], 2016; [2729], 2020 | Stopped, §6. Headless pistons: Soulshale's `exploits.headless-pistons`, off in its default profile |
 | 3 | Bed, door or double chest with one half on the wall | [3483], 2022 | Stopped, §5 |
 | 4 | Pour water into a slab or fence of the wall | [4639], 2025 | Stopped, §5 |
@@ -66,15 +66,13 @@ Missing in the specification before: 3, 4, 6, 18 to 20, 23, 25, 29 (joining and 
 
 **For the server test:** each line answered "Stopped" is one case, tried by a guest or a denied player, with the same action on an own plot as control. 1 to 10 need roads of 1 and 6 blocks and a merged plot as well.
 
-**One by one:** `scripts/server.py tricks` tries SoulGuard's cases of the general tricks (`scripts/trial_tricks.py` says which make no sense on plots and why) and those of this list they do not contain (`scripts/tricks_of_plots.py`): 2, 3, 6, 7, 10, 11, 12, 19, 21, 22, 34. A guest or denied player does each act at the border of somebody else's plot, and the same inside an own merged plot as control. Whatever reaches over an edge is tried without a road and with roads of 1 and 6 blocks. On 2026-12-24, 345 lines per build, native and as WASM: none without the expected answer. Found and mended by it: TNT, fireballs and wither skulls flying in from another plot blew up blocks where `explosion` is on, and bone meal did nothing near the bottom of the world.
+**One by one:** `scripts/server.py tricks` tries SoulGuard's cases of the general tricks (`scripts/trial_tricks.py` says which make no sense on plots and why) and those of this list they do not contain (`scripts/tricks_of_plots.py`): 2, 3, 6, 7, 10, 11, 12, 19, 21, 22, 34, and grass at an edge. A guest or denied player does each act at the border of somebody else's plot, and the same inside an own merged plot as control. Whatever reaches over an edge is tried without a road and with roads of 1 and 6 blocks. On 2026-12-24, 345 lines per build, native and as WASM: none without the expected answer. Found and mended by it: TNT, fireballs and wither skulls flying in from another plot blew up blocks where `explosion` is on, and bone meal did nothing near the bottom of the world.
 
 **Still open there**, and shown as known by the script:
 
 | What | Waits for |
 |---|---|
-| Pistons left extended with the head beyond the border, or without a head, remove a block there (2) | SoulKit after 0.4.1; tried with it, stopped |
-| On one's own plot, too, an end crystal does not hurt boats and one's own firework does not hurt beings | the same |
-| A sticky piston pulls blocks out (1); a wooden button is pressed by an arrow; wind charges and maces push beings; a dragon breaks blocks; brittle ice breaks below a player | events of Soulshale after beta.38 or still missing |
+| Wind charges and maces push beings | an event of Soulshale |
 | Burning beings put out in a cauldron, and fire charges of dispensers against frames and minecarts, do nothing on one's own plot either | Soulshale names nobody behind them |
 
 **Not on a server:** 14 except with SoulEdit (`trial_neighbour.py`), and 17, building and pistons while work runs on a plot, only in unit tests.
