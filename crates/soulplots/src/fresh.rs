@@ -1,18 +1,17 @@
 //! What the generator cannot put into new chunks: blocks with data and beings of schematics. They
 //! come when the chunk has just been made, before anybody sees it.
 
-use std::sync::Arc;
-
+use souledit_core::common::nbt::{NbtError, Tag};
 use souledit_core::common::section::BlockEntity;
-use souledit_core::common::state::{Fact, StateId};
-use souledit_core::world::{WorldAccess as _, WorldError};
-use souledit_world::{Arrivals, Buffers, LiveWorld};
+use souledit_core::common::state::StateId;
+use souledit_core::world::Entity;
 use soulkit::pos::{BlockPos, ChunkPos};
 use soulkit_protect_server::{Handlers, Wake};
+use soulkit_server::sdk::abi::Uuid;
 use soulkit_server::sdk::abi::blocks::set_mode;
 use soulkit_server::sdk::prelude::*;
-use soulkit_server::sdk::{Concurrent, Error, WorldHandle, abi, error, raw};
-use soulplots_core::blank::Blank;
+use soulkit_server::sdk::{Concurrent, Error, ErrorCode, WorldHandle, abi, error, raw};
+use soulplots_core::blank::{BEING, Blank};
 use soulplots_core::grid::Plan;
 
 use crate::plugin::SoulPlots;
@@ -33,7 +32,7 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>) -> Result<Wake<NewChunks
         let Some(blank) = plugin.grounds.of_world(world) else {
             return;
         };
-        if let Err(e) = fill(plugin, ctx, (world, chunk), &blank) {
+        if let Err(e) = fill(ctx, (world, chunk), &blank) {
             error!(
                 "the schematics' contents are missing in chunk {} {}: {e}",
                 chunk.x, chunk.z
@@ -44,12 +43,7 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>) -> Result<Wake<NewChunks
     Ok(wake)
 }
 
-fn fill(
-    plugin: &SoulPlots,
-    ctx: &Ctx<'_>,
-    (world, chunk): (WorldHandle, ChunkPos),
-    blank: &Blank,
-) -> Result<()> {
+fn fill(ctx: &Ctx<'_>, (world, chunk): (WorldHandle, ChunkPos), blank: &Blank) -> Result<()> {
     let contents = blank.contents(chunk);
     let low = chunk.section(0).bounds();
     let here = Plan {
@@ -60,21 +54,38 @@ fn fill(
     if contents.is_empty() && beings.is_empty() {
         return Ok(());
     }
-    let tables = plugin.areas.files().tables()?;
-    let with_data = tables.states.with_fact(Fact::BlockEntity);
     for section in &contents {
         for entity in &section.block_entities {
             let at = chunk.section(section.y).block(entity.block);
             put(ctx, world, at, section.blocks.get(entity.block), entity)?;
         }
     }
-    let (mut buffers, arrivals) = (Buffers::default(), Arc::new(Arrivals::default()));
-    let mut live = LiveWorld::new(ctx, world, with_data, &mut buffers, &arrivals)?;
-    let mut added = live.add_entities(&beings).into_iter();
-    added.try_for_each(|is_added| {
-        let failed = |e: WorldError| Error::msg(e.to_string());
-        is_added.map(drop).map_err(failed)
-    })
+    // One that fails does not keep the others away.
+    let added = beings.iter().map(|being| add(ctx, world, being));
+    added.fold(Ok(()), Result::and)
+}
+
+/// One by one: lists of entities want the whole world, and this event has only the region.
+fn add(ctx: &Ctx<'_>, world: WorldHandle, being: &Entity) -> Result<()> {
+    let uuid = Uuid::from_u128(being.uuid);
+    match raw::entities::kind(ctx, uuid) {
+        Err(e) if e.code() == ErrorCode::NotFound => {}
+        is_there => return is_there.map(drop),
+    }
+    let wrong = |e: NbtError| Error::msg(e.to_string());
+    let mut data = being.data.decode(BEING).map_err(wrong)?;
+    let Some(Tag::String(kind)) = data.remove("id") else {
+        return Err(Error::msg("a being without a type"));
+    };
+    let parts = being.uuid.to_be_bytes();
+    let (parts, _) = parts.as_chunks();
+    let id = parts.iter().map(|part| i32::from_be_bytes(*part));
+    data.insert("UUID", Tag::IntArray(id.collect()));
+    let [x, y, z] = being.pos;
+    let at = abi::Vec3 { x, y, z };
+    let world = ctx.world(world);
+    world.spawn(Key::of(&kind)?, at, 0.0, 0.0, &data.to_string())?;
+    Ok(())
 }
 
 /// Block by block: the server takes no whole sections in this event.

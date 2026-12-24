@@ -29,7 +29,7 @@ use soulkit::message::Message;
 
 pub(crate) use bucket::parse as parse_blocks;
 pub(crate) use design::is_from_design;
-pub use design::{Base, Designs, Misfit};
+pub use design::{BEING, Base, Designs, Misfit};
 #[cfg(test)]
 pub(crate) use design_tests::clip;
 #[cfg(test)]
