@@ -38,6 +38,7 @@ const IDS: i32 = 3;
 
 struct Ground {
     tables: Tables,
+    settings: AreaSettings,
     blank: Arc<Blank>,
     world: SimWorld,
     view: View,
@@ -99,6 +100,7 @@ impl Ground {
         let area = view.insert(Area::new("a", "a", Plots::new(grid))).unwrap();
         Self {
             tables,
+            settings,
             blank,
             world,
             view,
@@ -1361,5 +1363,54 @@ fn what_unlinking_destroys_is_counted() {
         }
         let count = count.load(std::sync::atomic::Ordering::Relaxed);
         assert_eq!(count, 3, "a road of {road}");
+    }
+}
+
+#[test]
+fn ground_somebody_else_has_generated_is_compared() {
+    for road in [1, 2, 3, 7] {
+        let mut ground = Ground::new(5, road);
+        let area = ground.area;
+        for x in 0..2 {
+            let plots = &mut ground.view.area_mut(area).unwrap().plots;
+            plots.insert(Plot::new(id(x, 0), 7, 0)).unwrap();
+        }
+        let is_alike = |ground: &Ground, settings: &dyn Fn(&mut AreaSettings)| {
+            let mut own = ground.settings.clone();
+            settings(&mut own);
+            let blank = Arc::new(Blank::new("a", &own, &ground.tables).unwrap());
+            let place = ground.view.area(area).unwrap();
+            let likeness = Likeness::new(place, blank);
+            // There are no others in this world.
+            let [low, high] = edges(ground.blank.grid()).map(|at| at >> 4);
+            let is_made = |at: &&ChunkPos| [at.x, at.z].iter().all(|at| (low..=high).contains(at));
+            for chunk in likeness.chunks().iter().filter(is_made) {
+                likeness.look(*chunk, |at| {
+                    souledit_core::world::OldWorld::state(&ground.world, at)
+                });
+            }
+            likeness.is_alike()
+        };
+        // What players build on plots does not matter.
+        let plan = ground.blank.grid().plot(id(0, 0));
+        ground.build(BlockPos::new(plan.min[0], FLOOR, plan.min[1]), "andesite");
+        assert!(is_alike(&ground, &|_| {}), "a road of {road}");
+        for up in [-2, -1, 1, 2] {
+            let settings = |settings: &mut AreaSettings| {
+                settings.road.height = FLOOR + up;
+                settings.wall.height = FLOOR + up;
+            };
+            assert!(
+                !is_alike(&ground, &settings),
+                "a road of {road}, {up} higher"
+            );
+        }
+
+        let plot = ground.plots().at(id(0, 0)).unwrap();
+        ground.view.area_mut(area).unwrap().is_unsure = true;
+        assert_eq!(
+            ground.view.clone().delete(area, plot, None),
+            Err(WorkError::Unsure)
+        );
     }
 }

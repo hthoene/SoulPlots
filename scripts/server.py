@@ -32,6 +32,7 @@ import urllib.request
 import trial_neighbour
 from project import ID, ROOT, TARGET, VERSION
 from trial_admin import test_admin, test_purge
+from trial_import import test_import
 from trial_players import build_player, test_players
 from trial_schematics import test_schematics
 from trial_setup import test_setup
@@ -285,6 +286,11 @@ def test():
         start = lambda files: Server(wasm, trial="-schematics", files=files)
         test_schematics(start, player, lambda ok, what: report(ok, "native", what))
 
+    def imports(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda files: Server(wasm, trial="-import", files=files)
+        test_import(start, wasm, lambda what: report("ok ", build, what))
+
     def one(trial, wasm):
         try:
             trial(wasm)
@@ -296,7 +302,7 @@ def test():
     trials = [(works, False), (schematics, False), (purge, False), (areas, False), (areas, True)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
-    trials += [(trial, wasm) for trial in (visits, rights, admins, neighbour, test_build, test_files) for wasm in (False, True)]
+    trials += [(trial, wasm) for trial in (visits, rights, admins, neighbour, imports, test_build, test_files) for wasm in (False, True)]
     with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
         for trial in trials:
             pool.submit(one, *trial)

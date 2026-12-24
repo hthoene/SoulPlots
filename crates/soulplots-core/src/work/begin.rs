@@ -27,6 +27,8 @@ pub enum WorkError {
     Merged,
     /// The ground of one area does not fit into the other.
     Unlike,
+    /// Nobody knows whether the ground this work restores is the one the area has.
+    Unsure,
 }
 
 impl From<ChangeError> for WorkError {
@@ -73,8 +75,12 @@ impl View {
         signs: Vec<PlotId>,
         by: Option<u128>,
     ) -> Result<WorkNo, WorkError> {
+        let place = self.open(area)?;
+        if place.is_unsure && order.restores_ground() {
+            return Err(WorkError::Unsure);
+        }
         let at = Place {
-            area: Arc::clone(&self.open(area)?.name),
+            area: Arc::clone(&place.name),
             lots,
             signs,
             left: Left::default(),

@@ -116,6 +116,8 @@ class Works:
         start = len(player.heard)
         self.ask(f"tp {player.name} {x + 0.5} {y} {z + 0.5}", "Teleported", world)
         player.wait_for("at", start)
+        # Plugins know it a tick later, as the answer to this.
+        self.passes(f"if entity {player.name}", world)
 
     # The trials
 

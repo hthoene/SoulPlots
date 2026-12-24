@@ -617,6 +617,9 @@ pub(super) struct Shape {
     pub world: Option<String>,
     pub size: u32,
     pub road: u32,
+    /// Where cell 1;1 begins, if that is not at 0, 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<[i32; 2]>,
     /// The ids at the ends, if there are ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limits: Option<[[i32; 2]; 2]>,
@@ -627,12 +630,13 @@ impl Shape {
         let grid = area.plots.grid();
         let (size, road) = (grid.size().unsigned_abs(), grid.road().unsigned_abs());
         let limits = grid.limits();
-        let whole = Grid::new(size, road, None);
+        let whole = Grid::at(grid.offset(), size, road, None);
         let is_whole = whole.is_ok_and(|whole| whole.limits() == limits);
         Self {
             world: (area.world != area.name).then(|| area.world.to_string()),
             size,
             road,
+            offset: Some(grid.offset()).filter(|offset| *offset != [0, 0]),
             limits: (!is_whole).then(|| [limits.min, limits.max].map(|id| [id.x, id.z])),
         }
     }
@@ -652,7 +656,13 @@ impl Shape {
             let [min, max] = ends.map(|[x, z]| PlotId::new(x, z));
             Limits { min, max }
         });
-        Grid::new(self.size, self.road, limits).ok()
+        Grid::at(
+            self.offset.unwrap_or_default(),
+            self.size,
+            self.road,
+            limits,
+        )
+        .ok()
     }
 }
 

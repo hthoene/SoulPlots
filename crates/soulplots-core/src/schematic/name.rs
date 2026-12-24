@@ -58,6 +58,11 @@ impl Name {
         &self.0
     }
 
+    /// Whether a file with this name is a schematic.
+    pub(crate) fn is_schematic(&self) -> bool {
+        ending(&self.0).is_some()
+    }
+
     /// The name of a new file.
     #[must_use]
     pub fn written(&self) -> Self {

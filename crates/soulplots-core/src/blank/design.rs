@@ -145,8 +145,8 @@ impl Laid {
     }
 
     /// Which zone a block lies in, and where in it.
-    fn place(&self, at: i32) -> Place {
-        let first = self.grid.plot(PlotId::new(1, 1)).min[0];
+    fn place(&self, axis: usize, at: i32) -> Place {
+        let first = self.grid.plot(PlotId::new(1, 1)).min[axis];
         let along = at.wrapping_sub(first).rem_euclid(self.grid.cell());
         let size = self.grid.size();
         if along < size {
@@ -156,10 +156,10 @@ impl Laid {
         }
     }
 
-    fn places(&self, first: i32) -> [Place; 16] {
+    fn places(&self, axis: usize, first: i32) -> [Place; 16] {
         let mut at = first;
         array::from_fn(|_| {
-            let place = self.place(at);
+            let place = self.place(axis, at);
             at = at.wrapping_add(1);
             place
         })
@@ -172,7 +172,7 @@ impl Laid {
     /// The columns of a chunk that have a schematic, as blocks of any of its sections.
     pub fn columns(&self, chunk: ChunkPos) -> BlockSet {
         let first = chunk.section(0).bounds().min();
-        let (xs, zs) = (self.places(first.x), self.places(first.z));
+        let (xs, zs) = (self.places(0, first.x), self.places(1, first.z));
         columns(|at| self.zones[Self::number([xs[at % 16].0, zs[at / 16].0])].is_some())
     }
 
@@ -192,7 +192,7 @@ impl Laid {
     /// Lays them over the ground in these blocks. What lies above their lowest layer goes.
     pub fn lay(&self, at: SectionPos, set: &BlockSet, new: &mut SectionContent) {
         let first = at.bounds().min();
-        let (xs, zs) = (self.places(first.x), self.places(first.z));
+        let (xs, zs) = (self.places(0, first.x), self.places(1, first.z));
         for (number, zone) in self.zones.iter().enumerate() {
             let Some(zone) = zone else { continue };
             let mut part = layers(at, zone.low, i32::MAX);
@@ -245,8 +245,9 @@ impl Laid {
         }
         // A road belongs to the cell before it here, wherever its middle lies.
         let cell = self.grid.cell();
-        let first = self.grid.plot(PlotId::new(1, 1)).min[0];
+        let first = self.grid.plot(PlotId::new(1, 1)).min;
         let corners = |axis: usize| {
+            let first = first[axis];
             let cell_of = |at: i32| at.saturating_sub(first).div_euclid(cell);
             (cell_of(near.min[axis])..=cell_of(near.max[axis]))
                 .map(move |number| number.saturating_mul(cell).saturating_add(first))

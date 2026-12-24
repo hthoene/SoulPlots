@@ -119,7 +119,7 @@ impl Blank {
             world,
             ..
         } = settings;
-        let grid = Grid::new(plot.size, road.width, None).map_err(BlankError::Grid)?;
+        let grid = settings.grid().map_err(BlankError::Grid)?;
         let biome = tables.biomes.find(&plot.biome);
         let biome = biome.ok_or_else(|| BlankError::Biome(plot.biome.clone()))?;
 
@@ -294,7 +294,7 @@ impl Blank {
 
     /// What a column belongs to as long as no plots are joined.
     pub const fn cover(&self, x: i32, z: i32) -> Cover {
-        let (x, z) = (self.grid.from_plot(x), self.grid.from_plot(z));
+        let (x, z) = (self.grid.from_plot(0, x), self.grid.from_plot(1, z));
         Cover::of(if x > z { x } else { z })
     }
 
@@ -324,6 +324,15 @@ impl Blank {
         // The last one is the air above.
         let layer = stack.iter().rev().nth(1);
         layer.map_or(self.heights[0], |layer| layer.top)
+    }
+
+    /// The untouched block at a place. For few of them; [`Self::fill`] is for many.
+    pub fn state(&self, at: BlockPos) -> StateId {
+        let mut set = BlockSet::EMPTY;
+        set.insert(at.index());
+        let mut new = SectionContent::keep(at.section().y);
+        self.fill(at.section(), &set, &mut new);
+        new.blocks.get(at.index())
     }
 
     /// Puts the untouched blocks of `set` into `new`, also air. Biomes stay as they are.
@@ -550,15 +559,15 @@ impl Blank {
 
     /// What the columns of a chunk belong to, x first.
     fn covers(&self, chunk: ChunkPos) -> [Cover; LAYER] {
-        let axis = |section: i32| -> [i32; 16] {
+        let axis = |number: usize, section: i32| -> [i32; 16] {
             let mut at = section.wrapping_mul(16);
             array::from_fn(|_| {
-                let from_plot = self.grid.from_plot(at);
+                let from_plot = self.grid.from_plot(number, at);
                 at = at.wrapping_add(1);
                 from_plot
             })
         };
-        let (xs, zs) = (axis(chunk.x), axis(chunk.z));
+        let (xs, zs) = (axis(0, chunk.x), axis(1, chunk.z));
         array::from_fn(|at| Cover::of(xs[at % 16].max(zs[at / 16])))
     }
 

@@ -1,6 +1,6 @@
 //! Which lots make one plot, and what becomes of two that are joined.
 
-use super::{Home, Lot, Plot, TooManyMembers};
+use super::{Lot, Plot, TooManyMembers};
 use crate::grid::{Grid, Joins, Part, PlotId, Side, Sides};
 
 /// Why some lots are no plot.
@@ -108,14 +108,7 @@ impl Plot {
             plot.flags.fill(&second.flags);
             if let Some(more) = second.more() {
                 let (to, from) = (grid.plot(plot.id()).min, grid.plot(second.id()).min);
-                let home = more.home.map(|home| Home {
-                    at: [
-                        home.at[0] + f64::from(from[0]) - f64::from(to[0]),
-                        home.at[1],
-                        home.at[2] + f64::from(from[1]) - f64::from(to[1]),
-                    ],
-                    ..home
-                });
+                let home = more.home.map(|home| home.moved(from, to));
                 plot.edit_more(|own| own.join(more, home));
             }
         }

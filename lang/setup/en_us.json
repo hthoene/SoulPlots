@@ -39,7 +39,7 @@
   "soulplots.setup.closed": "World %s is not loaded and gets no new chunks as long as something is wrong in its section.",
   "soulplots.setup.create.click": "Takes the place you are at, or your selection.",
   "soulplots.setup.create.corners": "The area %s needs two corners. Go to the first one and type %s.",
-  "soulplots.setup.create.first": "The first corner is plot %s. Go to the opposite one and type %s.",
+  "soulplots.setup.create.first": "The first corner is at %s. Go to the opposite one and type %s.",
   "soulplots.setup.create.first-area": "Please say first which area you want, such as /plot area create world:town.",
   "soulplots.setup.create.help": "Sets up an area with everything in one line.",
   "soulplots.setup.create.how": "Please type the name of a new world, or a world and a name for an area inside of it: /plot area create world:town size=30 gap=5",

@@ -7,8 +7,8 @@ use soulkit::command::{Caller, Fault, Offers, Optional};
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulkit::selection::{Area, Selection};
-use soulplots_core::grid::{Grid, PlotId};
-use soulplots_core::settings::{AreaKind, AreaSettings, TERRAIN};
+use soulplots_core::grid::{GridError, PlotId};
+use soulplots_core::settings::{AreaKind, AreaSettings, RoadOffset, TERRAIN};
 
 use super::draft::{self, Corners};
 use super::make;
@@ -192,15 +192,14 @@ fn waiting(call: &Call<'_, SoulPlots>) -> Result<Corners, Message> {
 }
 
 fn first(call: &Call<'_, SoulPlots>) -> Answer<SoulPlots> {
-    let (corners, at) = standing(call)?;
-    let id = cell(&corners.settings, at)?;
+    let (_, at) = standing(call)?;
     draft::change(call.own(), call.player()?, |draft| {
         if let Some(corners) = &mut draft.corners {
             corners.first = Some(at);
         }
     });
     Ok(Message::new("setup.create.first")
-        .arg(look::value(id.to_string()))
+        .arg(look::value(make::place([at.x, at.z])))
         .arg(click("pos2"))
         .into())
 }
@@ -231,24 +230,27 @@ fn selected(call: &Call<'_, SoulPlots>) -> Answer<SoulPlots> {
     between(call, corners, places)
 }
 
-/// The plot a block belongs to, with its half of the road.
-fn cell(settings: &AreaSettings, at: BlockPos) -> Result<PlotId, Message> {
-    let grid = Grid::new(settings.plot.size, settings.road.width, None).ok();
-    let found = grid.and_then(|grid| grid.find(at.x, at.z));
-    let (id, _) = found.ok_or_else(|| Message::new("setup.no-plots"))?;
-    Ok(id)
-}
-
-/// The area from one corner to the other, with all plots the corners lie in.
+/// The area from one corner to the other: plot 1;1 begins at the lowest one, and the highest one lies in the
+/// last plot or beside it.
 fn between(
     call: &Call<'_, SoulPlots>,
     corners: Corners,
     places: [BlockPos; 2],
 ) -> Answer<SoulPlots> {
     let Corners { name, mut settings, .. } = corners;
-    let [one, two] = [cell(&settings, places[0])?, cell(&settings, places[1])?];
-    settings.generator.min = PlotId::new(one.x.min(two.x), one.z.min(two.z));
-    settings.generator.max = PlotId::new(one.x.max(two.x), one.z.max(two.z));
+    let grid = settings.grid();
+    let grid = grid.map_err(|_: GridError| Message::new("setup.no-plots"))?;
+    let [one, two] = places.map(|at| [at.x, at.z]);
+    let along = |axis: usize| {
+        let (low, high) = (one[axis].min(two[axis]), one[axis].max(two[axis]));
+        // The road before the first plot begins a bit earlier.
+        let offset = low.saturating_sub(grid.road() - grid.road() / 2);
+        (offset, high.saturating_sub(offset) / grid.cell() + 1)
+    };
+    let ((x, last_x), (z, last_z)) = (along(0), along(1));
+    settings.road.offset = RoadOffset { x, z };
+    settings.generator.min = PlotId::new(1, 1);
+    settings.generator.max = PlotId::new(last_x, last_z);
     make::check(call.caller(), &name, &settings)?;
     make::sure(call, &name, &settings)?;
     Ok(make::make(name, settings))

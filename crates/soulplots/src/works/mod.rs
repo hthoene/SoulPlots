@@ -7,12 +7,14 @@
 //! | `listener` | one running work: progress, what it has changed, its end |
 //! | `roads` | making roads anew behind all other works |
 //! | `shelf` | the files of works, backups, and schematics on their way |
+//! | `comparing` | whether the old chunks of an area that was taken over look as its settings say |
 //! | `counting` | how many blocks unlinking would destroy |
 //! | `guests` | players on the plots: closes their menus before, lifts them out of blocks after |
 //!
 //! Whoever begins a work only puts it into the state. [`Areas`](crate::areas::Areas) calls
 //! [`Works::look`] for each change of them, and it begins as soon as it is on the disk.
 
+mod comparing;
 mod counting;
 mod guests;
 mod listener;
