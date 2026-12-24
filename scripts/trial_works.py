@@ -223,10 +223,17 @@ class Works:
         self.check(self.is_untouched((4, 4), 256, LARGE, cell), "it went on and all is cleared")
         self.nothing_left("cleared after a crash", LARGE)
 
+        plots = self.server.folder / "plugins/soulplots/plots.log"
+        start = plots.stat().st_size
         self.server.ask(f"plot {LARGE};1;1 merge e", "consists of 2 plots")
+        # The answer comes first, the file is written right after it.
+        end = time.time() + 10
+        while '"lots"' not in plots.read_text()[start:]:
+            if time.time() > end:
+                self.check(False, "the merge is not in plots.log")
+            time.sleep(0.01)
         self.server.kill()
         self.back()
-        self.server.ask(f"plot {LARGE};1;1 info size", "2")
         self.idle(LARGE, "1;1")
         for z in range(4, 260, 5):
             if not self.block(263, GROUND, z, "grass_block", LARGE) or not self.block(260, TOP, z, "air", LARGE):

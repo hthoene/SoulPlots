@@ -1,7 +1,5 @@
 //! Plots as the ones who answer the handlers of the shared protection.
 
-use std::time::Instant;
-
 use soulkit::command::Sender;
 use soulkit_protect_server::{Answers as _, Kept, Protects, Refusal, Told};
 use soulkit_server::sdk::{Ctx, WorldHandle};
@@ -40,12 +38,7 @@ impl Protects for SoulPlots {
     }
 
     fn tell(&self, _: &Ctx<'_>, player: u128, refusal: &Refusal<'_, Why>) {
-        let Some(online) = self.kept().players.get(player) else {
-            return;
-        };
         let text = refusal.why.text(rule::of(refusal.case.action).deed);
-        if online.own.is_news(&text, Instant::now(), self.repeat_after) {
-            self.kit.send(Sender::Player(player), vec![text]);
-        }
+        self.kit.send(Sender::Player(player), vec![text]);
     }
 }

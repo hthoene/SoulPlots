@@ -15,6 +15,7 @@ use soulplots_core::view::{Area, AreaNo, View};
 
 use super::{info, own};
 use crate::access::{self, Spot};
+use crate::social::score;
 use crate::{Asker, Command, PLOT, SoulPlots, look};
 
 const NODE: &str = "soulplots.list";
@@ -254,9 +255,8 @@ fn by_filter(asked: &Asked, filter: Filter, caller: Asker<'_>) -> Answer<SoulPlo
         }
         Filter::All => plots(view, everywhere, |_, _| true),
         Filter::Top => {
-            let mut rated = plots(view, everywhere, |_, plot| info::mean(plot).is_some());
-            let mean = |plot: Option<&Plot>| plot.and_then(info::mean).unwrap_or_default();
-            rated.sort_by(|one, other| mean(other.1).total_cmp(&mean(one.1)));
+            let mut rated = plots(view, everywhere, |_, plot| score::is_rated(plot));
+            score::best_first(&mut rated);
             rated
         }
         Filter::ForSale => plots(view, everywhere, |_, plot| plot.flags.has(flag::PRICE)),
@@ -343,7 +343,7 @@ fn show(
         match plot.alias() {
             Some(name) => Message::new("find.list.named")
                 .arg(shown)
-                .arg(look::value(name))
+                .arg(look::value(Message::colored(name)))
                 .arg(owners),
             None => Message::new("find.list.plot").arg(shown).arg(owners),
         }

@@ -10,11 +10,11 @@ import threading
 import time
 import uuid
 
-from trial_commands import commands
+from trial_commands import COMMANDS, PAYING, commands, paying
 from trial_flags import flags
 
 # The player of SoulGuard's tests, built once.
-REV = "88cddd55d3e95714d92af0d49c977377d0f27c6d"
+REV = "8ebfefd6de4cf2aa1827082ad8507297c7538a0d"
 # The ground of the flat world is one below.
 Y = -60
 SECONDS = 20
@@ -30,6 +30,9 @@ PLOTS = {
     "world;1;0": {"owner": GREG},
 }
 FILES = {"worlds.toml": "[worlds.world]\nplot.size = 20\n", "plots.log": json.dumps({"plots": PLOTS})}
+
+# What the servers for the commands say before their own.
+ADMINS = "op-permissions = true\nmessages.repeat-after-ms = 0\nenabled-components.economy = true\n"
 
 PREFIX = "[Plots] "
 ROAD = "This is a road."
@@ -229,22 +232,19 @@ def test_players(new_server, program, report):
 
     failed = []
 
-    def one(name, config, act):
-        server = None
+    def one(name, config, act, files=None):
         try:
-            server = new_server(name, {**FILES, "config.toml": config})
+            server = new_server(name, {**FILES, "config.toml": config, **(files or {})})
             act(Trial(server, program, check))
             server.stop()
         except (SystemExit, Exception) as end:
             failed.append(f"{name}: {end}")
-            if server:
-                # Else it goes on writing where the next one starts.
-                server.process.kill()
 
     servers = (
         ("rights", "[messages]\nrepeat-after-ms = 0\n", Trial.everybody),
         ("operators", "op-permissions = true\n", Trial.operators),
-        ("commands", "op-permissions = true\n[messages]\nrepeat-after-ms = 0\n", commands),
+        ("commands", ADMINS, commands, COMMANDS),
+        ("paying", ADMINS + 'ratings.categories = ["Idea", "Detail"]\n', paying, PAYING),
         ("flags", "op-permissions = true\n[messages]\nrepeat-after-ms = 0\nprefix = \"\"\n", flags),
     )
     threads = [threading.Thread(target=one, args=args) for args in servers]

@@ -8,12 +8,15 @@ use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulplots_core::flag::StateTable;
+use soulplots_core::grid::Plan;
 use soulplots_core::plot::Plot;
+use soulplots_core::profile::Profile;
 use soulplots_core::settings::Settings;
 use soulplots_core::view::{View, WorldKey};
 use soulplots_core::work::Tables;
 
 use crate::access::{self, Right, Spot};
+use crate::pay::Bank;
 
 /// What commands need of the server around them. The plugin implements it, and tests do.
 pub trait Server: Send + Sync {
@@ -30,6 +33,35 @@ pub trait Server: Send + Sync {
 
     /// Where a player in the game is.
     fn position(&self, player: u128) -> Option<(WorldKey, BlockPos)>;
+
+    /// Where exactly a player in the game stands and looks.
+    fn stand(&self, player: u128) -> Option<Stand>;
+
+    /// Whether a player in the game is hidden from the others.
+    fn is_hidden(&self, player: u128) -> bool;
+
+    /// Whether the server knows a player with this name. Asks nobody else.
+    fn knows_name(&self, name: &str) -> bool;
+
+    /// What is kept of a player in the game; `None` for all others and in the moment after they
+    /// have come.
+    fn profile(&self, player: u128) -> Option<Arc<Profile>>;
+
+    /// Changes it; `false` if there is none. `change` must not ask the server for anything.
+    fn change_profile(&self, player: u128, change: Change<'_>) -> bool;
+
+    /// The same for any player. Touches files, so only off the tick; `None` if they cannot be
+    /// read.
+    fn any_profile(&self, player: u128) -> Option<Arc<Profile>>;
+
+    /// Changes what is kept of any player; `false` if the file cannot be read. Only off the tick.
+    fn change_any_profile(&self, player: u128, change: Change<'_>) -> bool;
+
+    /// Who keeps the players' money; `None` if nobody does.
+    fn bank(&self) -> Option<&dyn Bank>;
+
+    /// The blocks inside the border of a world; `None` if it is not known.
+    fn border(&self, world: WorldKey) -> Option<Plan>;
 
     /// When a player who is not in the game was seen last, in milliseconds since 1970.
     fn last_seen(&self, player: u128) -> Option<i64>;
@@ -71,6 +103,22 @@ pub struct Renewed {
     pub waiting: Vec<Problem>,
     /// What is wrong with the file of the plots, if it had to be read again.
     pub plots: Vec<Problem>,
+}
+
+/// Changes what is kept of a player. Called at most once.
+pub type Change<'a> = &'a mut dyn FnMut(&mut Profile);
+
+/// A place in a world, and where one looks there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stand {
+    /// The world.
+    pub world: WorldKey,
+    /// x, y and z of the feet.
+    pub at: [f64; 3],
+    /// The direction one looks, in degrees.
+    pub yaw: f32,
+    /// How far down one looks, in degrees.
+    pub pitch: f32,
 }
 
 /// One step of a change, called once.

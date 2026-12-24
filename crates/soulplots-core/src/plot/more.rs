@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 /// Comments in one box of a plot. The oldest one goes.
-pub const MAX_COMMENTS: usize = 100;
+pub const MAX_COMMENTS: usize = 1000;
 
 /// Letters of a name.
 const MAX_NAME: usize = 49;
@@ -86,16 +86,19 @@ impl More {
         *self == Self::default()
     }
 
-    /// Adds a comment; the oldest one of a full box goes.
-    pub fn comment(&mut self, comment: Comment) {
+    /// Adds a comment; the oldest ones of a box with more than so many go. No box holds more than
+    /// [`MAX_COMMENTS`].
+    pub fn comment(&mut self, comment: Comment, most: usize) {
         let inbox = comment.inbox;
-        let is_same = |one: &Comment| one.inbox == inbox;
-        if self.comments.iter().filter(|one| is_same(one)).count() >= MAX_COMMENTS
-            && let Some(oldest) = self.comments.iter().position(is_same)
-        {
-            self.comments.remove(oldest);
-        }
         self.comments.push(comment);
+        let is_same = |one: &Comment| one.inbox == inbox;
+        let count = self.comments.iter().filter(|one| is_same(one)).count();
+        let mut surplus = count.saturating_sub(most.min(MAX_COMMENTS));
+        self.comments.retain(|one| {
+            let goes = surplus > 0 && is_same(one);
+            surplus -= usize::from(goes);
+            !goes
+        });
     }
 
     /// Takes in what another plot has: ratings, comments, and a name or home where there is none.
@@ -110,7 +113,7 @@ impl More {
             }
         }
         for comment in &other.comments {
-            self.comment(comment.clone());
+            self.comment(comment.clone(), MAX_COMMENTS);
         }
         self.comments.sort_by_key(|comment| comment.at_ms);
     }
@@ -158,11 +161,11 @@ mod tests {
             at_ms,
             text: "Hi".into(),
         };
-        more.comment(comment(Inbox::Report, 0));
+        more.comment(comment(Inbox::Report, 0), 100);
         for at in 0..=100 {
-            more.comment(comment(Inbox::Public, at));
+            more.comment(comment(Inbox::Public, at), 100);
         }
-        assert_eq!(more.comments.len(), MAX_COMMENTS + 1);
+        assert_eq!(more.comments.len(), 100 + 1);
         assert_eq!(more.comments[1].at_ms, 1);
     }
 }

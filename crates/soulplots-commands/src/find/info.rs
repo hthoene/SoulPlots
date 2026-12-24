@@ -12,6 +12,7 @@ use soulplots_core::view::Area;
 
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
+use crate::social::score;
 use crate::{Asker, Command, Effect, PLOT, SoulPlots, look};
 
 /// Reads what an owner hides.
@@ -166,7 +167,7 @@ fn show(
     let list = |key, role| line(key, members(caller, plot, role).unwrap_or_else(none));
     match part {
         Part::Id => line("find.info.id", spot.id.to_string().into()),
-        Part::Alias => line("find.info.alias", plot.alias().map_or_else(none, Message::text)),
+        Part::Alias => line("find.info.alias", plot.alias().map_or_else(none, Message::colored)),
         Part::Owner => line("find.info.owner", owners(caller, plot)),
         Part::Biome => None,
         Part::Size => {
@@ -189,9 +190,9 @@ fn show(
         Part::Trusted => list("find.info.trusted", Role::Trusted),
         Part::Members => list("find.info.members", Role::Added),
         Part::Denied => list("find.info.denied", Role::Denied),
-        Part::Rating => line("find.info.rating", rating(plot).unwrap_or_else(none)),
+        Part::Rating => line("find.info.rating", score::shown(plot, &settings.ratings).unwrap_or_else(none)),
         Part::Description => match area.rules.flags.value(&plot.flags, flag::DESCRIPTION) {
-            Some(Value::Text(text)) => line("find.info.description", Message::text(&**text)),
+            Some(Value::Text(text)) => line("find.info.description", Message::colored(&**text)),
             _ => line("find.info.description", none()),
         },
         Part::Claimed => {
@@ -266,23 +267,4 @@ fn flags(area: &Area, plot: &Plot) -> Option<Message> {
         })
         .collect();
     (!shown.is_empty()).then(|| look::list(shown))
-}
-
-/// The mean of all points.
-pub fn mean(plot: &Plot) -> Option<f64> {
-    let ratings = &plot.more()?.ratings;
-    let points = ratings.iter().flat_map(|rating| rating.points.iter());
-    let (mut sum, mut count) = (0_u32, 0_u32);
-    for &point in points {
-        sum += u32::from(point);
-        count += 1;
-    }
-    (count > 0).then(|| f64::from(sum) / f64::from(count))
-}
-
-fn rating(plot: &Plot) -> Option<Message> {
-    let mean = mean(plot)?;
-    let count = plot.more().map_or(0, |more| more.ratings.len());
-    let line = Message::new("find.info.mean").arg(format!("{mean:.1}"));
-    Some(line.arg(count))
 }

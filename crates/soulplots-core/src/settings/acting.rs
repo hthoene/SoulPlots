@@ -1,4 +1,4 @@
-//! What holds for the machines and mobs of all areas.
+//! What holds for the machines and mobs of all areas, and what is switched on at all.
 
 use soulkit::config::Switch;
 use soulkit::settings;
@@ -18,6 +18,9 @@ settings! {
 
 settings! {
     pub struct EnabledComponents {
+        /// Whether plots can cost money. It needs a plugin that provides an economy, and economy.use of
+        /// the area.
+        economy: bool = false => Switch,
         /// Whether a beacon acts only on players in its own plot.
         disable_beacon_effect_overflow: bool = true => Switch,
     }

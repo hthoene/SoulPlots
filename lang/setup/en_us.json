@@ -17,6 +17,7 @@
   "soulplots.setup.not-everything": "\"*\" does not stand for all blocks here.",
   "soulplots.setup.not-loaded": "World %s could not be loaded: %s",
   "soulplots.setup.not-place": "Possible are \"side\", \"center\" and a place in the plot such as \"5,5\" or \"5,63,5\".",
+  "soulplots.setup.not-price": "This must be a number from 0 on, or a formula such as \"100 * {plots}\".",
   "soulplots.setup.not-zone": "Possible are GMT and how far a zone is ahead of it, such as \"GMT+2\" or \"GMT-3:30\".",
   "soulplots.setup.stays": "This area stays until the next start. Its plots are kept after that, too.",
   "soulplots.setup.twice": "Another area has the same name, apart from upper and lower case.",

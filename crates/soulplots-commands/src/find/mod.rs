@@ -1,10 +1,10 @@
 //! Finding and visiting plots, and finding one's way in the plugin.
 
-mod own;
+pub mod own;
 
 use crate::Command;
 
-soulkit::area! { Command: info, list, visit, home, middle, plugin }
+soulkit::area! { Command: info, list, visit, home, middle, near, caps, help, plugin }
 
 #[cfg(test)]
 mod tests {
@@ -210,5 +210,36 @@ mod tests {
         let anna = town.anna().without("soulplots.list.player");
         assert!(lines("/plot list Ben", &anna)[0].ends_with("soulplots.list.player."));
         assert!(!lines("/plot list", &town.console())[0].contains("mine"));
+    }
+
+    #[test]
+    fn near_names_who_else_is_on_the_plot() {
+        let town = Town::new();
+        town.plot(1, 1, ANNA);
+        assert_eq!(
+            lines("/plot near", &town.anna()),
+            ["Nobody else is on this plot."]
+        );
+        town.stand(BEN, 1, 1);
+        let near = lines("/plot near", &town.anna());
+        assert!(near[0].ends_with("Ben"), "{near:?}");
+        town.hide(BEN);
+        assert_eq!(
+            lines("/plot near", &town.anna()),
+            ["Nobody else is on this plot."]
+        );
+    }
+
+    #[test]
+    fn caps_show_what_there_is_and_what_may_be() {
+        let town = Town::new();
+        town.plot(1, 1, BEN);
+        assert!(lines("/plot caps", &town.ordinary(1))[0].contains("permission"));
+        town.change(1, 1, |plot| {
+            assert!(plot.flags.set(flag::MOB_CAP, Value::Whole(20)));
+        });
+        let caps = lines("/plot caps", &town.anna());
+        assert_eq!(caps.len(), 7);
+        assert!(caps[2].contains("mob-cap") && caps[2].contains('4') && caps[2].contains("20"));
     }
 }

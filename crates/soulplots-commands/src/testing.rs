@@ -10,8 +10,10 @@ use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulkit::testing::{English, Somebody, type_line};
 use soulplots_core::flag::StateTable;
-use soulplots_core::grid::{Grid, PlotId};
+use soulplots_core::grid::{Grid, Plan, PlotId};
+use soulplots_core::money::{Payment, Price, Prices};
 use soulplots_core::plot::{Plot, Role};
+use soulplots_core::profile::Profile;
 use soulplots_core::set::Plots;
 use soulplots_core::settings::Settings;
 use soulplots_core::view::{Area, AreaNo, Rules, View, WorldKey};
@@ -19,7 +21,9 @@ use soulplots_core::work::{Order, Tables};
 
 use crate::access::Spot;
 use crate::arrive::Trip;
-use crate::{COMMANDS, Edit, Effect, Renewed, Saved, Seen, Server, SoulPlots};
+use crate::{
+    Bank, COMMANDS, Change, Edit, Effect, Renewed, Saved, Seen, Server, SoulPlots, Stand, Unpaid,
+};
 
 /// Who types.
 pub const ANNA: u128 = 1;
@@ -35,7 +39,7 @@ const WORLD: WorldKey = WorldKey {
 /// Permissions with a number behind them.
 const NUMBERED: [&str; 5] = ["plot", "merge", "trust", "add", "deny"];
 /// What only admins have.
-const ADMIN: [&str; 19] = [
+const ADMIN: [&str; 32] = [
     "soulplots.admin",
     "soulplots.confirm.bypass",
     "soulplots.admin.command.clear",
@@ -55,6 +59,19 @@ const ADMIN: [&str; 19] = [
     "soulplots.admin.entry.denied",
     "soulplots.admin.visit.untrusted",
     "soulplots.set.flag.other",
+    "soulplots.admin.economy.bypass",
+    "soulplots.admin.alias.set",
+    "soulplots.admin.alias.remove",
+    "soulplots.admin.command.done",
+    "soulplots.admin.command.continue",
+    "soulplots.admin.command.sethome",
+    "soulplots.admin.command.rate",
+    "soulplots.admin.command.chat",
+    "soulplots.admin.command.autoclear",
+    "soulplots.admin.inbox.other",
+    "soulplots.admin.caps.other",
+    "soulplots.grant.add",
+    "soulplots.worldedit.bypass",
 ];
 
 /// The texts as players see them.
@@ -75,6 +92,13 @@ struct State {
     at: BTreeMap<u128, BlockPos>,
     /// Has all permissions besides Anna.
     admin: Option<u128>,
+    profiles: BTreeMap<u128, Profile>,
+    /// What everybody has; `None` if nobody knows about money.
+    purses: Option<BTreeMap<u128, f64>>,
+    /// The payments written down, and which of them are over.
+    payments: Vec<(Payment, bool)>,
+    border: Option<Plan>,
+    hidden: Option<u128>,
     /// What comes of reading the files again.
     renewed: Renewed,
 }
@@ -91,6 +115,11 @@ impl Town {
             settings: Settings::default(),
             at: BTreeMap::from([(BEN, BlockPos::new(0, 64, 0))]),
             admin: None,
+            profiles: BTreeMap::new(),
+            purses: None,
+            payments: Vec::new(),
+            border: None,
+            hidden: None,
             renewed: Renewed::default(),
         })));
         town.stand(ANNA, 1, 1);
@@ -140,6 +169,52 @@ impl Town {
 
     pub fn settings(&self, change: impl FnOnce(&mut Settings)) {
         change(&mut self.state().settings);
+    }
+
+    /// Everybody has so much money, and a plot costs 100 for each the player has already, joining
+    /// 30, and giving one up brings 40.
+    pub fn pays(&self, each: f64) {
+        self.settings(|settings| settings.enabled_components.economy = true);
+        self.rules(|rules| {
+            rules.prices = Some(Arc::new(Prices {
+                claim: Price::parse("100 * {plots}").unwrap(),
+                merge: Price::fixed(30.0),
+                sell: Price::fixed(40.0),
+            }));
+        });
+        self.state().purses = Some([ANNA, BEN, CLEO].map(|player| (player, each)).into());
+    }
+
+    /// Nobody knows about money any more.
+    pub fn close_bank(&self) {
+        self.state().purses = None;
+    }
+
+    /// What a player has.
+    pub fn purse(&self, player: u128) -> f64 {
+        self.state().purses.as_ref().unwrap()[&player]
+    }
+
+    /// What was paid for what, each payment being over.
+    pub fn payments(&self) -> Vec<(String, f64)> {
+        let state = self.state();
+        assert!(state.payments.iter().all(|(_, is_over)| *is_over));
+        let payments = state.payments.iter();
+        payments
+            .map(|(payment, _)| (payment.command.clone(), payment.amount))
+            .collect()
+    }
+
+    /// Lets the world end this many blocks from its middle.
+    pub fn border(&self, blocks: i32) {
+        self.state().border = Some(Plan {
+            min: [-blocks; 2],
+            max: [blocks - 1; 2],
+        });
+    }
+
+    pub fn hide(&self, player: u128) {
+        self.state().hidden = Some(player);
     }
 
     pub fn make_admin(&self, player: u128) {
@@ -196,6 +271,18 @@ impl Town {
         anna
     }
 
+    /// Ben with all permissions besides those over other people's plots, where Anna stands.
+    pub fn ben(&self) -> Somebody<SoulPlots> {
+        let mut ben = self.ordinary(0);
+        ben.sender = Sender::Player(BEN);
+        ben
+    }
+
+    /// Where a player stands.
+    pub fn at(&self, player: u128) -> BlockPos {
+        self.state().at[&player]
+    }
+
     /// Anna as an ordinary player, who can have so many plots and entries in each list.
     pub fn ordinary(&self, number: usize) -> Somebody<SoulPlots> {
         let mut anna = self.anna();
@@ -236,6 +323,55 @@ impl Server for Town {
 
     fn position(&self, player: u128) -> Option<(WorldKey, BlockPos)> {
         Some((WORLD, *self.state().at.get(&player)?))
+    }
+
+    fn stand(&self, player: u128) -> Option<Stand> {
+        let at = *self.state().at.get(&player)?;
+        Some(Stand {
+            world: WORLD,
+            at: [
+                f64::from(at.x) + 0.25,
+                f64::from(at.y),
+                f64::from(at.z) + 0.5,
+            ],
+            yaw: 90.0,
+            pitch: 10.0,
+        })
+    }
+
+    fn is_hidden(&self, player: u128) -> bool {
+        self.state().hidden == Some(player)
+    }
+
+    fn knows_name(&self, name: &str) -> bool {
+        name.eq_ignore_ascii_case("Cleo")
+    }
+
+    fn profile(&self, player: u128) -> Option<Arc<Profile>> {
+        (player != CLEO).then(|| self.any_profile(player))?
+    }
+
+    fn change_profile(&self, player: u128, change: Change<'_>) -> bool {
+        player != CLEO && self.change_any_profile(player, change)
+    }
+
+    fn any_profile(&self, player: u128) -> Option<Arc<Profile>> {
+        let profile = self.state().profiles.get(&player).cloned();
+        Some(Arc::new(profile.unwrap_or_default()))
+    }
+
+    fn change_any_profile(&self, player: u128, change: Change<'_>) -> bool {
+        change(self.state().profiles.entry(player).or_default());
+        true
+    }
+
+    fn bank(&self) -> Option<&dyn Bank> {
+        let has_one = self.state().purses.is_some();
+        has_one.then_some(self)
+    }
+
+    fn border(&self, _: WorldKey) -> Option<Plan> {
+        self.state().border
     }
 
     fn last_seen(&self, player: u128) -> Option<i64> {
@@ -288,6 +424,43 @@ impl Server for Town {
     }
 }
 
+impl Bank for Town {
+    fn balance(&self, player: u128) -> Option<f64> {
+        self.state().purses.as_ref()?.get(&player).copied()
+    }
+
+    fn pay(&self, from: Option<u128>, to: Option<u128>, amount: f64) -> Result<(), Unpaid> {
+        let mut state = self.state();
+        assert!(state.payments.last().is_some_and(|(_, is_over)| !is_over));
+        let purses = state.purses.as_mut().ok_or(Unpaid::Failed)?;
+        if let Some(from) = from {
+            let purse = purses.get_mut(&from).ok_or(Unpaid::Failed)?;
+            if *purse < amount {
+                return Err(Unpaid::Poor);
+            }
+            *purse -= amount;
+        }
+        if let Some(to) = to {
+            *purses.get_mut(&to).ok_or(Unpaid::Failed)? += amount;
+        }
+        Ok(())
+    }
+
+    fn shown(&self, amount: f64) -> String {
+        format!("${amount}")
+    }
+
+    fn begin(&self, payment: &Payment) -> std::io::Result<u64> {
+        let mut state = self.state();
+        state.payments.push((payment.clone(), false));
+        Ok(state.payments.len() as u64 - 1)
+    }
+
+    fn end(&self, number: u64) {
+        self.state().payments[usize::try_from(number).unwrap()].1 = true;
+    }
+}
+
 /// The answer to a line, with where it leads somebody.
 pub fn lines(line: &str, who: &Somebody<SoulPlots>) -> Vec<String> {
     let english = english();
@@ -302,6 +475,14 @@ pub fn lines(line: &str, who: &Somebody<SoulPlots>) -> Vec<String> {
             lines.into_iter().chain(told).collect()
         }
         Some(Effect::Biome { answer, .. }) => answer(Some("minecraft:plains".to_owned())),
+        Some(Effect::Beings { answer, .. }) => answer(Some([5, 4, 3, 1, 1, 0])),
+        Some(Effect::Menu { title, buttons }) => {
+            let buttons = buttons.into_iter().map(|button| {
+                let text = format!("{} {} ", button.item, button.line);
+                Message::join([Message::text(text), button.name])
+            });
+            std::iter::once(title).chain(buttons).collect()
+        }
         None => return typed.lines,
     };
     lines.iter().map(|line| english.text(line)).collect()

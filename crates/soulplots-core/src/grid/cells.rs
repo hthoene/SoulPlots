@@ -226,6 +226,29 @@ impl Grid {
         })
     }
 
+    /// The ids whose whole plot lies in a plan; `None` if there are none.
+    pub fn within(&self, plan: &Plan) -> Option<Limits> {
+        let last = self.first + self.size - 1;
+        // A cell further back or on if the plot lies beyond the edge.
+        let from = |at: i32| at.saturating_sub(self.first + 1).div_euclid(self.cell) + 2;
+        let to = |at: i32| {
+            at.saturating_sub(last)
+                .div_euclid(self.cell)
+                .saturating_add(1)
+        };
+        let ids = Limits {
+            min: PlotId::new(
+                from(plan.min[0]).max(self.limits.min.x),
+                from(plan.min[1]).max(self.limits.min.z),
+            ),
+            max: PlotId::new(
+                to(plan.max[0]).min(self.limits.max.x),
+                to(plan.max[1]).min(self.limits.max.z),
+            ),
+        };
+        (ids.min.x <= ids.max.x && ids.min.z <= ids.max.z).then_some(ids)
+    }
+
     /// The block in the middle of a plot in x and z, with an even size the lower one of two.
     pub const fn middle(&self, id: PlotId) -> [i32; 2] {
         let [x, z] = self.plot(id).min;
@@ -325,6 +348,33 @@ mod tests {
         };
         assert_eq!(Grid::new(10, 0, Some(nothing)), Err(GridError::Limits));
         assert_eq!(Grid::new(0, 0, None), Err(GridError::Size));
+    }
+
+    #[test]
+    fn only_whole_plots_lie_within_a_plan() {
+        let grid = Grid::new(10, 4, None).unwrap();
+        for edge in 0..60 {
+            let plan = Plan {
+                min: [-edge, -30],
+                max: [edge, 30],
+            };
+            let is_in = |id: PlotId| {
+                let plot = grid.plot(id);
+                let is_in = |n: usize| plan.min[n] <= plot.min[n] && plot.max[n] <= plan.max[n];
+                is_in(0) && is_in(1)
+            };
+            let within = grid.within(&plan);
+            for (x, z) in (-6..=6).flat_map(|x| (-6..=6).map(move |z| (x, z))) {
+                let id = PlotId::new(x, z);
+                let found = within.is_some_and(|ids| ids.has(id));
+                assert_eq!(found, is_in(id), "{id} within {edge}");
+            }
+        }
+        let world = Plan {
+            min: [i32::MIN; 2],
+            max: [i32::MAX; 2],
+        };
+        assert_eq!(grid.within(&world), Some(*grid.limits()));
     }
 
     #[test]

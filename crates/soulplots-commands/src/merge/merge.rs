@@ -15,6 +15,7 @@ use soulplots_core::view::{Area, View, WorkNo};
 use super::ROADS;
 use crate::access::{self, Right, Spot};
 use crate::kind::OnePlot;
+use crate::pay::{self, Deal};
 use crate::{Asker, Command, PLOT, SoulPlots, begin, look};
 
 /// Behind it stands how many plots a merged one can have.
@@ -95,9 +96,25 @@ pub const COMMAND: Command = Command::new(&["merge", "m"], NODE, |given, call| {
         removes_roads,
         by: begin::who(caller),
     };
-    let lots = call.own().change(|view| merge.make(view))?;
-    let line = Message::new("merge.done").arg(begin::name(caller, spot));
-    Ok(look::done(line.arg(look::value(lots))).into())
+    let amount = merge.price(caller, area)?;
+    let deal = Deal {
+        from: merge.by,
+        to: None,
+        amount,
+        command: "merge",
+        area: spot.area,
+        plot: Some(spot.id),
+    };
+    pay::run(
+        caller,
+        deal,
+        move |caller| caller.own().change(|view| merge.make(view)),
+        move |caller, lots, more| {
+            let line = Message::new("merge.done").arg(begin::name(caller, spot));
+            let line = look::done(line.arg(look::value(lots)));
+            Ok(pay::with(line.into(), more))
+        },
+    )
 })
 .within(&PLOT)
 .takes(Input::PARAMS)
@@ -191,6 +208,22 @@ struct Merge {
 }
 
 impl Merge {
+    /// What it costs: the same for each plot joined, however many the player has then.
+    fn price(&self, caller: Asker<'_>, area: &Area) -> Result<f64, Message> {
+        let Some(player) = self.by else {
+            return Ok(0.0);
+        };
+        let has = area.plots.of(player).map(|(_, plot)| {
+            let lots = plot.lots().iter();
+            lots.filter(|lot| lot.owner() == player).count()
+        });
+        let joined = self.partners.iter().filter(|id| **id != self.spot.id);
+        let each = pay::price(caller, area, |prices| &prices.merge, has.sum(), 1)?;
+        #[allow(clippy::cast_precision_loss, reason = "nobody has that many plots")]
+        let amount = each * joined.count() as f64;
+        Ok(amount)
+    }
+
     /// Joins them and answers how many lots that are now.
     fn make(self, view: &mut View) -> Result<usize, Message> {
         let spot = self.spot;

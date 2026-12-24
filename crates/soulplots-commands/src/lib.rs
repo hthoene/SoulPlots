@@ -22,9 +22,12 @@ mod kind;
 mod look;
 mod member;
 mod merge;
+pub mod pay;
 #[cfg(test)]
 mod reference;
 pub mod seen;
+mod setting;
+mod social;
 #[cfg(test)]
 mod testing;
 
@@ -33,7 +36,10 @@ use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 
 use arrive::Trip;
-pub use seen::{Edit, Renewed, Saved, Seen, Server};
+pub use pay::{Bank, Unpaid};
+pub use seen::{Change, Edit, Renewed, Saved, Seen, Server, Stand};
+
+use access::Spot;
 
 /// The plugin, as its commands and their argument types see it.
 #[derive(Clone, Copy, Debug)]
@@ -70,10 +76,40 @@ pub enum Effect {
         /// Makes the answer. It gets `None` if the chunk is not loaded.
         answer: BiomeAnswer,
     },
+    /// Counts the beings on a plot and answers with it.
+    Beings {
+        /// Which plot.
+        spot: Spot,
+        /// Makes the answer.
+        answer: BeingsAnswer,
+    },
+    /// Opens a menu for the sender.
+    Menu {
+        /// What it asks.
+        title: Message,
+        /// What can be clicked, from left to right.
+        buttons: Vec<Button>,
+    },
+}
+
+/// Something to click on in a menu, which closes it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Button {
+    /// The id of the item it looks like.
+    pub item: String,
+    /// What it stands for.
+    pub name: Message,
+    /// The command it types for the player.
+    pub line: String,
 }
 
 /// Makes an answer from the name of a biome.
 pub type BiomeAnswer = Box<dyn FnOnce(Option<String>) -> Vec<Message> + Send>;
+
+/// Makes an answer from the numbers of beings, in the order of the flags `entity-cap`, `mob-cap`,
+/// `animal-cap`, `hostile-cap`, `misc-cap` and `vehicle-cap`. It gets `None` if they cannot be
+/// counted.
+pub type BeingsAnswer = Box<dyn FnOnce(Option<[u32; 6]>) -> Vec<Message> + Send>;
 
 impl std::fmt::Debug for Effect {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -93,6 +129,15 @@ impl std::fmt::Debug for Effect {
                 .field("world", world)
                 .field("at", at)
                 .finish_non_exhaustive(),
+            Self::Beings { spot, .. } => f
+                .debug_struct("Beings")
+                .field("spot", spot)
+                .finish_non_exhaustive(),
+            Self::Menu { title, buttons } => f
+                .debug_struct("Menu")
+                .field("title", title)
+                .field("buttons", buttons)
+                .finish(),
         }
     }
 }
@@ -107,15 +152,9 @@ pub type Command = command::Command<SoulPlots>;
 pub type Group = command::Group<SoulPlots>;
 
 /// The first word of all commands.
-const PLOT: Group = Group::new(&["plot", "soulplots"]).familiar(&[
-    "plots",
-    "p",
-    "plotsquared",
-    "p2",
-    "ps",
-    "2",
-    "plotme",
-]);
+const PLOT: Group = Group::new(&["plot", "soulplots"])
+    .familiar(&["plots", "p", "plotsquared", "p2", "ps", "2", "plotme"])
+    .alone("help");
 
 /// The commands of each area, which has a folder here and in `lang/`.
 pub const COMMANDS: command::Commands<SoulPlots> = &[
@@ -125,6 +164,8 @@ pub const COMMANDS: command::Commands<SoulPlots> = &[
     member::COMMANDS,
     find::COMMANDS,
     flag::COMMANDS,
+    setting::COMMANDS,
+    social::COMMANDS,
     admin::COMMANDS,
 ];
 
@@ -169,6 +210,17 @@ mod tests {
             "all",
             "floor",
             "stone:50,dirt",
+            "alias",
+            "sethome",
+            "toggle",
+            "rate",
+            "5,3",
+            "inbox",
+            "owner",
+            "delete",
+            "2,2",
+            "grant",
+            "help",
         ];
         check_random_lines(COMMANDS, &anna, &words);
     }

@@ -11,6 +11,11 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib"]
 
+# A second plugin for the tests on a server.
+[[example]]
+name = "purses"
+crate-type = ["cdylib"]
+
 [dependencies]
 souledit-core.workspace = true
 souledit-world.workspace = true

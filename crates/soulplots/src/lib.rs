@@ -4,9 +4,12 @@
 
 mod areas;
 mod around;
+mod bank;
+mod borders;
 mod files;
 mod generator;
 mod handler;
+mod menu;
 mod needs;
 mod nodes;
 mod plugin;

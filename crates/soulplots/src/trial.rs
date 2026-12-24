@@ -1,5 +1,5 @@
-//! Permissions for `scripts/server.py test`, in packages built with `SOULPLOTS_TRIAL` set and in no
-//! others: the server of the tests has no plugin that gives them.
+//! Permissions for `scripts/server.py test`, in packages built with `SOULPLOTS_TRIAL` set
+//! and in no others: the server of the tests has no plugin that gives them.
 
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, raw};
@@ -10,7 +10,7 @@ use crate::plugin::SoulPlots;
 pub const IS_ON: bool = option_env!("SOULPLOTS_TRIAL").is_some();
 
 /// What an admin would give to everybody, behind `soulplots.`.
-const EVERYBODY: [&str; 31] = [
+const EVERYBODY: [&str; 55] = [
     "use",
     "claim",
     "auto",
@@ -42,6 +42,30 @@ const EVERYBODY: [&str; 31] = [
     "set.flag.use",
     "set.flag.use.stone",
     "set.flag.use.#buttons",
+    "merge",
+    "delete",
+    "buy",
+    "alias.set",
+    "alias.remove",
+    "set.desc",
+    "set.home",
+    "done",
+    "continue",
+    "toggle",
+    "toggle.chat",
+    "toggle.titles",
+    "rate",
+    "comment",
+    "inbox",
+    "inbox.read.owner",
+    "inbox.read.public",
+    "inbox.write.owner",
+    "inbox.write.public",
+    "inbox.modify.owner",
+    "near",
+    "caps",
+    "grant",
+    "grant.check",
 ];
 
 /// Gives every player these permissions.

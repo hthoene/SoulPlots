@@ -23,12 +23,21 @@ Claims the plot you are on, if nobody owns it.
 - Permission: `soulplots.claim`
 - Only for players in the game
 
-### `/plot auto`
+### `/plot auto [size]`
 
-Claims the next plot nobody owns.
+Claims the next plot nobody owns. With 2,2 behind it four at once, joined to one.
 
 - Also: `/plot a`
+- `size` – how many plots in x and z, such as 2,2
 - Permission: `soulplots.auto`
+- Only for players in the game
+
+### `/plot [plot] buy`
+
+Buys the plot you are on, if it is for sale.
+
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.buy`
 - Only for players in the game
 
 ### `/plot [plot] delete`
@@ -47,6 +56,14 @@ Gives a plot to another player, or to nobody.
 - `plot` – a plot such as 3;-2 or plotworld;3;-2
 - `owner` – a player, or none for nobody
 - Permission: `soulplots.admin.command.setowner`
+
+### `/plot grant <what> [player]`
+
+Lets a player have one plot more than their limit, or shows how many of these are left.
+
+- `what` – one of: check, add
+- `player` – the name or UUID of a player
+- Permission: `soulplots.grant`
 
 ## The ground of a plot
 
@@ -225,6 +242,29 @@ Takes you to the middle of the plot.
 - Permission: `soulplots.middle`
 - Only for players in the game
 
+### `/plot near`
+
+Shows who else is on the plot you are on.
+
+- Permission: `soulplots.near`
+- Only for players in the game
+
+### `/plot [plot] caps`
+
+Shows how many beings the plot has, and how many it may have.
+
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.caps`
+
+### `/plot help [subject] [page]`
+
+Shows what you can do, by subject, or explains one command.
+
+- Also: `/plot ?`
+- `subject` – a subject, all, or a command
+- `page` – a whole number from 1 to 100000
+- Permission: `soulplots.use`
+
 ### `/plot plugin`
 
 Shows version and origin of SoulPlots.
@@ -291,6 +331,130 @@ Shows what a flag does and what it says on this plot.
 - `flag` – the name of a flag
 - Permission: `soulplots.flag.info`
 
+## Settings of a plot and of a player
+
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+
+### `/plot [plot] alias [what] [name]`
+
+Gives the plot a name, which works wherever a plot is asked for.
+
+- Also: `/plot setalias`, `/plot sa`, `/plot name`, `/plot rename`, `/plot setname`, `/plot seta`, `/plot nameplot`, `/plot set alias`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `what` – one of: set, remove
+- `name` – a text; put it in quotes if it contains spaces
+- Permission: `soulplots.alias.set`
+
+### `/plot [plot] desc [text]`
+
+Describes the plot in /plot info. Without a text the description goes.
+
+- Also: `/plot setdescription`, `/plot setdesc`, `/plot setd`, `/plot description`, `/plot set desc`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `text` – a text up to the end of the line
+- Permission: `soulplots.set.desc`
+
+### `/plot [plot] sethome [none]`
+
+Has everybody arrive at the plot where you stand now. With none they arrive where the area says.
+
+- Also: `/plot sh`, `/plot seth`, `/plot set home`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `none` – one of: none
+- Permission: `soulplots.set.home`
+- Only for players in the game
+
+### `/plot [plot] done`
+
+Marks the plot as done.
+
+- Also: `/plot submit`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.done`
+
+### `/plot [plot] continue`
+
+Takes back that the plot is done.
+
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- Permission: `soulplots.continue`
+
+### `/plot toggle [switch]`
+
+Turns something on or off for you alone. Without a name it shows what there is.
+
+- `switch` – one of: chat, chatspy, clear-confirmation, time, titles, worldedit
+- Permission: `soulplots.toggle`
+- Only for players in the game
+
+### `/plot chat`
+
+Has you write only to players in the same plot, or to everybody again.
+
+- Permission: `soulplots.toggle`
+- Only for players in the game
+
+### `/plot wea`
+
+Lets you edit with SoulEdit outside of your plots, too, or no longer.
+
+- Permission: `soulplots.toggle`
+- Only for players in the game
+
+## Ratings and comments
+
+Whether plots are rated with points or with likes, the section `ratings` of the settings says.
+
+`/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
+
+### `/plot [plot] rate [rating]`
+
+Rates the plot, once and for good. next leads to one you have not rated yet.
+
+- Also: `/plot rt`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `rating` – points, or next for a plot you have not rated yet, or purge to delete all ratings
+- Permission: `soulplots.rate`
+- Only for players in the game
+
+### `/plot [plot] like [what]`
+
+Says that you like the plot. next leads to one you have not rated yet.
+
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `what` – one of: next, purge
+- Permission: `soulplots.like`
+- Only for players in the game
+
+### `/plot [plot] dislike [what]`
+
+Says that you do not like the plot. next leads to one you have not rated yet.
+
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `what` – one of: next, purge
+- Permission: `soulplots.dislike`
+- Only for players in the game
+
+### `/plot [plot] comment <inbox> <text>`
+
+Writes something about the plot: to its owner, for everybody, or to the staff.
+
+- Also: `/plot msg`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `inbox` – one of: owner, public, report
+- `text` – a text up to the end of the line
+- Permission: `soulplots.comment`
+
+### `/plot [plot] inbox [inbox] [what] [number]`
+
+Shows what was written about the plot. With delete and a number, or with clear, comments go.
+
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `inbox` – one of: owner, public, report
+- `what` – one of: delete, clear
+- `number` – a whole number from 1 to 100000
+- Permission: `soulplots.inbox`
+
 ## Administration
 
 `/plot` can also be typed as `/soulplots`, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme`.
@@ -313,21 +477,30 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.add.<number>` | operators | How many players one can add to a plot; `*` for no limit |
 | `soulplots.add.everyone` | operators | Adding `*`, which is everybody |
 | `soulplots.admin` | operators | All permissions that begin with soulplots.admin |
+| `soulplots.admin.alias.remove` | operators | Taking the name of other people's plots away |
+| `soulplots.admin.alias.set` | operators | Naming other people's plots |
 | `soulplots.admin.build.heightlimit` | operators | Building above and below the heights of the area |
 | `soulplots.admin.build.other` | operators | Building on other people's plots |
 | `soulplots.admin.build.road` | operators | Building on roads |
 | `soulplots.admin.build.unowned` | operators | Building on plots without an owner |
+| `soulplots.admin.caps.other` | operators | Seeing the limits for beings on other people's plots |
 | `soulplots.admin.command.add` | operators | Adding players to other people's plots |
+| `soulplots.admin.command.autoclear` | operators | Turning off being asked before something is destroyed |
+| `soulplots.admin.command.chat` | operators | Reading what is written in the chat of plots |
 | `soulplots.admin.command.clear` | operators | Clearing other people's plots |
+| `soulplots.admin.command.continue` | operators | Taking back that other people's plots are done |
 | `soulplots.admin.command.delete` | operators | Giving up other people's plots |
 | `soulplots.admin.command.deny` | operators | Denying players on other people's plots |
+| `soulplots.admin.command.done` | operators | Marking other people's plots as done |
 | `soulplots.admin.command.kick` | operators | Bringing players off other people's plots |
 | `soulplots.admin.command.merge` | operators | Joining other people's plots |
 | `soulplots.admin.command.merge.other.offline` | operators | Joining with other people's plots while they are not there |
+| `soulplots.admin.command.rate` | operators | Deleting the ratings of a plot by `purge` |
 | `soulplots.admin.command.reload` | operators | `/plot reload` |
 | `soulplots.admin.command.remove` | operators | Taking players off the lists of other people's plots |
 | `soulplots.admin.command.set` | operators | Changing the blocks of other people's plots |
 | `soulplots.admin.command.setbiome` | operators | Changing the biome of other people's plots |
+| `soulplots.admin.command.sethome` | operators | Saying where one arrives at other people's plots |
 | `soulplots.admin.command.setowner` | operators | `/plot setowner` |
 | `soulplots.admin.command.trust` | operators | Trusting players on other people's plots |
 | `soulplots.admin.command.unlink` | operators | Unlinking other people's plots |
@@ -335,7 +508,9 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.destroy.other` | operators | Breaking on other people's plots |
 | `soulplots.admin.destroy.road` | operators | Breaking on roads |
 | `soulplots.admin.destroy.unowned` | operators | Breaking on plots without an owner |
+| `soulplots.admin.economy.bypass` | operators | Paying nothing for claiming and joining plots |
 | `soulplots.admin.entry.denied` | operators | Entering plots although denied there, and not being brought out |
+| `soulplots.admin.inbox.other` | operators | Reading and tidying up the boxes of other people's plots |
 | `soulplots.admin.info.force` | operators | Reading with -f what an owner hides |
 | `soulplots.admin.interact.other` | operators | Using blocks, beings and things on other people's plots |
 | `soulplots.admin.interact.road` | operators | Using blocks, beings and things on roads |
@@ -352,24 +527,41 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.vehicle.break.road` | operators | Breaking boats and minecarts on roads |
 | `soulplots.admin.vehicle.break.unowned` | operators | Breaking boats and minecarts on plots without an owner |
 | `soulplots.admin.visit.untrusted` | operators | Visiting plots that take no strangers |
+| `soulplots.alias.remove` | operators | Taking the name of a plot away |
+| `soulplots.alias.set` | operators | `/plot alias` |
 | `soulplots.auto` | operators | `/plot auto` |
+| `soulplots.auto.mega` | operators | Claiming several plots at once by `auto 2,2`, as many as `soulplots.merge.<number>` allows |
+| `soulplots.buy` | operators | `/plot buy` |
+| `soulplots.caps` | operators | `/plot caps` |
 | `soulplots.claim` | operators | `/plot claim` |
 | `soulplots.clear` | operators | `/plot clear` |
+| `soulplots.comment` | operators | `/plot comment` |
 | `soulplots.confirm` | operators | `/plot confirm` |
 | `soulplots.confirm.bypass` | operators | Never being asked before something is destroyed |
+| `soulplots.continue` | operators | `/plot continue` |
 | `soulplots.delete` | operators | `/plot delete` |
 | `soulplots.deny` | operators | `/plot deny` |
 | `soulplots.deny.<number>` | operators | How many players one can deny on a plot; `*` for no limit |
 | `soulplots.deny.everyone` | operators | Denying `*`, which is everybody |
+| `soulplots.dislike` | operators | `/plot dislike` |
+| `soulplots.done` | operators | `/plot done` |
 | `soulplots.flag` | operators | `/plot flag` |
 | `soulplots.flag.add` | operators | `/plot flag add` |
 | `soulplots.flag.info` | operators | `/plot flag info` |
 | `soulplots.flag.list` | operators | `/plot flag list` |
 | `soulplots.flag.remove` | operators | `/plot flag remove` |
+| `soulplots.grant` | operators | `/plot grant` |
+| `soulplots.grant.add` | operators | Letting somebody have one plot beyond the limit |
+| `soulplots.grant.check` | operators | Seeing how many plots beyond the limit somebody has left |
 | `soulplots.home` | operators | `/plot home` |
+| `soulplots.inbox` | operators | `/plot inbox` |
+| `soulplots.inbox.modify.<box>` | operators | Deleting from this box, `owner` and `public` on one's own plots |
+| `soulplots.inbox.read.<box>` | operators | Reading this box: `owner` of one's own plots, `public`, `report` |
+| `soulplots.inbox.write.<box>` | operators | Writing into this box |
 | `soulplots.info` | operators | `/plot info` |
 | `soulplots.kick` | operators | `/plot kick` |
 | `soulplots.leave` | operators | `/plot leave` |
+| `soulplots.like` | operators | `/plot like` |
 | `soulplots.list` | operators | `/plot list` |
 | `soulplots.list.<filter>` | operators | Each list by its own name, such as `soulplots.list.mine` |
 | `soulplots.list.player` | operators | The plots of a player by name |
@@ -380,29 +572,38 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.merge.keeproad` | operators | Joining plots without removing the road |
 | `soulplots.merge.other` | operators | Joining with other people's plots, if they agree |
 | `soulplots.middle` | operators | `/plot middle` |
+| `soulplots.near` | operators | `/plot near` |
 | `soulplots.plot` | operators | Nothing by itself: with a number behind it, how many plots one can have |
 | `soulplots.plot.<number>` | operators | How many plots one can have, each part of a merged one counted; `*` for no limit |
 | `soulplots.projectile.other` | operators | Shooting and throwing on other people's plots |
 | `soulplots.projectile.unowned` | operators | Shooting and throwing on plots without an owner |
+| `soulplots.rate` | operators | `/plot rate` |
 | `soulplots.remove` | operators | `/plot remove` |
 | `soulplots.set` | operators | `/plot set` |
 | `soulplots.set.<component>` | operators | Changing this part of a plot, such as `soulplots.set.floor` |
 | `soulplots.set.biome` | operators | `/plot setbiome` |
+| `soulplots.set.desc` | operators | `/plot desc` |
 | `soulplots.set.flag` | operators | `/plot flag set` |
 | `soulplots.set.flag.<flag>` | operators | Changing this flag |
 | `soulplots.set.flag.<flag>.<value>` | operators | Giving it this value, a number up to this one, or this entry of a list; `*` for every value |
 | `soulplots.set.flag.other` | operators | Changing flags on other people's plots |
+| `soulplots.set.home` | operators | `/plot sethome` |
 | `soulplots.teleport.delay.bypass` | operators | Not having to stand still before going to a plot |
+| `soulplots.toggle` | operators | `/plot toggle`, `/plot chat`, `/plot wea` |
+| `soulplots.toggle.chat` | operators | Turning the chat of plots on and off |
+| `soulplots.toggle.time` | operators | Turning the time and weather of plots on and off |
+| `soulplots.toggle.titles` | operators | Turning the titles of plots on and off |
 | `soulplots.trust` | operators | `/plot trust` |
 | `soulplots.trust.<number>` | operators | How many players one can trust on a plot; `*` for no limit |
 | `soulplots.trust.everyone` | operators | Trusting `*`, which is everybody |
 | `soulplots.unlink` | operators | `/plot unlink` |
-| `soulplots.use` | operators | `/plot plugin` |
+| `soulplots.use` | operators | `/plot help`, `/plot plugin` |
 | `soulplots.visit` | operators | `/plot visit` |
 | `soulplots.visit.other` | operators | Going to other people's plots |
 | `soulplots.visit.owned` | operators | Going to one's own plots |
 | `soulplots.visit.shared` | operators | Going to plots one is added to or trusted on |
 | `soulplots.visit.unowned` | operators | Going to plots without an owner |
+| `soulplots.worldedit.bypass` | operators | Turning the limits for SoulEdit on and off |
 
 ## Flags
 
@@ -524,6 +725,26 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 |---|---|---|
 | `familiar-names` | `true` | Whether /plot also answers to the other names players know from elsewhere: /plots, /p, /plotsquared, /p2, /ps, /2 and /plotme. A name another plugin has already taken stays with it. Takes effect after a restart. |
 
+### `[enabled-components]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `economy` | `false` | Whether plots can cost money. It needs a plugin that provides an economy, and economy.use of the area. |
+| `disable-beacon-effect-overflow` | `true` | Whether a beacon acts only on players in its own plot. |
+
+### `[paper-components]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `entity-pathing` | `true` | Whether mobs look for no way out of their plot. That keeps most animals and monsters in, but not those that fly or drift, such as ghasts, bats and squids, nor endermen. |
+
+### `[redstone]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `disable-unoccupied` | `false` | Whether redstone and pistons stand still on plots nobody is on at the moment. |
+| `disable-offline` | `false` | Whether they stand still while neither an owner nor anybody trusted or added is online. Not on plots of the server. |
+
 ### `[limit]`
 
 Permissions such as soulplots.plot.5 say how many plots a player can have, and soulplots.trust.5, soulplots.add.5 and soulplots.deny.5 how long the lists of a plot can be. Without any number it is 0.
@@ -532,6 +753,44 @@ Permissions such as soulplots.plot.5 say how many plots a player can have, and s
 |---|---|---|
 | `global` | `false` | Whether the plots of all areas count together. false: each area by itself. |
 | `max-plots` | `127` | The highest number that is looked for in such a permission. More is only possible without a limit, with \* instead of the number. |
+
+### `[claim]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `max-auto-area` | `4` | How many plots /plot auto 2,2 can claim at once, at most. |
+
+### `[done]`
+
+Plots their owner has marked with /plot done.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `required-for-ratings` | `false` | Whether only such plots can be rated. |
+| `counts-towards-limit` | `true` | Whether they count towards the number of plots a player can have. |
+| `restrict-building` | `false` | Whether nobody can build any more on them. |
+
+### `[ratings]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `use-likes` | `false` | Whether players say with /plot like and /plot dislike what they think of a plot, instead of giving points with /plot rate. |
+| `categories` | `[]` | What is rated, such as ["Idea", "Style"]: a menu asks for one after the other, each from 0 to 8 points. Without any, /plot rate takes a number from 1 to 10. |
+| `block-0` | `"minecraft:brown_wool"` | The item in the menu for 0 points. |
+| `block-1` | `"minecraft:red_wool"` | The same for 1 point. |
+| `block-2` | `"minecraft:orange_wool"` | For 2 points. |
+| `block-3` | `"minecraft:yellow_wool"` | For 3 points. |
+| `block-4` | `"minecraft:lime_wool"` | For 4 points. |
+| `block-5` | `"minecraft:cyan_wool"` | For 5 points. |
+| `block-6` | `"minecraft:blue_wool"` | For 6 points. |
+| `block-7` | `"minecraft:purple_wool"` | For 7 points. |
+| `block-8` | `"minecraft:magenta_wool"` | For 8 points. |
+
+### `[comments]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `max-per-box` | `100` | How many comments each of the three boxes of a plot holds. The oldest one of a full box goes when another comes. |
 
 ### `[teleport]`
 
@@ -567,7 +826,7 @@ How the time is written at which a plot was claimed.
 | Setting | Default | What it does |
 |---|---|---|
 | `prefix` | `"Plots"` | The name in brackets in front of answers to players, or a whole prefix with colours, such as "\<dark_gray>[\</dark_gray>\<gold>Plots\</gold>\<dark_gray>]\</dark_gray>". "": none. |
-| `repeat-after-ms` | `5000` | After how many thousandths of a second a player who is refused something reads the same text again at the earliest. Another text comes at once. 0: every time. Takes effect after a restart. |
+| `repeat-after-ms` | `5000` | After how many thousandths of a second a player reads the same line again at the earliest if nothing else came in between: refusals and answers to commands. Another line and answers of several lines come at once. 0: every time. Takes effect after a restart. |
 
 ### `[general]`
 
@@ -602,12 +861,6 @@ The colours of messages: black, dark_blue, dark_green, dark_aqua, dark_red, dark
 | `command` | `"gold"` | Commands a message offers to type or click. |
 | `heading` | `"gold"` | Titles of lists. |
 | `frame` | `"dark_gray"` | Lines, dashes and brackets of lists and help. "none" leaves out the lines beside a title. |
-
-### `[done]`
-
-| Setting | Default | What it does |
-|---|---|---|
-| `restrict-building` | `false` | Whether nobody can build any more on plots that are marked as done. |
 
 ### `[storage]`
 
@@ -690,6 +943,22 @@ Which other beings may appear.
 | `breeding` | `false` | By breeding. |
 | `custom` | `true` | Made by plugins. |
 
+### `[area-defaults.economy]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `use` | `false` | Whether plots cost something here. It also needs enabled-components.economy in config.toml. |
+
+### `[area-defaults.economy.prices]`
+
+Each one is a number, or a formula such as "100 \* {plots}", where {plots} is the number of plots the player has.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `claim` | `100` | What a plot costs. |
+| `merge` | `100` | What joining costs, for each plot that is joined. |
+| `sell` | `100` | What its owner gets for each plot given up. |
+
 ### `[area-defaults.strict]`
 
 Switches that close gaps PlotSquared has as well.
@@ -698,25 +967,6 @@ Switches that close gaps PlotSquared has as well.
 |---|---|---|
 | `pushing-vehicles` | `false` | Whether walking into a boat or minecart moves it only if one may use it (vehicle-use). |
 | `double-chests` | `false` | Whether placing a chest beside one of another plot, and breaking one half of a double chest, are asked at the other half, too. Matters only without a road between the plots. |
-
-### `[redstone]`
-
-| Setting | Default | What it does |
-|---|---|---|
-| `disable-unoccupied` | `false` | Whether redstone and pistons stand still on plots nobody is on at the moment. |
-| `disable-offline` | `false` | Whether they stand still while neither an owner nor anybody trusted or added is online. Not on plots of the server. |
-
-### `[enabled-components]`
-
-| Setting | Default | What it does |
-|---|---|---|
-| `disable-beacon-effect-overflow` | `true` | Whether a beacon acts only on players in its own plot. |
-
-### `[paper-components]`
-
-| Setting | Default | What it does |
-|---|---|---|
-| `entity-pathing` | `true` | Whether mobs look for no way out of their plot. That keeps most animals and monsters in, but not those that fly or drift, such as ghasts, bats and squids, nor endermen. |
 
 ## Settings of plot worlds
 
@@ -796,6 +1046,22 @@ Which other beings may appear.
 | `egg` | `false` | From spawn eggs, also out of dispensers. |
 | `breeding` | `false` | By breeding. |
 | `custom` | `true` | Made by plugins. |
+
+### `[economy]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `use` | `false` | Whether plots cost something here. It also needs enabled-components.economy in config.toml. |
+
+### `[economy.prices]`
+
+Each one is a number, or a formula such as "100 \* {plots}", where {plots} is the number of plots the player has.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `claim` | `100` | What a plot costs. |
+| `merge` | `100` | What joining costs, for each plot that is joined. |
+| `sell` | `100` | What its owner gets for each plot given up. |
 
 ### `[strict]`
 

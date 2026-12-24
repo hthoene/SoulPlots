@@ -17,7 +17,7 @@ soulkit::area! { Command: overview, set, add, remove, list, info }
 const OTHER: &str = "soulplots.set.flag.other";
 
 /// Reads a value as a player types it.
-fn read(caller: Asker<'_>, flag: Flag, text: &str) -> Result<Value, Message> {
+pub fn read(caller: Asker<'_>, flag: Flag, text: &str) -> Result<Value, Message> {
     let server = &caller.own().server;
     let states = server.states();
     let reading = Reading {

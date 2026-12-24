@@ -3,42 +3,48 @@
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use soulkit::command::Sender;
 use soulkit::command::spec::Familiar;
+use soulkit::command::{Caller as _, Sender};
 use soulkit_protect::State;
 use soulkit_protect_server::{Kept, Wake, handler as shared};
-use soulkit_server::Kit;
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, data_dir};
+use soulkit_server::{Kit, PlayerData, players};
 use soulplots_commands::{COMMANDS, Effect, Seen, Server};
+use soulplots_core::profile::Profile;
 use soulplots_core::settings;
 use soulplots_core::view::View;
 
 use crate::areas::Areas;
 use crate::around::{self, Around};
+use crate::bank::Till;
+use crate::borders::Borders;
 use crate::files::Files;
 use crate::generator::Grounds;
 use crate::needs::Handlers;
 use crate::rights::Rights;
 use crate::travel::Travel;
 use crate::works::{self, Works};
-use crate::{handler, nodes, trial};
+use crate::{handler, menu, nodes, trial};
 
 /// The plugin while it is loaded.
 #[derive(Debug)]
 pub struct SoulPlots {
-    pub(crate) kit: Kit<soulplots_commands::SoulPlots>,
+    pub(crate) kit: Arc<Kit<soulplots_commands::SoulPlots>>,
     /// What players may do.
     pub(crate) rights: Rights,
     /// The plots.
     pub(crate) areas: Areas,
     /// What happens on the ground.
     pub(crate) works: Works,
-    /// How long the same text waits until it is told again.
-    pub(crate) repeat_after: Duration,
     grounds: Arc<Grounds>,
     /// What the handlers remember.
     pub(crate) memory: handler::Memory,
+    /// The borders of the worlds.
+    pub(crate) borders: Borders,
+    /// What is kept of players.
+    players: PlayerData<Profile>,
+    till: Arc<Till>,
 }
 
 impl ConcurrentPlugin for SoulPlots {
@@ -55,6 +61,12 @@ impl ConcurrentPlugin for SoulPlots {
         let handlers = Handlers::new(wake, rights.clone());
         let state = Arc::clone(&rights.state);
         let temp = folder.join("temp");
+        let till = Arc::new(Till::open(&folder));
+        let players = PlayerData::new("soulplots", folder.join("players"), players::WAIT);
+        players.load(load)?;
+        let borders = Borders::default();
+        Borders::follow(load)?;
+        menu::follow(load)?;
         let (files, problems) = Files::open(folder, settings, problems, state);
         let settings = files.settings();
         let areas = Areas::new(files, handlers);
@@ -63,7 +75,7 @@ impl ConcurrentPlugin for SoulPlots {
             .handle(|plugin, _, event| {
                 plugin.areas.loaded(event.world());
                 plugin.works.look();
-                Ok(())
+                plugin.borders.read_soon(event.world())
             })?;
         load.on::<event::WorldUnload>()
             .priority(Priority::MONITOR)
@@ -71,6 +83,7 @@ impl ConcurrentPlugin for SoulPlots {
             .handle(|plugin, _, event| {
                 plugin.works.leave_world(event.world());
                 plugin.areas.unloaded(event.world());
+                plugin.borders.unloaded(event.world());
                 Ok(())
             })?;
 
@@ -83,9 +96,14 @@ impl ConcurrentPlugin for SoulPlots {
         let travel = Arc::new(OnceLock::new());
         let server = Around {
             areas: areas.clone(),
+            players: players.clone(),
+            till: Arc::clone(&till),
+            borders: borders.clone(),
             op_permissions: settings.op_permissions,
         };
-        let kit = commands(server, &travel).familiar(familiar);
+        let kit = Arc::new(commands(server, &travel).familiar(familiar));
+        let wait = settings.messages.repeat_after_ms;
+        kit.texts().repeat_after(Duration::from_millis(wait.into()));
         travel.get_or_init(|| Travel {
             kept: Arc::clone(&rights.kept),
             texts: Arc::clone(kit.texts()),
@@ -113,14 +131,19 @@ impl ConcurrentPlugin for SoulPlots {
             areas,
             works,
             grounds,
-            repeat_after: Duration::from_millis(settings.messages.repeat_after_ms.into()),
             memory: handler::Memory::new(),
+            borders,
+            players,
+            till,
         })
     }
 
     fn enable(&self, _: &Ctx<'_>) -> Result<()> {
         self.kit.enable()?;
+        self.kit.send(Sender::Console, self.till.left_open());
         self.rights.kept.enable()?;
+        self.players.enable()?;
+        self.borders.enable()?;
         self.areas.enable()?;
         self.grounds.load_worlds();
         self.works.look();
@@ -130,13 +153,15 @@ impl ConcurrentPlugin for SoulPlots {
     fn disable(&self, _: &Ctx<'_>) -> Result<()> {
         self.works.stop();
         self.areas.files().disable();
+        self.players.finish();
         Ok(())
     }
 }
 
 /// The commands, tied to the plots and the server.
 fn commands(server: Around, travel: &Arc<OnceLock<Travel>>) -> Kit<soulplots_commands::SoulPlots> {
-    let files = server.areas.files().clone();
+    let areas = server.areas.clone();
+    let files = areas.files().clone();
     let server: Arc<dyn Server> = Arc::new(server);
     let travel = Arc::clone(travel);
     Kit::with(
@@ -164,6 +189,22 @@ fn commands(server: Around, travel: &Arc<OnceLock<Travel>>) -> Kit<soulplots_com
             }
             Effect::Biome { world, at, answer } => {
                 around::tell_biome(&world, at, answer, ask.later())?;
+                Ok(Vec::new())
+            }
+            Effect::Beings { spot, answer } => {
+                let Some(travel) = travel.get() else {
+                    return Ok(answer(None));
+                };
+                let known = (areas.get(), Arc::clone(&travel.kept.catalog()));
+                around::tell_beings(known, spot, answer, ask.later())?;
+                Ok(Vec::new())
+            }
+            Effect::Menu { title, buttons } => {
+                if let Some(travel) = travel.get()
+                    && let Sender::Player(player) = ask.sender()
+                {
+                    menu::open(travel, player, &title, buttons)?;
+                }
                 Ok(Vec::new())
             }
         },

@@ -118,7 +118,7 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 
 | From | What | State | Package |
 |---|---|---|---|
-| **SoulKit** `soulkit`, `soulkit-server` | commands, settings, messages, the palette of colours, files, `Kit`, `Soon`, background work | there, version 0.2.0 | |
+| **SoulKit** `soulkit`, `soulkit-server` | commands, settings, messages, the palette of colours, files, `Kit`, `Soon`, background work | there, version 0.2.4 | |
 | | an argument before the subcommand, names of two words, several players in one argument, confirming, sections with free names, writing one setting back | there: `command::Before`, `command::players::SomePlayers`, `Call::confirm`, `config::Named`, `Current::change` | **K3** |
 | | data per player (8.4) | there: `PlayerData`, `soulkit::records` | **K4** |
 | | `soulkit-protect`, `soulkit-protect-server` | there, moved from SoulGuard with version 0.1.17 | **P1** |
@@ -454,7 +454,12 @@ A backup is a file of the engine's history: the old content of every block that 
 
 ### 7.6 Money
 
-Checked first, then taken, then the plot changes: all within one call, without a pause. If the plot cannot change, the money goes back.
+Checked first, then written down, then taken, then the plot changes. If the plot cannot change, the money goes back.
+
+- **One place claims:** `claim/allowed.rs` in `soulplots-commands`. `obtain` checks limit, grants and money, takes the grants, has `pay.rs` take the money, and changes the plots; whatever fails gives back the rest. `insert` puts a new plot into the state. `claim`, `auto`, `buy` and `setowner` go through it, so whoever adds a way to get plots adds it there.
+- **Only what costs something leaves the tick:** a payment waits for the disk, so the command goes on in the background and checks again there. What is free answers at once.
+- **`payments.log`** has a line when a payment begins and one when the plots it was for are on the disk. The file begins anew at each start and, once it is larger than 1 MiB, as soon as nothing is open. What is open at the start moves to `payments-open.log`, which nobody empties, and the console names it.
+- **Prices** are finished values in the rules of an area: a number, or an expression SoulEdit's core has read. An area without economy has none, and no command asks for the economy then.
 
 **What cannot be promised yet:** if the server crashes, the economy plugin and SoulPlots may have saved different moments of the last second. Soulshale's contract has no number for a transaction, so neither side can find out afterwards. The gap is in section 11; the specification says so in 19.2.
 
@@ -475,7 +480,9 @@ plugins/soulplots/
   works/<number>/                files of running copies and swaps
   backups/<area>/<X>_<Z>/        backups of plots
   schematics/                    as in the original, GEN_ROAD_SCHEMATIC included
-  players/<uuid>.json            switches, grants (8.4)
+  players/<uuid>.json            switches, grants, comments read (8.4)
+  payments.log                   payments since the start (7.6)
+  payments-open.log              those that were under way when the server crashed
   effects/<uuid>.toml            only while a plot has changed game mode or flight
 ```
 
@@ -543,7 +550,7 @@ SoulKit's design left open whether this becomes a part of the library. **Yes, wi
 - a module `players` in `soulkit-server`: loaded in the background when somebody joins, saved with `Soon`, written before it is dropped;
 - **players who are offline:** `change(uuid, …)` reads, changes and writes in the background, one after the other per player. `/plot grant add` needs it.
 
-SoulPlots keeps in it: the switches of `/plot toggle`, grants, which notices were seen. Limits and rights are not stored.
+SoulPlots keeps in it: the switches of `/plot toggle`, grants, and up to when the comments of which plot were read. Only what differs from the default is written. Limits and rights are not stored.
 
 **Not in it:** the earlier game mode. It must be on disk *before* the mode changes, and it exists only while it is needed. That stays with `effects` of the shared protection.
 

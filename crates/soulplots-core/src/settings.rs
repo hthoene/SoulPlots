@@ -2,6 +2,7 @@
 //! file, its comments, its checks and the defaults come from that.
 
 mod acting;
+mod social;
 mod time;
 mod ways;
 mod worlds;
@@ -16,6 +17,7 @@ use soulkit::palette::{Color, Palette, Style};
 use soulkit::settings;
 
 pub use acting::{EnabledComponents, PaperComponents, Redstone};
+pub use social::{AreaEconomy, AreaPrices, Claim, Comments, Done, Ratings};
 pub use time::{TimeFormat, Zone};
 pub use ways::{Limit, Teleport};
 pub use worlds::{
@@ -33,7 +35,14 @@ settings! {
         /// nothing about them. false: they need them like everybody else. Takes effect after a restart.
         op_permissions: bool = false => Switch,
         commands: Commands,
+        enabled_components: EnabledComponents,
+        paper_components: PaperComponents,
+        redstone: Redstone,
         limit: Limit,
+        claim: Claim,
+        done: Done,
+        ratings: Ratings,
+        comments: Comments,
         teleport: Teleport,
         confirmation: Confirmation,
         timeformat: TimeFormat,
@@ -41,12 +50,8 @@ settings! {
         general: General,
         queue: Queue,
         colors: Colors,
-        done: Done,
         storage: Storage,
         area_defaults: AreaSettings,
-        redstone: Redstone,
-        enabled_components: EnabledComponents,
-        paper_components: PaperComponents,
     }
 }
 
@@ -64,16 +69,10 @@ settings! {
         /// The name in brackets in front of answers to players, or a whole prefix with colours, such as
         /// "<dark_gray>[</dark_gray><gold>Plots</gold><dark_gray>]</dark_gray>". "": none.
         prefix: String = "Plots".to_owned() => Text,
-        /// After how many thousandths of a second a player who is refused something reads the same text
-        /// again at the earliest. Another text comes at once. 0: every time. Takes effect after a restart.
+        /// After how many thousandths of a second a player reads the same line again at the earliest if
+        /// nothing else came in between: refusals and answers to commands. Another line and answers of
+        /// several lines come at once. 0: every time. Takes effect after a restart.
         repeat_after_ms: u32 = 5000 => Whole(0, 600_000),
-    }
-}
-
-settings! {
-    pub struct Done {
-        /// Whether nobody can build any more on plots that are marked as done.
-        restrict_building: bool = false => Switch,
     }
 }
 

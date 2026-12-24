@@ -6,10 +6,10 @@ use soulplots_core::flag::{Concerns, Flag, Kind};
 use soulplots_core::settings::{AreaSettings, Settings};
 
 use crate::testing::english;
-use crate::{COMMANDS, Command, admin, claim, find, flag, ground, member, merge};
+use crate::{COMMANDS, Command, admin, claim, find, flag, ground, member, merge, setting, social};
 
 /// The areas of [`COMMANDS`] in the order of the page.
-const AREAS: [(&str, &str, &[&Command]); 7] = [
+const AREAS: [(&str, &str, &[&Command]); 9] = [
     (
         "Getting and giving up plots",
         "How many plots a player can have, a permission such as `soulplots.plot.5` says.",
@@ -35,6 +35,12 @@ const AREAS: [(&str, &str, &[&Command]); 7] = [
         "Flags of a plot",
         "What flags there are, is [below](#flags).",
         flag::COMMANDS,
+    ),
+    ("Settings of a plot and of a player", "", setting::COMMANDS),
+    (
+        "Ratings and comments",
+        "Whether plots are rated with points or with likes, the section `ratings` of the settings says.",
+        social::COMMANDS,
     ),
     ("Administration", "", admin::COMMANDS),
 ];
@@ -64,6 +70,22 @@ const EXTRA: &[(&str, &str)] = &[
     (
         "soulplots.plot.<number>",
         "How many plots one can have, each part of a merged one counted; `*` for no limit",
+    ),
+    (
+        "soulplots.auto.mega",
+        "Claiming several plots at once by `auto 2,2`, as many as `soulplots.merge.<number>` allows",
+    ),
+    (
+        "soulplots.grant.check",
+        "Seeing how many plots beyond the limit somebody has left",
+    ),
+    (
+        "soulplots.grant.add",
+        "Letting somebody have one plot beyond the limit",
+    ),
+    (
+        "soulplots.admin.economy.bypass",
+        "Paying nothing for claiming and joining plots",
     ),
     (
         "soulplots.merge.<number>",
@@ -131,6 +153,69 @@ const EXTRA: &[(&str, &str)] = &[
     (
         "soulplots.set.flag.other",
         "Changing flags on other people's plots",
+    ),
+    ("soulplots.alias.remove", "Taking the name of a plot away"),
+    ("soulplots.admin.alias.set", "Naming other people's plots"),
+    (
+        "soulplots.admin.alias.remove",
+        "Taking the name of other people's plots away",
+    ),
+    (
+        "soulplots.admin.command.sethome",
+        "Saying where one arrives at other people's plots",
+    ),
+    (
+        "soulplots.admin.command.done",
+        "Marking other people's plots as done",
+    ),
+    (
+        "soulplots.admin.command.continue",
+        "Taking back that other people's plots are done",
+    ),
+    (
+        "soulplots.toggle.chat",
+        "Turning the chat of plots on and off",
+    ),
+    (
+        "soulplots.toggle.time",
+        "Turning the time and weather of plots on and off",
+    ),
+    (
+        "soulplots.toggle.titles",
+        "Turning the titles of plots on and off",
+    ),
+    (
+        "soulplots.worldedit.bypass",
+        "Turning the limits for SoulEdit on and off",
+    ),
+    (
+        "soulplots.admin.command.chat",
+        "Reading what is written in the chat of plots",
+    ),
+    (
+        "soulplots.admin.command.autoclear",
+        "Turning off being asked before something is destroyed",
+    ),
+    (
+        "soulplots.admin.command.rate",
+        "Deleting the ratings of a plot by `purge`",
+    ),
+    (
+        "soulplots.inbox.read.<box>",
+        "Reading this box: `owner` of one's own plots, `public`, `report`",
+    ),
+    ("soulplots.inbox.write.<box>", "Writing into this box"),
+    (
+        "soulplots.inbox.modify.<box>",
+        "Deleting from this box, `owner` and `public` on one's own plots",
+    ),
+    (
+        "soulplots.admin.inbox.other",
+        "Reading and tidying up the boxes of other people's plots",
+    ),
+    (
+        "soulplots.admin.caps.other",
+        "Seeing the limits for beings on other people's plots",
     ),
     (
         "soulplots.teleport.delay.bypass",

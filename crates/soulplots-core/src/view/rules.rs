@@ -1,9 +1,12 @@
 //! What holds in a whole area, ready for decisions. Made from the settings when they are read.
 
+use std::sync::Arc;
+
 use soulkit_protect::Origin;
 
 use super::Arrival;
 use crate::flag::Defaults;
+use crate::money::Prices;
 
 /// The rules of an area. The defaults are the original's.
 #[derive(Clone, Debug)]
@@ -28,6 +31,8 @@ pub struct Rules {
     pub home: Arrival,
     /// `home.nonmembers`: the same for strangers.
     pub guest_home: Arrival,
+    /// `economy`: what plots cost; `None` if nothing.
+    pub prices: Option<Arc<Prices>>,
 }
 
 /// Switches that close gaps of the original.
@@ -56,6 +61,7 @@ impl Default for Rules {
             strict: Strict::default(),
             home: Arrival::Side,
             guest_home: Arrival::Side,
+            prices: None,
         }
     }
 }
