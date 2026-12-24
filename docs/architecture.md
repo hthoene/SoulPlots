@@ -1021,11 +1021,25 @@ The plugin's release build on Soulshale beta.38, 2026-12-24, on the shared machi
 | **T12** 50 players type `/plot auto` at once, in chunks that do not exist | same tick; on disk within 1 s | answered after 61, 108 and 139 ms, a command that does nothing after 43, 63 and 179 ms; on disk after 81 ms at most | 99 to 107 |
 | **T13** 100,000 plots on a server | 25 MB | 27.4 MB more than without an area, what the allocator adds included; the plots themselves 24.9 MB (13.2) | 57 |
 | **T14** Import of 100,000 plots | 30 s | `/plot import` 4.5 s, with `-n` 1.8 to 2.8 s; the start that takes them over 8.7 s in all, a later one 4.3 s | 110 to 116 |
-| The largest single plot, 1000 × 1000 | stated only | its ground written down in 13.2 s, laid again in 31.5 s; whole ticks of 15 and 16 ms in the median, 63 and 423 ms at P99 of 100; the server grew by 9 MiB at most; 1.0 MiB on the disk, on flat ground | 74 to 81 |
+| The largest single plot, 1000 × 1000 | stated only | its ground written down in 11 to 24 s, laid again in 19 to 55 s; whole ticks of 13 to 20 ms in the median; the server thread runs 11 ms at most per tick, 17 ms in one of 8,092; single ticks of up to 1.3 s belong to the machine, see below; the server grew by 9 MiB at most; 1.0 MiB on the disk, on flat ground | 42 to 114 |
 
 - **T14, memory:** the server grew from 218 to at most 361 MiB during the import. Ticks stayed below 0.5 ms in the median.
 - **T1, memory:** about half of it are the tables of all blocks that works need, the rest commands, texts and settings. They are read at the start, area or not.
 - **T9:** T7 and T9 take equally long, so it is waiting for ticks, not work.
+
+**Long ticks while a large single plot is laid again are the machine's.** The first measurement had 423 ms at P99 of 100 ticks, load 74 to 81. A probe then wrote down every tick, and every 4 ms what each thread of the server did. Servers side by side, load 61 to 91:
+
+| | Ticks | Median | Longest | Most the server thread ran in one |
+|---|---|---|---|---|
+| Nothing happens, three servers | 2,430 | 4.0 to 6.1 ms | 130, 130 and 342 ms | 1.6 ms |
+| SoulEdit alone reads the same 1000 × 1000 columns, `//replace bedrock bedrock` | 90 | 16.9 ms | 115 ms | 9.0 ms |
+| Laid again, nothing had changed, two runs | 1,367 | 16.4 ms | 118 and 190 ms | 10.7 ms |
+| Laid again after 2.5 million blocks had changed, five runs | 4,372 | 15.1 to 17.8 ms | 173 to 1,228 ms | 17.2 ms, in the other four runs 11.0 ms |
+
+- **The time goes into waiting for a core.** In the longest one the server thread ran 3 ms and waited 1,200 ms for a core; in another the world's thread waited 671 of 682 ms. In the three runs in which the threads were matched to the ticks, that explains all of the six longest ticks of each. Never did all threads that tick stand still for more than 39 ms of one, so none waits for a lock that a worker holds.
+- **SoulPlots and SoulEdit's engine** work on the server thread. With everything else it does, it ran 11 ms at most per tick, the first and the last slice included; `max-iteration-time` is 10. One tick of 17.2 ms was not looked into. So there was nothing to change in either, and nothing to report to Soulshale.
+- **`server.py costs single`** therefore also says how long ticks are just before, with nothing to do, and how long the threads that tick ran and waited. With a load of 92 to 114: P99 of 57 ms before and 68 ms while the ground was written down, 33 ms before and 21 ms while it was laid again.
+- **Not tried:** a quiet machine. All chunks were loaded.
 
 **T15, missed because of Soulshale:** 100 players who place, break and walk, each beside eight hoppers, a clock with a piston and water; servers side by side with the same town, 16 rounds of 10 s in turn, load 88. Medians per tick:
 
