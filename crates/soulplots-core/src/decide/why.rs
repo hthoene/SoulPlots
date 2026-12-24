@@ -33,6 +33,8 @@ pub enum Why {
     Done(PlotNo),
     /// A flag forbids it to everybody.
     Flag(Flag),
+    /// The plot holds as many beings as this flag permits.
+    Full(Flag),
     /// A rule of the area forbids it to everybody.
     Area,
     /// It is higher or lower than one may build.
@@ -77,9 +79,12 @@ impl Why {
             }
             // What a flag forbids to owners, only the permission for PvP gets past.
             Self::Flag(_) if matches!(deed, Some(Deed::Pvp)) => Whose::Other,
-            Self::Flag(_) | Self::Closed | Self::Working(_) | Self::Crosses | Self::Area => {
-                return None;
-            }
+            Self::Flag(_)
+            | Self::Full(_)
+            | Self::Closed
+            | Self::Working(_)
+            | Self::Crosses
+            | Self::Area => return None,
         };
         match deed {
             Some(deed) => Some(Pass::Deed(deed, whose)),
@@ -109,6 +114,15 @@ impl Pass {
             .into_iter()
             .flat_map(|deed| PLACES.map(|whose| Self::Deed(deed, whose)));
         at_places.chain(single)
+    }
+
+    /// A permission for players instead of admins that is enough for the same.
+    pub const fn for_players(self) -> Option<&'static str> {
+        match self {
+            Self::Deed(Deed::Projectile, Whose::Other) => Some("soulplots.projectile.other"),
+            Self::Deed(Deed::Projectile, Whose::Unowned) => Some("soulplots.projectile.unowned"),
+            _ => None,
+        }
     }
 
     /// The permission.

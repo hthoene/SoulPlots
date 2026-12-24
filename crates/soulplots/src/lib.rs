@@ -6,6 +6,7 @@ mod areas;
 mod around;
 mod files;
 mod generator;
+mod handler;
 mod needs;
 mod nodes;
 mod plugin;

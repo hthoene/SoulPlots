@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use soulkit::command::spec::Familiar;
 use soulkit_protect::State;
-use soulkit_protect_server::{Kept, Wake, handler};
+use soulkit_protect_server::{Kept, Wake, handler as shared};
 use soulkit_server::Kit;
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, data_dir};
@@ -20,7 +20,7 @@ use crate::generator::Grounds;
 use crate::needs::Handlers;
 use crate::rights::Rights;
 use crate::travel::Travel;
-use crate::{nodes, trial};
+use crate::{handler, nodes, trial};
 
 /// The plugin while it is loaded.
 #[derive(Debug)]
@@ -33,6 +33,8 @@ pub struct SoulPlots {
     /// How long the same text waits until it is told again.
     pub(crate) repeat_after: Duration,
     grounds: Arc<Grounds>,
+    /// What the handlers remember.
+    pub(crate) memory: handler::Memory,
 }
 
 impl ConcurrentPlugin for SoulPlots {
@@ -40,6 +42,7 @@ impl ConcurrentPlugin for SoulPlots {
         let folder = data_dir()?;
         let (settings, problems) = settings::load(&folder);
         let mut wake = Wake::default();
+        shared::register(load, &mut wake)?;
         handler::register(load, &mut wake)?;
         let rights = Rights {
             state: Arc::new(State::new(View::default())),
@@ -94,6 +97,7 @@ impl ConcurrentPlugin for SoulPlots {
             areas,
             grounds,
             repeat_after: Duration::from_millis(settings.messages.repeat_after_ms.into()),
+            memory: handler::Memory::new(),
         })
     }
 

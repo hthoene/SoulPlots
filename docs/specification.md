@@ -300,7 +300,7 @@ The catalogue of actions (what is a door, a container, a vehicle, an animal; who
 | the same with a tamed one | `tamed-interact` |
 | use a monster (name, lead) | `hostile-interact` |
 | trade with a villager | `villager-interact` |
-| right click on a player | `player-interact` |
+| right click on a player | `player-interact`; refused without a message, because the click does nothing by itself |
 | place, break paintings, frames, leash knots | `hanging-place`, `hanging-break`; turning what is in a frame: `misc-interact` **[O4]** |
 | place, use, break armour stands and similar, cushions among them **[A]** | `misc-place`, `misc-interact`, `misc-break` |
 | light the TNT inside a sulfur cube, give the cube a block or take it | `hostile-interact` **[A]** |
@@ -409,6 +409,15 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 | `snow-form`, `snow-melt` | no, yes **[O11]** | snow forms, melts |
 
 **Caps:** `entity-cap` (all beings and things), `mob-cap` (animals, villagers, tamed, monsters), `animal-cap` (animals, villagers, tamed), `hostile-cap`, `misc-cap` (projectiles, hanging and other things), `vehicle-cap`: whole numbers, unlimited by default [F]. A new being above the cap does not appear; existing ones stay. `/plot caps` shows used and allowed numbers. The whole merged plot counts as one, its former road included [IS 4338], and so do things on the inner side of the wall [IS 870]. A being that comes in from outside, by water, on a lead or in a vehicle, counts from then on, so that a cap reached that way lets nothing new appear [IS 2063]. Counting is described in section 24, because the original's way is a known cost.
+
+- What a player puts up or shoots above a cap is refused before the item is used up, with a message that names the flag **[A]**.
+- Dropped items, experience, falling blocks and lit TNT count nowhere: one that does not appear would be lost **[A]**. Neither is a being kept away that turns into another one or comes through a portal; it counts afterwards **[A]**.
+
+**Details:**
+
+- `redstone` false also stops pistons that need no wire, beside a block of redstone for example **[A]**.
+- `invincible` keeps nobody from dying in the void or by `/kill`, or they would fall for ever **[A]**.
+- `tile-drop`, `instabreak`, `beacon-effects` and `disable-physics` hold where the block is; a beacon acts only if both its own plot and that of the player have it on **[A]**.
 
 ### 7.4 Entering and being there
 
@@ -1110,7 +1119,7 @@ Speed ranks before memory, a correct answer before both. The numbers are goals t
 | Movement | every step of every player | compare block and cell; go on only if the cell changes |
 | Generating | up to thousands of chunks per second, many threads | layers as ready-made chunk sections; only roads and patterns differ; everything prepared per area once |
 | Clearing, merging, moving | rare, but up to 100 million blocks | whole sections; skip those that are already right; budget per tick |
-| Caps | every new being | counts per plot kept up to date instead of counting beings in all chunks each time |
+| Caps | every new being | the count of a plot is remembered and added to instead of counting its beings each time |
 
 ### 24.2 Targets
 
@@ -1154,7 +1163,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | `build.other` and `destroy.other` work without `interact.other` | the original's documentation names it as a trap; nobody can rely on the opposite |
 | Settings files are TOML instead of YAML, with the same names (*Proposal*, decision 9) | as in SoulEdit and SoulGuard; single values can be written back without losing an admin's comments, and mistakes are found with their line |
 | Budget per tick 10 ms instead of 30 | speed: a tick has 50 ms for everything |
-| Counting for caps is kept up to date | speed |
+| For the caps a plot is counted when something new wants to appear, not each time: a count that leaves room holds for 30 seconds, during which new beings are added to it; one that leaves none for a second. What a player puts up is refused only after a fresh count | speed. Beings that walk in can take a plot over its cap for 30 seconds |
 | Mixtures of blocks are placed by position, not at random | speed (no state between threads), and the same chunk always looks the same |
 | Downloads go to the server's folder until the admin enters an address | licence and privacy: the web service belongs to the original's makers |
 | Forbidden blocks for components are shipped as tags | the same effect, also for new versions of Minecraft |

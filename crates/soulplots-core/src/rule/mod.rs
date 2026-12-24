@@ -13,4 +13,4 @@ mod kinds;
 mod list;
 
 pub use kinds::{Deed, Guests, Only, Rule, Way};
-pub use list::of;
+pub use list::{THROW, of};

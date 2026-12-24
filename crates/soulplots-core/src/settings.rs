@@ -1,6 +1,7 @@
 //! The settings of `config.toml`, and in `worlds` those of areas. A new one is an entry here; the
 //! file, its comments, its checks and the defaults come from that.
 
+mod acting;
 mod time;
 mod ways;
 mod worlds;
@@ -14,6 +15,7 @@ use soulkit::message::{Message, Tone};
 use soulkit::palette::{Color, Palette, Style};
 use soulkit::settings;
 
+pub use acting::{EnabledComponents, PaperComponents, Redstone};
 pub use time::{TimeFormat, Zone};
 pub use ways::{Limit, Teleport};
 pub use worlds::{
@@ -39,6 +41,9 @@ settings! {
         done: Done,
         storage: Storage,
         area_defaults: AreaSettings,
+        redstone: Redstone,
+        enabled_components: EnabledComponents,
+        paper_components: PaperComponents,
     }
 }
 

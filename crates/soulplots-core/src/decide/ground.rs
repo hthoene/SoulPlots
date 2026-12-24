@@ -3,7 +3,7 @@
 use std::fmt;
 
 use soulkit::pos::{BlockBox, BlockPos};
-use soulkit_protect::{Action, Case, Ground, Spot, Subject};
+use soulkit_protect::{Action, Case, Ground, Spot, Subject, What};
 
 use super::Why;
 use super::judge::{Found, height, judge};
@@ -63,6 +63,18 @@ impl<'a> Protection<'a> {
 }
 
 impl Protection<'_> {
+    /// Whether a player may shoot or throw something from this block.
+    pub fn throws(&self, player: u128, is_wind_charge: bool, at: BlockPos) -> Result<(), Why> {
+        let rule = if is_wind_charge {
+            rule::of(Action::BurstWind)
+        } else {
+            &rule::THROW
+        };
+        let mut case = Case::new(Action::BurstWind, What::Nothing);
+        case.subject = Subject::Player(player);
+        judge(rule, &case, &self.find(at), None, self.online)
+    }
+
     /// Whether a box of at least three blocks each way lies inside one plot that has an owner and
     /// on which no work runs. A smaller one does not tell what stands beside the place: the
     /// machine can be next door.

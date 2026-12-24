@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod blank;
+pub mod caps;
 pub mod decide;
 pub mod flag;
 pub mod grid;

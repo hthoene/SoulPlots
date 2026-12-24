@@ -100,7 +100,7 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 | `soulplots` | Holds |
 |---|---|
 | `protects` | the shared protection's trait for SoulPlots, bypass permissions |
-| `handler` | events only SoulPlots needs, one file per topic: caps, redstone, updates of blocks, beacons, dropped blocks, clean roads |
+| `handler` | events only SoulPlots needs, one file per topic: `caps`, `machines` (redstone, updates of blocks, beacons), `drops`, `players`, `throwing`, `mobs` (paths, portals); `lately` remembers what was counted; clean roads |
 | `needs` | which flag, area or setting wakes which handler |
 | `generator` | the blank ground as Soulshale's generator |
 | `works` | queue of works, locks, progress, going on after a start |
@@ -630,6 +630,9 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | Blocks of a growing tree, of bone meal | PL9 | a tree that could cross the border does not grow |
 | Riders of living mounts | PL10 | they are asked once inside and brought back |
 | Copper golems and jukeboxes moving items (26.4) | PL9 | mobs plan no way out of their plot; a jukebox reaches only the chest straight above |
+| Snowballs, eggs and charges from a dispenser fire no event when they start | PL9 | asked where they hit |
+| Updates of blocks in one batch, for typed handlers | PL9 | one event per block while a plot has `disable-physics` |
+| *In the next release:* what a sticky piston pulls; where grass, vines, sculk and fire spread from; updates of torches, plants and other shapes | PL9 | on beta.38 a pulled block can cross the border, whatever spreads can cross a road narrower than its reach, and torches fall off in spite of `disable-physics` |
 | `may` tells containers, doors, animals apart | PL17 | answered as the stricter case |
 | Light per section, beings in bulk, time left in the tick | PL8, PL12 | slower or less exact |
 
@@ -780,7 +783,6 @@ PL1 is short; the types of PL3 land right after it. With fewer developers the or
 |---|---|---|
 | Large copies on disk can be read section by section by several jobs | copying and swapping within 64 MB | E2 |
 | The engine's crate can be separated without changing SoulEdit's speed | 2.2 | E2, with SoulEdit's benchmarks before and after |
-| Counting again after 30 seconds is exact enough | caps | PL9 |
 | The own event of 5.2 is answered in the same call | both plugins together | G10 |
 | The original leaves no unfinished journal beside `storage.db` after a normal stop | import | PL14 |
 
@@ -825,7 +827,7 @@ A throwaway plugin on Soulshale beta.38, 2026-12-24, on the shared machine with 
 | Slime, magma cube: they never plan a path; twelve each, ten minutes | 59 / 54. With `SLIME_PATHFIND` (turned back four blocks before the border) 0 / 64 |
 
 - **Consequence:** refusing paths, with `SLIME_PATHFIND` for slimes, is what `entity-pathing` does by default. It keeps ordinary animals and monsters in, not those that fly or drift freely, and is no wall.
-- **A wall is possible:** cancelling `ENTITY_MOVE` at the border kept every mob in (one enderman teleported). But it comes for each moving mob in each tick, about 120 per tick for 180 mobs, and mobs that want out stay standing at the border. *Proposal:* a setting, off by default, for servers with ghasts or fish on plots, in PL9.
+- **A wall is possible:** cancelling `ENTITY_MOVE` at the border kept every mob in (one enderman teleported). But it comes for each moving mob in each tick, about 120 per tick for 180 mobs, and mobs that want out stay standing at the border. *Proposal:* a setting, off by default, for servers with ghasts or fish on plots; not in PL9.
 - **Not tried:** the wither, the ender dragon, mounts with a rider, mobs in flowing water, merged plots that are not a rectangle (a path between two places of the same plot may lead over the road).
 
 ### 13.2 What plots cost (PL3)
@@ -871,11 +873,22 @@ The plugin's release build on Soulshale beta.38, 2026-12-24, on the shared machi
 | A piston moves a block | 1,600 | 0.15 µs |
 | Water flows | 1,200 | 0.27 µs |
 | A being is about to spawn | 1,000 | 0.16 µs |
-| A hopper hands on an item | 3,700, of which 1,450 to read two block states | 0.40 µs |
+| A hopper hands on an item inside one plot | 1,800; before the shortcut 3,700 | 0.40 µs, before the shortcut |
 | A player breaks or places a block, without the message of a refusal | 2,000 | 0.14 µs to break, 1.8 µs to place |
 | Send the message of a refusal, at most once in 5 s for the same text | 64,000 | about 10 µs |
 
-T4 (0.3 µs on average) holds in the median for pistons, water, spawning and breaking. **Hoppers miss it**: 3,700 instructions do not fit into 0.3 µs; they stay below 1 µs in the median. Placing took far longer than breaking, though both run the same code; why is open, and so is the average on a quiet machine: with this load the averages were 0.2 to 0.7 µs for pistons, water, spawning, breaking and hoppers, 2.5 µs for placing.
+The handlers of PL9, counted the same way:
+
+| Event | Instructions |
+|---|---|
+| A block is updated, while a plot has `disable-physics` | 400 |
+| A wire changes its power, while a plot has `redstone` | 450 |
+| A mob plans its way | 1,700 |
+| A being appears, while a plot has a cap; the shared protection and counting included | 2,100 on average over 60 |
+
+T4 (0.3 µs on average) holds in the median for pistons, water, spawning and breaking. Hoppers now need about as many instructions as a piston: inside one plot nothing has to be asked, so no block state is read.
+
+**Placing took far longer than breaking** because of how it was measured: the players placed one block every 50 ms and broke 24 at once. A single event finds cold caches, and everything in it was slower alike, our question and the rest, at the same number of instructions. The averages on a quiet machine are still open: with this load they were 0.2 to 0.7 µs for pistons, water, spawning, breaking and hoppers.
 
 ---
 

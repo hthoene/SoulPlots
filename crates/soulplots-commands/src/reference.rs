@@ -176,6 +176,14 @@ const EXTRA: &[(&str, &str)] = &[
         "soulplots.admin.projectile.other",
         "Shooting, throwing and fishing on other people's plots",
     ),
+    (
+        "soulplots.projectile.unowned",
+        "Shooting and throwing on plots without an owner",
+    ),
+    (
+        "soulplots.projectile.other",
+        "Shooting and throwing on other people's plots",
+    ),
     ("soulplots.admin.pve.road", "Hurting beings on roads"),
     (
         "soulplots.admin.pve.unowned",

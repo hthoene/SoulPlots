@@ -1,23 +1,44 @@
 //! Which handlers the areas need.
 
 use soulkit_protect::{Action, Follow};
-use soulkit_protect_server::handler::Topic;
-use soulkit_protect_server::{Contract, Wake};
+use soulkit_protect_server::{Contract, Wake, handler};
 use soulplots_core::view::View;
 
+use crate::handler::Topic;
 use crate::rights::{self, Rights};
+
+/// What a handler is for: those shared with other plugins and our own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Need {
+    /// Asks before something is done.
+    Shared(handler::Topic),
+    /// Only SoulPlots has it.
+    Own(Topic),
+}
+
+impl From<handler::Topic> for Need {
+    fn from(topic: handler::Topic) -> Self {
+        Self::Shared(topic)
+    }
+}
+
+impl From<Topic> for Need {
+    fn from(topic: Topic) -> Self {
+        Self::Own(topic)
+    }
+}
 
 /// The handlers, which follow the state: each is awake as long as an area has a say in what it
 /// asks for.
 #[derive(Debug)]
 pub struct Handlers {
-    wake: Wake<Topic>,
+    wake: Wake<Need>,
     /// Answers other plugins as long as there are plots.
     contract: Contract<Rights>,
 }
 
 impl Handlers {
-    pub const fn new(wake: Wake<Topic>, rights: Rights) -> Self {
+    pub const fn new(wake: Wake<Need>, rights: Rights) -> Self {
         Self {
             wake,
             contract: rights::contract(rights),
@@ -27,7 +48,7 @@ impl Handlers {
 
 impl Follow<View> for Handlers {
     fn before(&self, next: &View) {
-        self.wake.wake(|topic| wants(next, topic));
+        self.wake.wake(|need| wants(next, need));
         if next.asks(Action::Break) {
             self.contract.wake();
         }
@@ -37,13 +58,16 @@ impl Follow<View> for Handlers {
         if !now.asks(Action::Break) {
             self.contract.rest();
         }
-        self.wake.rest(|topic| wants(now, topic));
+        self.wake.rest(|need| wants(now, need));
     }
 }
 
 /// Whether handlers for this have something to do.
-fn wants(view: &View, topic: Topic) -> bool {
-    topic.actions().iter().any(|&action| view.asks(action))
+fn wants(view: &View, need: Need) -> bool {
+    match need {
+        Need::Shared(topic) => topic.actions().iter().any(|&action| view.asks(action)),
+        Need::Own(topic) => topic.is_needed(view),
+    }
 }
 
 #[cfg(test)]
@@ -51,8 +75,10 @@ mod tests {
     use std::sync::Arc;
 
     use soulkit_protect_server::Handlers as Taken;
-    use soulkit_protect_server::handler;
-    use soulplots_core::grid::Grid;
+    use soulkit_protect_server::handler::Topic as Shared;
+    use soulplots_core::flag::{self, Flags, Value};
+    use soulplots_core::grid::{Grid, PlotId};
+    use soulplots_core::plot::Plot;
     use soulplots_core::set::Plots;
     use soulplots_core::view::{Area, WorldKey};
 
@@ -62,7 +88,8 @@ mod tests {
     #[test]
     fn handlers_wake_with_the_first_area_in_a_loaded_world() {
         let mut list = Vec::new();
-        handler::add_all::<SoulPlots, Topic>(&mut Taken::listing(&mut list)).unwrap();
+        handler::add_all::<SoulPlots, Need>(&mut Taken::listing(&mut list)).unwrap();
+        crate::handler::add_all(&mut Taken::listing(&mut list)).unwrap();
         let resting = |view: &View| {
             let resting = list.iter().filter(|one| !wants(view, one.topic));
             resting.map(|one| one.topic).collect::<Vec<_>>()
@@ -77,10 +104,36 @@ mod tests {
             generation: 0,
         };
         view.load(key, "plots");
-        // Only what the setting `strict.pushing-vehicles` asks for.
-        assert_eq!(resting(&view), [Topic::Push]);
+        // What a setting asks for, and flags nobody has set.
+        let flags = [
+            Topic::Redstone,
+            Topic::Physics,
+            Topic::Drops,
+            Topic::InstaBreak,
+            Topic::Invincible,
+            Topic::KeepInventory,
+            Topic::Caps,
+            Topic::Caps,
+        ];
+        let flags = flags.map(Need::Own).to_vec();
+        let push = vec![Need::Shared(Shared::Push)];
+        assert_eq!(resting(&view), [push, flags].concat());
+        view.acting.needs_member = true;
         let area = view.area_mut(area).unwrap();
         Arc::make_mut(&mut area.rules).strict.pushing_vehicles = true;
+        let mut plot = Plot::new(PlotId::new(0, 0), 1, 0);
+        plot.flags = Flags::default();
+        for flag in [
+            flag::DISABLE_PHYSICS,
+            flag::TILE_DROP,
+            flag::INSTABREAK,
+            flag::INVINCIBLE,
+            flag::KEEP_INVENTORY,
+        ] {
+            assert!(plot.flags.set(flag, Value::Switch(true)));
+        }
+        assert!(plot.flags.set(flag::MISC_CAP, Value::Whole(1)));
+        area.plots.insert(plot).unwrap();
         assert_eq!(resting(&view), []);
         view.unload(key.index);
         assert_eq!(resting(&view).len(), list.len());

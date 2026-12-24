@@ -5,7 +5,7 @@ use std::sync::Arc;
 use soulkit::pos::BlockPos;
 use soulkit_protect::Action;
 
-use super::{Locks, Needs, Rules};
+use super::{Acting, Locks, Needs, Rules};
 use crate::plot::Plot;
 use crate::rule;
 use crate::set::{Place, Plots};
@@ -30,6 +30,8 @@ pub struct View {
     areas: Vec<Option<Arc<Area>>>,
     /// The loaded worlds with areas, by index.
     worlds: Vec<Option<World>>,
+    /// What holds for machines and mobs in all of them.
+    pub acting: Acting,
 }
 
 #[derive(Clone, Debug)]

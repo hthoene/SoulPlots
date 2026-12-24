@@ -25,6 +25,8 @@ const fn while_on(flag: Flag) -> Rule {
 }
 /// What moves items or blocks, for whoever has the right to build and for things in their plot.
 const MACHINE: Rule = Rule::new(Way::Rights(Guests::Nobody)).deed(Deed::Interact);
+/// Shooting and throwing anything but a wind charge, asked where the player stands.
+pub static THROW: Rule = using(&[flag::PROJECTILES]).deed(Deed::Projectile);
 const EVERYBODY: Rule = Rule::new(Way::Rights(Guests::Everybody)).deed(Deed::Interact);
 
 /// The rule of an action.
@@ -162,9 +164,11 @@ pub fn of(action: Action) -> &'static Rule {
         }
         Action::FlowWater | Action::FlowLava => &const { while_on(flag::LIQUID_FLOW) },
 
+        // Also for pistons that need no wire, such as beside a block of redstone.
+        Action::PushBlock => &const { while_on(flag::REDSTONE) },
+
         // Nature.
-        Action::PushBlock
-        | Action::RollVehicle
+        Action::RollVehicle
         | Action::HardenLava
         | Action::GrowRock
         | Action::SpreadMushroom

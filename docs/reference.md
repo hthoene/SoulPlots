@@ -283,6 +283,8 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.middle` | operators | `/plot middle` |
 | `soulplots.plot` | operators | Nothing by itself: with a number behind it, how many plots one can have |
 | `soulplots.plot.<number>` | operators | How many plots one can have, each part of a merged one counted; `*` for no limit |
+| `soulplots.projectile.other` | operators | Shooting and throwing on other people's plots |
+| `soulplots.projectile.unowned` | operators | Shooting and throwing on plots without an owner |
 | `soulplots.remove` | operators | `/plot remove` |
 | `soulplots.set.flag` | operators | `/plot flag set` |
 | `soulplots.set.flag.<flag>` | operators | Changing this flag |
@@ -565,6 +567,25 @@ Switches that close gaps PlotSquared has as well.
 |---|---|---|
 | `pushing-vehicles` | `false` | Whether walking into a boat or minecart moves it only if one may use it (vehicle-use). |
 | `double-chests` | `false` | Whether placing a chest beside one of another plot, and breaking one half of a double chest, are asked at the other half, too. Matters only without a road between the plots. |
+
+### `[redstone]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `disable-unoccupied` | `false` | Whether redstone and pistons stand still on plots nobody is on at the moment. |
+| `disable-offline` | `false` | Whether they stand still while neither an owner nor anybody trusted or added is online. Not on plots of the server. |
+
+### `[enabled-components]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `disable-beacon-effect-overflow` | `true` | Whether a beacon acts only on players in its own plot. |
+
+### `[paper-components]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `entity-pathing` | `true` | Whether mobs look for no way out of their plot. That keeps most animals and monsters in, but not those that fly or drift, such as ghasts, bats and squids, nor endermen. |
 
 ## Settings of plot worlds
 
