@@ -166,3 +166,16 @@ def over_the_cap(t):
 
     t.both("another cow above the cap", None, act=come)
     t.server.ask("plot 6;6 flag remove animal-cap", "(?i)flag.*animal-cap")
+
+
+@case("grass")
+def growing_over(t):
+    """Grass reaches the next block in each direction. None of Anna's own is near enough."""
+    before = ["fill ~ ~-1 ~-2 ~3 ~-1 ~2 stone", "setblock ~ ~ ~ dirt"]
+
+    def grow(stage):
+        stage.run("setblock ~-1 ~ ~ grass_block")
+        t.server.say("gamerule random_tick_speed 600")
+
+    t.both("grass grows over the edge", ["if block ~ ~ ~ grass_block"], before, grow, wait=10, after=2)
+    t.server.say("gamerule random_tick_speed 0")

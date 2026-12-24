@@ -79,12 +79,14 @@ class Flags:
         self.set("1;1", "redstone", "true")
         self.set("1;1", "disable-physics", "true")
         self.on(plots, 2, 7, (0, 0, 0, "stone"), (0, 1, 0, "rail"))
-        self.on(plots, 2, 7, (0, 0, 0, "air"))
+        self.on(plots, 5, 7, (0, 0, 0, "stone"), (0, 1, 0, "torch"))
+        for x in (2, 5):
+            self.on(plots, x, 7, (0, 0, 0, "air"))
         self.differ("a rail falls off", 2, 7, "air", Y + 1)
+        self.differ("a torch falls off", 5, 7, "air", Y + 1)
         self.set("1;1", "disable-physics", "false")
 
-        # 1: pushing onto the wall is tried in trial_players.py. What a piston pulls, Soulshale beta.38
-        # does not say; the next release does.
+        # 1: pushing onto the wall is tried in trial_players.py, pulling in the tricks.
         # 5, 6, 23: a dispenser at the edge, and water that is the road.
         items = 'dispenser[facing=east]{Items:[{Slot:0b,id:"water_bucket",count:1}]}'
         egg = 'dispenser[facing=up]{Items:[{Slot:0b,id:"pig_spawn_egg",count:1}]}'
@@ -100,7 +102,7 @@ class Flags:
     def growing(self):
         """8: trees and bone meal at the eastern edge of Olga's plot, whose last block is at 23."""
         olga = self.olga
-        olga.go(20.5, 8.5)
+        olga.go(20, 8)
         olga.holds("bone_meal 64")
         # As many blocks further along the same edge, where nothing grows.
         is_clean = f"if blocks 24 {Y - 1} 3 30 {Y + 14} 9 24 {Y - 1} 15 all"

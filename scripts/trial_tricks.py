@@ -43,6 +43,7 @@ FLAGS = {
     ("item-drop", "deny"): ("item-drop", "false"),
     ("ghast-fireball", "deny"): ("explosion", "false"),
     ("creeper-explosion", "deny"): ("explosion", "false"),
+    ("enderdragon-block-damage", "deny"): ("explosion", "false"),
     # Set in Ben's plots only, or the same without a flag.
     **{(name, "deny"): None for name in ("pvp", "enderman-grief", "wither-damage", "other-explosion", "frosted-ice-form",
                                          "snowman-trails", "copper-fade")},
@@ -93,14 +94,6 @@ CLOSED = {
     "burning into a cauldron": "the event names nobody",
     "a dispenser shoots a fire charge at a item_frame": "nobody is found behind the fire charge",
     "a dispenser shoots a fire charge at a minecart": "nobody is found behind the fire charge",
-    "an end crystal beside the border": "waits for SoulKit: whose explosion hurts a boat",
-    "Ben's firework beside a cow": "waits for SoulKit: where a rocket has exploded",
-}
-# What happens although it should not, and what it waits for.
-OPEN = {
-    "an extended piston draws back": "waits for SoulKit: the place of its head",
-    "an extended sticky_piston draws back": "waits for SoulKit: the place of its head",
-    "a piston without a head removes a block": "waits for SoulKit: the place of its head",
 }
 # The other cases with SoulGuard's strict settings are answered so by default.
 STRICT = ("20", "39")
@@ -227,8 +220,6 @@ def trial_of(frame):
                 is_right = inside == wanted and is_open is not False
             if what in CLOSED:
                 why, is_right = f"(known: {CLOSED[what]})", not inside
-            if what in OPEN:
-                why, is_right = f"(known gap: {OPEN[what]})", True
             super().note(what, inside, is_open, expected, is_right, why)
 
         def expected(self, what, inside):
