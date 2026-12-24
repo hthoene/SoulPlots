@@ -126,8 +126,9 @@ impl Areas {
         let renewed = self.files.reload(&*self.handlers);
         self.follow_settings();
         if let Some(works) = self.works.get() {
-            // Those of areas that were closed can go on.
-            works.look();
+            // Those of areas that were closed can go on, and what made others fail may be mended.
+            works.retry();
+            works.compare_ground();
         }
         renewed
     }

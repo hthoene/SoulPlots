@@ -50,6 +50,7 @@ What you and your players have built stays as it is. Areas inside of a world cou
 | Plots in MySQL | see step 2 |
 | Backups of plots | not there yet; the old folder keeps them |
 | Areas of the type `AUGMENTED`, and `PARTIAL` ones with the terrain `ORE` or `ROAD` | not there yet; their plots are left out and named |
+| `components.yml` | not taken over: describe your blocks in `components.toml` |
 | `templates/` | not there yet |
 | Rules of `auto-clear` with a `threshold` | SoulPlots counts blocks in its own way, so the same number can spare other plots. The rule keeps threshold and weights, but staff are asked about each plot. `/plot debugexec analyze` shows the numbers |
 | Language files | the texts are SoulPlots' own |
@@ -73,14 +74,14 @@ Flags SoulPlots does not know, such as those other plugins have added, are kept 
 | `cluster` | the same commands; plots stay their owners', also of players who are kicked from the cluster |
 | `regenallroads` | the same, and `regenallroads stop` |
 | `download` | writes a file into a folder of your server and uploads nothing |
-| `setup`, `area create`, `list`, `info`, `tp`, `regen` | the same, without a restart |
+| `setup`, `area create`, `single`, `list`, `info`, `tp`, `regen` | the same, without a restart |
 | `components`, `music` | the same |
 | `purge`, `reload`, `debugallowunsafe` | the same |
 | `condense` | the same, also for merged plots, and it goes on after a restart |
 | none | `import`, `import areas`, `import agree`: [step by step](#step-by-step) |
 | `debug` | also shows works and what is awake |
 | `database` | `export`, `backup` and `check` instead of `sqlite` and `mysql` |
-| `area single`, `target`, `trim`, `template`, `uuidconvert` | [not there yet](#not-there-yet) |
+| `target`, `trim`, `template`, `uuidconvert` | [not there yet](#not-there-yet) |
 | `save`, `load`, scripts of `debugexec`, `debugpaste` and other tools of its developers | [left out](#left-out-for-good) |
 
 ## Flags
@@ -203,7 +204,6 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 
 | What | State |
 |---|---|
-| Single plots from a selection (`/plot area single`) | right after the first release |
 | `template`, `download world`, `uuidconvert`, taking over PlotSquared's backups | later |
 | `chunk-processor` for edits with SoulEdit | later; until then `max-block-entities` of SoulEdit limits each edit |
 | The settings `worldedit-restrictions`, `per-user-locale` and `default-locale` in `enabled-components`, `always-show-explosions` and `scientific` in `general`, `creature-spawn`, `spawner-spawn` and `cancel-chunk-spawn` in `paper-components` | later. Until then everybody reads the language of their client where there is a file for it |

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use souledit_core::common::state::Fact;
 use souledit_core::engine::{Recorder, SessionId, Settings, Urgency};
+use souledit_core::history::HistoryError;
 use souledit_core::op::Operation;
 use souledit_world::{Config, Edits, Order, Start, Work as Task};
 use soulkit::command::Sender;
@@ -17,15 +18,17 @@ use soulkit::pos::ChunkPos;
 use soulkit_protect_server::Wake;
 use soulkit_server::sdk::{Ctx, Error, Owner, Result, WorldHandle, error, scheduler};
 use soulkit_server::{Texts, target, who};
+use soulplots_commands::seen::Trouble;
 use soulplots_core::backup::Backups;
 use soulplots_core::blank::{Blank, Levels};
 use soulplots_core::grid::{Grid, Joins, PlotId};
+use soulplots_core::original::Originals;
 use soulplots_core::plot::Plot;
 use soulplots_core::schematic::{self, Name};
 use soulplots_core::settings;
 use soulplots_core::store::Closed;
 use soulplots_core::view::{Area, View, WorkNo, WorldKey};
-use soulplots_core::work::{self, Job, Keeper, Materials, SignText, Which, Work};
+use soulplots_core::work::{self, Job, JobError, Keeper, Kept, Materials, SignText, Which, Work};
 
 use super::listener::{Changed, Follow, Over, Run};
 use super::shelf::Shelf;
@@ -44,10 +47,11 @@ const MOST: [usize; 2] = [16, 4];
 const LOOKS: usize = 32;
 /// The memory for all works together.
 const MEMORY: usize = 64 << 20;
-/// How often a work is tried until the next start of the server.
+/// After so many attempts the player is told, and a work that has changed nothing yet is given up.
 const TRIES: u32 = 3;
-/// Ticks until it is tried again.
-const PAUSE_TICKS: u64 = 100;
+/// Seconds until a work is tried the second time. The pause doubles with each attempt up to the
+/// longest one: whatever is wrong, nobody has to restart the server, and it costs next to nothing.
+const PAUSES: [u64; 2] = [5, 600];
 /// How often it is looked for backups that are too old, at most.
 const TIDY: Duration = Duration::from_secs(3600);
 /// The places of a work, in the order in which [`Known::changed`] has them.
@@ -94,7 +98,12 @@ struct Known {
     phase: Phase,
     /// `None` as long as nobody has worked out how much it is.
     is_large: Option<bool>,
+    /// How many attempts at its present part have failed.
     tries: u32,
+    /// Whether the player knows of that.
+    is_told: bool,
+    /// Why the last one failed, and when the next one follows.
+    failure: Option<(String, Instant)>,
     /// At both places.
     changed: [Changed; 2],
     /// The attempt that counts. One in a world that was unloaded does not any more.
@@ -117,7 +126,7 @@ enum Phase {
     Waiting,
     /// The engine has it, or its files are being put where they belong.
     Running,
-    /// It failed. Its plots stay locked until the server starts again.
+    /// It failed. Its plots stay locked, and its next attempt follows after a pause.
     Failed,
     /// Its ground is done, and not all of it is saved.
     Settled,
@@ -278,6 +287,33 @@ impl Works {
         count
     }
 
+    /// Those that have failed so often that somebody should look.
+    pub fn troubles(&self) -> Vec<Trouble> {
+        let view = self.0.areas.get();
+        let state = self.state();
+        let failed = state.known.iter().filter_map(|(number, known)| {
+            let (why, next) = known.failure.as_ref()?;
+            let work = view.works().get(*number)?;
+            (known.phase == Phase::Failed).then(|| Trouble {
+                work: Arc::clone(work),
+                tries: known.tries,
+                why: why.clone(),
+                next: next.saturating_duration_since(Instant::now()),
+            })
+        });
+        failed.collect()
+    }
+
+    /// Tries the works that have failed again now.
+    pub fn retry(&self) {
+        for known in self.state().known.values_mut() {
+            if known.phase == Phase::Failed {
+                known.phase = Phase::Waiting;
+            }
+        }
+        self.look();
+    }
+
     /// Whether a work on plots runs, or could as soon as it is its turn. Making all roads takes hours,
     /// and nobody waits for that. Condensing an area only begins others.
     pub fn is_busy(&self) -> bool {
@@ -394,8 +430,15 @@ impl Works {
             };
             let blank = self.blank(area)?;
             let sign = |plot: &Plot| self.sign(plot);
+            let mut original = None;
+            if work.is_prepared && work.restores_original(which, area) {
+                let kept = self.original(area).map_err(|error| wrong(&error))?;
+                let kept = kept.ok_or_else(|| wrong(&JobError::Original))?;
+                original = Some((Arc::new(kept), number.0.into()));
+            }
             let with = Materials {
                 schematic: schematic.clone(),
+                original,
                 ..self.materials(&blank, &sign)?
             };
             let mut keeper = None;
@@ -422,6 +465,18 @@ impl Works {
         Ok(edits)
     }
 
+    /// The ground a single plot had before; `None` if there is no file, or it is about other blocks.
+    /// Touches files.
+    pub(super) fn original(&self, area: &Area) -> std::result::Result<Option<Kept>, HistoryError> {
+        let path = self.0.shelf.originals().path(&area.name);
+        if !path.try_exists()? {
+            return Ok(None);
+        }
+        let tables = self.0.areas.files().tables();
+        let tables = tables.map_err(|error| std::io::Error::other(error.to_string()))?;
+        Kept::open(&path, tables).map(|kept| Some(kept).filter(|kept| kept.is_of(area)))
+    }
+
     fn first_report(&self) -> Option<Duration> {
         let queue = &self.settings().queue;
         let wait = Duration::from_millis(queue.notify_wait.into());
@@ -436,6 +491,11 @@ impl Works {
     /// The heights of an area; `None` if its settings cannot be used.
     pub fn levels(&self, area: &Area) -> Option<Levels> {
         Some(self.blank(area).ok()?.levels())
+    }
+
+    /// The ground single plots had before.
+    pub(super) fn originals(&self) -> &Originals {
+        self.0.shelf.originals()
     }
 
     /// The backups of plots.
@@ -454,6 +514,7 @@ impl Works {
             continues_walls: self.settings().general.merge_replace_wall,
             sign,
             schematic: None,
+            original: None,
         })
     }
 
@@ -596,7 +657,7 @@ impl Works {
                 let this = Arc::clone(run);
                 let task = scheduler::run_async(move || this.works.ended(&this));
                 if let Err(error) = task {
-                    error!("work {} cannot go on: {error}", run.number.0);
+                    self.failed(run, &error.to_string(), false);
                 }
             }
             Some(Over::Failed(why)) => self.failed(run, &why, false),
@@ -634,13 +695,14 @@ impl Works {
         if let Err((why, is_hopeless)) = is_ready {
             return self.failed(run, &why, is_hopeless);
         }
-        let is_all = work.order == work::Order::Save;
+        let is_all = work.order.only_saves();
         {
             let mut state = self.state();
             let Some(known) = state.current(run) else {
                 return;
             };
             (known.phase, known.run) = (Phase::Waiting, None);
+            (known.tries, known.is_told) = (0, false);
             if is_all {
                 state.known.remove(&number);
             }
@@ -648,13 +710,27 @@ impl Works {
         let _: std::result::Result<(), Closed> = self.0.areas.change(|view| {
             if is_all {
                 view.end_work(number);
+                let noted = view
+                    .find(&work.at.area)
+                    .filter(|_| work.order == work::Order::Note);
+                if let Some(area) = noted
+                    .map(|(area, _)| area)
+                    .and_then(|area| view.area_mut(area))
+                {
+                    area.is_unsure = false;
+                }
             } else {
                 view.prepared_work(number);
             }
             Ok(())
         });
         if is_all {
-            self.tell(work, Message::new("work.saved").tone(Tone::Done));
+            let line = if work.order == work::Order::Note {
+                Message::new("work.noted").arg(work.at.area.to_string())
+            } else {
+                Message::new("work.saved")
+            };
+            self.tell(work, line.tone(Tone::Done));
         }
     }
 
@@ -675,12 +751,10 @@ impl Works {
         taken.map_err(|error| format!("{file}: {error}"))
     }
 
-    /// An attempt has come to nothing. `is_hopeless`: another one would as well.
+    /// An attempt has come to nothing. `is_hopeless`: another one soon would as well.
     fn failed(&self, run: &Arc<Run>, why: &str, is_hopeless: bool) {
         let (number, work) = (run.number, &run.work);
-        // The plots are as before, so nothing has to stay locked.
-        let can_end = !work.is_prepared && work.order.can_be_dropped();
-        let is_last = {
+        let (tries, pause, is_news) = {
             let mut state = self.state();
             if state.is_stopped {
                 return;
@@ -689,43 +763,58 @@ impl Works {
                 // Its world was unloaded. It goes on when that is back.
                 return;
             };
-            known.tries += 1;
-            known.run = None;
-            let is_last = is_hopeless || known.tries >= TRIES;
-            known.phase = if is_last {
-                Phase::Failed
-            } else {
-                Phase::Waiting
-            };
-            is_last
+            known.tries = known.tries.saturating_add(1);
+            let pause = pause(known.tries);
+            known.failure = Some((why.to_owned(), Instant::now() + pause));
+            (known.phase, known.run) = (Phase::Failed, None);
+            let is_news = !known.is_told && (is_hopeless || known.tries >= TRIES);
+            known.is_told |= is_news;
+            (known.tries, pause, is_news)
         };
-        error!("work {} in area {}: {why}", number.0, work.at.area);
-        if is_last && roads::part(work).is_some() {
-            self.say(work, Message::new("work.roads-failed").tone(Tone::Error));
-            return self.look();
+        // The plots are as before, so nothing has to stay locked.
+        let is_over = is_news && !work.is_prepared && work.order.can_be_dropped();
+        let what = named(number, work);
+        if is_over {
+            error!("{what} is given up, and nothing was changed: {why}");
+            self.forget(&[number]);
+        } else {
+            let seconds = pause.as_secs();
+            error!("{what} is tried again in {seconds} s, or at once with /plot reload: {why}");
+            self.wait(number, tries, pause);
         }
-        if is_last {
-            let key = if work.order == work::Order::Ground {
-                "work.failed-area"
-            } else if can_end {
-                "work.given-up"
-            } else {
-                "work.failed"
-            };
-            if can_end {
-                self.forget(&[number]);
-            }
-            self.tell(work, Message::new(key).tone(Tone::Error));
-            // Others may have waited for the place it had in the engine.
-            return self.look();
+        let line = |key| Message::new(key).tone(Tone::Error);
+        match roads::part(work) {
+            _ if !is_news => {}
+            Some(_) => self.say(work, line("work.roads-failed")),
+            None if is_over => self.tell(work, line("work.given-up")),
+            None if work.order == work::Order::Ground => self.tell(work, line("work.failed-area")),
+            None => self.tell(work, line("work.failed")),
         }
+        // Others may have waited for the place it had in the engine.
+        self.look();
+    }
+
+    /// Lets a work that has failed wait for its turn again after a pause.
+    fn wait(&self, number: WorkNo, tries: u32, pause: Duration) {
         let this = self.clone();
         let again = move |_: &Ctx<'_>| {
-            this.look();
+            let is_due = {
+                let mut state = this.state();
+                // It may have been tried meanwhile, and then it waits for another time.
+                let known = state.known.get_mut(&number);
+                let known = known.filter(|it| it.phase == Phase::Failed && it.tries == tries);
+                known.map(|known| known.phase = Phase::Waiting).is_some()
+            };
+            if is_due {
+                this.look();
+            }
             Ok(())
         };
-        if let Err(error) = scheduler::run_on(Owner::Background, PAUSE_TICKS, again) {
-            error!("work {} is not tried again: {error}", number.0);
+        if let Err(error) = scheduler::run_on(Owner::Background, pause.as_secs() * 20, again) {
+            error!(
+                "work {} is only tried again with /plot reload: {error}",
+                number.0
+            );
         }
     }
 
@@ -782,6 +871,7 @@ impl Works {
             work::Order::Roads { .. } => return self.roads_done(&run.work),
             // What the player was told at once is all of it.
             work::Order::Save
+            | work::Order::Note
             | work::Order::Release
             | work::Order::Frame
             | work::Order::Signs
@@ -966,6 +1056,8 @@ impl State {
             phase: Phase::Waiting,
             is_large: None,
             tries: 0,
+            is_told: false,
+            failure: None,
             changed: <[Changed; 2]>::default(),
             run: None,
         })
@@ -986,6 +1078,29 @@ impl State {
         let all = self.known.iter();
         let settled = all.filter(|(_, known)| known.phase == Phase::Settled);
         settled.map(|(number, _)| *number)
+    }
+}
+
+/// How long to wait after so many failed attempts.
+fn pause(tries: u32) -> Duration {
+    let [first, longest] = PAUSES;
+    let doubled = 1_u64.checked_shl(tries.saturating_sub(1));
+    let seconds = doubled.map_or(longest, |by| first.saturating_mul(by).min(longest));
+    Duration::from_secs(seconds)
+}
+
+/// A work as the log names it.
+fn named(number: WorkNo, work: &Work) -> String {
+    let (number, name, at) = (number.0, work.order.name(), &work.at);
+    match work.order {
+        work::Order::Roads { .. } | work::Order::Ground => {
+            format!("work {number} ({name}) in area {}", at.area)
+        }
+        _ => format!(
+            "work {number} ({name}) on plot {} in area {}",
+            at.id(),
+            at.area
+        ),
     }
 }
 
@@ -1033,4 +1148,16 @@ fn around(id: PlotId) -> impl Iterator<Item = PlotId> {
     let near = |at: i32, by: i32| at.saturating_add(by);
     let steps = (-1..=1).flat_map(|x| (-1..=1).map(move |z| (x, z)));
     steps.map(move |(x, z)| PlotId::new(near(id.x, x), near(id.z, z)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_work_that_fails_is_tried_less_and_less_often_but_never_given_up() {
+        let seconds = |tries| pause(tries).as_secs();
+        assert_eq!([1, 2, 3, 7].map(seconds), [5, 10, 20, 320]);
+        assert_eq!([8, 64, 65, u32::MAX].map(seconds), [600; 4]);
+    }
 }

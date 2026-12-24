@@ -94,8 +94,9 @@ fn roads(ground: &mut Ground) -> WorkNo {
 
 #[test]
 fn roads_made_anew_are_as_the_plots_ask_for() {
-    let mut random = Rng::new(1250);
-    for (size, road) in [(4, 1), (4, 3), (11, 6), (11, 7)] {
+    let grounds = [(4, 1), (4, 3), (11, 6), (11, 7)];
+    side_by_side((1250..).zip(grounds), |(seed, (size, road))| {
+        let mut random = Rng::new(seed);
         let mut ground = Ground::new(size, road);
         for _ in 0..8 {
             step(&mut ground, &mut random);
@@ -123,7 +124,7 @@ fn roads_made_anew_are_as_the_plots_ask_for() {
         }
         let work = roads(&mut ground);
         ground.finish(work, &mut random);
-    }
+    });
 }
 
 #[test]

@@ -19,6 +19,7 @@ pub const COMMAND: Command = Command::new(&["area", "world"], "soulplots.area", 
         command("list", true, "setup.list.help"),
         command("info", true, "setup.info.help"),
         command("create", false, "setup.create.help"),
+        command("single", false, "setup.single.help"),
         command("tp", false, "setup.tp.help"),
         command("regen", true, "setup.regen.help"),
     ];

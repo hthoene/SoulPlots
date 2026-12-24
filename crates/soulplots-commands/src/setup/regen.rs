@@ -24,6 +24,9 @@ pub const COMMAND: Command = Command::new(
         if area.is_wild() {
             return Err(Message::new("access.wild").into());
         }
+        if area.is_single() && area.is_unsure {
+            return Err(Message::new("ground.unnoted").into());
+        }
         if area.locks.any().is_some() {
             return Err(Message::new("setup.busy").into());
         }
@@ -33,6 +36,12 @@ pub const COMMAND: Command = Command::new(
             .arg(look::value(make::place(plan.min)))
             .arg(look::value(make::place(plan.max)))
             .arg(look::value(area.plots.len()));
+        let what = if area.is_single() {
+            let what = Message::new("setup.regen.sure-single");
+            what.arg(name.clone())
+        } else {
+            what
+        };
         make::ask(call, what, &format!("{} {}", area.name, area.plots.len()))?;
         let by = begin::who(caller);
         seen.change(|view| {

@@ -24,7 +24,7 @@ use crate::blank::Base;
 pub use acting::{ChunkProcessor, EnabledComponents, PaperComponents, Redstone};
 pub use expiry::{Calibration, Expiry};
 pub use presets::{Preset, Presets};
-pub use social::{AreaEconomy, AreaPrices, Claim, Comments, Done, Ratings};
+pub use social::{AreaEconomy, AreaPrices, Claim, Comments, Done, Ratings, SinglePlots};
 pub use time::{TimeFormat, Zone};
 pub use visit::{Chat, Forcefield, Titles};
 pub use ways::{Limit, Teleport};
@@ -51,6 +51,7 @@ settings! {
         redstone: Redstone,
         limit: Limit,
         claim: Claim,
+        single_plots: SinglePlots,
         done: Done,
         ratings: Ratings,
         comments: Comments,

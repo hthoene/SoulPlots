@@ -18,6 +18,7 @@ use soulkit_server::{PlayerData, Soon, Texts, Wait};
 use soulplots_commands::{Renewed, Saved};
 use soulplots_core::flag::{Reading, StateTable};
 use soulplots_core::import::{self, Staged};
+use soulplots_core::original::Originals;
 use soulplots_core::profile::Profile;
 use soulplots_core::settings::{self, AreaSettings, Areas, Presets, Settings};
 use soulplots_core::store::{Checked, Closed, Plan, Planned, Store};
@@ -347,6 +348,9 @@ impl Files {
             if let Some(refusal) = now.refusal(name, settings) {
                 return Err(refusal);
             }
+            // That of an earlier area with this name, which is gone together with its plots.
+            let forgotten = Originals::of(&shared.folder).remove(name);
+            forgotten.map_err(|error| Problem::failed("originals", &error).message())?;
             let mut next = now.clone();
             let problems = next.set_up(&shared.folder, name, |area| *area = settings.clone());
             match problems.into_iter().next() {

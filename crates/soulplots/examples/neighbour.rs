@@ -7,11 +7,13 @@
 //! - `/neighbour refuse <text>` refuses from now on whatever SoulPlots asks with this in it;
 //!   without a text, nothing
 //! - `/neighbour grant <player> <permission>`; it ends when the player leaves
+//! - `/neighbour select <text>` answers this from now on when somebody asks for a selection of
+//!   SoulEdit, if that is not there
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use soulkit_server::sdk::prelude::*;
-use soulkit_server::sdk::services::{self, Action};
+use soulkit_server::sdk::services::{self, Action, ServicePriority};
 use soulkit_server::sdk::{
     BlockPos, Concurrent, ConcurrentPlugin, World, export_plugin, info, raw,
 };
@@ -30,13 +32,11 @@ const TOLD: [&str; 4] = [
 struct Neighbour {
     /// What is refused; empty for nothing.
     refused: Mutex<String>,
+    /// What everybody has selected; empty for nothing.
+    selected: Arc<Mutex<String>>,
 }
 
 impl Neighbour {
-    fn refused(&self) -> MutexGuard<'_, String> {
-        self.refused.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
     fn answer(&self, line: &str) -> Result<String> {
         let (what, rest) = line.split_once(' ').unwrap_or((line, ""));
         let (first, second) = rest.split_once(' ').unwrap_or((rest, ""));
@@ -44,16 +44,24 @@ impl Neighbour {
             "may" => may(first, second),
             "read" => services::resolve_placeholders(player(first)?, second),
             "refuse" => {
-                rest.clone_into(&mut self.refused());
+                rest.clone_into(&mut open(&self.refused));
                 Ok(format!("refuses {rest}"))
             }
             "grant" => {
                 raw::commands::grant(Player::find(first)?.uuid(), second, true, 0)?;
                 Ok(second.to_owned())
             }
+            "select" => {
+                rest.clone_into(&mut open(&self.selected));
+                Ok(format!("selects {rest}"))
+            }
             _ => Ok(format!("unknown: {what}")),
         }
     }
+}
+
+fn open(text: &Mutex<String>) -> MutexGuard<'_, String> {
+    text.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn player(name: &str) -> Result<Option<Uuid>> {
@@ -100,7 +108,7 @@ impl ConcurrentPlugin for Neighbour {
         }
         load.on_custom(ASK)?.handle(|this, _, event| {
             let text = heard(ASK, event.data());
-            let refused = this.refused();
+            let refused = open(&this.refused);
             if !refused.is_empty() && text.contains(&**refused) {
                 event.cancel();
             }
@@ -113,8 +121,15 @@ impl ConcurrentPlugin for Neighbour {
                 Ok(1)
             });
         load.command(Command::literal("neighbour").requires_level(2).then(line))?;
+        let selected = Arc::new(Mutex::new(String::new()));
+        let answers = Arc::clone(&selected);
+        services::register_placeholders("souledit", ServicePriority::Low, move |_, what| {
+            let text = open(&answers).clone();
+            (what == "selection" && !text.is_empty()).then_some(text)
+        })?;
         Ok(Self {
             refused: Mutex::default(),
+            selected,
         })
     }
 }

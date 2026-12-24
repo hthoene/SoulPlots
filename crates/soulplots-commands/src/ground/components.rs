@@ -78,6 +78,7 @@ pub const COMMAND: Command = Command::new(
         let (name, preset) = found.ok_or_else(|| {
             Message::new("ground.components.unknown").arg(look::value(&*name))
         })?;
+        super::set::is_there(area, preset.component)?;
         let tables = seen.server.tables();
         let tables = tables.ok_or_else(|| Message::new("ground.no-names"))?;
         let seed = seen.server.now_ms().cast_unsigned();

@@ -37,6 +37,7 @@
   "soulplots.claim.setowner.sure": "Give plot %s to %s?",
   "soulplots.claim.setowner.sure-none": "Take plot %s from its owner? Anybody can claim it then. What is built stays, its members and flags are gone.",
   "soulplots.claim.setowner.told": "Plot %s is yours now.",
+  "soulplots.claim.single": "There is only a single plot here. Please go to it and type /plot claim.",
   "soulplots.claim.taken": "Plot %s belongs to %s.",
   "soulplots.claim.too-large": "You can claim at most %s plots at once.",
   "soulplots.claim.too-many": "You have %s of %s possible plots.",

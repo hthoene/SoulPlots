@@ -659,6 +659,15 @@ Sets up an area with everything in one line.
 - `wanted` – a world such as plotworld or world:town, then what differs, such as size=30 gap=5
 - Permission: `soulplots.area.create`
 
+### `/plot area single <name>`
+
+Makes one plot of what you have selected with SoulEdit. The ground stays as it is.
+
+- Also: `/plot world single`
+- `name` – a text; put it in quotes if it contains spaces
+- Permission: `soulplots.area.single`
+- Only for players in the game
+
 ### `/plot area list [page]`
 
 Lists all areas.
@@ -833,14 +842,14 @@ Takes over the areas of a worlds.yml of PlotSquared, such as one from a guide. T
 
 ### `/plot import agree <area>`
 
-Lets works on plots put untouched ground back in an area that was taken over although its old roads look different.
+Lets works on plots put untouched ground back in an area that was taken over although its old roads look different. Of a single plot, the ground as it is now counts from then on as the one from before.
 
 - `area` – the name of an area or of its world
 - Permission: `soulplots.admin`
 
 ### `/plot reload`
 
-Reads settings, areas and texts again. If one of the files has a mistake, all settings stay as they are.
+Reads settings, areas and texts again, and tries work on plots that has failed at once. If one of the files has a mistake, all settings stay as they are.
 
 - Also: `/plot rl`
 - Permission: `soulplots.admin.command.reload`
@@ -861,9 +870,19 @@ Moves plots outside of a radius to free places inside: info says how many there 
 - `radius` – a whole number from 0 to 30000000
 - Permission: `soulplots.admin`
 
+### `/plot [plot] debugexec <what> [percent]`
+
+analyze measures how much work is in a plot, for the threshold of auto-clear. calibrate-analysis \<percent> finds weights with which about so many percent of the rated plots lie below the threshold.
+
+- Also: `/plot exec`, `/plot $`
+- `plot` – a plot such as 3;-2 or plotworld;3;-2
+- `what` – one of: analyze, calibrate-analysis
+- `percent` – a whole number from 0 to 100
+- Permission: `soulplots.admin`
+
 ### `/plot debug`
 
-Shows versions, areas, works, and which handlers are awake.
+Shows versions, areas, works, why some of them fail, and which handlers are awake.
 
 - Permission: `soulplots.admin`
 
@@ -892,7 +911,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.add` | operators | `/plot add` |
 | `soulplots.add.<number>` | operators | How many players one can add to a plot; `*` for no limit |
 | `soulplots.add.everyone` | operators | Adding `*`, which is everybody |
-| `soulplots.admin` | operators | `/plot import`, `/plot import areas`, `/plot import agree`, `/plot purge`, `/plot condense`, `/plot debug`, All permissions that begin with soulplots.admin |
+| `soulplots.admin` | operators | `/plot import`, `/plot import areas`, `/plot import agree`, `/plot purge`, `/plot condense`, `/plot debugexec`, `/plot debug`, All permissions that begin with soulplots.admin |
 | `soulplots.admin.alias.remove` | operators | Taking the name of other people's plots away |
 | `soulplots.admin.alias.set` | operators | Naming other people's plots |
 | `soulplots.admin.backup.other` | operators | Backups of other people's plots, and of plots that were given up |
@@ -967,6 +986,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.area.info` | operators | `/plot area info` |
 | `soulplots.area.list` | operators | `/plot area list` |
 | `soulplots.area.regen` | operators | `/plot area regen` |
+| `soulplots.area.single` | operators | `/plot area single` |
 | `soulplots.area.tp` | operators | `/plot area tp` |
 | `soulplots.auto` | operators | `/plot auto` |
 | `soulplots.auto.mega` | operators | Claiming several plots at once by `auto 2,2`, as many as `soulplots.merge.<number>` allows |
@@ -1312,6 +1332,14 @@ Permissions such as soulplots.plot.5 say how many plots a player can have, and s
 |---|---|---|
 | `max-auto-area` | `4` | How many plots /plot auto 2,2 can claim at once, at most. |
 
+### `[single-plots]`
+
+Plots that /plot area single makes of what a player has selected.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `max-size` | `1000` | How many blocks one can have along each side. All ground in it is written into a file. |
+
 ### `[done]`
 
 Plots their owner has marked with /plot done.
@@ -1508,7 +1536,24 @@ Which plots expire, once enabled-components.plot-expiry is on. A plot expires wh
 | `delete-if-owner-is-unknown` | `false` | Whether owners the server knows neither a name nor any data of count as away. Leave this off after moving to another server without the data of the players, or every plot expires. |
 | `required-plots` | `-1` | Plots expire only while an area has more plots than this, the oldest first. -1: always. |
 | `confirmation` | `true` | Whether staff with the permission soulplots.admin.command.autoclear decide about each one on entering it. false: the plots are deleted by themselves, with everything on them. |
-| `threshold` | `-1` | -1: every expired plot goes, whatever is built on it. Plots cannot be judged by their builds yet, so nothing else is accepted. |
+| `threshold` | `-1` | Only expired plots with less work in them than this go: the sum of what is measured with the weights in calibration. /plot debugexec analyze shows it for a plot. -1: every expired plot goes, whatever is built on it, and nothing is measured. |
+
+### `[auto-clear-defaults.calibration]`
+
+How much each value of a plot weighs when a threshold is set. Each is a hundred times what the columns of the plot have on average, or, with -sd, a hundred times the standard deviation. /plot debugexec calibrate-analysis finds weights and a threshold from what players have rated.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `variety` | `0` | Different blocks in a column. |
+| `variety-sd` | `0` | The standard deviation of that. |
+| `changes` | `0` | Blocks that untouched ground does not have there. |
+| `changes-sd` | `1` | The standard deviation of that. |
+| `faces` | `0` | Sides of blocks that air touches. |
+| `faces-sd` | `0` | The standard deviation of that. |
+| `data` | `0` | Different states of blocks in a column. |
+| `data-sd` | `0` | The standard deviation of that. |
+| `air` | `0` | Blocks of air. |
+| `air-sd` | `0` | The standard deviation of that. |
 
 ### `[auto-clear.<name>]`
 
@@ -1531,7 +1576,7 @@ Where the area lies.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `type` | `"normal"` | "normal" for a world of its own, which has the name of the area. "partial" for some plots in a world that is there already; such an area is called [worlds."world:name"]. |
+| `type` | `"normal"` | "normal" for a world of its own, which has the name of the area. "partial" for some plots in a world that is there already; such an area is called [worlds."world:name"]. "single" for one plot in such a world, which /plot area single makes; the ground it had is kept in a file. |
 | `terrain` | `"none"` | "none": the ground is what the settings below say. "all": it stays as the world has it, and the plots are only borders in it. Only for "partial". |
 | `min` | `"1;1"` | The lowest plot of a "partial" area. |
 | `max` | `"1;1"` | Its highest plot. |
@@ -1543,6 +1588,7 @@ Blocks are given as one, as several in equal parts ("stone,andesite"), or by wei
 | Setting | Default | What it does |
 |---|---|---|
 | `size` | `42` | Blocks along each side of a plot. |
+| `depth` | `0` | Blocks along the sides from north to south, if there are not as many. 0: there are. Only for "single", whose north-west corner is road.offset. |
 | `height` | `62` | The height of the floor. |
 | `filling` | `"minecraft:stone"` | The blocks below the floor. |
 | `floor` | `"minecraft:grass_block"` | The blocks of the floor. |
@@ -1679,7 +1725,7 @@ Where the area lies.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `type` | `"normal"` | "normal" for a world of its own, which has the name of the area. "partial" for some plots in a world that is there already; such an area is called [worlds."world:name"]. |
+| `type` | `"normal"` | "normal" for a world of its own, which has the name of the area. "partial" for some plots in a world that is there already; such an area is called [worlds."world:name"]. "single" for one plot in such a world, which /plot area single makes; the ground it had is kept in a file. |
 | `terrain` | `"none"` | "none": the ground is what the settings below say. "all": it stays as the world has it, and the plots are only borders in it. Only for "partial". |
 | `min` | `"1;1"` | The lowest plot of a "partial" area. |
 | `max` | `"1;1"` | Its highest plot. |
@@ -1691,6 +1737,7 @@ Blocks are given as one, as several in equal parts ("stone,andesite"), or by wei
 | Setting | Default | What it does |
 |---|---|---|
 | `size` | `42` | Blocks along each side of a plot. |
+| `depth` | `0` | Blocks along the sides from north to south, if there are not as many. 0: there are. Only for "single", whose north-west corner is road.offset. |
 | `height` | `62` | The height of the floor. |
 | `filling` | `"minecraft:stone"` | The blocks below the floor. |
 | `floor` | `"minecraft:grass_block"` | The blocks of the floor. |

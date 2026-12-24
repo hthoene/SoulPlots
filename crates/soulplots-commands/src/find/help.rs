@@ -8,8 +8,8 @@ use soulkit::command::{Caller, Fault, Offers, Optional};
 use soulkit::message::Message;
 
 use crate::{
-    Asker, COMMANDS, Command, PLOT, SoulPlots, admin, backup, claim, cluster, file, flag, ground, look, member, merge, road, setting,
-    setup, social,
+    Asker, COMMANDS, Command, PLOT, SoulPlots, admin, backup, claim, cluster, file, flag, ground, look, member, merge, road, setting, setup,
+    social,
 };
 
 /// Some commands under a name.

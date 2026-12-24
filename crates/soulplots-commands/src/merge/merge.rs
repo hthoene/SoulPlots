@@ -87,6 +87,9 @@ pub const COMMAND: Command = Command::new(&["merge", "m"], NODE, |given, call| {
     }
     let area = access::area(&call.own().view, spot)?;
     let (_, plot) = right.check(area, spot.id)?;
+    if area.is_single() {
+        return Err(Message::new("merge.single").into());
+    }
     let sides = match way {
         Way::To(side) => vec![side],
         Way::All | Way::Auto => Side::ALL.to_vec(),

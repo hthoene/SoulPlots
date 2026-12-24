@@ -18,7 +18,7 @@ use crate::grid::{Grid, Plan, PlotId};
 use crate::settings::AreaSettings;
 
 /// The narrowest road with room for a sign between the walls.
-const SIGN_ROAD: u32 = 3;
+const SIGN_ROAD: i32 = 3;
 /// Blocks of a layer of a chunk or section.
 const LAYER: usize = 16 * 16;
 
@@ -196,7 +196,7 @@ impl Blank {
             },
             tops: [if wall.place_top_block { top } else { air }, claimed],
             has_tops: wall.place_top_block,
-            sign: sign.transpose()?.filter(|_| road.width >= SIGN_ROAD),
+            sign: sign.transpose()?.filter(|_| grid.road() >= SIGN_ROAD),
             stacks,
             air: empty,
             laid: None,

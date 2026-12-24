@@ -76,7 +76,8 @@ impl View {
         by: Option<u128>,
     ) -> Result<WorkNo, WorkError> {
         let place = self.open(area)?;
-        if place.is_unsure && order.restores_ground() {
+        let restores = order.restores_ground() || (place.is_single() && order == Order::Ground);
+        if place.is_unsure && restores {
             return Err(WorkError::Unsure);
         }
         let at = Place {
@@ -124,6 +125,24 @@ impl View {
                 .change(number, |plot| plot.flags.remove(flag::DONE))?;
         }
         self.begin(area, Order::Ground, Vec::new(), Vec::new(), by)
+    }
+
+    /// Writes down the ground of a single plot, which nobody can change until that is done. Nothing
+    /// happens if that has begun already.
+    pub fn note_ground(&mut self, area: AreaNo, by: Option<u128>) -> Result<(), WorkError> {
+        let place = self.open(area)?;
+        let id = place.plots.grid().limits().min;
+        let lots = vec![(id, place.plots.joins(id).unwrap_or_default())];
+        if let Err(why) = place.check_idle(&lots) {
+            let WorkError::Busy(work) = why else {
+                return Err(why);
+            };
+            let work = self.works().get(work);
+            let is_it = work.is_some_and(|work| work.order == Order::Note);
+            return if is_it { Ok(()) } else { Err(why) };
+        }
+        self.begin(area, Order::Note, lots, Vec::new(), by)
+            .map(drop)
     }
 
     /// Gives up a plot and puts its untouched ground back.

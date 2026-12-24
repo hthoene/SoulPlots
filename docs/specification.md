@@ -147,7 +147,7 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 | `normal` | a whole world made of plots, without end | yes |
 | `partial` | a rectangle of plots inside an ordinary world, or several of them | yes, with terrain `none` and `all` |
 | `augmented` | a whole world of another generator, with plots laid over it | *later* |
-| single plot | one box in an ordinary world is one plot, made from a selection | *later, right after* |
+| single plot | one box in an ordinary world is one plot, made from a selection (`type = "single"`) | yes |
 | worlds as plots | each plot is a world of its own | *later* |
 
 The first three names are the original's area types [JD]. Its **terrain** says what lies inside: `none` (only what the settings say), `ore` (the same with Vanilla's ores), `road` (Vanilla's landscape with roads through it), `all` (Vanilla's landscape, plots are only borders) [JD].
@@ -743,9 +743,12 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 - `regen` makes the ground of the partial area one stands in anew, after confirmation. Plots keep owner, members and flags. `info` shows number of plots, share of claimed ones, and settings.
 
-> **`/plot area single <name>`** · `soulplots.area.single` **[A]** · rare · player · *later, right after the first version*
+> **`/plot area single <name>`** · `soulplots.area.single` **[A]** · rare · player
 
-- The selection of SoulEdit becomes one plot in an ordinary world. Its lowest layer is the plot's height; a schematic of the original state is saved and comes back on `clear` and `delete` [SA].
+- The selection of SoulEdit becomes one plot in an ordinary world. Its lowest layer is the plot's height; a schematic of the original state is saved and comes back on `clear` and `delete` [SA]. Ours is a file of its own kind in `originals/`, with beings and biomes, and `regen` brings it back, too **[A]**.
+- The plot is as long and as wide as the box and as high as the world. It has no wall and no road, so `merge`, `auto`, `set wall`, `set border` and the commands for roads say that there is nothing for them. The ground stays as it is **[A]**.
+- Until the ground is written down, `clear`, `delete` and `regen` are refused. If the file is lost, they stay refused until an admin puts it back or types `/plot import agree <area>`, which takes the ground as it is **[A]**.
+- Only a box counts, with at most `single-plots.max-size` (1000) blocks along each side **[A]**.
 
 ### 16.2 What a plot world looks like
 
@@ -1172,7 +1175,7 @@ Both protect, with different rules: SoulGuard asks regions with priorities, pare
 
 Soulshale does not let WASM plugins generate worlds or offer services of their own. So the WASM build of SoulPlots
 
-- **can:** partial areas with terrain `none` or `all` in ordinary worlds (the ground is written as an edit, not generated), later single plots; protection, commands, flags, members, everything that needs no generator.
+- **can:** partial areas with terrain `none` or `all` in ordinary worlds (the ground is written as an edit, not generated), single plots; protection, commands, flags, members, everything that needs no generator.
 - **cannot:** plot worlds. `/plot setup` says so and names the native package; a world that needs our generator does not start. No service for other plugins (22.4), no work on several threads, so large clearing takes longer.
 
 A plugin for plots without plot worlds is of little use. **Decided** (decision 2): keep the code free of anything that hinders WASM, but publish a WASM package only when Soulshale lets WASM plugins describe such a world.
@@ -1261,6 +1264,8 @@ All of them are measured on a prepared world, together with a number that shows 
 | Payments are written down first, and open ones named after a crash | loss of data |
 | At most 100 comments per box | anybody could fill the storage |
 | No plot worlds in the WASM build | Soulshale |
+| The ground from before a single plot is kept in a file of our own instead of a schematic; without it the plot is neither cleared nor given up | loss of data: what stood there would be gone for good |
+| A single plot has at most 1000 blocks along each side, which a setting changes | loss of data: one mistyped corner would fill the disk |
 | The game mode of an area is given back on leaving it, as that of a plot | loss of items otherwise: creative mode would last outside; and a region of SoulGuard inside a plot world works |
 | Commands and plugins get players out of plots with `deny-exit` | the documentation says nothing; staff could not help otherwise |
 | `chat.click-event-actions-to-remove` is not taken over | nothing to remove: clicks in players' texts never work |
@@ -1322,7 +1327,7 @@ On 2026-12-23, from outside, with scripted players and by reading files the orig
 
 ### 27.1 The first version
 
-Plot worlds and partial areas with setup, road schematics and generation; claiming, limits, grants; all member commands; all flags of section 7 except those waiting for Soulshale; info, list, visit, home; clear, delete, copy, move, swap, merge, unlink; components, presets, biome, music; done, ratings, likes; plot chat and comments; schematics, download to a folder, backups; expiry by days, purge; economy with buying; border; clean roads; placeholders, protection contract, events; import. With it a normal server using the original can move over.
+Plot worlds, partial areas and single plots with setup, road schematics and generation; claiming, limits, grants; all member commands; all flags of section 7 except those waiting for Soulshale; info, list, visit, home; clear, delete, copy, move, swap, merge, unlink; components, presets, biome, music; done, ratings, likes; plot chat and comments; schematics, download to a folder, backups; expiry by days, purge; economy with buying; border; clean roads; placeholders, protection contract, events; import. With it a normal server using the original can move over.
 
 ### 27.2 Later
 
@@ -1330,7 +1335,6 @@ Each has its place already and needs no rebuild:
 
 | What | Why not at once |
 |---|---|
-| Single plots from a selection | right after; needs SoulEdit's selection |
 | Clusters that shape the ground of partial areas | needs partial areas |
 | Templates, `download world` | rare; the format is not documented |
 | Limits per chunk for edits with SoulEdit | SoulEdit has to ask about the block, not only the place |
@@ -1383,7 +1387,7 @@ Decided on 2026-12-23, all as proposed:
 5. **Downloads** to a folder of the server; the address shown to the player is a setting. (15.2)
 6. **Java plugins that need PlotSquared** do not find it; the page says so. (22.4)
 7. **Observing the original** on a test server: done (26.2).
-8. **First version** as in 27.1, single plots right after it.
+8. **First version** as in 27.1, with single plots.
 
 Open:
 

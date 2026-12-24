@@ -71,7 +71,7 @@ fn owner_of(lots: &Lots, grid: &Grid, x: i32, z: i32) -> Option<PlotId> {
 fn check(plots: &Plots, lots: &Lots) {
     assert_eq!(plots.lots(), lots.len());
     let grid = plots.grid();
-    let edge = (EDGE + 2) * grid.cell();
+    let edge = (EDGE + 2) * grid.cell()[0];
     for x in -edge..edge {
         for z in -edge..edge {
             let place = plots.place(x, z);

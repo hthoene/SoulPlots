@@ -61,7 +61,8 @@ pub struct Area {
     /// Whether its plots and rules are known. As long as they are not, everything is refused.
     pub is_open: bool,
     /// Whether nobody has found out yet if its old chunks look as its settings say. As long as that
-    /// is so, no work puts untouched ground anywhere.
+    /// is so, no work puts untouched ground anywhere. For a [single plot](Self::is_single): whether the
+    /// ground it had is not in its file yet.
     pub is_unsure: bool,
 }
 
@@ -99,6 +100,18 @@ impl Area {
         self.rules.terrain == Terrain::All
     }
 
+    /// Whether it is one plot whose ground was there before it, and is kept in a file.
+    pub fn is_single(&self) -> bool {
+        self.rules.terrain == Terrain::Kept
+    }
+
+    /// Lets other rules hold. Of a single plot nobody knows then whether its ground is kept.
+    pub fn follow(&mut self, rules: &Arc<Rules>) {
+        let was_single = self.is_single();
+        self.rules = Arc::clone(rules);
+        self.is_unsure |= self.is_single() && !was_single;
+    }
+
     /// Where the world ends, in blocks from its middle in each direction; `None`: nowhere. It lies
     /// behind the farthest plot somebody has claimed since the start. An area inside of a world
     /// has none: the world goes on around it.
@@ -108,7 +121,8 @@ impl Area {
             return None;
         }
         let more = i32::try_from(self.rules.border?).unwrap_or(i32::MAX);
-        let cell = self.plots.grid().cell();
+        let [x, z] = self.plots.grid().cell();
+        let cell = x.max(z);
         let reach = self.plots.reach().max(cell);
         Some(reach.saturating_add(more.saturating_mul(cell)))
     }

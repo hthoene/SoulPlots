@@ -12,6 +12,7 @@ pub mod flag;
 pub mod grid;
 pub mod import;
 pub mod money;
+pub mod original;
 pub mod outside;
 pub mod plot;
 pub mod profile;
