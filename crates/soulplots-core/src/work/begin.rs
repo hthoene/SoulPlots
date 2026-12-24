@@ -1,12 +1,13 @@
 //! Beginning works. Each method changes the plots and notes what has to follow on the ground. After
 //! an error the view may be half changed; whoever changes a copy of it throws that away then.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
+use super::transfer::Asked;
 use super::{Component, Left, Order, Place, Work};
 use crate::flag;
-use crate::grid::{Joins, PlotId, Side};
+use crate::grid::{Joins, Plan, PlotId, Side};
 use crate::plot::Plot;
 use crate::set::{ChangeError, PlotNo, Plots};
 use crate::view::{Area, AreaNo, View, WorkNo};
@@ -213,6 +214,65 @@ impl View {
     ) -> Result<WorkNo, WorkError> {
         let (_, lots) = self.idle(area, plot)?;
         self.begin(area, Order::Biome(biome.into()), lots, Vec::new(), by)
+    }
+
+    /// Puts a schematic on a plot, given by the name of its file.
+    pub fn paste(
+        &mut self,
+        area: AreaNo,
+        plot: PlotNo,
+        file: &str,
+        asked: Asked,
+    ) -> Result<WorkNo, WorkError> {
+        let (_, lots) = self.idle(area, plot)?;
+        let (file, seed) = (file.into(), self.seed(asked));
+        let order = Order::Paste { file, seed };
+        self.begin(area, order, lots, Vec::new(), asked.by)
+    }
+
+    /// Makes the roads in these parts of an area anew, with so many layers of air above them. Those
+    /// for which that is noted already are passed over.
+    pub fn make_roads(
+        &mut self,
+        area: AreaNo,
+        parts: &[Plan],
+        height: u32,
+        by: Option<u128>,
+    ) -> Result<usize, WorkError> {
+        let name = Arc::clone(&self.open(area)?.name);
+        let works = self
+            .works()
+            .iter()
+            .filter_map(|(_, work)| match work.order {
+                Order::Roads { part, .. } if !work.is_settled && work.at.area == name => {
+                    Some((part.min, part.max))
+                }
+                _ => None,
+            });
+        let waiting: HashSet<_> = works.collect();
+        let is_new = |part: &&Plan| !waiting.contains(&(part.min, part.max));
+        let parts: Vec<_> = parts.iter().filter(is_new).collect();
+        for &&part in &parts {
+            let order = Order::Roads { part, height };
+            self.begin(area, order, Vec::new(), Vec::new(), by)?;
+        }
+        Ok(parts.len())
+    }
+
+    /// Forgets all roads of an area that still have to be made, but those that are being made now.
+    pub fn leave_roads(&mut self, area: AreaNo, is_begun: impl Fn(WorkNo) -> bool) -> usize {
+        let Some(name) = self.area(area).map(|area| Arc::clone(&area.name)) else {
+            return 0;
+        };
+        let works = self.works().iter().filter(|(number, work)| {
+            let is_road = matches!(work.order, Order::Roads { .. });
+            is_road && !work.is_settled && work.at.area == name && !is_begun(*number)
+        });
+        let waiting: Vec<_> = works.map(|(number, _)| number).collect();
+        for &number in &waiting {
+            self.end_work(number);
+        }
+        waiting.len()
     }
 
     /// Puts wall tops and signs around ids that were claimed just now.

@@ -13,6 +13,7 @@ pub mod money;
 pub mod plot;
 pub mod profile;
 pub mod rule;
+pub mod schematic;
 pub mod set;
 pub mod settings;
 pub mod store;

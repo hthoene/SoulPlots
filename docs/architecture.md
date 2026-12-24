@@ -343,6 +343,8 @@ Normal case: a plot world with a region of SoulGuard around the spawn, or plots 
 - **Contents of road schematics** (signs, chests, item frames) are written in the event that reports the chunk as loaded and newly generated (`CHUNK_LOAD` with `generated`), **inside the handler**. That costs nothing measurable, works for pregenerated chunks too, and can be switched on and off while the world runs **[PL2]**. The handler is armed only while a loaded area has such schematics, and leaves at once if the chunk has none.
   - *Not in a task started from the handler:* a pregenerated chunk may be unloaded again by then; in the trial 50 of 121 stayed empty.
   - *Not in Soulshale's populate step:* it makes every chunk of the world four to five times as expensive, also those without contents, and is fixed when the world is loaded.
+  - *Block by block:* the server refuses to write whole sections in this event (gap 12). The blocks with data are few.
+  - Beings get ids computed from the area and their place, so that a chunk generated once more after a crash has the same ones. A tag, `soulplots_design`, tells them from what players put there.
   - The generator leaves out blocks that need data (chests, signs), and the handler sets block and data together: such a block written by the generator alone never gets its data (gap 9).
 - **Claims are not known to the generator.** The claimed wall top and the sign are written as a small work after the chunk exists. A question to the plots per generated chunk is thus not needed.
 - **Worlds made at run time** stay on disk but are not loaded at the next start: Soulshale lists them nowhere. SoulPlots therefore loads the worlds of `worlds.toml` that are not loaded yet in `enable`, each time, and makes those that do not exist. They are ready in the first global phase after the start; the generator's name in the world's own file wins over the one given **[PL2]**. A player who left in a world that is not loaded comes back in the main world at the same coordinates, so a world that cannot be loaded is reported loudly.
@@ -404,7 +406,7 @@ A work is written down as an order ("clear plot 12"), not as a list of what is d
 | **Paste a schematic** | write from the file | the file is copied beside the work first |
 | **Backup before a work, or by itself** | **save** what differs from the blank ground; then the work itself | as below: the backup is complete before the first block changes |
 | **Restore a backup** | write blank ground with the backup laid over it | the backup is linked into the folder of the work first, so that it stays even if a newer one takes its place |
-| **Make roads anew** | region file by region file | the number of the last finished one is kept |
+| **Make roads anew** | one work per region file, for roads only; it begins when no work on plots touches the region, so that both never write the same chunk | each finished one is crossed off like any work. The next begins only while fewer than 32,768 chunks wait to be saved, so the list stays small |
 | **Copy** | **save** the source to a file; write the goal from the file | the file is complete before the first block changes |
 | **Move** | save; empty the source and write the goal side by side | the same |
 | **Swap** | save both; write both side by side | the same |
@@ -647,6 +649,9 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **9** | **New, a bug:** chests and signs a generator writes in the terrain steps never get their data; the chest cannot be opened or filled | PL13 | no: we set them when the chunk is loaded (section 6) |
 | **10** | **New:** the populate step copies 3 × 3 chunks for every chunk, also where the plugin has nothing to do | none | no: we do not use it |
 | **11** | **New, a bug:** biomes a generator writes in the step for biomes are lost if it writes the terrain, too. In the terrain step they are kept, but each costs 64 single writes: about 0.5 ms per chunk, a quarter of all | PL4 | no: they are written in the terrain step, which is documented |
+| **12** | **New:** `chunks.write` answers `WRONG_OWNER` in the event `CHUNK_LOAD`, where single blocks, their data and beings are allowed | PL13 | no: they are set one by one |
+| **13** | **New:** a plugin's own beings call its handler for `ENTITY_SPAWN`, which the server drops with a warning, once per start. A subscription cannot say that it does not want them | PL13 | no: they are not to be refused anyway |
+| **14** | **New:** no call names the chunks or region files a world has on disk | PL13 | no: we look into the world's folder |
 
 **Already reported, and what waits for them**
 
@@ -715,7 +720,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | Package | Goal | Needs |
 |---|---|---|
 | **PL12** Copy, move, swap, backups, *done (13.7)* | 7.2 to 7.5 | PL8 |
-| **PL13** Schematics and roads | `schematic`, `claim` with a schematic, `download`; `createroadschematic`, `debugroadregen`, `regenallroads`, `plot.schem` | PL4, PL8 |
+| **PL13** Schematics and roads, *done* | `schematic`, `claim` with a schematic, `download`; `createroadschematic`, `debugroadregen`, `regenallroads`, `plot.schem` | PL4, PL8 |
 | **PL14** Import | 9, with clusters | PL5, PL13 for road schematics |
 | **PL15** Setting up | `setup`, `area` with partial areas, menus for components and music | PL4, PL5, PL8 |
 | **PL16** Administration, *done* | expiry, `purge`, clean roads, clusters' claiming rule, `debug`, `debugallowunsafe`, `database`, `ban-deleter` | PL8, PL11 |

@@ -16,6 +16,7 @@ mod begin;
     reason = "the command has the name of its section"
 )]
 mod claim;
+pub mod file;
 mod find;
 mod flag;
 mod ground;
@@ -26,6 +27,7 @@ mod merge;
 pub mod pay;
 #[cfg(test)]
 mod reference;
+mod road;
 pub mod seen;
 mod setting;
 mod social;
@@ -41,6 +43,7 @@ pub use pay::{Bank, Unpaid};
 pub use seen::{Change, Edit, Renewed, Running, Saved, Seen, Server, Stand};
 
 use access::Spot;
+pub use file::{Export, ExportAnswer, Exports, Found, Schematics};
 
 /// The plugin, as its commands and their argument types see it.
 #[derive(Clone, Copy, Debug)]
@@ -91,6 +94,8 @@ pub enum Effect {
         /// What can be clicked, from left to right.
         buttons: Vec<Button>,
     },
+    /// Writes plots or roads into files and says when that is done.
+    Export(Exports),
 }
 
 /// Something to click on in a menu, which closes it.
@@ -134,6 +139,7 @@ impl std::fmt::Debug for Effect {
                 .debug_struct("Beings")
                 .field("spot", spot)
                 .finish_non_exhaustive(),
+            Self::Export(exports) => exports.fmt(f),
             Self::Menu { title, buttons } => f
                 .debug_struct("Menu")
                 .field("title", title)
@@ -180,6 +186,7 @@ pub fn names_of(word: &str) -> &'static [&'static str] {
 pub const COMMANDS: command::Commands<SoulPlots> = &[
     claim::COMMANDS,
     ground::COMMANDS,
+    file::COMMANDS,
     backup::COMMANDS,
     merge::COMMANDS,
     member::COMMANDS,
@@ -187,6 +194,7 @@ pub const COMMANDS: command::Commands<SoulPlots> = &[
     flag::COMMANDS,
     setting::COMMANDS,
     social::COMMANDS,
+    road::COMMANDS,
     admin::COMMANDS,
 ];
 
@@ -253,6 +261,16 @@ mod tests {
             "copy",
             "2",
             "load",
+            "schematic",
+            "paste",
+            "house",
+            "saveall",
+            "download",
+            "crs",
+            "debugroadregen",
+            "region",
+            "regenallroads",
+            "stop",
         ];
         check_random_lines(COMMANDS, &anna, &words);
     }

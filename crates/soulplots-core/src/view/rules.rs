@@ -41,6 +41,17 @@ pub struct Rules {
     pub guest_home: Arrival,
     /// `economy`: what plots cost; `None` if nothing.
     pub prices: Option<Arc<Prices>>,
+    /// The settings below `schematic`.
+    pub schematic: Arc<OnClaim>,
+}
+
+/// What a plot begins with.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OnClaim {
+    /// The schematic that is put on every plot that is claimed; `None` for none.
+    pub always: Option<String>,
+    /// Those a player can choose from.
+    pub choice: Vec<String>,
 }
 
 /// Chat that stays in the plot.
@@ -85,6 +96,7 @@ impl Default for Rules {
             home: Arrival::Side,
             guest_home: Arrival::Side,
             prices: None,
+            schematic: Arc::default(),
         }
     }
 }

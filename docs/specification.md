@@ -475,7 +475,8 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 
 - Takes the unowned plot. Conditions: below the player's limit or a grant is left (9.1), no work running on it, inside the world border, money if the area asks for it.
 - **Inside the world border** means the whole plot without its walls; `auto` passes over the others. While a border moves, the smaller size counts, because the plot has to be inside afterwards, too **[A]**.
-- With `schematic.specify_on_claim` the player may name one of the area's `schematic.schematics`; each needs `soulplots.claim.<schematic>`, or `soulplots.admin.command.schematic`. Without a name and with `schematic.on_claim`, the area's `schematic.file` is pasted [SC].
+- With `schematic.specify_on_claim` the player may name one of the area's `schematic.schematics`; each needs `soulplots.claim.<schematic>`, or `soulplots.admin.command.schematic`. Without a name and with `schematic.on_claim`, the area's `schematic.file` is pasted [SC]. The plot belongs to the player at once, the schematic follows. If its file is missing or damaged, nothing is claimed.
+- `auto` takes a schematic in the same way, but only for a single plot: several that are joined at once have the size of no schematic, so naming one for them is an error and `schematic.on_claim` does not apply to them **[A]**.
 - Afterwards: the wall's top changes to `wall.block_claimed`, a sign appears (`plot.create_signs`), the player is brought to the plot with `teleport.on-claim` (on), and neighbours with the same owner are joined if `plot.auto_merge` is on, within the limits and for the price of merging [RN 7.0.0].
 
 > **`/plot auto [length,width] [schematic]`** (`a`) · `soulplots.auto` · common · player
@@ -688,10 +689,11 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 ### 15.1 Schematics
 
-> **`/plot schematic <save | paste <name> | list | saveall <area>>`** (`sch`, `schem`; `exportall` = `saveall`) · `[plot]` · `soulplots.schematic`, `.save`, `.paste`, `.list`; `soulplots.admin.command.schematic.save`, `.paste` · common · plot; `saveall` from the console
+> **`/plot schematic <save | paste <name> | list | saveall <area>>`** (`sch`, `schem`; `exportall` = `saveall`) · `[plot]` · `soulplots.schematic`, `.save`, `.paste`, `.list`; `soulplots.admin.command.schematic.save`, `.paste` · common · plot; `saveall` console, *player too*
 
-- Files lie in the folder `paths.schematics`. Written is Sponge's format `.schem`; read are `.schem` and the old `.schematic`, with the same code and limits as in SoulEdit (23.2).
-- A file as large as the plot is pasted from the lowest block or on top of the floor, as `schematics.paste-on-top` says. Others only with `paste-mismatches` (on): cut off at the plot's edge [S].
+- Files lie in the folder `paths.schematics`. Written is Sponge's format `.schem`; read are `.schem` and the old `.schematic`, with the same code and limits as in SoulEdit (23.2). Files from before Minecraft 1.13 wait for Soulshale. `schematics.max-megabytes` limits what one may take in the memory.
+- `save` writes `<area>-<X;Z>-<owner>.schem`, a merged plot as one file. Files are complete or not there: they are written beside their name first.
+- A file as large as the plot is pasted from the lowest block or on top of the floor, as `schematics.paste-on-top` says. Others only with `paste-mismatches` (on): cut off at the plot's edge [S]. What the plot had is gone, as in the original; it is not asked before, but a backup is made if the settings for backups say so (15.3).
 - Names of files never lead out of the folder.
 
 ### 15.2 Downloads
@@ -699,9 +701,9 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 > **`/plot download [schematic | world]`** (`dl`) · `[plot]` · `soulplots.download`, `.world`; `soulplots.admin.command.download` · common · plot
 
 - The original uploads the plot to a web service of its makers and gives the player two links, to download and to delete [S]. That service is theirs, and a build leaves the server without the admin having chosen it.
-- The same command and the same protocol (decision 5), but the address `arkitektonika.backend-url` is empty by default. Then the file is written to the server's folder `downloads`, and the answer names it. Admins who enter an address get links as in the original.
+- The same command writes the file to the folder `paths.downloads` on the server, under a name nobody can guess (decision 5). `downloads.address` is where a web server offers that folder; the answer is then address and name, else the name alone. Files older than `downloads.keep-days` (30) are deleted. The original's protocol for uploads is not spoken: nothing leaves the server, and any web server can offer a folder.
 - `world` packs the plot as a small world. *Later.*
-- `/plot save` and `/plot load` belonged to a web interface that the original has given up; not taken over (section 27). `save` answers with a hint to `schematic save` and `backup save`.
+- `/plot save` and `/plot load` belonged to a web interface that the original has given up; not taken over (section 27). 
 
 ### 15.3 Backups
 
@@ -775,8 +777,8 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 - `crs` saves two schematics in `schematics/GEN_ROAD_SCHEMATIC/<area>/`: `sideroad`, the road on the **west** side of the plot one stands in, and `intersection`, the crossing at its **north-west** corner [RS, O14]. Both include the walls as they are at that moment, so one should stand in an unclaimed plot: otherwise the claimed top and the sign are copied to every road.
 - **Size:** `sideroad` is `r` wide (x) and `s` long (z), `intersection` `r` by `r`, both from the floor's height up to the highest block that is not air **[O14]**.
 - **Turning:** `sideroad` stands unchanged on the west and east side. On the north and south side it is turned by 90° counterclockwise seen from above, never mirrored: a block at `(x, z)` in the file comes to `z` along the road and `r - 1 - x` across it, from the north. Block states such as the axis of a log turn, too **[O14]**.
-- New chunks use the files at once, for every plot id. Below the floor they come from the settings.
-- `debugroadregen plot` makes the roads **east and south** of one plot anew **[O14]**, `region` that of the region file, to try it out; `regenallroads` all of them. `height` is the air cleared above. It may be stopped with `/plot regenallroads stop` *(ours)* and goes on after a restart.
+- New chunks use the files at once, for every plot id. Below the floor they come from the settings. A `plot.schem`, and road schematics put into the folder by hand, count from the next start of the server or loading of the world.
+- `debugroadregen plot` makes the roads **east and south** of one plot anew **[O14]**, `region` that of the region file, to try it out; `regenallroads` all of them. `height` is the air cleared above. It may be stopped with `/plot regenallroads stop` *(ours)* and goes on after a restart. One region file is made after another, only those the world has, and works on plots go first.
 - Roads that belong to a merged plot are left alone.
 - A file `plot.schem` in the same folder is placed in every plot on generation [SG]; clearing gives it back.
 - **Height [S, O14]:** with `schematics.paste-road-on-top` (on) the file starts at the floor's height. Off, it starts just above the bedrock and replaces the whole column, so it must contain the road's whole height. `paste-on-top` does the same for plots. `use-wall-in-road-schem-height` counts the wall when the road's height is determined.
@@ -914,7 +916,7 @@ Needs a plugin that answers Soulshale's economy contract. Off by default (`enabl
 | `redstone` | `disable-unoccupied`, `disable-offline`, `detect-invalid-edge-pistons` (always on) |
 | `enabled-components` | `rating-cache`*, `worldedit-restrictions` (true), `economy`, `plot-expiry`, `chunk-processor`, `kill-…` (17.7), `comment-notifier` (true), `ban-deleter`, `external-placeholders` (true), `component-presets` (true), `per-user-locale`, `default-locale`, `disable-beacon-effect-overflow` (true), `persistent-meta`* |
 | `auto-clear` | 17.2 |
-| `done`, `ratings`, `teleport`, `claim`, `limit`, `titles`, `confirmation`, `backup`, `chat`, `schematics`, `arkitektonika`, `paths` | as in the sections above |
+| `done`, `ratings`, `teleport`, `claim`, `limit`, `titles`, `confirmation`, `backup`, `chat`, `schematics`, `paths` | as in the sections above |
 | `timeformat` | form and time zone of the time of claiming |
 | `queue` | `notify-progress`, `notify-interval`, `notify-wait`; `max-iteration-time` as our budget per tick (default 10 ms instead of 30, section 25) |
 | `paper-components` | `entity-pathing`, `creature-spawn`, `spawner-spawn`, `cancel-chunk-spawn` without the prefix |
@@ -932,6 +934,7 @@ Needs a plugin that answers Soulshale's economy contract. Off by default (`enabl
 | `enabled-components.database`, `events`, `commands` | the plugin does not work without them |
 | `use-mvdwapi`, `web`, `tab-completions`; of `paper-components`: `paper-listeners`, `player-projectile`, `async-tab-completion`, `tile-entity-check` | belong to other plugins, a service given up, or Paper |
 | `database-purger` | the storage cannot hold orphaned entries |
+| `arkitektonika` | downloads stay on the server; `downloads.address` says where they are offered (15.2) |
 
 The import names each of these if its value differs from the default.
 
@@ -1197,7 +1200,9 @@ All of them are measured on a prepared world, together with a number that shows 
 | Budget per tick 10 ms instead of 30 | speed: a tick has 50 ms for everything |
 | For the caps a plot is counted when something new wants to appear, not each time: a count that leaves room holds for 30 seconds, during which new beings are added to it; one that leaves none for a second. What a player puts up is refused only after a fresh count | speed. Beings that walk in can take a plot over its cap for 30 seconds |
 | Mixtures of blocks are placed by position, not at random | speed (no state between threads), and the same chunk always looks the same |
-| Downloads go to the server's folder until the admin enters an address | licence and privacy: the web service belongs to the original's makers |
+| Downloads stay in a folder of the server, and a setting says at which address a web server offers it; no uploads | licence and privacy: the web service and its protocol belong to the original's makers |
+| `auto` takes no schematic for several plots at once | none has their size |
+| `regenallroads` asks first, goes region file by region file and survives a restart | loss of data; ticks and memory |
 | Forbidden blocks for components are shipped as tags | the same effect, also for new versions of Minecraft |
 | WorldEdit is not needed | Soulshale; patterns and schematics come from SoulEdit's core |
 | No commands or iterations of WorldEdit forbidden | SoulEdit's own limits do it |
@@ -1267,7 +1272,7 @@ On 2026-12-23, from outside, with scripted players and by reading files the orig
 
 ### 27.1 The first version
 
-Plot worlds and partial areas with setup, road schematics and generation; claiming, limits, grants; all member commands; all flags of section 7 except those waiting for Soulshale; info, list, visit, home; clear, delete, copy, move, swap, merge, unlink; components, presets, biome, music; done, ratings, likes; plot chat and comments; schematics, download to the folder or an address, backups; expiry by days, purge; economy with buying; border; clean roads; placeholders, protection contract, events; import. With it a normal server using the original can move over.
+Plot worlds and partial areas with setup, road schematics and generation; claiming, limits, grants; all member commands; all flags of section 7 except those waiting for Soulshale; info, list, visit, home; clear, delete, copy, move, swap, merge, unlink; components, presets, biome, music; done, ratings, likes; plot chat and comments; schematics, download to a folder, backups; expiry by days, purge; economy with buying; border; clean roads; placeholders, protection contract, events; import. With it a normal server using the original can move over.
 
 ### 27.2 Later
 
@@ -1327,7 +1332,7 @@ Decided on 2026-12-23, all as proposed:
 2. **WASM:** no package until WASM plugins can describe worlds; nothing in the code stands in its way. (23.4)
 3. **MySQL:** neither for running nor for the import. (21)
 4. **Shared protection** with SoulGuard as crates of their own, built with SoulGuard. (23.3)
-5. **Downloads** to the server's folder unless the admin enters an address. (15.2)
+5. **Downloads** to a folder of the server; the address shown to the player is a setting. (15.2)
 6. **Java plugins that need PlotSquared** do not find it; the page says so. (22.4)
 7. **Observing the original** on a test server: done (26.2).
 8. **First version** as in 27.1, single plots right after it.

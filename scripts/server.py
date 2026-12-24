@@ -30,6 +30,7 @@ import urllib.request
 from project import ID, ROOT, TARGET, VERSION
 from trial_admin import test_admin, test_purge
 from trial_players import build_player, test_players
+from trial_schematics import test_schematics
 from trial_together import FILES, REGIONS, test_together
 from trial_visit import test_visits
 from trial_works import test_works
@@ -109,6 +110,7 @@ class Server:
         config.toml. `beside` is the package of another plugin with its files. With `has_money`,
         there is a plugin that keeps the players' money."""
         kind = ("wasm" if wasm else "native") + trial
+        self.is_wasm = wasm
         self.folder = TARGET / "server" / kind
         # Minecraft's data stays unpacked for the next start, everything else is new.
         for entry in self.folder.glob("*"):
@@ -157,6 +159,9 @@ class Server:
         if not console:
             threading.Thread(target=self.read, daemon=True).start()
             self.wait_for(r"Done \(", START_SECONDS)
+            if self.is_wasm:
+                # On a busy machine it is only ready some seconds later.
+                self.wait_for("Enabled plugin wasm", START_SECONDS)
 
     def read(self):
         with open(self.folder / "console.log", "w") as log:
@@ -254,6 +259,10 @@ def test():
         start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
         test_purge(start, player, lambda ok, what: report(ok, "native", what))
 
+    def schematics(wasm):
+        start = lambda files: Server(wasm, trial="-schematics", files=files)
+        test_schematics(start, player, lambda ok, what: report(ok, "native", what))
+
     def one(trial, wasm):
         try:
             trial(wasm)
@@ -263,7 +272,7 @@ def test():
 
     trials = [(trial, wasm) for trial in (test_build, test_files, rights, visits, admins) for wasm in (False, True)]
     # Only the native build has plot worlds.
-    trials += [(works, False), (purge, False)]
+    trials += [(works, False), (schematics, False), (purge, False)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
     threads = [threading.Thread(target=one, args=trial) for trial in trials]

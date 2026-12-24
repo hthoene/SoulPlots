@@ -12,23 +12,24 @@ use soulkit::pos::BlockPos;
 use soulkit::testing::{English, Somebody, type_line};
 use soulplots_core::backup::Backup;
 use soulplots_core::blank::Levels;
-use soulplots_core::expiry::{Due, Found, Reason};
+use soulplots_core::expiry::{self, Due, Reason};
 use soulplots_core::flag::StateTable;
 use soulplots_core::grid::{Grid, Plan, PlotId};
 use soulplots_core::money::{Payment, Price, Prices};
 use soulplots_core::plot::{Plot, Role};
 use soulplots_core::profile::Profile;
+use soulplots_core::schematic::Name;
 use soulplots_core::set::Plots;
 use soulplots_core::settings::Settings;
 use soulplots_core::store::Checked;
-use soulplots_core::view::{Area, AreaNo, Rules, View, WorldKey};
+use soulplots_core::view::{Area, AreaNo, Rules, View, WorkNo, WorldKey};
 use soulplots_core::work::{Order, Tables};
 
 use crate::access::Spot;
 use crate::arrive::Trip;
 use crate::{
-    Bank, COMMANDS, Change, Edit, Effect, Renewed, Running, Saved, Seen, Server, SoulPlots, Stand,
-    Unpaid,
+    Bank, COMMANDS, Change, Edit, Effect, Export, Found, Renewed, Running, Saved, Schematics, Seen,
+    Server, SoulPlots, Stand, Unpaid,
 };
 
 /// Who types.
@@ -45,7 +46,7 @@ const WORLD: WorldKey = WorldKey {
 /// Permissions with a number behind them.
 const NUMBERED: [&str; 5] = ["plot", "merge", "trust", "add", "deny"];
 /// What only admins have.
-const ADMIN: [&str; 36] = [
+const ADMIN: [&str; 40] = [
     "soulplots.admin",
     "soulplots.confirm.bypass",
     "soulplots.admin.command.clear",
@@ -57,6 +58,10 @@ const ADMIN: [&str; 36] = [
     "soulplots.admin.command.move",
     "soulplots.admin.command.swap",
     "soulplots.admin.backup.other",
+    "soulplots.admin.command.schematic",
+    "soulplots.admin.command.schematic.save",
+    "soulplots.admin.command.schematic.paste",
+    "soulplots.admin.command.download",
     "soulplots.admin.command.merge",
     "soulplots.admin.command.merge.other.offline",
     "soulplots.admin.command.unlink",
@@ -112,11 +117,12 @@ struct State {
     /// What comes of reading the files again.
     renewed: Renewed,
     /// What has expired; `None` if nothing can.
-    found: Option<Found>,
+    found: Option<expiry::Found>,
     checked: Checked,
     is_unsafe: bool,
     /// Those of every plot.
     backups: Vec<Backup>,
+    schematics: Vec<Found>,
 }
 
 impl Town {
@@ -145,6 +151,7 @@ impl Town {
             },
             is_unsafe: false,
             backups: Vec::new(),
+            schematics: Vec::new(),
         })));
         town.stand(ANNA, 1, 1);
         town
@@ -259,7 +266,7 @@ impl Town {
             asks: true,
         });
         let due = due.collect();
-        self.state().found = Some(Found { due, unsure: 2 });
+        self.state().found = Some(expiry::Found { due, unsure: 2 });
     }
 
     pub fn checks(&self, checked: Checked) {
@@ -269,6 +276,11 @@ impl Town {
     /// From now on each plot has these.
     pub fn backups(&self, backups: Vec<Backup>) {
         self.state().backups = backups;
+    }
+
+    /// These files lie in the folder.
+    pub fn schematics(&self, schematics: Vec<Found>) {
+        self.state().schematics = schematics;
     }
 
     /// The state as it is.
@@ -465,11 +477,27 @@ impl Server for Town {
         Ok(self.state().backups.clone())
     }
 
+    fn schematics(&self) -> &dyn Schematics {
+        self
+    }
+
+    fn regions(&self, _: AreaNo) -> Option<Vec<Plan>> {
+        let part = |x: i32| Plan {
+            min: [x, 0],
+            max: [x + 511, 511],
+        };
+        Some(vec![part(0), part(512)])
+    }
+
+    fn is_running(&self, _: WorkNo) -> bool {
+        false
+    }
+
     fn has_item(&self, name: &str) -> bool {
         name == "music_disc_cat"
     }
 
-    fn due(&self) -> Option<Arc<Found>> {
+    fn due(&self) -> Option<Arc<expiry::Found>> {
         self.state().found.clone().map(Arc::new)
     }
 
@@ -505,6 +533,28 @@ impl Server for Town {
 
     fn reload(&self) -> Renewed {
         self.state().renewed.clone()
+    }
+}
+
+impl Schematics for Town {
+    fn known(&self) -> Arc<Vec<Name>> {
+        Arc::new(self.all().unwrap())
+    }
+
+    fn all(&self) -> Result<Vec<Name>, Message> {
+        let state = self.state();
+        Ok(state
+            .schematics
+            .iter()
+            .map(|one| one.name.clone())
+            .collect())
+    }
+
+    fn look_at(&self, name: &Name) -> Result<Found, Message> {
+        let state = self.state();
+        let mut all = state.schematics.iter();
+        let found = all.find(|one| *one.name.text() == *name.written().text());
+        found.cloned().ok_or_else(|| Message::new("file.gone"))
     }
 }
 
@@ -567,9 +617,25 @@ pub fn lines(line: &str, who: &Somebody<SoulPlots>) -> Vec<String> {
             });
             std::iter::once(title).chain(buttons).collect()
         }
+        Some(Effect::Export(exports)) => {
+            let files = (1..).zip(&exports.files).map(|(number, file)| match file {
+                Export::Schematic(_, name) => Ok(name.text().to_owned()),
+                _ => Ok(format!("plot-{number}.schem")),
+            });
+            let answer = (exports.answer)(files.collect());
+            exports.lines.into_iter().chain(answer).collect()
+        }
         None => return typed.lines,
     };
     lines.iter().map(|line| english.text(line)).collect()
+}
+
+/// What a line writes into files.
+pub fn exports(line: &str, who: &Somebody<SoulPlots>) -> Vec<Export> {
+    match type_line(COMMANDS, line, who, &english()).effect {
+        Some(Effect::Export(exports)) => exports.files,
+        _ => Vec::new(),
+    }
 }
 
 /// What a line and the answer `/plot confirm` lead to, with the question before.

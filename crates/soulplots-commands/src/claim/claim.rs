@@ -1,26 +1,29 @@
 //! `/plot claim`: takes a plot nobody owns.
 
 use soulkit::arguments;
-use soulkit::command::Before;
+use soulkit::command::{Before, Optional};
 use soulkit::message::Message;
 use soulplots_core::plot::Plot;
 
 use super::allowed::{self, Wish};
 use super::done;
+use super::schematic::{self, OneOfArea};
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
-use crate::{Command, PLOT, SoulPlots, look};
+use crate::{Command, PLOT, SoulPlots, begin, look};
 
 arguments! {
     struct Input for SoulPlots {
         plot: Option<Spot> = Before(OnePlot),
+        schematic: Option<String> = Optional(OneOfArea),
     }
 }
 
 pub const COMMAND: Command = Command::new(&["claim", "c"], "soulplots.claim", |given, call| {
     let caller = call.caller();
     let player = call.player()?;
-    let spot = access::spot(caller, Input::read(given)?.plot)?;
+    let input = Input::read(given)?;
+    let spot = access::spot(caller, input.plot)?;
     let seen = call.own();
     let area = access::area(&seen.view, spot)?;
     let id = look::value(spot.id.to_string());
@@ -38,6 +41,8 @@ pub const COMMAND: Command = Command::new(&["claim", "c"], "soulplots.claim", |g
         return Err(Message::new("claim.beyond").arg(id).into());
     }
     allowed::is_invited(&seen.view, spot, player)?;
+    let schematic = schematic::chosen(caller, spot.area, input.schematic.as_deref())?;
+    let asked = begin::asked(caller);
     let plot = Plot::new(spot.id, player, seen.server.now_ms());
     let wish = Wish {
         player,
@@ -53,7 +58,8 @@ pub const COMMAND: Command = Command::new(&["claim", "c"], "soulplots.claim", |g
         wish,
         move |view| {
             allowed::is_invited(view, spot, player)?;
-            allowed::insert(view, spot, plot, Some(player))
+            allowed::insert(view, spot, plot, Some(player))?;
+            schematic::put(view, spot, schematic.as_deref(), asked)
         },
         move |caller, (), more| done(caller, player, spot, is_taken_there, more),
     )

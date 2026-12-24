@@ -13,6 +13,9 @@
 //! | `component` | [`Component`]s of a plot, and its biome |
 //! | `sign` | signs of claimed plots |
 //! | `blocks` | the blocks somebody names for a component |
+//! | `pasting` | puts a schematic on plots |
+//! | `roads` | makes roads and walls anew |
+//! | `shape` | the blocks of a plot, to copy them |
 //! | `losses` | [`Losses`]: counts what unlinking would destroy |
 //! | `beings` | removes beings together with their ground |
 //! | `kept` | [`Kept`]: ground in a file |
@@ -43,9 +46,12 @@ mod kept;
 mod laying;
 mod list;
 mod losses;
+mod pasting;
 mod record;
 mod repaint;
+mod roads;
 mod saving;
+mod shape;
 mod sign;
 mod site;
 #[cfg(test)]
@@ -60,6 +66,8 @@ pub use kept::{Keeper, Kept};
 pub use list::{Left, Order, Place, Work, Works};
 pub use losses::Losses;
 pub use record::BadRecord;
+pub use roads::roads_beside;
+pub use shape::PlotShape;
 pub use sign::SignText;
 /// The blocks and biomes of a server.
 pub use souledit_core::common::tables::Tables;

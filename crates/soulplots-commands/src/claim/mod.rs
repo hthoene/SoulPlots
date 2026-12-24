@@ -1,6 +1,7 @@
 //! Getting plots.
 
 mod allowed;
+mod schematic;
 
 use soulkit::command::{Failure, Outcome};
 use soulkit::message::Message;
@@ -43,9 +44,11 @@ fn done(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use soulplots_core::flag;
     use soulplots_core::grid::{Limits, PlotId};
-    use soulplots_core::view::{Cluster, WorkNo};
+    use soulplots_core::view::{Cluster, OnClaim, WorkNo};
     use soulplots_core::work::Order;
 
     use crate::testing::{ANNA, BEN, CLEO, Town, confirmed, goes_to, lines};
@@ -210,6 +213,48 @@ mod tests {
         let no_mega = town.anna().without("soulplots.auto.mega");
         assert!(lines("/plot auto 1,2", &no_mega)[0].contains("soulplots.auto.mega"));
         assert!(lines("/plot auto 1,2", &town.ordinary(1))[0].contains("soulplots.merge.2"));
+    }
+
+    #[test]
+    fn a_new_plot_gets_the_schematic_of_its_area_or_the_one_that_was_chosen() {
+        let town = Town::new();
+        let file = |town: &Town| {
+            let mut done = town.done().into_iter();
+            done.find_map(|order| match order {
+                Order::Paste { file, .. } => Some(file.to_string()),
+                _ => None,
+            })
+        };
+        assert_eq!(
+            lines("/plot claim house", &town.anna()),
+            ["In this area no schematic can be chosen."]
+        );
+        town.rules(|rules| {
+            rules.schematic = Arc::new(OnClaim {
+                always: Some("start".to_owned()),
+                choice: vec!["house".to_owned(), "Barn".to_owned()],
+            });
+        });
+        lines("/plot claim", &town.anna());
+        assert_eq!(file(&town).unwrap(), "start");
+        assert_eq!(
+            lines("/plot 2;2 claim tower", &town.anna()),
+            ["This area has no schematic tower. It offers: house, Barn"]
+        );
+        let told = lines("/plot 2;2 claim barn", &town.ordinary(9));
+        assert_eq!(told[0], "Plot 2;2 is yours now.");
+        assert_eq!(file(&town).unwrap(), "Barn");
+        let poor = town.ordinary(9).without("soulplots.claim.house");
+        let told = lines("/plot 3;3 claim house", &poor);
+        assert!(told[0].contains("soulplots.claim.house"), "{told:?}");
+        lines("/plot auto house", &town.anna());
+        assert_eq!(file(&town).unwrap(), "house");
+        lines("/plot auto 1,2", &town.anna());
+        assert_eq!(file(&town), None);
+        assert_eq!(
+            lines("/plot auto 1,2 house", &town.anna()),
+            ["A schematic can only be chosen for a single plot."]
+        );
     }
 
     #[test]

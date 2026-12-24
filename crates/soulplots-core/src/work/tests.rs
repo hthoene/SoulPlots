@@ -1,11 +1,14 @@
 //! Works in a simulated world, against the ground as the plots and what players have built say it
 //! has to be.
 
+mod schematics;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
+use souledit_core::clipboard::Clipboard;
 use souledit_core::common::biome::BiomeId;
 use souledit_core::common::nbt::{Compound, EncodedCompound, Tag};
 use souledit_core::common::section::{BlockEntity, SectionContent};
@@ -19,7 +22,7 @@ use soulkit::pos::{BlockPos, ChunkPos};
 use soulkit::testing::Rng;
 
 use super::*;
-use crate::blank::{Blank, tables};
+use crate::blank::{Base, Blank, tables};
 use crate::flag::{self, Reading, Value};
 use crate::grid::{Grid, PlotId, Side};
 use crate::plot::Plot;
@@ -43,6 +46,8 @@ struct Ground {
     built: HashMap<BlockPos, StateId>,
     /// Where ground is written down.
     folder: PathBuf,
+    /// What is put on plots.
+    schematic: Option<(Arc<Clipboard>, Base)>,
 }
 
 impl Drop for Ground {
@@ -97,6 +102,7 @@ impl Ground {
             view,
             area,
             built: HashMap::new(),
+            schematic: None,
             folder: {
                 static COUNT: AtomicU32 = AtomicU32::new(0);
                 let number = (std::process::id(), COUNT.fetch_add(1, Relaxed));
@@ -140,6 +146,7 @@ impl Ground {
             tables: &self.tables,
             continues_walls: true,
             sign: &sign,
+            schematic: self.schematic.clone(),
         })
     }
 
@@ -1206,6 +1213,7 @@ fn what_unlinking_destroys_is_counted() {
             blank: &ground.blank,
             tables: &ground.tables,
             continues_walls: true,
+            schematic: None,
             sign: &|_| SignText::default(),
         };
         let plot = place.plots.at(id(0, 0)).unwrap();

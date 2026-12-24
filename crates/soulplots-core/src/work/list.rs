@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::Component;
-use crate::grid::{Joins, PlotId};
+use crate::grid::{Joins, Plan, PlotId};
 use crate::view::{View, WorkNo};
 
 /// What a work does. Roads, walls and signs around its plots follow by themselves.
@@ -58,6 +58,21 @@ pub enum Order {
         file: Box<str>,
         /// As for a copy.
         seed: u64,
+    },
+    /// Puts a schematic on the plots.
+    Paste {
+        /// The name of its file below the folder of schematics. It is copied before the ground
+        /// changes.
+        file: Box<str>,
+        /// As for a copy.
+        seed: u64,
+    },
+    /// Makes the roads and walls in a part of the world anew. It has no plots of its own.
+    Roads {
+        /// Which part.
+        part: Plan,
+        /// Layers of air above them.
+        height: u32,
     },
 }
 
@@ -126,7 +141,7 @@ impl Order {
     /// Whether nobody may change anything on the plots until it is done. Only works that touch
     /// nothing inside of them do without.
     pub const fn locks(&self) -> bool {
-        !matches!(self, Self::Frame | Self::Signs)
+        !matches!(self, Self::Frame | Self::Signs | Self::Roads { .. })
     }
 
     /// Whether something that players have built is lost by it.
@@ -148,6 +163,7 @@ impl Order {
                 | Self::Swap { .. }
                 | Self::Save
                 | Self::Load { .. }
+                | Self::Paste { .. }
         )
     }
 
@@ -155,7 +171,7 @@ impl Order {
     pub const fn can_be_dropped(&self) -> bool {
         matches!(
             self,
-            Self::Clear | Self::Set { .. } | Self::Save | Self::Load { .. }
+            Self::Clear | Self::Set { .. } | Self::Save | Self::Load { .. } | Self::Paste { .. }
         )
     }
 }
