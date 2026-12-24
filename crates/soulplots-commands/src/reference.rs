@@ -293,6 +293,46 @@ const EXTRA: &[(&str, &str)] = &[
         "Entering plots although denied there, and not being brought out",
     ),
     (
+        "soulplots.admin.exit.denied",
+        "Leaving plots with the flag `deny-exit`",
+    ),
+    (
+        "soulplots.admin.border.bypass",
+        "Going beyond the border of an area (`world.border`)",
+    ),
+    (
+        "soulplots.admin.entry.forcefield",
+        "Not being pushed away by the flag `forcefield`",
+    ),
+    (
+        "soulplots.admin.flight",
+        "Flying on plots with `fly disabled`, as far as the game mode lets one",
+    ),
+    (
+        "soulplots.gamemode.bypass",
+        "Keeping the own game mode on plots and in areas that set one",
+    ),
+    (
+        "soulplots.admin.interact.blockedcommands",
+        "Using commands that the flag `blocked-cmds` blocks",
+    ),
+    (
+        "soulplots.admin.chat.bypass",
+        "Talking to everybody where `chat.forced` allows only plot chat",
+    ),
+    (
+        "soulplots.flag.notify-enter.bypass",
+        "Entering plots without their owners being told",
+    ),
+    (
+        "soulplots.flag.notify-leave.bypass",
+        "Leaving plots without their owners being told",
+    ),
+    (
+        "soulplots.comments.notifications.enabled",
+        "Hearing on the own plot how many comments are new (`comment-notifier`)",
+    ),
+    (
         "soulplots.admin.info.force",
         "Reading with -f what an owner hides",
     ),

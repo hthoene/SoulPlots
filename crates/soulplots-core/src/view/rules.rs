@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use soulkit_protect::Origin;
+use soulkit_protect::effect::GameMode;
 
 use super::Arrival;
 use crate::flag::Defaults;
@@ -27,6 +28,13 @@ pub struct Rules {
     pub origins: Origins,
     /// `misc_spawn_unowned`: things may be put up on plots without an owner.
     pub has_things_unowned: bool,
+    /// `world.gamemode`: the game mode of everybody in the area; `None`: it stays as it is.
+    pub game_mode: Option<GameMode>,
+    /// `world.border` with `world.border_size`: so many plots beyond the farthest one that has an
+    /// owner the world ends; `None`: it does not.
+    pub border: Option<u32>,
+    /// The settings below `chat`.
+    pub chat: Chat,
     /// The settings below `strict`.
     pub strict: Strict,
     /// `home.default`: where one arrives at a plot without a home.
@@ -45,6 +53,15 @@ pub enum Terrain {
     None,
     /// The world's. Plots are only borders in it, and nothing brings back what was there.
     All,
+}
+
+/// Chat that stays in the plot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Chat {
+    /// `enabled`: there is plot chat at all.
+    pub is_enabled: bool,
+    /// `forced`: also for whoever has not turned it on.
+    pub is_forced: bool,
 }
 
 /// Switches that close gaps of the original.
@@ -71,6 +88,12 @@ impl Default for Rules {
             done_restricts_building: false,
             origins: Origins::of(&[Origin::Plugin]),
             has_things_unowned: false,
+            game_mode: Some(GameMode::Creative),
+            border: None,
+            chat: Chat {
+                is_enabled: true,
+                is_forced: false,
+            },
             strict: Strict::default(),
             home: Arrival::Side,
             guest_home: Arrival::Side,

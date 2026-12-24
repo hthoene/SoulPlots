@@ -5,6 +5,7 @@ mod acting;
 mod presets;
 mod social;
 mod time;
+mod visit;
 mod ways;
 mod worlds;
 
@@ -21,10 +22,11 @@ pub use acting::{EnabledComponents, PaperComponents, Redstone};
 pub use presets::{Preset, Presets};
 pub use social::{AreaEconomy, AreaPrices, Claim, Comments, Done, Ratings};
 pub use time::{TimeFormat, Zone};
+pub use visit::{Chat, Forcefield, Titles};
 pub use ways::{Limit, Teleport};
 pub use worlds::{
-    AreaKind, AreaSettings, Areas, Common, Events, FlagText, Generation, HomeSettings, Names,
-    PlotGround, RoadGround, SpawnEvents, StrictSettings, TERRAIN, WallGround, WorldGround,
+    AreaChat, AreaKind, AreaSettings, Areas, Common, Events, FlagText, Generation, HomeSettings,
+    Names, PlotGround, RoadGround, SpawnEvents, StrictSettings, TERRAIN, WallGround, WorldGround,
 };
 
 /// The name of the file.
@@ -47,6 +49,9 @@ settings! {
         comments: Comments,
         teleport: Teleport,
         confirmation: Confirmation,
+        titles: Titles,
+        chat: Chat,
+        forcefield: Forcefield,
         timeformat: TimeFormat,
         messages: Messages,
         general: General,

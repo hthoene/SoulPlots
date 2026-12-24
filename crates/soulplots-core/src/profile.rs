@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use soulkit::records::Record;
 
 use crate::grid::PlotId;
+use crate::plot::{Inbox, Plot};
 
 /// How many plots are remembered whose comments somebody has read. The one read longest ago goes.
 const MAX_READ: usize = 200;
@@ -107,6 +108,19 @@ impl Profile {
     pub fn read_until(&self, area: &str, plot: PlotId) -> i64 {
         let read = self.read.get(&key(area, plot));
         read.copied().unwrap_or(i64::MIN)
+    }
+
+    /// How many comments for the owner of a plot they have not read yet.
+    pub fn unread(&self, area: &str, plot: &Plot) -> usize {
+        let comments = plot.more().map_or(&[][..], |more| &more.comments);
+        let mut own = comments.iter().filter(|one| one.inbox == Inbox::Owner);
+        // Nothing is looked up for the many plots without any.
+        let Some(first) = own.next() else {
+            return 0;
+        };
+        let until = self.read_until(area, plot.id());
+        let new = std::iter::once(first).chain(own);
+        new.filter(|comment| comment.at_ms > until).count()
     }
 
     /// They have just read them.

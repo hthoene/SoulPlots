@@ -42,6 +42,8 @@ pub struct Plots {
     pub(super) next: u32,
     pub(super) len: usize,
     pub(super) lots: usize,
+    /// How far from the middle of the world plots have ever reached; it never shrinks.
+    pub(super) reach: i32,
 }
 
 impl Plots {
@@ -58,6 +60,7 @@ impl Plots {
             next: 0,
             len: 0,
             lots: 0,
+            reach: 0,
         }
     }
 
@@ -79,6 +82,12 @@ impl Plots {
     /// How many ids are claimed, each one of a merged plot counted.
     pub const fn lots(&self) -> usize {
         self.lots
+    }
+
+    /// How many blocks from the middle of the world the farthest cell lies that has had an owner
+    /// since the start.
+    pub const fn reach(&self) -> i32 {
+        self.reach
     }
 
     /// What a block belongs to. Its height does not matter.

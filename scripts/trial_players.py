@@ -149,9 +149,11 @@ class Trial:
 
         def one(player, z):
             try:
-                self.tries(player, "on the plot", 11, z, answers.get(player))
-                self.tries(player, "at the wall", 24, z, ROAD)
-                self.tries(player, "on the road", 27, z, ROAD)
+                # Who is denied gets no further than the road on the other side.
+                plot, wall, road = (4, 3, 0) if player is dora else (11, 24, 27)
+                self.tries(player, "on the plot", plot, z, answers.get(player))
+                self.tries(player, "at the wall", wall, z, ROAD)
+                self.tries(player, "on the road", road, z, ROAD)
             except (SystemExit, Exception) as end:
                 failed.append(end)
 
@@ -222,14 +224,8 @@ class Trial:
         greg.leave()
 
 
-def test_players(new_server, program, report):
-    """`new_server` starts one with this name and these files of the plugin."""
-
-    def check(is_right, what):
-        if not is_right:
-            raise ValueError(what)
-        report("ok ", what)
-
+def side_by_side(new_server, program, check, trials):
+    """Each trial has a name, its config.toml, what happens, and other files if it has some."""
     failed = []
 
     def one(name, config, act, files=None):
@@ -240,17 +236,28 @@ def test_players(new_server, program, report):
         except (SystemExit, Exception) as end:
             failed.append(f"{name}: {end}")
 
-    servers = (
-        ("rights", "[messages]\nrepeat-after-ms = 0\n", Trial.everybody),
-        ("operators", "op-permissions = true\n", Trial.operators),
-        ("commands", ADMINS, commands, COMMANDS),
-        ("paying", ADMINS + 'ratings.categories = ["Idea", "Detail"]\n', paying, PAYING),
-        ("flags", "op-permissions = true\n[messages]\nrepeat-after-ms = 0\nprefix = \"\"\n", flags),
-    )
-    threads = [threading.Thread(target=one, args=args) for args in servers]
+    threads = [threading.Thread(target=one, args=args) for args in trials]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join()
     if failed:
         raise ValueError("; ".join(failed))
+
+
+def test_players(new_server, program, report):
+    """`new_server` starts one with this name and these files of the plugin."""
+
+    def check(is_right, what):
+        if not is_right:
+            raise ValueError(what)
+        report("ok ", what)
+
+    trials = (
+        ("rights", "[messages]\nrepeat-after-ms = 0\n", Trial.everybody),
+        ("operators", "op-permissions = true\n", Trial.operators),
+        ("commands", ADMINS, commands, COMMANDS),
+        ("paying", ADMINS + 'ratings.categories = ["Idea", "Detail"]\n', paying, PAYING),
+        ("flags", "op-permissions = true\n[messages]\nrepeat-after-ms = 0\nprefix = \"\"\n", flags),
+    )
+    side_by_side(new_server, program, check, trials)

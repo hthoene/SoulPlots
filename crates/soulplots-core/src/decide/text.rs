@@ -2,12 +2,21 @@
 
 use soulkit::message::{Message, Tone};
 
-use super::Why;
+use super::{Pass, Why};
 use crate::rule::Deed;
 
 impl Why {
     /// Why it may not be, and which permission is missing for it.
     pub fn text(self, deed: Option<Deed>) -> Message {
+        self.say(self.pass(deed))
+    }
+
+    /// The same for whoever may not come or go.
+    pub fn text_on_the_way(self) -> Message {
+        self.say(self.pass_on_the_way())
+    }
+
+    fn say(self, pass: Option<Pass>) -> Message {
         let why = match self {
             Self::Closed => Message::new("refused.closed"),
             Self::Working(_) => Message::new("refused.working"),
@@ -21,10 +30,11 @@ impl Why {
             Self::Flag(flag) => Message::new("refused.flag").arg(value(flag.name())),
             Self::Full(flag) => Message::new("refused.full").arg(value(flag.name())),
             Self::Area => Message::new("refused.area"),
+            Self::Border => Message::new("refused.border"),
             Self::Height => Message::new("refused.height"),
             Self::Bedrock => Message::new("refused.bedrock"),
         };
-        let text = match self.pass(deed) {
+        let text = match pass {
             Some(pass) => {
                 let missing = Message::new("refused.permission").arg(value(pass.node()));
                 Message::join([why, Message::text(" "), missing])

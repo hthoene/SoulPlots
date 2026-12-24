@@ -172,6 +172,18 @@ impl Grid {
         Some((id, part))
     }
 
+    /// Whether two blocks lie in the plot of the same cell, wherever the area ends. For blocks close
+    /// to each other this is much faster than finding both.
+    #[inline]
+    pub fn is_one_plot(&self, one: [i32; 2], other: [i32; 2]) -> bool {
+        let inside = i64::from(self.first)..i64::from(self.first) + i64::from(self.size);
+        one.into_iter().zip(other).all(|(one, other)| {
+            let in_cell = i64::from(one.rem_euclid(self.cell));
+            let moved = in_cell + i64::from(other) - i64::from(one);
+            inside.contains(&in_cell) && inside.contains(&moved)
+        })
+    }
+
     /// How far a block of a cell is from the plot along one axis: below 0 before it, 0 inside.
     #[inline]
     const fn along(&self, in_cell: i32) -> i32 {
@@ -208,6 +220,14 @@ impl Grid {
             min,
             max: [min[0].saturating_add(more), min[1].saturating_add(more)],
         }
+    }
+
+    /// How far the cell of a plot reaches from the middle of the world, in blocks.
+    pub fn reach(&self, id: PlotId) -> i32 {
+        let Plan { min, max } = self.whole_cell(id);
+        let ends = [min, max.map(|last| last.saturating_add(1))];
+        let far = ends.as_flattened().iter().map(|end| end.saturating_abs());
+        far.max().unwrap_or(0)
     }
 
     /// The blocks of a plot and its half of the road. The id has to lie within the limits.

@@ -6,17 +6,18 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::Arc;
 
-use soulkit::config::{self, Id, Named, Rule, Section as _, Switch, Table, Text, Whole};
+use soulkit::config::{self, Choice, Id, Named, Rule, Section as _, Switch, Table, Text, Whole};
 use soulkit::files::{self, Problem};
 use soulkit::message::{Message, Tone};
 use soulkit::settings;
 use soulkit_protect::Origin;
+use soulkit_protect::effect::GameMode;
 
 use super::social::AreaEconomy;
 use crate::flag::{Defaults, Flag, Flags, Reading, Value, Wrong};
 use crate::grid::{Grid, Limits, MAX_SIZE, Plan, PlotId};
 use crate::store::Planned;
-use crate::view::{Arrival, Origins, Rules, Strict, Terrain};
+use crate::view::{Arrival, Chat, Origins, Rules, Strict, Terrain};
 
 /// The name of the file.
 const FILE: &str = "worlds.toml";
@@ -30,6 +31,14 @@ const HEIGHT: Whole<i32> = Whole(-2032, 2031);
 /// Where somebody may build; above the highest block there is room for one more, as in the
 /// original's default.
 const BUILDING: Whole<i32> = Whole(-2032, 2032);
+/// The game modes, or none.
+const MODES: Choice<Option<GameMode>> = Choice(&[
+    ("survival", Some(GameMode::Survival)),
+    ("creative", Some(GameMode::Creative)),
+    ("adventure", Some(GameMode::Adventure)),
+    ("spectator", Some(GameMode::Spectator)),
+    ("none", None),
+]);
 /// Flags of an area, more than there are.
 const FLAGS: Table<FlagText> = Table(FlagText, 200);
 
@@ -59,7 +68,7 @@ const GROUND: [&str; 19] = [
 const LIMITS: [&str; 2] = ["generator.min", "generator.max"];
 /// All other settings and tables of an area. They can change at any time, and a mistake in one
 /// does no harm to the ground. Any other key may be a mistyped one of the ground.
-const RULES: [&str; 14] = [
+const RULES: [&str; 18] = [
     "natural_mob_spawning",
     "mob_spawner_spawning",
     "misc_spawn_unowned",
@@ -74,6 +83,10 @@ const RULES: [&str; 14] = [
     "road.flags",
     "world.min_height",
     "world.max_height",
+    "world.gamemode",
+    "world.border",
+    "world.border_size",
+    "chat",
 ];
 
 settings! {
@@ -96,6 +109,7 @@ settings! {
         road: RoadGround,
         world: WorldGround,
         home: HomeSettings,
+        chat: AreaChat,
         event: Events,
         economy: AreaEconomy,
         strict: StrictSettings,
@@ -186,6 +200,27 @@ settings! {
         min_height: i32 = -63 => BUILDING,
         /// The highest layer where players may build.
         max_height: i32 = 320 => BUILDING,
+        /// The game mode of everybody in the area: "survival", "creative", "adventure" or "spectator".
+        /// Whoever leaves gets back the one they had. "none": everybody keeps their own. Not for
+        /// players with the permission soulplots.gamemode.bypass.
+        gamemode: Option<GameMode> = Some(GameMode::Creative) => MODES,
+        /// Whether the world ends somewhere: it grows with the plots that are claimed. Players with the
+        /// permission soulplots.admin.border.bypass can go further.
+        border: bool = false => Switch,
+        /// How many plots there are between the farthest one that has an owner and the end.
+        border_size: u32 = 1 => Whole(0, 1_000_000),
+    }
+}
+
+settings! {
+    /// Plot chat: what somebody says is heard only in the same plot.
+    #[underscores]
+    pub struct AreaChat {
+        /// Whether players can turn it on for themselves, with /plot toggle chat.
+        enabled: bool = true => Switch,
+        /// Whether it is on for everybody. Not for players with the permission
+        /// soulplots.admin.chat.bypass.
+        forced: bool = false => Switch,
     }
 }
 
@@ -456,6 +491,9 @@ impl AreaSettings {
             world: WorldGround {
                 min_height: self.world.min_height,
                 max_height: self.world.max_height,
+                gamemode: self.world.gamemode,
+                border: self.world.border,
+                border_size: self.world.border_size,
                 ..other.world.clone()
             },
             ..self.clone()
@@ -504,6 +542,12 @@ impl AreaSettings {
                 done_restricts_building: common.done_restricts_building,
                 origins: Origins::of(&origins),
                 has_things_unowned: self.misc_spawn_unowned,
+                game_mode: world.gamemode,
+                border: world.border.then_some(world.border_size),
+                chat: Chat {
+                    is_enabled: self.chat.enabled,
+                    is_forced: self.chat.forced,
+                },
                 strict: Strict {
                     pushing_vehicles: self.strict.pushing_vehicles,
                     double_chests: self.strict.double_chests,

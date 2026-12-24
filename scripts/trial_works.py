@@ -55,22 +55,30 @@ class Works:
     def is_untouched(self, at, size, world=WORLD, cell=CELL, heights=(-64, 95)):
         """Whether a square looks like the same one of cells nobody ever owned, which are three
         further. What is asked first is answered first, so all is asked at once."""
-        start, count = len(self.server.lines), 0
+        boxes = []
         for x in range(at[0], at[0] + size, 32):
             for z in range(at[1], at[1] + size, 32):
                 ends = [min(low + 31, first + size - 1) for low, first in ((x, at[0]), (z, at[1]))]
                 for y in range(heights[0], heights[1] + 1, 32):
                     y_end = min(y + 31, heights[1])
                     other = x + 3 * cell, z + 3 * cell
-                    self.server.say(
-                        f"execute in minecraft:{world} if blocks {x} {y} {z} {ends[0]} {y_end} {ends[1]} {other[0]} {y} {other[1]} all"
-                    )
-                    count += 1
-        answers = lambda: [l for l in self.server.lines[start:] if re.search(r"Test (passed|failed)", l)]
-        with self.server.news:
-            self.server.news.wait_for(lambda: len(answers()) >= count, SECONDS)
-        found = answers()
-        return len(found) == count and all("passed" in line for line in found)
+                    boxes.append(f"{x} {y} {z} {ends[0]} {y_end} {ends[1]} {other[0]} {y} {other[1]}")
+        end = time.time() + SECONDS
+        while boxes:
+            start = len(self.server.lines)
+            for box in boxes:
+                self.server.say(f"execute in minecraft:{world} if blocks {box} all")
+            answers = lambda: [l for l in self.server.lines[start:] if re.search(r"Test (passed|failed)|not loaded", l)]
+            with self.server.news:
+                self.server.news.wait_for(lambda: len(answers()) >= len(boxes), SECONDS)
+            found = answers()
+            if len(found) < len(boxes) or any("failed" in line for line in found) or time.time() > end:
+                print("not the same:", *(f"{box}: {line}" for box, line in zip(boxes, found) if "passed" not in line), sep="\n", flush=True)
+                return False
+            # After a start, chunks in the middle can come after those at the edge.
+            boxes = [box for box, line in zip(boxes, found) if "passed" not in line]
+            time.sleep(0.1 if boxes else 0)
+        return True
 
     def nothing_left(self, what, world=WORLD):
         """No being and no item anywhere: neither what stood there nor what fell out of it."""

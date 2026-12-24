@@ -26,6 +26,10 @@ settings! {
         on_clear: bool = false => Switch,
         /// The same for /plot delete.
         on_delete: bool = false => Switch,
+        /// Whether players come to their own first plot whenever they join the server.
+        on_login: bool = false => Switch,
+        /// The same when they come back to life.
+        on_death: bool = false => Switch,
         /// Seconds one has to stand still before a command takes one to a plot. Not for players with
         /// the permission soulplots.teleport.delay.bypass.
         delay: u32 = 0 => Whole(0, 3600),

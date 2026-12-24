@@ -1,8 +1,8 @@
 //! Taking players to plots without waiting for a chunk: it is requested, and the player stays where
 //! they are until it is there.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Weak};
 
 use soulkit::command::Sender;
 use soulkit::message::{Message, Tone};
@@ -15,6 +15,7 @@ use soulkit_server::sdk::{
 use soulkit_server::{Texts, worlds};
 use soulplots_commands::arrive::{Goal, Trip};
 
+use crate::needs::Handlers;
 use crate::plugin::SoulPlots;
 
 /// Ticks between two looks at somebody who has to stand still.
@@ -29,13 +30,26 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 
 /// The number of a player's latest trip. Older ones end when a new one begins.
 #[derive(Debug, Default)]
-pub struct Latest(AtomicU64);
+pub struct Latest {
+    number: AtomicU64,
+    /// Whether they are being taken there just now, and do not wait any more.
+    is_on_its_way: AtomicBool,
+}
+
+impl Latest {
+    /// Whether the player is about to be somewhere else.
+    pub fn is_on_its_way(&self) -> bool {
+        self.is_on_its_way.load(Ordering::Relaxed)
+    }
+}
 
 /// Takes players somewhere. Copies are the same.
 #[derive(Clone, Debug)]
 pub struct Travel {
     pub kept: Arc<Kept<SoulPlots>>,
     pub texts: Arc<Texts>,
+    /// Not kept alive from here, because they have this.
+    pub handlers: Weak<Handlers>,
 }
 
 /// A trip on its way.
@@ -52,7 +66,10 @@ impl Travel {
             return Ok(());
         };
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        online.own.trip.0.store(number, Ordering::Relaxed);
+        online.own.trip.number.store(number, Ordering::Relaxed);
+        let is_going = trip.delay == 0;
+        let on_its_way = &online.own.trip.is_on_its_way;
+        on_its_way.store(is_going, Ordering::Relaxed);
         let going = Going {
             travel: self.clone(),
             number,
@@ -70,7 +87,17 @@ impl Travel {
 impl Going {
     fn is_latest(&self) -> bool {
         let online = self.travel.kept.players.get(self.trip.player);
-        online.is_some_and(|online| online.own.trip.0.load(Ordering::Relaxed) == self.number)
+        online.is_some_and(|online| online.own.trip.number.load(Ordering::Relaxed) == self.number)
+    }
+
+    /// Notes whether the player is being taken there just now.
+    fn is_on_its_way(&self, is_going: bool) {
+        if let Some(online) = self.travel.kept.players.get(self.trip.player)
+            && self.is_latest()
+        {
+            let on_its_way = &online.own.trip.is_on_its_way;
+            on_its_way.store(is_going, Ordering::Relaxed);
+        }
     }
 
     fn tell(&self, line: Message) {
@@ -79,6 +106,7 @@ impl Going {
     }
 
     fn fail(&self, key: &'static str) {
+        self.is_on_its_way(false);
         self.tell(Message::new(key).tone(Tone::Error));
     }
 
@@ -105,6 +133,7 @@ impl Going {
     }
 
     fn start(self) -> Result<()> {
+        self.is_on_its_way(true);
         let (Goal::Column { world, .. } | Goal::Spawn { world }) = &self.trip.to;
         let Ok(world) = World::find(world) else {
             self.fail("find.no-world");
@@ -175,6 +204,7 @@ impl Going {
     /// refused it, so no answer comes then: whoever refuses tells the player why.
     fn arrive(self, to: Location, ticks: u32) -> Result<()> {
         let Some(left) = ticks.checked_sub(1) else {
+            self.is_on_its_way(false);
             return Ok(());
         };
         let uuid = Uuid::from_u128(self.trip.player);
@@ -190,6 +220,10 @@ impl Going {
                 && near(now.pos.y, to.pos.y)
                 && near(now.pos.z, to.pos.z);
             if is_there {
+                self.is_on_its_way(false);
+                if let Some(handlers) = self.travel.handlers.upgrade() {
+                    handlers.look_at(self.trip.player);
+                }
                 self.tell(self.trip.line.clone());
                 return Ok(());
             }

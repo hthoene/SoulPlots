@@ -6,6 +6,7 @@ use soulkit_server::sdk::{Concurrent, Load, PermissionDefault, Player, Result, U
 use soulplots_commands::COMMANDS;
 use soulplots_core::decide::Pass;
 use soulplots_core::settings::Settings;
+use soulplots_core::visit;
 
 use crate::plugin::SoulPlots;
 
@@ -22,7 +23,8 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>, settings: &Settings) -> 
     let passes = Pass::all().map(Pass::node);
     let throwing = Pass::all().filter_map(Pass::for_players);
     // The server gives operators whatever it does not know.
-    for node in commands.chain(passes).chain(throwing).chain([ADMIN]) {
+    let others = visit::NODES.into_iter().chain([ADMIN]);
+    for node in commands.chain(passes).chain(throwing).chain(others) {
         load.permission(node, PermissionDefault::False)?;
     }
     Ok(())

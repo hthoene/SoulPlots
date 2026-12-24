@@ -68,6 +68,8 @@ Missing in the specification before: 3, 4, 6, 18 to 20, 23, 25, 29 (joining and 
 
 **Tried so far** (1 to 28): `scripts/trial_players.py` and `scripts/trial_flags.py` on a real server, native and as WASM: 1 (pushing), 3 to 6, 9, 15, 16, 18, 20, 23 (dispenser), 25. Unit tests of the core, there with roads of 0, 1 and 4 blocks: 1, 2, 5, 7 to 10, 12, 15, 16, and the rules behind 11, 18 to 24, 26 to 28.
 
+**29 to 33:** `scripts/trial_visit.py`, native and as WASM: denied while away and while standing there, coming back to life (29); riding in on a horse and getting off (30, as far as Soulshale tells); spectators (31); from the Nether (32). Walking up to the edge asks for the block of the feet (33); unit tests of `visit`.
+
 [205]: https://github.com/IntellectualSites/PlotSquared/issues/205
 [432]: https://github.com/IntellectualSites/PlotSquared/issues/432
 [585]: https://github.com/IntellectualSites/PlotSquared/issues/585

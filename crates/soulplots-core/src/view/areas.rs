@@ -91,6 +91,20 @@ impl Area {
     pub fn is_wild(&self) -> bool {
         self.rules.terrain == Terrain::All
     }
+
+    /// Where the world ends, in blocks from its middle in each direction; `None`: nowhere. It lies
+    /// behind the farthest plot somebody has claimed since the start. An area inside of a world
+    /// has none: the world goes on around it.
+    #[inline]
+    pub fn border(&self) -> Option<i32> {
+        if self.plots.grid().extent().is_some() {
+            return None;
+        }
+        let more = i32::try_from(self.rules.border?).unwrap_or(i32::MAX);
+        let cell = self.plots.grid().cell();
+        let reach = self.plots.reach().max(cell);
+        Some(reach.saturating_add(more.saturating_mul(cell)))
+    }
 }
 
 impl View {
@@ -199,6 +213,29 @@ impl View {
         })
     }
 
+    /// Whether two blocks of a world are [in the same place](Self::here).
+    #[inline]
+    pub fn is_same_place(&self, world: WorldKey, one: BlockPos, other: BlockPos) -> bool {
+        for area in self.world(world).into_iter().flatten() {
+            let Some(Area { plots, .. }) = self.area(*area) else {
+                continue;
+            };
+            let grid = plots.grid();
+            if grid.is_one_plot([one.x, one.z], [other.x, other.z]) {
+                if grid.find(one.x, one.z).is_some() {
+                    return true;
+                }
+                continue;
+            }
+            let place = |at: BlockPos| plots.find(at.x, at.z).map(|(_, place)| place);
+            let (one, other) = (place(one), place(other));
+            if one.is_some() || other.is_some() {
+                return one == other;
+            }
+        }
+        true
+    }
+
     /// The plot somebody is in, with its area.
     pub fn plot(&self, here: Here) -> Option<(&Area, &Plot)> {
         let area = self.area(here.area)?;
@@ -234,7 +271,8 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grid::{Grid, Limits, PlotId};
+    use crate::grid::PlotId;
+    use crate::grid::{Grid, Limits};
 
     const KEY: WorldKey = WorldKey {
         index: 2,

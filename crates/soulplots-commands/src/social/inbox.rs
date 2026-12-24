@@ -100,9 +100,7 @@ fn new(caller: Asker<'_>, spot: Spot, plot: &Plot, inbox: Inbox) -> usize {
     if inbox != Inbox::Owner {
         return 0;
     }
-    let until = profile.read_until(&area.name, spot.id);
-    let new = comments(plot, inbox).filter(|comment| comment.at_ms > until);
-    new.count()
+    profile.unread(&area.name, plot)
 }
 
 /// A page, the newest first. The numbers are those `delete` takes.

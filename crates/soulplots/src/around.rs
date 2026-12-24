@@ -106,7 +106,9 @@ impl Server for Around {
     }
 
     fn change_profile(&self, player: u128, change: Change<'_>) -> bool {
-        self.players.change(player, change).is_some()
+        let is_changed = self.players.change(player, change).is_some();
+        self.areas.look_at(player);
+        is_changed
     }
 
     fn any_profile(&self, player: u128) -> Option<Arc<Profile>> {

@@ -6,9 +6,11 @@ use std::sync::Arc;
 use soulkit::message::Message;
 use soulplots_core::grid::{Grid, PlotId};
 use soulplots_core::plot::{Plot, Standing};
-use soulplots_core::view::{Area, Arrival};
+use soulplots_core::settings::Settings;
+use soulplots_core::view::{Area, Arrival, View};
 
 use crate::access::Spot;
+use crate::find::own;
 use crate::{Asker, access, look};
 
 /// Lets a player go without waiting.
@@ -61,6 +63,18 @@ pub fn go(caller: Asker<'_>, player: u128, to: Goal, spot: Spot) -> Trip {
         line: Message::new("find.arrived").arg(look::value(look::typed(&seen.view, spot))),
         delay: if waits { delay } else { 0 },
     }
+}
+
+/// Takes a player to their oldest plot, without waiting; `None` if they have none.
+pub fn at_own(view: &View, settings: &Settings, player: u128) -> Option<Trip> {
+    let plots = own::in_order(view, &settings.teleport, player, None);
+    let (spot, _) = *plots.first()?;
+    Some(Trip {
+        player,
+        to: home(view.area(spot.area)?, spot.id, player),
+        line: Message::new("find.arrived").arg(look::value(look::typed(view, spot))),
+        delay: 0,
+    })
 }
 
 /// Where a player arrives at a plot: at its home, or else where its area says.

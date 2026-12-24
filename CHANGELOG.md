@@ -23,6 +23,12 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - `/plot grant add <player>` lets somebody have a plot beyond their limit.
 - Plots can cost money and be sold: `economy.use` and the prices of an area, `/plot flag set price 500` and `/plot buy`. That needs a plugin that keeps the players' money. Every payment is written down first, and the console names those a crash has interrupted.
 - `/plot alias`, `desc`, `sethome`, `done` and `continue` say something about one's plot, `/plot toggle` turns things on and off for oneself.
+- Whoever comes to a plot reads its name and owner (`titles.*`), its `greeting` and on leaving its `farewell`; owners hear of visitors with `notify-enter` and `notify-leave`, and of new comments (`enabled-components.comment-notifier`).
+- `gamemode`, `guest-gamemode`, `fly`, `time`, `weather`, `music`, `feed` and `heal` hold as long as a player is on the plot. Game mode and flight are as before afterwards, also after a crash and with SoulGuard beside it.
+- Denied players get into a plot by no way, and are brought to the road if they are there already. `deny-exit`, `deny-teleport`, `deny-portal-travel`, `blocked-cmds` and `forcefield` work.
+- Areas have a game mode (`world.gamemode`, creative) and, with `world.border`, an end that grows with the claims.
+- `/plot toggle chat` talks only to players in the same plot, `chatspy` reads along; `chat.enabled` and `chat.forced` decide for an area.
+- `teleport.on-login` and `teleport.on-death` bring players to their plot.
 - `/plot rate`, or `like` and `dislike`, rate other people's plots; `/plot comment` and `inbox` leave and read comments.
 - `/plot near`, `caps` and `help`. `/plot` alone shows the help.
 - No line of the chat repeats itself within five seconds, answers to commands included; `messages.repeat-after-ms` changes that.

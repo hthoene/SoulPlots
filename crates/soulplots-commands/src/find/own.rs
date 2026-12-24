@@ -5,7 +5,8 @@ use soulkit::command::run::Outcome;
 use soulkit::message::Message;
 use soulplots_core::flag;
 use soulplots_core::plot::{Plot, Standing};
-use soulplots_core::view::AreaNo;
+use soulplots_core::settings::Teleport;
+use soulplots_core::view::{AreaNo, View};
 
 use crate::access::{self, Spot};
 use crate::kind::Which;
@@ -19,13 +20,22 @@ const UNTRUSTED: &str = "soulplots.admin.visit.untrusted";
 /// The plots of a player, the oldest first, in one area or in all open ones. A merged one counts
 /// once.
 pub fn plots_of(seen: &Seen, player: u128, area: Option<AreaNo>) -> Vec<(Spot, &Plot)> {
-    let ways = &seen.settings.teleport;
+    in_order(&seen.view, &seen.settings.teleport, player, area)
+}
+
+/// The same for whoever is no command.
+pub fn in_order<'a>(
+    view: &'a View,
+    ways: &Teleport,
+    player: u128,
+    area: Option<AreaNo>,
+) -> Vec<(Spot, &'a Plot)> {
     let is_meant = |(number, plot): &(AreaNo, &Plot)| {
         area.is_none_or(|area| area == *number)
-            && seen.view.area(*number).is_some_and(|area| area.is_open)
+            && view.area(*number).is_some_and(|area| area.is_open)
             && (ways.visit_merged_owners || plot.lots()[0].owner() == player)
     };
-    let plots = seen.view.plots_of(player).filter(is_meant);
+    let plots = view.plots_of(player).filter(is_meant);
     let mut plots: Vec<_> = plots
         .map(|(area, plot)| {
             (
@@ -38,7 +48,7 @@ pub fn plots_of(seen: &Seen, player: u128, area: Option<AreaNo>) -> Vec<(Spot, &
         })
         .collect();
     let world = |spot: Spot| {
-        let area = seen.view.area(spot.area);
+        let area = view.area(spot.area);
         area.filter(|_| ways.per_world_visit)
             .map(|area| &area.world)
     };

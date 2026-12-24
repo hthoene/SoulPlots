@@ -6,6 +6,7 @@ use std::time::Duration;
 use soulkit::command::spec::Familiar;
 use soulkit::command::{Caller as _, Sender};
 use soulkit_protect::State;
+use soulkit_protect_server::movement::{self, Walks};
 use soulkit_protect_server::{Kept, Wake, handler as shared};
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, data_dir};
@@ -24,6 +25,7 @@ use crate::generator::Grounds;
 use crate::needs::Handlers;
 use crate::rights::Rights;
 use crate::travel::Travel;
+use crate::visit::{self, Visits};
 use crate::works::{self, Works};
 use crate::{handler, menu, nodes, trial};
 
@@ -42,6 +44,8 @@ pub struct SoulPlots {
     pub(crate) memory: handler::Memory,
     /// The borders of the worlds.
     pub(crate) borders: Borders,
+    /// Who comes to plots and leaves them.
+    pub(crate) visits: Visits,
     /// What is kept of players.
     players: PlayerData<Profile>,
     till: Arc<Till>,
@@ -54,6 +58,8 @@ impl ConcurrentPlugin for SoulPlots {
         let mut wake = Wake::default();
         shared::register(load, &mut wake)?;
         handler::register(load, &mut wake)?;
+        visit::register(load, &mut wake)?;
+        let walks = Walks::new(load, folder.join("modes"))?;
         let rights = Rights {
             state: Arc::new(State::new(View::default())),
             kept: Arc::new(Kept::default()),
@@ -111,6 +117,21 @@ impl ConcurrentPlugin for SoulPlots {
         travel.get_or_init(|| Travel {
             kept: Arc::clone(&rights.kept),
             texts: Arc::clone(kit.texts()),
+            handlers: areas.handlers(),
+        });
+        let visits = Visits {
+            rights: rights.clone(),
+            files: areas.files().clone(),
+            players: players.clone(),
+            travel,
+            walks,
+        };
+        areas.follow_players(visits.clone());
+        let handlers = areas.handlers();
+        players.on_loaded(move |player, _| {
+            if let Some(handlers) = handlers.upgrade() {
+                handlers.look_at(player);
+            }
         });
         areas.files().speak_with(kit.texts());
         kit.log(&problems);
@@ -138,6 +159,7 @@ impl ConcurrentPlugin for SoulPlots {
             grounds,
             memory: handler::Memory::new(),
             borders,
+            visits,
             players,
             till,
         })
@@ -150,12 +172,14 @@ impl ConcurrentPlugin for SoulPlots {
         self.players.enable()?;
         self.borders.enable()?;
         self.areas.enable()?;
+        movement::enable(&self.visits)?;
         self.grounds.load_worlds();
         self.works.look();
         self.areas.files().read_blocks()
     }
 
-    fn disable(&self, _: &Ctx<'_>) -> Result<()> {
+    fn disable(&self, ctx: &Ctx<'_>) -> Result<()> {
+        movement::disable(&self.visits, ctx);
         self.works.stop();
         self.areas.files().disable();
         self.players.finish();

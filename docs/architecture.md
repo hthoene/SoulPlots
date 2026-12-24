@@ -85,6 +85,7 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 | `set` | `Plots`: all plots of an area, the table of cells, plots by owner, the next free plot, changes |
 | `view` | `View`: areas of all worlds with rules and plots; `Needs`: what they require from events |
 | `decide` | tiers, the decision, its reason; `Ground` and `Spot` of the shared protection for plots |
+| `visit` | who may enter and stay, what holds for whom, what is said, who hears plot chat, who is pushed where |
 | `rule` | one file per topic: which flag permits which shared action (`blocks`, `using`, `beings`, `machines`, `nature`, `movement`) |
 | `blank` | what untouched ground looks like (6) |
 | `work` | what clearing, merging, copying … change; their steps and what is written down (7) |
@@ -101,10 +102,11 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 |---|---|
 | `protects` | the shared protection's trait for SoulPlots, bypass permissions |
 | `handler` | events only SoulPlots needs, one file per topic: `caps`, `machines` (redstone, updates of blocks, beacons), `drops`, `players`, `throwing`, `mobs` (paths, portals); `lately` remembers what was counted; clean roads |
-| `needs` | which flag, area or setting wakes which handler |
+| `needs` | which flag, area or setting wakes which handler; tells `visit` when something else holds |
 | `generator` | the blank ground as Soulshale's generator |
 | `works` | queue of works, locks, progress, going on after a start |
-| `visit` | titles, greetings, music, flight, teleports, border |
+| `visit` | players who come and go, on top of the shared `movement`: `felt` (flight, music, border), `said` (titles, greetings, notices), `ways` (bringing out, back and home), `chat` (plot chat, blocked commands), `push` (`forcefield`) |
+| `travel` | trips of commands, with waiting and without holding up the tick for a chunk |
 | `contract` | `may_area`, placeholders, events, economy |
 | `input` | commands, menus, suggestions |
 
@@ -118,7 +120,7 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 
 | From | What | State | Package |
 |---|---|---|---|
-| **SoulKit** `soulkit`, `soulkit-server` | commands, settings, messages, the palette of colours, files, `Kit`, `Soon`, background work | there, version 0.2.4 | |
+| **SoulKit** `soulkit`, `soulkit-server` | commands, settings, messages, the palette of colours, files, `Kit`, `Soon`, background work | there, version 0.2.5 | |
 | | an argument before the subcommand, names of two words, several players in one argument, confirming, sections with free names, writing one setting back | there: `command::Before`, `command::players::SomePlayers`, `Call::confirm`, `config::Named`, `Current::change` | **K3** |
 | | data per player (8.4) | there: `PlayerData`, `soulkit::records` | **K4** |
 | | `soulkit-protect`, `soulkit-protect-server` | there, moved from SoulGuard with version 0.1.17 | **P1** |
@@ -294,8 +296,10 @@ Normal case: a plot world with a region of SoulGuard around the spawn, or plots 
 - **The event is answered at once,** on the thread of the player's world; there is no moment in between.
 - **After a crash** each plugin has written what it held. When the player joins, one of them gives back the earlier value, and whoever still wants something at this place begins anew. The file of the plugin that ended is deleted some seconds after handing over, so there is always at least one.
 - **Time and weather** go the same way, without an earlier value: what is given back is that of the world.
-- **`world.gamemode` of an area is no effect** but the normal mode of that world. It is set as the new base: if somebody holds the game mode, only the earlier value changes (R4).
-- **Flight** is SoulPlots' alone and is applied after the game mode, because changing the mode changes flight.
+- **`world.gamemode` of an area is an effect, too,** held as long as somebody is in the area (specification, 16.4). A new base mode, as planned first, would have needed a file of its own to say who had which mode before, and would last where an area ends inside a world.
+- **Entering a plot and a region with one step or teleport:** either may be the last one. While both hold, one value is seen; outside, the player's own one is back in any case.
+- **Flight** is SoulPlots' alone and is applied after the game mode, because changing the mode changes flight. `movement::Follows::stays` calls for it, and once more when a mode has to be noted down before it is set. Joining restores it from the mode, so no file is needed.
+- **Tried** with both plugins on one server, native and as WASM (`scripts/trial_together.py`): in and out in both orders, a crash with both holding, and refusals of either.
 - **With `soulguard` or `soulplots` alone** nothing of this runs.
 
 | Alternative | Why not |
@@ -642,7 +646,10 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | `may_area` (our change is open at Soulshale) | PL17 | `may` per block; added players with an owner online can use tools |
 | Vanilla's ground apart from the world | later | no augmented worlds, no terrain `road`, `ore` |
 | Blocks of a growing tree, of bone meal | PL9 | a tree that could cross the border does not grow |
-| Riders of living mounts | PL10 | they are asked once inside and brought back |
+| Riders of living mounts | PL10 | they are asked once they get off inside and brought back |
+| Which other names a command has | PL10 | `blocked-cmds` knows all names of `/plot` and the names with a plugin in front |
+| A renderer for chat that can remember something, such as the plot | PL10 | plot chat is sent as lines of its own, so it is not signed |
+| WASM: a guest does not hear what it causes itself | PL10 | after its own teleports the plugin looks where the player is |
 | Copper golems and jukeboxes moving items (26.4) | PL9 | mobs plan no way out of their plot; a jukebox reaches only the chest straight above |
 | Snowballs, eggs and charges from a dispenser fire no event when they start | PL9 | asked where they hit |
 | Updates of blocks in one batch, for typed handlers | PL9 | one event per block while a plot has `disable-physics` |
@@ -687,7 +694,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 |---|---|---|
 | **PL8** Works, *done (13.5)* | `work`, queue, locks, going on after a start; `clear`, `delete`, `set`, `setbiome`, `merge`, `unlink`, wall top and sign, `setowner`; progress messages | M1, E2 |
 | **PL9** All flags for blocks, beings, nature and machines | sections 5, 6, 7.2 and 7.3 of the specification: `rule`, the tables of situations; SoulPlots' own handlers: caps, redstone, updates, beacons, drops | M1 |
-| **PL10** Movement and effects | sections 7.4, 8 and 14.1: entering, titles, greetings, flight, music, feeding, `deny`, `forcefield`, border, teleports with waiting, plot chat; the two plugins together (5.2) | M1, K4 |
+| **PL10** Movement and effects, *done (5.2, 13.6)* | sections 7.4, 8 and 14.1: entering, titles, greetings, flight, music, feeding, `deny`, `forcefield`, border, teleports with waiting, plot chat; the two plugins together (5.2) | M1, K4 |
 | **PL11** Commands 2 | limits, grants, economy and `buy`, `alias`, `desc`, `sethome`, `done`, ratings, comments, `toggle`, `near`, `caps`, `help` | M1, K3, K4 |
 
 **M2:** the first version to try on a real server. T2, T5, T7 to T11, T15 and T16 measured.
@@ -921,6 +928,18 @@ The plugin's release build on Soulshale beta.38, 2026-12-24, on the shared machi
 - **T9 is not work but waiting.** The line is on the disk after 1 ms; then the server's next tick begins the work, and the engine needs four to five ticks to read, compare, look for beings and finish. In none of them does it take noticeable time. Fewer ticks need a change in SoulEdit's engine: beings and blocks in the same tick.
 - **Ticks during T8:** 18 ms in the median with our 10 ms, before and afterwards 2 to 3 ms. How much of the time and of the memory goes into the server's light was not separated.
 - **Killed in the middle** of clearing 256 × 256 and right after a merge, both went on after the start by themselves. All blocks were as they should be, and nothing lay around.
+
+### 13.6 What a step costs (PL10)
+
+`benches/decide.rs`, 100 players in turn, on the build server, 2026-12-24. The handler gets both ends of the step.
+
+| | 10 plots | 100,000 plots |
+|---|---|---|
+| Find one end, remember the other | 17 ns | 21 ns |
+| Find both ends | 31 ns | 39 ns |
+| **Chosen:** if both lie in the plot of one cell, nothing else is looked up | 17 ns | 19 ns |
+
+T5 (30 ns) holds. A step on a road or over a border finds both ends. With no area in a loaded world no handler for steps is awake; those for plot chat, blocked commands, `forcefield`, `fly` and coming back to life rest until an area or a flag needs them.
 
 ---
 

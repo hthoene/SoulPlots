@@ -155,10 +155,29 @@ pub type Command = command::Command<SoulPlots>;
 /// Commands that share a first word.
 pub type Group = command::Group<SoulPlots>;
 
+const OWN_NAMES: usize = 2;
+/// Our own names of the first word, then the familiar ones, which a setting takes away.
+const NAMES: &[&str] = &[
+    "plot",
+    "soulplots",
+    "plots",
+    "p",
+    "plotsquared",
+    "p2",
+    "ps",
+    "2",
+    "plotme",
+];
+
 /// The first word of all commands.
-const PLOT: Group = Group::new(&["plot", "soulplots"])
-    .familiar(&["plots", "p", "plotsquared", "p2", "ps", "2", "plotme"])
+const PLOT: Group = Group::new(NAMES.split_at(OWN_NAMES).0)
+    .familiar(NAMES.split_at(OWN_NAMES).1)
     .alone("help");
+
+/// All names of our command if `word` is one of them; empty for commands of others.
+pub fn names_of(word: &str) -> &'static [&'static str] {
+    if NAMES.contains(&word) { NAMES } else { &[] }
+}
 
 /// The commands of each area, which has a folder here and in `lang/`.
 pub const COMMANDS: command::Commands<SoulPlots> = &[
