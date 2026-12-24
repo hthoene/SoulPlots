@@ -44,8 +44,8 @@ fn done(
 #[cfg(test)]
 mod tests {
     use soulplots_core::flag;
-    use soulplots_core::grid::PlotId;
-    use soulplots_core::view::WorkNo;
+    use soulplots_core::grid::{Limits, PlotId};
+    use soulplots_core::view::{Cluster, WorkNo};
     use soulplots_core::work::Order;
 
     use crate::testing::{ANNA, BEN, CLEO, Town, confirmed, goes_to, lines};
@@ -101,6 +101,32 @@ mod tests {
         assert_eq!(lines("/plot claim", &anna), ["You are not on a plot."]);
         anna.world = Some("minecraft:the_nether".to_owned());
         assert_eq!(lines("/plot claim", &anna), ["There are no plots here."]);
+    }
+
+    #[test]
+    fn only_invited_players_claim_in_a_cluster() {
+        let town = Town::new();
+        let limits = Limits {
+            min: PlotId::new(-1, -1),
+            max: PlotId::new(1, 1),
+        };
+        let mut cluster = Cluster::new("market", CLEO, limits);
+        cluster.helpers.push(BEN);
+        town.edit(|area| area.clusters = [cluster.clone()].into());
+        let anna = town.anna();
+        assert_eq!(
+            lines("/plot claim", &anna),
+            ["Plot 1;1 lies in the cluster market, and only invited players can claim there."]
+        );
+        // The next free one outside of it, also for a square.
+        assert_eq!(goes_to(&town, "/plot auto", &anna).unwrap(), "1;2");
+        let square = goes_to(&town, "/plot auto 2,2", &town.anna()).unwrap();
+        let [x, z] = PlotId::parse(&square).map(|id| [id.x, id.z]).unwrap();
+        assert!(!(-2..=1).contains(&x) || !(-2..=1).contains(&z), "{square}");
+        cluster.invited.push(ANNA);
+        town.edit(|area| area.clusters = [cluster].into());
+        assert_eq!(goes_to(&town, "/plot auto", &town.anna()).unwrap(), "0;0");
+        assert_eq!(goes_to(&town, "/plot claim", &town.anna()).unwrap(), "1;1");
     }
 
     #[test]

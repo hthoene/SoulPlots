@@ -37,7 +37,7 @@ use soulkit::pos::BlockPos;
 
 use arrive::Trip;
 pub use pay::{Bank, Unpaid};
-pub use seen::{Change, Edit, Renewed, Saved, Seen, Server, Stand};
+pub use seen::{Change, Edit, Renewed, Running, Saved, Seen, Server, Stand};
 
 use access::Spot;
 
@@ -240,6 +240,13 @@ mod tests {
             "2,2",
             "grant",
             "help",
+            "purge",
+            "owner:Ben",
+            "unknown:true",
+            "area:world",
+            "debug",
+            "database",
+            "check",
         ];
         check_random_lines(COMMANDS, &anna, &words);
     }

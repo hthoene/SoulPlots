@@ -1,7 +1,9 @@
 //! The server as the commands see it.
 
 use std::fmt;
+use std::io;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
@@ -12,20 +14,24 @@ use soulkit_server::sdk::{
 use soulkit_server::{PlayerData, Reply, worlds};
 use soulplots_commands::access::Spot;
 use soulplots_commands::{
-    Bank, BeingsAnswer, BiomeAnswer, Change, Edit, Renewed, Saved, Server, Stand,
+    Bank, BeingsAnswer, BiomeAnswer, Change, Edit, Renewed, Running, Saved, Server, Stand,
 };
+use soulplots_core::expiry::Found;
 use soulplots_core::flag::StateTable;
 use soulplots_core::grid::Plan;
 use soulplots_core::profile::Profile;
 use soulplots_core::set::Place;
+use soulplots_core::store::Checked;
 use soulplots_core::view::{Here, View, WorldKey};
 use soulplots_core::work::Tables;
 
 use crate::areas::Areas;
 use crate::bank::Till;
 use crate::borders::Borders;
+use crate::expiry::Expiry;
 use crate::handler::caps;
-use crate::rights::key;
+use crate::rights::{Rights, key};
+use crate::works::Works;
 use crate::{files, nodes};
 
 /// Everything commands ask for.
@@ -35,6 +41,8 @@ pub struct Around {
     pub players: PlayerData<Profile>,
     pub till: Arc<Till>,
     pub borders: Borders,
+    pub rights: Rights,
+    pub expiry: Expiry,
     /// Whether operators have all permissions by themselves.
     pub op_permissions: bool,
 }
@@ -149,6 +157,35 @@ impl Server for Around {
         };
         let items = sdk::registry_entries("minecraft:item");
         items.is_ok_and(|items| items.contains(&name))
+    }
+
+    fn due(&self) -> Option<Arc<Found>> {
+        Some(Arc::clone(&self.expiry.expired()?.found))
+    }
+
+    fn running(&self) -> Running {
+        Running {
+            works: self.areas.works().map(Works::phases).unwrap_or_default(),
+            handlers: self.areas.awake(),
+            is_saved: self.areas.files().is_saved(),
+        }
+    }
+
+    fn toggle_unsafe(&self, player: u128) -> bool {
+        let online = self.rights.kept.players.get(player);
+        online.is_some_and(|online| !online.own.is_unsafe.fetch_xor(true, Ordering::Relaxed))
+    }
+
+    fn export(&self) -> io::Result<String> {
+        self.areas.files().export()
+    }
+
+    fn back_up(&self) -> io::Result<String> {
+        self.areas.files().back_up()
+    }
+
+    fn check(&self) -> io::Result<Checked> {
+        self.areas.files().check()
     }
 
     fn now_ms(&self) -> i64 {

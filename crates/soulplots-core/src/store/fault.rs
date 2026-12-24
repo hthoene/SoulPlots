@@ -18,6 +18,8 @@ pub(super) enum Fault {
     Key,
     /// The name of a work is not its number.
     Work,
+    /// The name of a cluster is not that of an area with its own behind it.
+    Cluster,
     /// It has neither an owner nor lots, or both.
     Owner,
     /// Its lots are no plot.
@@ -44,6 +46,7 @@ impl Fault {
             }
             Self::Key => Message::new("store.key"),
             Self::Work => Message::new("store.work"),
+            Self::Cluster => Message::new("store.cluster"),
             Self::Owner => Message::new("store.owner"),
             Self::Shape(ShapeError::Empty) => Message::new("store.no-lots"),
             Self::Shape(ShapeError::Twice(id)) | Self::Place(ChangeError::Taken(id)) => {

@@ -466,6 +466,34 @@ Reads settings, areas and texts again. If one of the files has a mistake, all se
 - Also: `/plot rl`
 - Permission: `soulplots.admin.command.reload`
 
+### `/plot purge [conditions…]`
+
+Gives up all plots that fulfil every condition, after a question. With clear:true everything on them goes, too.
+
+- `conditions` – a condition such as owner:Kim, one of: world, area, id, owner, shared, unknown, clear
+- Permission: `soulplots.admin`
+
+### `/plot debug`
+
+Shows versions, areas, works, and which handlers are awake.
+
+- Permission: `soulplots.admin`
+
+### `/plot database <what>`
+
+Writes all plots into a readable file, makes a copy of them that stays, or compares the file on the disk with the plots in use.
+
+- Also: `/plot convert`
+- `what` – one of: export, backup, check
+- Permission: `soulplots.database`
+
+### `/plot debugallowunsafe`
+
+Lets you change plots while work is running on them, until you type it again or leave.
+
+- Permission: `soulplots.debugallowunsafe`
+- Only for players in the game
+
 ## Permissions
 
 As shipped nobody has any of them by themselves. "operators" holds only with
@@ -476,7 +504,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.add` | operators | `/plot add` |
 | `soulplots.add.<number>` | operators | How many players one can add to a plot; `*` for no limit |
 | `soulplots.add.everyone` | operators | Adding `*`, which is everybody |
-| `soulplots.admin` | operators | All permissions that begin with soulplots.admin |
+| `soulplots.admin` | operators | `/plot purge`, `/plot debug`, All permissions that begin with soulplots.admin |
 | `soulplots.admin.alias.remove` | operators | Taking the name of other people's plots away |
 | `soulplots.admin.alias.set` | operators | Naming other people's plots |
 | `soulplots.admin.border.bypass` | operators | Going beyond the border of an area (`world.border`) |
@@ -546,6 +574,8 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.confirm` | operators | `/plot confirm` |
 | `soulplots.confirm.bypass` | operators | Never being asked before something is destroyed |
 | `soulplots.continue` | operators | `/plot continue` |
+| `soulplots.database` | operators | `/plot database` |
+| `soulplots.debugallowunsafe` | operators | `/plot debugallowunsafe` |
 | `soulplots.delete` | operators | `/plot delete` |
 | `soulplots.deny` | operators | `/plot deny` |
 | `soulplots.deny.<number>` | operators | How many players one can deny on a plot; `*` for no limit |
@@ -742,6 +772,13 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 | `economy` | `false` | Whether plots can cost money. It needs a plugin that provides an economy, and economy.use of the area. |
 | `disable-beacon-effect-overflow` | `true` | Whether a beacon acts only on players in its own plot. |
 | `comment-notifier` | `true` | Whether owners hear on entering their plot how many new comments there are, if they have the permission soulplots.comments.notifications.enabled. |
+| `plot-expiry` | `false` | Whether plots of players who stay away expire: [auto-clear-defaults]. |
+| `ban-deleter` | `false` | Whether staff are asked about the plots of banned players on entering them, as about expired ones. A plot of several owners counts when all of them are banned. |
+| `kill-road-mobs` | `false` | Whether animals, villagers and monsters on roads are removed. Looked at is what is near players, twice a second. Whoever carries a player stays. |
+| `kill-road-items` | `false` | The same for items lying around. |
+| `kill-road-vehicles` | `false` | The same for boats and minecarts without a player. |
+| `kill-owned-road-mobs` | `false` | Whether that includes tamed and leashed mobs. |
+| `kill-named-road-mobs` | `false` | Whether that includes mobs with a name of their own. |
 
 ### `[paper-components]`
 
@@ -911,6 +948,24 @@ The colours of messages: black, dark_blue, dark_green, dark_aqua, dark_red, dark
 | Setting | Default | What it does |
 |---|---|---|
 | `daily-copies` | `7` | How many daily copies of plots.log are kept in the folder copies. 0: none are made. |
+
+### `[auto-clear-defaults]`
+
+Which plots expire, once enabled-components.plot-expiry is on. A plot expires when all of its owners have been away long enough; never while one of them is online, while the server does not know when they were there last, or while the flag keep holds, and never a plot of the server.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `days` | `90` | Days since the last of its owners was online. |
+| `worlds` | `["*"]` | The worlds in which this holds; "\*": all of them. |
+| `skip-account-age-days` | `-1` | Plots of owners who came to the server for the first time at least so many days ago do not expire. -1: the age of an account does not matter. |
+| `delete-if-owner-is-unknown` | `false` | Whether owners the server knows neither a name nor any data of count as away. Leave this off after moving to another server without the data of the players, or every plot expires. |
+| `required-plots` | `-1` | Plots expire only while an area has more plots than this, the oldest first. -1: always. |
+| `confirmation` | `true` | Whether staff with the permission soulplots.admin.command.autoclear decide about each one on entering it. false: the plots are deleted by themselves, with everything on them. |
+| `threshold` | `-1` | -1: every expired plot goes, whatever is built on it. Plots cannot be judged by their builds yet, so nothing else is accepted. |
+
+### `[auto-clear.<name>]`
+
+Rules of their own for some worlds, or several for the same: [auto-clear.creative] with worlds = ["creative"] and days = 180. A plot expires as soon as one of them says so. What such a section does not say is as in [auto-clear-defaults], which holds everywhere as long as there is no such section.
 
 ### `[area-defaults]`
 

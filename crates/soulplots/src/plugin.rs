@@ -20,10 +20,12 @@ use crate::areas::Areas;
 use crate::around::{self, Around};
 use crate::bank::Till;
 use crate::borders::Borders;
+use crate::expiry::Expiry;
 use crate::files::Files;
 use crate::generator::Grounds;
 use crate::needs::Handlers;
 use crate::rights::Rights;
+use crate::roads::Roads;
 use crate::travel::Travel;
 use crate::visit::{self, Visits};
 use crate::works::{self, Works};
@@ -76,6 +78,8 @@ impl ConcurrentPlugin for SoulPlots {
         let (files, problems) = Files::open(folder, settings, problems, state);
         let settings = files.settings();
         let areas = Areas::new(files, handlers);
+        let expiry = Expiry::new(areas.clone(), rights.clone());
+        areas.keep_with(expiry.clone(), Roads::new(rights.clone()));
         load.on::<event::WorldLoad>()
             .priority(Priority::LOWEST)
             .handle(|plugin, _, event| {
@@ -105,6 +109,8 @@ impl ConcurrentPlugin for SoulPlots {
             players: players.clone(),
             till: Arc::clone(&till),
             borders: borders.clone(),
+            rights: rights.clone(),
+            expiry: expiry.clone(),
             op_permissions: settings.op_permissions,
         };
         let kit = Arc::new(commands(server, &travel).familiar(familiar));
@@ -121,6 +127,7 @@ impl ConcurrentPlugin for SoulPlots {
             players: players.clone(),
             travel,
             walks,
+            expiry,
         };
         areas.follow_players(visits.clone());
         let handlers = areas.handlers();

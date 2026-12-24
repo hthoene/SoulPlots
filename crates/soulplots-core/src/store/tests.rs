@@ -542,3 +542,129 @@ fn works_are_saved_with_the_plots_they_follow() {
         assert!(!text.contains("\"works\""), "{text}");
     }
 }
+
+const OWNER: &str = "00000000-0000-0000-0000-000000000007";
+
+#[test]
+fn clusters_stay_with_their_area_and_what_is_written_about_them() {
+    let folder = folder("store-clusters");
+    let market = format!(r#"{{"owner":"{OWNER}","from":[5,1],"to":[1,4],"home":"x"}}"#);
+    let other = format!(r#"{{"owner":"{OWNER}","from":[0,0],"to":[1,1],"invited":["{OWNER}"]}}"#);
+    let text = format!(r#"{{"clusters":{{"a;market":{market},"c;old;town":{other}}}}}"#);
+    fs::write(file(&folder), text).unwrap();
+    let trial = open(&folder);
+    assert!(trial.loaded.is_empty(), "{:?}", trial.loaded);
+    let view = trial.store.get();
+    let (_, a) = view.find("a").unwrap();
+    assert!(a.closed_to(id(3, 4), 8).is_some() && a.closed_to(id(3, 5), 8).is_none());
+    assert!(a.closed_to(id(3, 4), 7).is_none());
+    // Often enough for a new file.
+    for round in 0..200 {
+        let owner = u128::from(round % 2 == 0);
+        trial
+            .edit("a", |plots| match plots.at(id(1, 1)) {
+                Some(plot) => plots.change(plot, |plot| plot.set_owner(owner)).unwrap(),
+                None => drop(plots.insert(Plot::new(id(1, 1), 1, 0)).unwrap()),
+            })
+            .unwrap();
+        trial.save(0);
+    }
+    let all = open_as(&folder, &[area("a"), area("c")], true).store.get();
+    let named = |area: &str| all.find(area).unwrap().1.clusters.clone();
+    assert_eq!(
+        (&*named("c")[0].name, named("c")[0].invited.len()),
+        ("old;town", 1)
+    );
+    assert_eq!(named("a")[0].more["home"], "x");
+    let changed = trial.store.change(&(), |view| {
+        let (number, _) = view.find("a").ok_or(Closed)?;
+        view.area_mut(number).ok_or(Closed)?.clusters = Arc::default();
+        Ok::<_, Closed>(())
+    });
+    changed.unwrap();
+    trial.save(0);
+    let all = open_as(&folder, &[area("a"), area("c")], true).store.get();
+    assert!(all.find("a").unwrap().1.clusters.is_empty());
+
+    let bad = r#"{"clusters":{"a;b":{"owner":"me","from":[0,0],"to":[1,1]}}}"#;
+    fs::write(file(&folder), bad).unwrap();
+    assert_eq!(
+        open(&folder).loaded[0],
+        "plots.log:1: a;b: this cannot be read: me is no UUID"
+    );
+}
+
+#[test]
+fn an_admin_gets_copies_files_to_read_and_a_comparison() {
+    let folder = folder("store-extra");
+    let trial = open(&folder);
+    for x in 0..400 {
+        trial.claim("a", id(x, 0), 7).unwrap();
+    }
+    let reading = Reading::default();
+    let check = || trial.store.check(&reading).unwrap();
+    // What was not written yet is written first.
+    assert_eq!(
+        check(),
+        Checked {
+            plots: 400,
+            ..Checked::default()
+        }
+    );
+    trial.store.export(3_723_000).unwrap();
+    let export = trial.store.export(3_723_000).unwrap();
+    assert_eq!(export, "exports/plots-1970-01-01-010203-2.json");
+    let export: serde_json::Value =
+        serde_json::from_slice(&fs::read(folder.join(export)).unwrap()).unwrap();
+    assert_eq!(export["plots"].as_object().unwrap().len(), 400);
+    assert_eq!(export["plots"]["a;3;0"]["owner"], OWNER);
+    assert_eq!(export["areas"]["b"]["size"], 42);
+
+    let copy = trial.store.back_up(0).unwrap();
+    assert_eq!(copy, "copies/plots-1970-01-01-000000.log");
+    trial.claim("b", id(1, 1), 8).unwrap();
+    trial.save(DAY);
+    assert_eq!(check().copies, 2);
+    // It is a whole file, and daily copies do not push it out.
+    for day in 2..9 {
+        trial
+            .edit("b", |plots| {
+                plots.remove(plots.at(id(1, 1)).unwrap()).unwrap()
+            })
+            .unwrap();
+        trial.claim("b", id(1, 1), 8).unwrap();
+        trial.save(day * DAY);
+    }
+    let of_copy = folder.join("of-copy");
+    fs::create_dir_all(&of_copy).unwrap();
+    fs::copy(folder.join(copy), file(&of_copy)).unwrap();
+    assert_eq!(plots(&open(&of_copy).store.get()).len(), 400);
+
+    let text = fs::read_to_string(file(&folder)).unwrap();
+    let mut lines: Vec<_> = text.lines().collect();
+    lines.push(r#"{"plots":{"a;0;0":null,"a;9;9":{"owner":"00000000-0000-0000-0000-000000000007"},"b;1;1":{"owner":"00000000-0000-0000-0000-000000000007"}}}"#);
+    lines.push("nonsense");
+    fs::write(file(&folder), lines.join("\n")).unwrap();
+    fs::write(folder.join("copies/plots-broken.log"), "nonsense\n").unwrap();
+    let checked = check();
+    assert_eq!(
+        (checked.plots, checked.wrong.len(), checked.more),
+        (399, 5, 0)
+    );
+    let wrong: Vec<_> = checked
+        .wrong
+        .iter()
+        .map(|one| ENGLISH.text(&one.message()))
+        .collect();
+    for part in [
+        "a;0;0: this plot is not in the file",
+        "a;9;9: this plot is in the file, but not in memory",
+        "b;1;1: this plot is another one in memory",
+        "copies/plots-broken.log:1: this line was changed",
+    ] {
+        assert!(
+            wrong.iter().any(|line| line.contains(part)),
+            "{part}: {wrong:?}"
+        );
+    }
+}

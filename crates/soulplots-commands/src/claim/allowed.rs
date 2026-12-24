@@ -190,6 +190,16 @@ pub fn within_border(caller: Asker<'_>, area: AreaNo) -> Result<Limits, Message>
     })
 }
 
+/// Whether a player may claim a plot, or the cluster around it is closed to them.
+pub fn is_invited(view: &View, spot: Spot, player: u128) -> Result<(), Message> {
+    let cluster = access::area(view, spot)?.closed_to(spot.id, player);
+    cluster.map_or(Ok(()), |cluster| {
+        let id = look::value(spot.id.to_string());
+        let name = look::value(&*cluster.name);
+        Err(Message::new("claim.cluster").arg(id).arg(name))
+    })
+}
+
 /// Gives somebody a plot nobody has owned until now, and has its walls and sign follow.
 pub fn insert(view: &mut View, spot: Spot, plot: Plot, by: Option<u128>) -> Result<(), Message> {
     access::area(view, spot)?;

@@ -66,7 +66,8 @@ struct State {
 
 struct Known {
     phase: Phase,
-    is_large: bool,
+    /// `None` as long as nobody has worked out how much it is.
+    is_large: Option<bool>,
     tries: u32,
     changed: Changed,
 }
@@ -153,12 +154,16 @@ impl Works {
         let is_running = |known: &&Known| known.phase == Phase::Running;
         let mut free = MOST;
         for known in state.known.values().filter(is_running) {
-            let kind = usize::from(known.is_large);
+            let kind = usize::from(known.is_large == Some(true));
             free[kind] = free[kind].saturating_sub(1);
         }
         let mut busy: BTreeMap<&str, HashSet<PlotId>> = BTreeMap::new();
         for (number, work) in view.works().iter() {
-            let phase = state.known.get(&number).map(|known| known.phase);
+            let known = state.known.get(&number);
+            let (phase, is_large) = (
+                known.map(|known| known.phase),
+                known.and_then(|k| k.is_large),
+            );
             if phase == Some(Phase::Settled) {
                 continue;
             }
@@ -173,7 +178,9 @@ impl Works {
             let Some(world) = view.world_of(number_of_area) else {
                 continue;
             };
-            if !is_free || !is_waiting || !area.is_open || free == [0, 0] {
+            // Thousands can wait for the few places there are for large ones.
+            let has_place = is_large.map_or(free != [0, 0], |large| free[usize::from(large)] > 0);
+            if !is_free || !is_waiting || !area.is_open || !has_place {
                 continue;
             }
             let job = match self.job(area, work) {
@@ -185,13 +192,14 @@ impl Works {
                 }
             };
             let is_large = job.size > SMALL;
+            let known = state.known(number);
+            known.is_large = Some(is_large);
             let left = &mut free[usize::from(is_large)];
             if *left == 0 {
                 continue;
             }
             *left -= 1;
-            let known = state.known(number);
-            (known.phase, known.is_large) = (Phase::Running, is_large);
+            known.phase = Phase::Running;
             let world = WorldHandle {
                 index: world.index,
                 generation: world.generation,
@@ -213,6 +221,36 @@ impl Works {
                 self.state().known(number).phase = Phase::Failed;
             }
         }
+    }
+
+    /// How many works wait, run, have failed, and are done but not saved with their chunks yet.
+    pub fn phases(&self) -> [usize; 4] {
+        let view = self.0.areas.get();
+        let state = self.state();
+        let mut count = [0; 4];
+        for (number, _) in view.works().iter() {
+            let phase = state.known.get(&number).map(|known| known.phase);
+            count[phase.unwrap_or(Phase::Waiting) as usize] += 1;
+        }
+        count
+    }
+
+    /// Whether a work runs, or could as soon as it is its turn.
+    pub fn is_busy(&self) -> bool {
+        let view = self.0.areas.get();
+        let state = self.state();
+        view.works().iter().any(|(number, work)| {
+            let phase = state.known.get(&number).map(|known| known.phase);
+            let can_run = || {
+                let area = view.find(&work.area);
+                area.is_some_and(|(number, area)| area.is_open && view.world_of(number).is_some())
+            };
+            match phase.unwrap_or(Phase::Waiting) {
+                Phase::Running => true,
+                Phase::Waiting => can_run(),
+                Phase::Failed | Phase::Settled => false,
+            }
+        })
     }
 
     fn first_report(&self) -> Option<Duration> {
@@ -542,7 +580,7 @@ impl State {
     fn known(&mut self, number: WorkNo) -> &mut Known {
         self.known.entry(number).or_insert_with(|| Known {
             phase: Phase::Waiting,
-            is_large: false,
+            is_large: None,
             tries: 0,
             changed: Changed::default(),
         })

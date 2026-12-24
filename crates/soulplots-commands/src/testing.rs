@@ -1,6 +1,7 @@
 //! A small server for the tests of the commands: one world with plots, and Anna who types.
 
 use std::collections::BTreeMap;
+use std::io;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use souledit_core::common::biome::BiomeTable;
@@ -9,6 +10,7 @@ use soulkit::command::caller::Sender;
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulkit::testing::{English, Somebody, type_line};
+use soulplots_core::expiry::{Due, Found, Reason};
 use soulplots_core::flag::StateTable;
 use soulplots_core::grid::{Grid, Plan, PlotId};
 use soulplots_core::money::{Payment, Price, Prices};
@@ -16,13 +18,15 @@ use soulplots_core::plot::{Plot, Role};
 use soulplots_core::profile::Profile;
 use soulplots_core::set::Plots;
 use soulplots_core::settings::Settings;
+use soulplots_core::store::Checked;
 use soulplots_core::view::{Area, AreaNo, Rules, View, WorldKey};
 use soulplots_core::work::{Order, Tables};
 
 use crate::access::Spot;
 use crate::arrive::Trip;
 use crate::{
-    Bank, COMMANDS, Change, Edit, Effect, Renewed, Saved, Seen, Server, SoulPlots, Stand, Unpaid,
+    Bank, COMMANDS, Change, Edit, Effect, Renewed, Running, Saved, Seen, Server, SoulPlots, Stand,
+    Unpaid,
 };
 
 /// Who types.
@@ -101,6 +105,10 @@ struct State {
     hidden: Option<u128>,
     /// What comes of reading the files again.
     renewed: Renewed,
+    /// What has expired; `None` if nothing can.
+    found: Option<Found>,
+    checked: Checked,
+    is_unsafe: bool,
 }
 
 impl Town {
@@ -121,6 +129,13 @@ impl Town {
             border: None,
             hidden: None,
             renewed: Renewed::default(),
+            found: None,
+            checked: Checked {
+                plots: 5,
+                copies: 2,
+                ..Checked::default()
+            },
+            is_unsafe: false,
         })));
         town.stand(ANNA, 1, 1);
         town
@@ -223,6 +238,23 @@ impl Town {
 
     pub fn renews(&self, renewed: Renewed) {
         self.state().renewed = renewed;
+    }
+
+    /// These plots have expired, and of two more nobody knows.
+    pub fn finds(&self, plots: &[(i32, i32)]) {
+        let area = self.area();
+        let due = plots.iter().map(|&(x, z)| Due {
+            area,
+            id: PlotId::new(x, z),
+            reason: Reason::Away,
+            asks: true,
+        });
+        let due = due.collect();
+        self.state().found = Some(Found { due, unsure: 2 });
+    }
+
+    pub fn checks(&self, checked: Checked) {
+        self.state().checked = checked;
     }
 
     /// The state as it is.
@@ -413,6 +445,36 @@ impl Server for Town {
 
     fn has_item(&self, name: &str) -> bool {
         name == "music_disc_cat"
+    }
+
+    fn due(&self) -> Option<Arc<Found>> {
+        self.state().found.clone().map(Arc::new)
+    }
+
+    fn running(&self) -> Running {
+        Running {
+            works: [1, 2, 3, 4],
+            handlers: vec!["Build".to_owned()],
+            is_saved: true,
+        }
+    }
+
+    fn toggle_unsafe(&self, _: u128) -> bool {
+        let is_unsafe = &mut self.state().is_unsafe;
+        *is_unsafe = !*is_unsafe;
+        *is_unsafe
+    }
+
+    fn export(&self) -> io::Result<String> {
+        Ok("exports/a.json".to_owned())
+    }
+
+    fn back_up(&self) -> io::Result<String> {
+        Ok("copies/a.log".to_owned())
+    }
+
+    fn check(&self) -> io::Result<Checked> {
+        Ok(self.state().checked.clone())
     }
 
     fn now_ms(&self) -> i64 {

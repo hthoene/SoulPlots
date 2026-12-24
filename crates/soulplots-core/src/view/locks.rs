@@ -11,7 +11,7 @@ pub struct WorkNo(pub u32);
 /// The cells of an area that are locked, each by one work. They may have an owner or not; for a
 /// merged plot all of its ids are locked.
 #[derive(Clone, Debug, Default)]
-pub struct Locks(Option<Arc<[(PlotId, WorkNo)]>>);
+pub struct Locks(Option<Arc<Vec<(PlotId, WorkNo)>>>);
 
 /// This work runs there already.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,31 +32,43 @@ impl Locks {
         self.0.is_none()
     }
 
-    /// Locks cells for a work, all or none.
+    /// Locks cells for a work, all or none. Quick for thousands of works in one change if they come
+    /// in the order of their ids.
     pub fn lock(
         &mut self,
         ids: impl IntoIterator<Item = PlotId>,
         work: WorkNo,
     ) -> Result<(), Locked> {
-        let mut all = self.0.as_deref().unwrap_or_default().to_vec();
+        let mut new = Vec::new();
         for id in ids {
             match self.by(id) {
                 Some(other) if other != work => return Err(Locked(other)),
                 Some(_) => {}
-                None => all.push((id, work)),
+                None => new.push(id),
             }
         }
-        all.sort_unstable();
-        all.dedup();
-        self.0 = (!all.is_empty()).then(|| all.into());
+        if new.is_empty() {
+            return Ok(());
+        }
+        let all = Arc::make_mut(self.0.get_or_insert_default());
+        for id in new {
+            if let Err(at) = all.binary_search_by_key(&id, |entry| entry.0) {
+                all.insert(at, (id, work));
+            }
+        }
         Ok(())
     }
 
     /// The work is done: gives its cells back.
     pub fn unlock(&mut self, work: WorkNo) {
-        let all = self.0.as_deref().unwrap_or_default().iter();
-        let left: Vec<_> = all.filter(|entry| entry.1 != work).copied().collect();
-        self.0 = (!left.is_empty()).then(|| left.into());
+        let Some(all) = &mut self.0 else {
+            return;
+        };
+        if all.iter().all(|entry| entry.1 == work) {
+            self.0 = None;
+        } else if all.iter().any(|entry| entry.1 == work) {
+            Arc::make_mut(all).retain(|entry| entry.1 != work);
+        }
     }
 }
 

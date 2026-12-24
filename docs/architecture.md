@@ -83,13 +83,14 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 | `plot` | `Plot`, ids, owners, members, joins, the rarely read rest (`More`) |
 | `flag` | the list of flags, their types and values, sets of flags |
 | `set` | `Plots`: all plots of an area, the table of cells, plots by owner, the next free plot, changes |
-| `view` | `View`: areas of all worlds with rules and plots; `Needs`: what they require from events |
+| `view` | `View`: areas of all worlds with rules, plots and clusters; `Needs`: what they require from events |
 | `decide` | tiers, the decision, its reason; `Ground` and `Spot` of the shared protection for plots |
 | `visit` | who may enter and stay, what holds for whom, what is said, who hears plot chat, who is pushed where |
 | `rule` | one file per topic: which flag permits which shared action (`blocks`, `using`, `beings`, `machines`, `nature`, `movement`) |
 | `blank` | what untouched ground looks like (6) |
 | `work` | what clearing, merging, copying … change; their steps and what is written down (7) |
-| `store` | the file of plots, daily copies, export (8) |
+| `store` | the file of plots, daily copies, export and check (8) |
+| `expiry` | which plots nobody uses any more, from what the server knows of their owners |
 | `settings` | settings of the server and of areas |
 | `import` | data of the original, with the reader for SQLite (9) |
 
@@ -101,7 +102,9 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 | `soulplots` | Holds |
 |---|---|
 | `protects` | the shared protection's trait for SoulPlots, bypass permissions |
-| `handler` | events only SoulPlots needs, one file per topic: `caps`, `machines` (redstone, updates of blocks, beacons), `drops`, `players`, `throwing`, `mobs` (paths, portals); `lately` remembers what was counted; clean roads |
+| `handler` | events only SoulPlots needs, one file per topic: `caps`, `machines` (redstone, updates of blocks, beacons), `drops`, `players`, `throwing`, `mobs` (paths, portals); `lately` remembers what was counted |
+| `roads` | clean roads: one task per world, and only while a setting wants it |
+| `expiry` | rounds in the background: asks for the owners in small steps, lets `core/expiry` judge, deletes what goes by itself; the list of bans |
 | `needs` | which flag, area or setting wakes which handler; tells `visit` when something else holds |
 | `generator` | the blank ground as Soulshale's generator |
 | `works` | queue of works, locks, progress, going on after a start |
@@ -481,6 +484,8 @@ plugins/soulplots/
   lang/<locale>.json             changed texts
   plots.log                      all plots
   copies/plots-<date>.log        daily copies, seven by default
+  copies/plots-<date>-<time>.log copies made by /plot database backup, which stay
+  exports/plots-<date>-<time>.json what /plot database export has written
   works/<number>/                files of running copies and swaps
   backups/<area>/<X>_<Z>/        backups of plots
   schematics/                    as in the original, GEN_ROAD_SCHEMATIC included
@@ -496,7 +501,7 @@ plugins/soulplots/
 5f0c1a2b {"plots":{"plotworld;1;1":{"owner":"…","claimed":1766540000000,"flags":{"pvp":"true"}},"plotworld;2;1":null}}
 ```
 
-- **One line for all changes of a moment:** a checksum and the new content of everything they touch, as JSON; `null` takes away. The last line that names a plot counts. A merge, a sale and a swap change several plots in **one** line: all of it is there or nothing. Besides `plots` there are the kinds `format` (the version) and `areas` (size, road and limits), and room for more, such as works.
+- **One line for all changes of a moment:** a checksum and the new content of everything they touch, as JSON; `null` takes away. The last line that names a plot counts. A merge, a sale and a swap change several plots in **one** line: all of it is there or nothing. Besides `plots` there are the kinds `format` (the version), `areas` (size, road and limits) and `clusters` (`<area>;<name>` with owner, corners, helpers and invited players), and room for more, such as works.
 - **Nobody says what has changed.** The storage keeps the state it has written last and compares it with the present one. Both share what is the same, so that this is quick, and nothing can be forgotten.
 - **Written in the background** half a second after the first change, then flushed. No tick waits. After a crash at most this moment is missing. If the disk is full or fails, the console says so and it is tried again; nothing is lost meanwhile.
 - **Reading:** a torn last line, which nobody was told is saved, is cut off, kept in `plots.log.torn` and named on the console. **Anything else that is wrong closes all areas**, not only those that stand in the damaged line: a line that cannot be read may be about any plot, and what players do meanwhile would be lost when an admin puts the mended file back. The file is not touched, the console names each line with its reason and the newest whole copy, and `/plot reload` reads the mended file without a restart. If the file is gone while there are copies, that counts as damage, too.
@@ -506,7 +511,7 @@ plugins/soulplots/
 - **Daily copies** are such files with the state before the first change of the day (UTC). The setting `storage.daily-copies` says how many are kept.
 - **Size:** 277 bytes per plot with three members and three flags, 100,000 plots 28 MB **[M]**.
 - **The path of a change:** `Areas::change` in the plugin is the only place that changes plots. The new state counts at once, the handlers follow, and the store is asked to save. Plots of a closed area cannot be changed; the store itself refuses that.
-- `/plot database check` reads the file and compares it with the state in memory; `export` writes one readable file.
+- `/plot database check` reads the file and compares it with the state in memory; `export` writes one readable file, `backup` a copy that is never tidied up.
 
 | Alternative | Why not |
 |---|---|
@@ -704,7 +709,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL13** Schematics and roads | `schematic`, `claim` with a schematic, `download`; `createroadschematic`, `debugroadregen`, `regenallroads`, `plot.schem` | PL4, PL8 |
 | **PL14** Import | 9, with clusters | PL5, PL13 for road schematics |
 | **PL15** Setting up | `setup`, `area` with partial areas, menus for components and music | PL4, PL5, PL8 |
-| **PL16** Administration | expiry, `purge`, clean roads, clusters' claiming rule, `debug`, `database`, `ban-deleter` | PL8, PL11 |
+| **PL16** Administration, *done* | expiry, `purge`, clean roads, clusters' claiming rule, `debug`, `debugallowunsafe`, `database`, `ban-deleter` | PL8, PL11 |
 | **PL17** Other plugins | contract with `may_area`, all placeholders, events | PL3 |
 | **PL18** Measurements and server tests | T1 to T16, a prepared world with 100,000 plots, bots, both plugins on one server | M1; grows with each package |
 | **PL19** Documentation and release | README, generated reference, table for changing over, permissions, release for all platforms | all |

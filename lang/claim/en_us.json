@@ -7,6 +7,7 @@
   "soulplots.claim.buy.several": "Plot %s has several owners, so it cannot be sold.",
   "soulplots.claim.buy.sold": "%s has bought your plot %s for %s.",
   "soulplots.claim.claim.help": "Claims the plot you are on, if nobody owns it.",
+  "soulplots.claim.cluster": "Plot %s lies in the cluster %s, and only invited players can claim there.",
   "soulplots.claim.delete.begun": "Plot %s is given up. Its ground is being put back.",
   "soulplots.claim.delete.help": "Gives up a plot: nobody owns it any more, and everything on it is gone.",
   "soulplots.claim.delete.sure": "Give up plot %s? Everything built on it, its members and its flags will be gone for good.",

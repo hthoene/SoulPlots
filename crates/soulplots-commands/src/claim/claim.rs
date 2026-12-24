@@ -37,6 +37,7 @@ pub const COMMAND: Command = Command::new(&["claim", "c"], "soulplots.claim", |g
     if !allowed::within_border(caller, spot.area)?.has(spot.id) {
         return Err(Message::new("claim.beyond").arg(id).into());
     }
+    allowed::is_invited(&seen.view, spot, player)?;
     let plot = Plot::new(spot.id, player, seen.server.now_ms());
     let wish = Wish {
         player,
@@ -50,7 +51,10 @@ pub const COMMAND: Command = Command::new(&["claim", "c"], "soulplots.claim", |g
     allowed::obtain(
         caller,
         wish,
-        move |view| allowed::insert(view, spot, plot, Some(player)),
+        move |view| {
+            allowed::is_invited(view, spot, player)?;
+            allowed::insert(view, spot, plot, Some(player))
+        },
         move |caller, (), more| done(caller, player, spot, is_taken_there, more),
     )
 })

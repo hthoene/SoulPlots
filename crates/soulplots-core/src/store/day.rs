@@ -26,6 +26,13 @@ pub(super) fn date(now_ms: i64) -> String {
     format!("{year:04}-{month:02}-{:02}", day.min(30) + 1)
 }
 
+/// The same with the time of day, for the name of a file: `2026-12-24-153000`.
+pub(super) fn moment(now_ms: i64) -> String {
+    let seconds = now_ms.rem_euclid(DAY_MS) / 1000;
+    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+    format!("{}-{hours:02}{minutes:02}{:02}", date(now_ms), seconds % 60)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -44,6 +51,7 @@ mod tests {
             assert_eq!(date(day * DAY_MS), expected);
             assert_eq!(date((day + 1) * DAY_MS - 1), expected);
         }
+        assert_eq!(moment(3_723_999), "1970-01-01-010203");
         assert_eq!(date(-5), "1970-01-01");
         assert_eq!(date(i64::MAX).len(), 10);
     }

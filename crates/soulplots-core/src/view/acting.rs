@@ -22,6 +22,72 @@ pub struct Acting {
     pub keeps_beacons: bool,
     /// `paper-components.entity-pathing`: mobs plan no way out of their plot.
     pub keeps_mobs: bool,
+    /// `enabled-components.kill-road-…`: what does not stay on roads.
+    pub roads: Litter,
+}
+
+/// What is removed from roads. Nothing by default.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each is a setting of its own"
+)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Litter {
+    /// Animals, villagers and monsters.
+    pub mobs: bool,
+    /// Items that lie around.
+    pub items: bool,
+    /// Boats and minecarts.
+    pub vehicles: bool,
+    /// Of the mobs also those that belong to somebody.
+    pub owned: bool,
+    /// Of the mobs also those with a name.
+    pub named: bool,
+    /// Ticks between two looks.
+    pub every_ticks: u32,
+}
+
+/// What may lie or walk on a road.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Thing {
+    /// An animal, a villager or a monster.
+    Mob,
+    /// An item.
+    Item,
+    /// A boat or a minecart.
+    Vehicle,
+}
+
+impl Litter {
+    /// Whether anything is removed at all.
+    pub const fn is_any(self) -> bool {
+        self.mobs || self.items || self.vehicles
+    }
+
+    /// Whether this is removed. `is_spared` is asked, only about mobs, whether one has a name or an
+    /// owner, whichever of them saves it.
+    pub fn takes(self, thing: Thing, is_spared: impl FnOnce(Spares) -> bool) -> bool {
+        match thing {
+            Thing::Item => self.items,
+            Thing::Vehicle => self.vehicles,
+            Thing::Mob => {
+                self.mobs
+                    && !is_spared(Spares {
+                        named: !self.named,
+                        owned: !self.owned,
+                    })
+            }
+        }
+    }
+}
+
+/// What saves a mob on a road.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Spares {
+    /// A name of its own.
+    pub named: bool,
+    /// Being tamed or on a leash.
+    pub owned: bool,
 }
 
 impl Default for Acting {
@@ -31,6 +97,7 @@ impl Default for Acting {
             needs_member: false,
             keeps_beacons: true,
             keeps_mobs: true,
+            roads: Litter::default(),
         }
     }
 }
@@ -165,5 +232,20 @@ mod tests {
         let rules = &mut view.area_mut(area).unwrap().rules;
         Arc::make_mut(rules).roads = Defaults::new(roads);
         assert_eq!(all(&view, 1, true), [false, false, true]);
+    }
+
+    #[test]
+    fn roads_lose_only_what_the_settings_name() {
+        let tame = |spares: Spares| spares.owned;
+        let named = |spares: Spares| spares.named;
+        let wild = |_: Spares| false;
+        let mut roads = Litter::default();
+        assert!(!roads.is_any() && !roads.takes(Thing::Mob, wild));
+        roads.mobs = true;
+        assert!(roads.is_any() && roads.takes(Thing::Mob, wild));
+        assert!(!roads.takes(Thing::Mob, tame) && !roads.takes(Thing::Mob, named));
+        assert!(!roads.takes(Thing::Item, wild) && !roads.takes(Thing::Vehicle, wild));
+        roads.owned = true;
+        assert!(roads.takes(Thing::Mob, tame) && !roads.takes(Thing::Mob, named));
     }
 }

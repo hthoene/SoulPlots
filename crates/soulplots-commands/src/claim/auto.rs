@@ -118,7 +118,10 @@ fn claim(
 ) -> Result<Spot, Message> {
     let found = view.area(area).ok_or_else(access::no_area)?;
     access::is_open(found)?;
-    let is_free = |id: &PlotId| ids(*id, size).all(|id| limits.has(id) && is_free(found, id));
+    // A plot in a cluster is as good as taken for everybody who is not invited.
+    let is_free =
+        |id: PlotId| limits.has(id) && is_free(found, id) && found.closed_to(id, player).is_none();
+    let is_free = |id: &PlotId| ids(*id, size).all(is_free);
     let mut places = found.plots.free_within(limits).take(TRIED);
     let id = places.find(is_free);
     drop(places);

@@ -32,19 +32,22 @@
 //! | `acting` | [`Acting`]: what holds for machines and mobs everywhere, and what is on at a place |
 //! | `rules` | [`Rules`] of an area |
 //! | `arrival` | [`Arrival`]: where visitors arrive at its plots |
+//! | `cluster` | [`Cluster`]: plots only invited players may claim |
 //! | `locks` | [`Locks`]: where work runs |
 //! | `needs` | [`Needs`]: what the areas want to hear of |
 
 mod acting;
 mod areas;
 mod arrival;
+mod cluster;
 mod locks;
 mod needs;
 mod rules;
 
-pub use acting::Acting;
+pub use acting::{Acting, Litter, Spares, Thing};
 pub use areas::{Area, AreaNo, Here, NameTaken, View, WorldKey};
 pub use arrival::Arrival;
+pub use cluster::Cluster;
 pub use locks::{Locked, Locks, WorkNo};
 pub use needs::Needs;
 pub use rules::{Chat, Origins, Rules, Strict};

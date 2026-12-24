@@ -1,5 +1,6 @@
 //! Which handlers the areas need.
 
+use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 use soulkit_protect::{Action, Follow};
@@ -64,6 +65,18 @@ impl Handlers {
     /// From now on players online get what changes around them.
     pub fn follow_with(&self, visits: Visits) {
         self.visits.get_or_init(|| visits);
+    }
+
+    /// What the handlers that are awake are for, each once.
+    pub fn awake(&self) -> Vec<String> {
+        let names = self.wake.awake().map(|need| match need {
+            Need::Shared(topic) => format!("{topic:?}"),
+            Need::Own(topic) => format!("{topic:?}"),
+            Need::Movement(topic) => format!("{topic:?}"),
+            Need::Visit(topic) => format!("{topic:?}"),
+        });
+        let names: BTreeSet<_> = names.collect();
+        names.into_iter().collect()
     }
 
     /// Something else holds for this player.

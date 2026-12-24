@@ -21,7 +21,7 @@ use crate::flag::Reading;
 use crate::grid::{Grid, PlotId};
 use crate::plot::Plot;
 use crate::set::Plots;
-use crate::view::{Area, Rules, View, WorkNo};
+use crate::view::{Area, Cluster, Rules, View, WorkNo};
 use crate::work::Work;
 
 /// So many mistakes are named one by one.
@@ -60,6 +60,8 @@ struct Content {
     /// With the line and the name of each.
     plots: Vec<(usize, String, Plot)>,
     works: BTreeMap<WorkNo, Work>,
+    /// With the area of each.
+    clusters: Vec<(String, Cluster)>,
     rests: HashMap<String, Rest>,
     shapes: BTreeMap<String, String>,
     others: BTreeMap<(String, String), Box<str>>,
@@ -162,6 +164,21 @@ pub(super) fn read(
             && let Ok(json) = work.write()
         {
             others.insert((kind::WORKS.to_owned(), number.0.to_string()), json.into());
+        }
+    }
+    let mut clusters: HashMap<_, Vec<Cluster>> = HashMap::new();
+    for (area, cluster) in content.clusters {
+        if let Some(&number) = numbers.get(&*area) {
+            clusters.entry(number).or_default().push(cluster);
+        } else {
+            let key = format!("{area};{}", cluster.name);
+            others.insert((kind::CLUSTERS.to_owned(), key), cluster.write().into());
+        }
+    }
+    for (number, mut all) in clusters {
+        all.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+        if let Some(area) = view.area_mut(number) {
+            area.clusters = all.into();
         }
     }
     disk.rests = content.rests;
@@ -343,6 +360,13 @@ fn content(
                 (Err(_), _) => fail(Fault::Work),
                 (_, Err(error)) => fail(Fault::Form(error.to_string())),
             },
+            kind::CLUSTERS => match name.split_once(';') {
+                Some((area, own)) => match Cluster::read(own, json) {
+                    Ok(cluster) => content.clusters.push((area.to_owned(), cluster)),
+                    Err(why) => fail(Fault::Form(why)),
+                },
+                None => fail(Fault::Cluster),
+            },
             kind::PLOTS => found.push((line, name, json)),
             _ => {
                 let key = (kind.into_owned(), name.into_owned());
@@ -384,7 +408,7 @@ fn content(
 }
 
 /// A plot, and what of it this version does not know.
-type Read = Result<(Plot, Option<Rest>), Fault>;
+pub(super) type Read = Result<(Plot, Option<Rest>), Fault>;
 
 /// Reads all plots, each with its line and name. In the sandbox the system names no
 /// number of threads, and there is only one.
@@ -415,7 +439,7 @@ fn plots(found: &[(usize, Cow<'_, str>, &str)], reading: &Reading<'_>) -> Vec<Re
     })
 }
 
-fn plot(key: &str, json: &str, reading: &Reading<'_>) -> Read {
+pub(super) fn plot(key: &str, json: &str, reading: &Reading<'_>) -> Read {
     let area = area_of(key);
     let id = key
         .strip_prefix(area)

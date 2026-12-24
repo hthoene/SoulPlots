@@ -28,6 +28,7 @@ import time
 import urllib.request
 
 from project import ID, ROOT, TARGET, VERSION
+from trial_admin import test_admin, test_purge
 from trial_players import build_player, test_players
 from trial_together import FILES, REGIONS, test_together
 from trial_visit import test_visits
@@ -124,8 +125,9 @@ class Server:
                 if name:
                     file.write_text(text)
         if wasm:
-            # Without them other plugins get no answers, and plots block no commands.
-            grants = "".join(f'{package.stem} = ["commands.watch", "services.provide"]\n' for package in both)
+            # Without them other plugins get no answers, plots block no commands, and nobody knows who is
+            # banned.
+            grants = "".join(f'{package.stem} = ["commands.watch", "services.provide", "server.lists"]\n' for package in both)
             (plugins / "permissions.toml").write_text(f"[grants]\n{grants}")
         if has_money:
             purses = self.folder / "plugins/purses"
@@ -243,6 +245,15 @@ def test():
         start = lambda files: Server(wasm, trial="-works", files=files)
         test_works(start, player, lambda ok, what: report(ok, "native", what))
 
+    def admins(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
+        test_admin(start, player, lambda ok, what: report(ok, build, what))
+
+    def purge(wasm):
+        start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
+        test_purge(start, player, lambda ok, what: report(ok, "native", what))
+
     def one(trial, wasm):
         try:
             trial(wasm)
@@ -250,8 +261,9 @@ def test():
             failed.append(end)
             report("FAILED", "WASM:" if wasm else "native:", end)
 
-    trials = [(trial, wasm) for trial in (test_build, test_files, rights, visits) for wasm in (False, True)]
-    trials.append((works, False))
+    trials = [(trial, wasm) for trial in (test_build, test_files, rights, visits, admins) for wasm in (False, True)]
+    # Only the native build has plot worlds.
+    trials += [(works, False), (purge, False)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
     threads = [threading.Thread(target=one, args=trial) for trial in trials]

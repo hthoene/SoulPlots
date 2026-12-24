@@ -36,6 +36,7 @@ use soulplots_core::profile::{Personal, Profile};
 use soulplots_core::view::View;
 use soulplots_core::visit::{self, At, How, Stay};
 
+use crate::expiry::Expiry;
 use crate::files::Files;
 use crate::needs::Need;
 use crate::nodes;
@@ -52,6 +53,7 @@ pub struct Visits {
     /// There as soon as commands have texts.
     pub travel: Arc<OnceLock<Travel>>,
     pub walks: Walks,
+    pub expiry: Expiry,
 }
 
 /// What a handler is for, besides those that follow steps.
@@ -115,7 +117,9 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>, wake: &mut Wake<Need>) -
     })?;
     wake.add(Need::Visit(Topic::Respawn), respawn);
     load.on::<PlayerJoin>().handle(|plugin, _, event| {
-        plugin.visits.arrive(event.player().to_u128());
+        let player = event.player().to_u128();
+        plugin.visits.expiry.came(player);
+        plugin.visits.arrive(player);
         Ok(())
     })?;
     wake.rest(|_| false);

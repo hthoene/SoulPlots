@@ -33,6 +33,11 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - `clear`, `delete`, `unlink` and `setowner` ask first, `/plot confirm` agrees. `unlink` says how many blocks on the former road will be lost.
 - A claimed plot gets another wall top and a sign with its owner.
 - SoulEdit and other plugins that ask the server learn where plots refuse something.
+- Plots of players who stay away can expire: `enabled-components.plot-expiry` (off) and the sections `auto-clear.<name>`. By default staff are asked on entering such a plot. A plot stays whenever the server does not know when its owners were online last. `ban-deleter` asks in the same way about plots of banned players, and `/plot list expired` shows all of them.
+- `/plot purge owner:Kim clear:true` gives up all plots that fulfil some conditions, after a question that names them. After a crash it goes on.
+- `/plot database export`, `backup` and `check` write all plots into a readable file, make a copy that stays, and compare the file with the plots in memory. `/plot debug` shows areas, works and what is awake, and `/plot debugallowunsafe` opens plots on which work is running.
+- `kill-road-mobs`, `kill-road-items` and `kill-road-vehicles` (off) keep roads clean near players.
+- In clusters, which come with an import, only invited players claim plots.
 - Plots are kept in `plots.log`, where every change is within a second and without the server waiting for it. A crash loses nothing older than that. A damaged file is not touched: all areas are closed, the console names line, reason and the newest copy, and `/plot reload` goes on once it is mended. The last seven daily copies stay in `copies/` (`storage.daily-copies`).
 - Areas have PlotSquared's rules as settings in `worlds.toml`: which beings appear, default flags for plots and roads, building heights, and more. `[area-defaults]` in `config.toml` holds for all areas that do not say otherwise. What shapes the ground is written into the section of an area, so that a changed default never changes a world that exists.
 - `/plot reload` (`rl`) reads settings, areas and texts again. If one of the files has a mistake, nothing changes.
