@@ -211,13 +211,13 @@ impl Store {
         result
     }
 
-    fn tell(&self, mut disk: MutexGuard<'_, Disk>) {
+    pub(super) fn tell(&self, mut disk: MutexGuard<'_, Disk>) {
         let notes = std::mem::take(&mut disk.notes);
         drop(disk);
         notes.into_iter().for_each(&self.report);
     }
 
-    fn disk(&self) -> MutexGuard<'_, Disk> {
+    pub(super) fn disk(&self) -> MutexGuard<'_, Disk> {
         self.disk.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

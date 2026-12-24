@@ -6,6 +6,8 @@ use crate::Command;
 
 soulkit::area! { Command: merge, unlink }
 
+pub use merge::beside;
+
 /// Whether the roads change as well.
 const ROADS: Choice<bool> = Choice(&[(&["true"], true), (&["false"], false)]);
 

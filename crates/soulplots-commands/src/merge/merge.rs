@@ -1,12 +1,14 @@
 //! `/plot merge`: joins a plot with its neighbours.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use soulkit::arguments;
+use soulkit::command::caller::WithOwn;
 use soulkit::command::confirm::Question;
 use soulkit::command::direction::Direction;
 use soulkit::command::kind::Choice;
-use soulkit::command::{Before, Failure, Optional};
+use soulkit::command::{Answer, Before, Failure, Optional, Outcome};
 use soulkit::message::Message;
 use soulplots_core::grid::{PlotId, Side};
 use soulplots_core::plot::Plot;
@@ -16,10 +18,12 @@ use super::ROADS;
 use crate::access::{self, Right, Spot};
 use crate::kind::OnePlot;
 use crate::pay::{self, Deal};
-use crate::{Asker, Command, PLOT, SoulPlots, ask, begin, look};
+use crate::{Asker, Command, PLOT, Seen, SoulPlots, ask, begin, look};
 
 /// Behind it stands how many plots a merged one can have.
 const NODE: &str = "soulplots.merge";
+/// Joins other people's plots.
+const ADMIN: &str = "soulplots.admin.command.merge";
 /// Leaves the blocks of the road.
 const KEEP_ROAD: &str = "soulplots.merge.keeproad";
 /// Joins with somebody else's plot if they agree.
@@ -74,7 +78,7 @@ pub const COMMAND: Command = Command::new(&["merge", "m"], NODE, |given, call| {
     };
     let removes_roads = input.removes_roads.unwrap_or(true);
     let spot = access::spot(caller, input.plot)?;
-    let right = access::manage(caller, spot, "soulplots.admin.command.merge")?;
+    let right = access::manage(caller, spot, ADMIN)?;
     if way == Way::All {
         access::needs(caller, "soulplots.merge.all")?;
     }
@@ -110,39 +114,81 @@ pub const COMMAND: Command = Command::new(&["merge", "m"], NODE, |given, call| {
         removes_roads,
         by: begin::who(caller),
     };
-    let amount = merge.price(caller, area)?;
-    let deal = Deal {
-        from: merge.by,
-        to: None,
-        amount,
-        command: "merge",
-        area: spot.area,
-        plot: Some(spot.id),
-    };
-    pay::check(caller, &deal)?;
-    // Others are asked only about what could be.
-    merge.clone().make(&mut call.own().view.as_ref().clone())?;
-    let others: Vec<_> = merge.partners.iter().map(PlotId::to_string).collect();
-    let more = [
-        ("way", way.name().to_owned()),
-        ("with", others.join(" ")),
-        ("removes-roads", removes_roads.to_string()),
-    ];
-    ask::others(caller, "merge", spot, &more)?;
-    pay::run(
-        caller,
-        deal,
-        move |caller| caller.own().change(|view| merge.make(view)),
-        move |caller, lots, more| {
-            let line = Message::new("merge.done").arg(begin::name(caller, spot));
-            let line = look::done(line.arg(look::value(lots)));
-            Ok(pay::with(line.into(), more))
-        },
-    )
+    merge.carry_out(caller, way)
 })
 .within(&PLOT)
 .takes(Input::PARAMS)
 .text("merge.merge");
+
+/// Joins a plot its owner has got just now with their others beside it, if the area does that by
+/// itself. `before` is the work that the same command has begun there. What comes of it, or why it is
+/// refused, stands behind `answer`.
+pub fn beside(
+    caller: Asker<'_>,
+    spot: Spot,
+    player: u128,
+    before: Option<WorkNo>,
+    answer: Outcome<SoulPlots>,
+) -> Outcome<SoulPlots> {
+    let seen = caller.own();
+    let area = seen.view.area(spot.area);
+    if !area.is_some_and(|area| area.rules.joins_claimed) {
+        return answer;
+    }
+    // The state the command began with does not know the new owner.
+    let own = Seen {
+        view: seen.server.newest(),
+        settings: Arc::clone(&seen.settings),
+        server: Arc::clone(&seen.server),
+    };
+    let right = Right::of_new_owner(player, ADMIN, before);
+    match join(&WithOwn { caller, own }, spot, right) {
+        Ok(None) => answer,
+        Ok(Some(joined)) => followed(answer, Ok(joined)),
+        Err(why) => followed(answer, Err(why)),
+    }
+}
+
+/// Joins a plot with all others of its owner beside it; `None` if there are none.
+fn join(
+    caller: Asker<'_>,
+    spot: Spot,
+    right: Right,
+) -> Result<Option<Outcome<SoulPlots>>, Failure> {
+    let area = access::area(&caller.own().view, spot)?;
+    let (_, plot) = right.check(area, spot.id)?;
+    let (partners, _) = neighbours(caller, area, plot, &Side::ALL);
+    if partners.is_empty() {
+        return Ok(None);
+    }
+    let merge = Merge {
+        spot,
+        right,
+        partners,
+        most: access::limit(caller, NODE),
+        removes_roads: true,
+        by: begin::who(caller),
+    };
+    merge.carry_out(caller, Way::Auto).map(Some)
+}
+
+/// An answer with what came of joining behind it.
+fn followed(answer: Outcome<SoulPlots>, joined: Answer<SoulPlots>) -> Outcome<SoulPlots> {
+    let why = match joined {
+        // It costs something, which is paid off the tick.
+        Ok(Outcome::Later(job)) => {
+            return Outcome::later(move |caller| Ok(followed(answer, job(caller))));
+        }
+        Ok(Outcome::Reply(lines)) => return pay::with(answer, lines),
+        Ok(_) => return answer,
+        Err(Failure::Refused(why)) => why,
+        Err(Failure::Typed(fault)) => fault.what,
+        Err(Failure::Confirm(question)) => question.why().clone(),
+        Err(_) => Message::new("access.changed"),
+    };
+    let line = Message::join([Message::new("merge.not-joined"), Message::text(" "), why]);
+    pay::with(answer, vec![look::error(line)])
+}
 
 /// Where the sender looks.
 fn ahead(caller: Asker<'_>) -> Result<Side, Message> {
@@ -233,6 +279,39 @@ struct Merge {
 }
 
 impl Merge {
+    /// Does it, if limit, money and other plugins allow it.
+    fn carry_out(self, caller: Asker<'_>, way: Way) -> Answer<SoulPlots> {
+        let (spot, view) = (self.spot, &caller.own().view);
+        let deal = Deal {
+            from: self.by,
+            to: None,
+            amount: self.price(caller, access::area(view, spot)?)?,
+            command: "merge",
+            area: spot.area,
+            plot: Some(spot.id),
+        };
+        pay::check(caller, &deal)?;
+        // Others are asked only about what could be.
+        self.clone().make(&mut view.as_ref().clone())?;
+        let others: Vec<_> = self.partners.iter().map(PlotId::to_string).collect();
+        let more = [
+            ("way", way.name().to_owned()),
+            ("with", others.join(" ")),
+            ("removes-roads", self.removes_roads.to_string()),
+        ];
+        ask::others(caller, "merge", spot, &more)?;
+        pay::run(
+            caller,
+            deal,
+            move |caller| caller.own().change(|view| self.make(view)),
+            move |caller, lots, more| {
+                let line = Message::new("merge.done").arg(begin::name(caller, spot));
+                let line = look::done(line.arg(look::value(lots)));
+                Ok(pay::with(line.into(), more))
+            },
+        )
+    }
+
     /// What it costs: the same for each plot joined, however many the player has then.
     fn price(&self, caller: Asker<'_>, area: &Area) -> Result<f64, Message> {
         let Some(player) = self.by else {
@@ -273,7 +352,13 @@ impl Merge {
                 }
             }
         }
-        let begun = view.merge(spot.area, &joins, self.removes_roads, self.by);
+        let begun = view.merge_after(
+            spot.area,
+            &joins,
+            self.removes_roads,
+            self.by,
+            self.right.before,
+        );
         begun
             .map(|_: WorkNo| lots.len())
             .map_err(|why| begin::refused(&why, view, spot))

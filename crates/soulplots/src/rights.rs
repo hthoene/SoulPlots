@@ -1,6 +1,7 @@
 //! What players may do on plots, and which permissions get past a refusal.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use soulkit::pos::BlockPos;
 use soulkit_protect::{Case, State, ask};
@@ -55,7 +56,14 @@ impl Answers for Rights {
     /// Whoever may do it on the road may not do it on the plot beside it: with several places each
     /// one needs its own permission.
     fn overrule(&self, player: u128, refusal: &Refusal<'_, Why>) -> bool {
+        let is_unsafe = || {
+            let player = self.kept.players.get(player);
+            player.is_some_and(|player| player.own.is_unsafe.load(Ordering::Relaxed))
+        };
         let passes = |why: Why| {
+            if let Why::Working(_) = why {
+                return is_unsafe();
+            }
             let pass = why.pass(rule::of(refusal.case.action).deed);
             pass.is_some_and(|pass| nodes::may(player, pass.node()))
         };

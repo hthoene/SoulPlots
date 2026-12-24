@@ -14,6 +14,7 @@ Minecraft's EULA (https://aka.ms/MinecraftEULA). `measure` needs Linux.
 """
 
 import atexit
+import concurrent.futures
 import hashlib
 import os
 import pathlib
@@ -30,6 +31,7 @@ import urllib.request
 
 import trial_neighbour
 from project import ID, ROOT, TARGET, VERSION
+from trial_admin import test_admin, test_purge
 from trial_players import build_player, test_players
 from trial_schematics import test_schematics
 from trial_setup import test_setup
@@ -58,6 +60,9 @@ pause-when-empty-seconds=-1
 CACHE = pathlib.Path(os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache") / "soulshale-plugin-tools"
 START_SECONDS = 120
 STOP_SECONDS = 60
+# So many trials run side by side, some of them with several servers. With more, one waits for the other
+# until the limits of the trials are over.
+AT_ONCE = 5
 
 
 def server_program():
@@ -112,6 +117,7 @@ class Server:
         config.toml. `beside` is the package of another plugin with its files, `examples`
         are the names of those in crates/soulplots/examples that are there too."""
         kind = ("wasm" if wasm else "native") + trial
+        self.is_wasm = wasm
         self.folder = TARGET / "server" / kind
         # Minecraft's data stays unpacked for the next start, everything else is new.
         for entry in self.folder.glob("*"):
@@ -128,8 +134,9 @@ class Server:
                 if name:
                     file.write_text(text)
         if wasm:
-            # Without them other plugins get no answers, and plots block no commands.
-            grants = "".join(f'{package.stem} = ["commands.watch", "services.provide"]\n' for package in both)
+            # Without them other plugins get no answers, plots block no commands, and nobody knows who is
+            # banned.
+            grants = "".join(f'{package.stem} = ["commands.watch", "services.provide", "server.lists"]\n' for package in both)
             (plugins / "permissions.toml").write_text(f"[grants]\n{grants}")
         for name in examples:
             folder = self.folder / "plugins" / name
@@ -159,6 +166,9 @@ class Server:
         if not console:
             threading.Thread(target=self.read, daemon=True).start()
             self.wait_for(r"Done \(", START_SECONDS)
+            if self.is_wasm:
+                # On a busy machine it is only ready some seconds later.
+                self.wait_for("Enabled plugin wasm", START_SECONDS)
 
     def read(self):
         with open(self.folder / "console.log", "w") as log:
@@ -262,6 +272,14 @@ def test():
         build = "WASM" if wasm else "native"
         start = lambda files: Server(wasm, trial="-setup", files=files)
         test_setup(start, player, lambda ok, what: report(ok, build, what), wasm)
+    def admins(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
+        test_admin(start, player, lambda ok, what: report(ok, build, what))
+
+    def purge(wasm):
+        start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
+        test_purge(start, player, lambda ok, what: report(ok, "native", what))
 
     def schematics(wasm):
         start = lambda files: Server(wasm, trial="-schematics", files=files)
@@ -274,16 +292,14 @@ def test():
             failed.append(end)
             report("FAILED", "WASM:" if wasm else "native:", end)
 
-    both = (test_build, test_files, rights, visits, neighbour, areas)
-    trials = [(trial, wasm) for trial in both for wasm in (False, True)]
-    trials += [(works, False), (schematics, False)]
+    # The longest first. Only the native build has plot worlds.
+    trials = [(works, False), (schematics, False), (purge, False), (areas, False), (areas, True)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
-    threads = [threading.Thread(target=one, args=trial) for trial in trials]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
+    trials += [(trial, wasm) for trial in (visits, rights, admins, neighbour, test_build, test_files) for wasm in (False, True)]
+    with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
+        for trial in trials:
+            pool.submit(one, *trial)
     if failed:
         sys.exit(1)
 

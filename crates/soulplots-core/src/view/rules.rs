@@ -43,6 +43,8 @@ pub struct Rules {
     pub guest_home: Arrival,
     /// `economy`: what plots cost; `None` if nothing.
     pub prices: Option<Arc<Prices>>,
+    /// `plot.auto_merge`: a claimed plot is joined with those of its owner beside it.
+    pub joins_claimed: bool,
     /// The settings below `schematic`.
     pub schematic: Arc<OnClaim>,
 }
@@ -109,6 +111,7 @@ impl Default for Rules {
             home: Arrival::Side,
             guest_home: Arrival::Side,
             prices: None,
+            joins_claimed: false,
             schematic: Arc::default(),
         }
     }

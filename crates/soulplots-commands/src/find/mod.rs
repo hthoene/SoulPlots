@@ -213,6 +213,27 @@ mod tests {
     }
 
     #[test]
+    fn expired_plots_are_listed_until_somebody_keeps_them() {
+        let town = town();
+        let line = "/plot list expired";
+        assert_eq!(
+            lines(line, &town.anna()),
+            ["Plots do not expire on this server."]
+        );
+        town.finds(&[(3, 3), (2, 1), (8, 8)]);
+        assert_eq!(
+            lines(line, &town.anna())[1..],
+            ["2;1 of Ben", "3;3 of Cleo"]
+        );
+        town.change(2, 1, |plot| {
+            assert!(plot.flags.set(flag::KEEP, Value::Forever));
+        });
+        assert_eq!(lines(line, &town.anna())[1..], ["3;3 of Cleo"]);
+        let anna = town.anna().without("soulplots.list.expired");
+        assert!(lines(line, &anna)[0].ends_with("soulplots.list.expired."));
+    }
+
+    #[test]
     fn near_names_who_else_is_on_the_plot() {
         let town = Town::new();
         town.plot(1, 1, ANNA);

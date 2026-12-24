@@ -5,7 +5,7 @@ use std::sync::Arc;
 use soulkit::command::kind::Kind;
 use soulkit::command::{Caller, Fault, Offers};
 use soulkit::message::Message;
-use soulplots_core::view::{AreaNo, OnClaim, View};
+use soulplots_core::view::{AreaNo, OnClaim, View, WorkNo};
 use soulplots_core::work::Asked;
 
 use crate::access::{self, Spot};
@@ -73,13 +73,18 @@ pub fn chosen(
     Ok(Some(name.clone()))
 }
 
-/// Puts it on a plot that was claimed in the same step.
-pub fn put(view: &mut View, spot: Spot, file: Option<&str>, asked: Asked) -> Result<(), Message> {
-    let Some(file) = file else { return Ok(()) };
+/// Puts it on a plot that was claimed in the same step, and answers which work that is.
+pub fn put(
+    view: &mut View,
+    spot: Spot,
+    file: Option<&str>,
+    asked: Asked,
+) -> Result<Option<WorkNo>, Message> {
+    let Some(file) = file else { return Ok(None) };
     let plot = view.area(spot.area).and_then(|area| area.plots.at(spot.id));
     let plot = plot.ok_or_else(|| Message::new("access.changed"))?;
     let pasted = view.paste(spot.area, plot, file, asked);
     pasted
-        .map(drop)
+        .map(Some)
         .map_err(|why| begin::refused(&why, view, spot))
 }

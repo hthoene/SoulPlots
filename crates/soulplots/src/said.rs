@@ -1,6 +1,7 @@
 //! What is remembered of a player as long as they are in the game.
 
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
 
 use soulplots_commands::Draft;
 
@@ -22,4 +23,6 @@ pub struct Own {
     pub menu: Shown,
     /// What they have said about an area they want to have.
     pub draft: Mutex<Draft>,
+    /// Whether they may act where work is running, by `/plot debugallowunsafe`.
+    pub is_unsafe: AtomicBool,
 }

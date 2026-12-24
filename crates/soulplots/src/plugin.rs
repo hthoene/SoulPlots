@@ -21,12 +21,14 @@ use crate::around::{self, Around};
 use crate::bank::Till;
 use crate::borders::Borders;
 use crate::contract::{self, Events};
+use crate::expiry::Expiry;
 use crate::exports::Archive;
 use crate::files::Files;
 use crate::generator::Grounds;
 use crate::library::Library;
 use crate::needs::Handlers;
 use crate::rights::Rights;
+use crate::roads::Roads;
 use crate::travel::Travel;
 use crate::visit::{self, Visits};
 use crate::works::{self, Shelf, Works};
@@ -81,6 +83,8 @@ impl ConcurrentPlugin for SoulPlots {
         let settings = files.settings();
         contract::register(&rights, &files, &players)?;
         let areas = Areas::new(files, handlers);
+        let expiry = Expiry::new(areas.clone(), rights.clone());
+        areas.keep_with(expiry.clone(), Roads::new(rights.clone()));
         load.on::<event::WorldLoad>()
             .priority(Priority::LOWEST)
             .handle(|plugin, _, event| {
@@ -112,7 +116,8 @@ impl ConcurrentPlugin for SoulPlots {
             players: players.clone(),
             till: Arc::clone(&till),
             borders: borders.clone(),
-            kept: Arc::clone(&rights.kept),
+            rights: rights.clone(),
+            expiry: expiry.clone(),
             grounds: Arc::clone(&to_come),
             library: Library::new(areas.files().clone()),
             op_permissions: settings.op_permissions,
@@ -131,6 +136,7 @@ impl ConcurrentPlugin for SoulPlots {
             players: players.clone(),
             travel,
             walks,
+            expiry,
             events,
         };
         areas.follow_players(visits.clone());

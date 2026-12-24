@@ -2,6 +2,7 @@
 //! them.
 
 use std::fmt;
+use std::io;
 use std::sync::Arc;
 
 use soulkit::files::Problem;
@@ -10,11 +11,13 @@ use soulkit::pos::BlockPos;
 use soulkit::selection::Selection;
 use soulplots_core::backup::Backup;
 use soulplots_core::blank::Levels;
+use soulplots_core::expiry::Found;
 use soulplots_core::flag::StateTable;
 use soulplots_core::grid::{Plan, PlotId};
 use soulplots_core::plot::Plot;
 use soulplots_core::profile::Profile;
 use soulplots_core::settings::{AreaSettings, Areas, Presets, Settings};
+use soulplots_core::store::Checked;
 use soulplots_core::view::{AreaNo, View, WorkNo, WorldKey};
 use soulplots_core::work::Tables;
 
@@ -138,6 +141,25 @@ pub trait Server: Send + Sync {
     /// What a player has selected with SoulEdit; `None` without it.
     fn selection(&self, player: u128) -> Option<Selection>;
 
+    /// The plots nobody uses any more, as the last look has found them; `None` while plots do not
+    /// expire.
+    fn due(&self) -> Option<Arc<Found>>;
+
+    /// What goes on in the background. Can wait for a file, so only off the tick.
+    fn running(&self) -> Running;
+
+    /// Lets a player act where work is running, or not any more. Answers which of them.
+    fn toggle_unsafe(&self, player: u128) -> bool;
+
+    /// Writes all plots into a readable file. Only off the tick, like the two below.
+    fn export(&self) -> io::Result<String>;
+
+    /// Writes a copy of the plots that stays.
+    fn back_up(&self) -> io::Result<String>;
+
+    /// Compares the file of the plots with what is known here.
+    fn check(&self) -> io::Result<Checked>;
+
     /// The time in milliseconds since 1970.
     fn now_ms(&self) -> i64;
 
@@ -155,6 +177,17 @@ pub struct LoadedWorld {
     pub name: String,
     /// The lowest and the highest layer with blocks.
     pub heights: [i32; 2],
+}
+
+/// What goes on in the background.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Running {
+    /// The works that wait, run, have failed, and are done but not saved with their chunks yet.
+    pub works: [usize; 4],
+    /// What the handlers that are awake are for.
+    pub handlers: Vec<String>,
+    /// Whether all changes are on the disk.
+    pub is_saved: bool,
 }
 
 /// What came of reading everything again.

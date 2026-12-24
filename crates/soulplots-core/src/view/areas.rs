@@ -5,7 +5,7 @@ use std::sync::Arc;
 use soulkit::pos::BlockPos;
 use soulkit_protect::Action;
 
-use super::{Acting, Locks, Needs, Rules, Terrain};
+use super::{Acting, Cluster, Locks, Needs, Rules, Terrain};
 use crate::plot::Plot;
 use crate::rule;
 use crate::set::{Place, Plots};
@@ -56,6 +56,8 @@ pub struct Area {
     pub rules: Arc<Rules>,
     /// Where work runs.
     pub locks: Locks,
+    /// Where only invited players may claim.
+    pub clusters: Arc<[Cluster]>,
     /// Whether its plots and rules are known. As long as they are not, everything is refused.
     pub is_open: bool,
 }
@@ -82,6 +84,7 @@ impl Area {
             plots,
             rules: Arc::default(),
             locks: Locks::default(),
+            clusters: Arc::default(),
             is_open: true,
         }
     }
@@ -187,6 +190,11 @@ impl View {
     pub fn world(&self, key: WorldKey) -> Option<&[AreaNo]> {
         let world = self.worlds.get(key.index as usize)?.as_ref()?;
         (world.key == key).then_some(&*world.areas)
+    }
+
+    /// The loaded worlds that have areas.
+    pub fn worlds(&self) -> impl Iterator<Item = WorldKey> {
+        self.worlds.iter().flatten().map(|world| world.key)
     }
 
     /// The loaded world an area lies in.

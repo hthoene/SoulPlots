@@ -1,6 +1,6 @@
 //! `/plot list`: plots by whose they are, where they lie, or what is said of them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use soulkit::arguments;
 use soulkit::command::caller::Sender;
@@ -9,6 +9,7 @@ use soulkit::command::page::page_turned;
 use soulkit::command::run::Answer;
 use soulkit::command::{Caller, Fault, Offers, Optional, Outcome};
 use soulkit::message::Message;
+use soulplots_core::expiry;
 use soulplots_core::flag;
 use soulplots_core::plot::{Plot, Role};
 use soulplots_core::view::{Area, AreaNo, View};
@@ -35,11 +36,12 @@ enum Filter {
     Unowned,
     Unknown,
     Done,
+    Expired,
     Fuzzy,
 }
 
 /// With the text that explains each one.
-const FILTERS: [(&str, Filter, &str); 11] = [
+const FILTERS: [(&str, Filter, &str); 12] = [
     ("mine", Filter::Mine, "find.list.mine"),
     ("shared", Filter::Shared, "find.list.shared"),
     ("world", Filter::World, "find.list.world"),
@@ -50,6 +52,7 @@ const FILTERS: [(&str, Filter, &str); 11] = [
     ("unowned", Filter::Unowned, "find.list.unowned"),
     ("unknown", Filter::Unknown, "find.list.unknown"),
     ("done", Filter::Done, "find.list.done"),
+    ("expired", Filter::Expired, "find.list.expired"),
     ("fuzzy", Filter::Fuzzy, "find.list.fuzzy"),
 ];
 
@@ -265,6 +268,18 @@ fn by_filter(asked: &Asked, filter: Filter, caller: Asker<'_>) -> Answer<SoulPlo
             plot.owners().any(|owner| names.of(owner).is_none())
         }),
         Filter::Done => plots(view, everywhere, |_, plot| plot.flags.has(flag::DONE)),
+        Filter::Expired => {
+            let found = seen.server.due();
+            let found = found.ok_or_else(|| Message::new("find.list.no-expiry"))?;
+            // Meanwhile some are gone, or somebody has decided to keep them.
+            let now_ms = seen.server.now_ms();
+            let due: HashSet<_> = found.due.iter().map(|due| (due.area, due.id)).collect();
+            plots(view, everywhere, |area, plot| {
+                let area_no = view.find(&area.name).map(|(number, _)| number);
+                area_no.is_some_and(|area_no| due.contains(&(area_no, plot.id())))
+                    && expiry::can_go(area, plot, now_ms)
+            })
+        }
         Filter::Fuzzy => {
             let text = asked.text.to_lowercase();
             plots(view, everywhere, |_, plot| {

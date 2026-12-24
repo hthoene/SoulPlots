@@ -92,7 +92,7 @@ It comes before the change and before any payment, once all of SoulPlots' own ru
 | `claim` | `schematic`: what is laid on the plot; missing if nothing is |
 | `auto` | `plots`: all that are claimed, with spaces between them; `schematic` as for `claim` |
 | `buy` | `price` |
-| `merge` | `way` (`north`, `east`, `south`, `west`, `all`, `auto`), `with`: the plots it is joined with, `removes-roads` |
+| `merge` | `way` (`north`, `east`, `south`, `west`, `all`, `auto`), `with`: the plots it is joined with, `removes-roads`. Also asked, with `auto`, right after a claim that joins by `plot.auto_merge`; refusing it leaves the claimed plot as it is |
 | `unlink` | `creates-roads` |
 | `owner` | `owner`: the new one, or empty |
 | `delete`, `clear` | |

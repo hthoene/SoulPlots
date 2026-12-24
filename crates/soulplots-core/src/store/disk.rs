@@ -60,7 +60,7 @@ pub(super) struct Disk {
     pub copied_on: String,
     /// What the next copy has to hold.
     to_copy: Option<Arc<View>>,
-    rewriting: Option<Rewriting>,
+    pub(super) rewriting: Option<Rewriting>,
     paused_until_ms: i64,
     /// Somebody else has changed the file meanwhile, so nothing can be added to it. What `saved`
     /// holds is then only what the next file will.
@@ -79,7 +79,7 @@ pub(super) struct Seen {
 }
 
 /// A new file on its way.
-struct Rewriting {
+pub(super) struct Rewriting {
     file: NewFile,
     goal: Goal,
     /// What it holds.
@@ -90,9 +90,11 @@ struct Rewriting {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Goal {
+pub(super) enum Goal {
     /// It takes the place of the present one.
     Present,
+    /// It becomes a copy with this name, which stays until somebody deletes it.
+    Extra(String),
     /// It becomes the copy of this day.
     Copy(String),
 }
@@ -248,12 +250,18 @@ impl Disk {
                 // The new file has been begun without it.
                 self.rewriting = None;
             }
+            for cluster in area.clusters.iter() {
+                let key = format!("{};{}", area.name, cluster.name);
+                let key = (kind::CLUSTERS.to_owned(), key);
+                self.others.insert(key, cluster.write().into());
+                self.rewriting = None;
+            }
         }
         Ok(())
     }
 
     /// The JSON of a plot, with the fields of a later version.
-    fn content(&self, name: &str, plot: &Plot) -> io::Result<String> {
+    pub(super) fn content(&self, name: &str, plot: &Plot) -> io::Result<String> {
         let own = record::write(plot);
         let whole = own.and_then(|own| match self.rests.get(name) {
             Some(rest) => rest.add_to(&own),
@@ -294,6 +302,22 @@ impl Disk {
                 }
             }
         }
+        for (number, area) in new.areas() {
+            let old = old.area(number).map(|area| &area.clusters);
+            if old.is_some_and(|old| Arc::ptr_eq(old, &area.clusters)) {
+                continue;
+            }
+            let old = old.map(|old| &**old).unwrap_or_default();
+            for cluster in area.clusters.iter().filter(|new| !old.contains(new)) {
+                let name = format!("{};{}", area.name, cluster.name);
+                line.put(kind::CLUSTERS, &name, Some(&cluster.write()));
+            }
+            let is_there = |name: &str| area.clusters.iter().any(|new| *new.name == *name);
+            for cluster in old.iter().filter(|old| !is_there(&old.name)) {
+                let name = format!("{};{}", area.name, cluster.name);
+                line.put(kind::CLUSTERS, &name, None);
+            }
+        }
         let (was, is) = (old.works(), new.works());
         if !was.is_same(is) {
             for (number, work) in is.iter() {
@@ -311,7 +335,7 @@ impl Disk {
 
     /// The ground plans of the file with those of a view. Whether that of a closed area is right,
     /// nobody knows.
-    fn shapes_with(&self, view: &View) -> BTreeMap<String, String> {
+    pub(super) fn shapes_with(&self, view: &View) -> BTreeMap<String, String> {
         let mut shapes = self.shapes.clone();
         let areas = view.areas().filter(|(_, area)| area.is_open);
         shapes.extend(areas.map(|(_, area)| (area.name.to_string(), Shape::of(area).write())));
@@ -320,7 +344,9 @@ impl Disk {
 
     /// Begins a new file if one is due.
     fn begin(&mut self, now: &Arc<View>, now_ms: i64) -> io::Result<()> {
-        let plots = now.areas().map(|(_, area)| area.plots.len());
+        let plots = now
+            .areas()
+            .map(|(_, area)| area.plots.len() + area.clusters.len());
         let live = plots.sum::<usize>()
             + now.works().iter().count()
             + self.others.len()
@@ -342,6 +368,7 @@ impl Disk {
         let view = match goal {
             Goal::Present => Arc::clone(now),
             Goal::Copy(_) => self.to_copy.take().unwrap_or_else(|| Arc::clone(now)),
+            Goal::Extra(_) => return Ok(()),
         };
         match self.new_file(goal.clone(), Arc::clone(&view)) {
             Ok(rewriting) => {
@@ -355,7 +382,7 @@ impl Disk {
         }
     }
 
-    fn new_file(&self, goal: Goal, view: Arc<View>) -> io::Result<Rewriting> {
+    pub(super) fn new_file(&self, goal: Goal, view: Arc<View>) -> io::Result<Rewriting> {
         let mut file = NewFile::beside(&self.path_of(&goal))?;
         file.write_all(header().as_bytes())?;
         let shapes = self.shapes_with(&view);
@@ -373,8 +400,17 @@ impl Disk {
             line.put(kind.clone(), name, Some(content));
             line
         });
+        let clusters = view.areas().flat_map(|(_, area)| {
+            let clusters = area.clusters.iter();
+            clusters.map(|cluster| {
+                let mut line = Line::default();
+                let name = format!("{};{}", area.name, cluster.name);
+                line.put(kind::CLUSTERS, &name, Some(&cluster.write()));
+                line
+            })
+        });
         let mut things = 1;
-        for line in areas.chain(others) {
+        for line in areas.chain(others).chain(clusters) {
             things += line.count;
             write(&mut file, line)?;
         }
@@ -402,7 +438,7 @@ impl Disk {
 
     /// Writes the next piece of the new file and puts it in its place at the end. Answers whether
     /// there is more.
-    fn go_on(&mut self, mut new: Rewriting) -> io::Result<bool> {
+    pub(super) fn go_on(&mut self, mut new: Rewriting) -> io::Result<bool> {
         for (area, plot) in new.left.by_ref().take(PIECE) {
             let Some(area) = new.view.area(area) else {
                 continue;
@@ -421,9 +457,11 @@ impl Disk {
             return Ok(true);
         }
         let path = self.path_of(&new.goal);
-        if let Goal::Copy(_) = new.goal {
+        if new.goal != Goal::Present {
             new.file.finish()?.put(&path)?;
-            self.drop_old_copies();
+            if let Goal::Copy(_) = new.goal {
+                self.drop_old_copies();
+            }
             return Ok(false);
         }
         // What has come since it was begun stands in the old file only.
@@ -505,6 +543,7 @@ impl Disk {
         match goal {
             Goal::Present => self.path(),
             Goal::Copy(date) => self.folder.join(COPIES).join(format!("plots-{date}.log")),
+            Goal::Extra(name) => self.folder.join(COPIES).join(name),
         }
     }
 

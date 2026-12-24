@@ -303,6 +303,21 @@ class Visits:
 
 
 class Homes(Visits):
+    def moves(self, greg):
+        """Walks while waiting to go home, and answers whether that was in time: on a busy machine the
+        second can be over before the first step."""
+        self.stands(greg, 0, 0)
+        start = len(greg.heard)
+        greg.do("/plot home")
+        self.wait("Greg is asked to stand still", lambda: "Please stand still for 1 seconds." in greg.told(start))
+        greg.do("walk 0.25 0 8")
+        end = time.time() + 5
+        while time.time() < end:
+            if "You have moved, so you stay here." in greg.told(start):
+                return True
+            time.sleep(0.05)
+        return False
+
     def run(self):
         """Going home on joining and after death, waiting, the game mode of an area and its border."""
         greg = self.trial.join("Greg")
@@ -321,11 +336,7 @@ class Homes(Visits):
         self.check(waits, f"waits for a command: {told}")
         self.until(f"and gets there: {greg.heard[-12:]}", is_home)
         self.stands(greg, 0, 0)
-        start = len(greg.heard)
-        greg.do("/plot home")
-        self.wait("Greg is asked to stand still", lambda: "Please stand still for 1 seconds." in greg.told(start))
-        greg.do("walk 0.25 0 8")
-        self.until("unless Greg moves", lambda: "You have moved, so you stay here." in greg.told(start))
+        self.check(any(self.moves(greg) for _ in range(5)), f"unless Greg moves: {greg.heard[-12:]}")
         self.check(not is_home(), "and stays there")
         self.to_nether(greg)
         self.server.ask("gamemode survival Greg", "game mode|Game Mode")

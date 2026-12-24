@@ -42,7 +42,7 @@ use soulkit::pos::BlockPos;
 
 use arrive::Trip;
 pub use pay::{Bank, Unpaid};
-pub use seen::{Change, Edit, LoadedWorld, Renewed, Saved, Seen, Server, Stand};
+pub use seen::{Change, Edit, LoadedWorld, Renewed, Running, Saved, Seen, Server, Stand};
 pub use setup::Draft;
 
 use access::Spot;
@@ -262,6 +262,13 @@ mod tests {
             "pos1",
             "defaults",
             "help",
+            "purge",
+            "owner:Ben",
+            "unknown:true",
+            "area:world",
+            "debug",
+            "database",
+            "check",
             "backup",
             "copy",
             "2",

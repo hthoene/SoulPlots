@@ -20,6 +20,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - `/plot trust`, `add`, `deny`, `remove`, `kick` and `leave` decide who may build on a plot and who stays outside. How long the lists can be, permissions such as `soulplots.trust.5` say.
 - `/plot flag list`, `info`, `set`, `add` and `remove` show and change what holds on a plot. Each flag and each value can have its own permission.
 - `/plot auto 2,2` claims a square of plots and joins it. Nothing is claimed beyond the border of the world.
+- With `plot.auto_merge = true` in an area, a claimed plot is joined with its owner's plots beside it, within `soulplots.merge.<n>` and for the price of merging. If that is refused, the plot is claimed all the same and the player reads why.
 - `/plot grant add <player>` lets somebody have a plot beyond their limit.
 - Plots can cost money and be sold: `economy.use` and the prices of an area, `/plot flag set price 500` and `/plot buy`. That needs a plugin that keeps the players' money. Every payment is written down first, and the console names those a crash has interrupted.
 - `/plot alias`, `desc`, `sethome`, `done` and `continue` say something about one's plot, `/plot toggle` turns things on and off for oneself.
@@ -41,6 +42,11 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - `/plot schematic save`, `paste`, `list` and `saveall` write plots into `.schem` files and lay such files on plots. `/plot claim` and `/plot auto` do so at once with `schematic.on_claim`, or with the name of a schematic from the list `schematic.schematics`.
 - `/plot download` writes a plot into a folder of the server under a name nobody can guess. `downloads.address` in `config.toml` says where a web server offers that folder.
 - `/plot createroadschematic` turns the road beside a plot and the crossing into the pattern for all roads of new chunks, chests, signs and beings included. `/plot debugroadregen` and `regenallroads` make those that exist anew, in the background and also after a crash; `/plot regenallroads stop` ends that. A `plot.schem` beside these files is on every new plot.
+- Plots of players who stay away can expire: `enabled-components.plot-expiry` (off) and the sections `auto-clear.<name>`. By default staff are asked on entering such a plot. A plot stays whenever the server does not know when its owners were online last. `ban-deleter` asks in the same way about plots of banned players, and `/plot list expired` shows all of them.
+- `/plot purge owner:Kim clear:true` gives up all plots that fulfil some conditions, after a question that names them. After a crash it goes on.
+- `/plot database export`, `backup` and `check` write all plots into a readable file, make a copy that stays, and compare the file with the plots in memory. `/plot debug` shows areas, works and what is awake, and `/plot debugallowunsafe` opens plots on which work is running.
+- `kill-road-mobs`, `kill-road-items` and `kill-road-vehicles` (off) keep roads clean near players.
+- In clusters, which come with an import, only invited players claim plots.
 - SoulEdit and other plugins that ask the server learn where plots refuse something. An edit over several plots changes only one's own.
 - Placeholders for chat, tab list and scoreboard: those of PlotSquared behind `%soulplots_…%`, and behind `%plotsquared_…%` so that old texts go on working. `enabled-components.external-placeholders` turns them off.
 - Other plugins can refuse what happens to a plot and hear what has changed, with four events that [For developers](docs/for-developers.md) describes. Entering and leaving is told only with `enabled-components.plot-crossing-events`.

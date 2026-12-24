@@ -40,6 +40,7 @@ pub const COMMAND: Command = Command::new(&["claim", "c"], "soulplots.claim", |g
     if !allowed::within_border(caller, spot.area)?.has(spot.id) {
         return Err(Message::new("claim.beyond").arg(id).into());
     }
+    allowed::is_invited(&seen.view, spot, player)?;
     let schematic = schematic::chosen(caller, spot.area, input.schematic.as_deref())?;
     let asked = begin::asked(caller);
     let plot = Plot::new(spot.id, player, seen.server.now_ms());
@@ -61,10 +62,11 @@ pub const COMMAND: Command = Command::new(&["claim", "c"], "soulplots.claim", |g
         caller,
         &wish,
         move |view| {
+            allowed::is_invited(view, spot, player)?;
             allowed::insert(view, spot, plot, Some(player))?;
             schematic::put(view, spot, schematic.as_deref(), asked)
         },
-        move |caller, (), more| done(caller, player, spot, cause, more),
+        move |caller, work, more| done(caller, player, (spot, work), cause, more),
     )
 })
 .within(&PLOT)

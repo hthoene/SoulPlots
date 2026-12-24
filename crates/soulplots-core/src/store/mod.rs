@@ -9,6 +9,7 @@
 //! | `record` | a plot as JSON |
 //! | `fault` | what can be wrong |
 //! | `day` | the date in the name of a copy |
+//! | `extra` | what an admin asks for: another copy, a readable file, comparing file and memory |
 //!
 //! **Nobody has to say what has changed.** The disk remembers the view it has written last and
 //! compares it with the present one, which is quick because both share what is the same. All that
@@ -19,6 +20,7 @@
 
 mod day;
 mod disk;
+mod extra;
 mod fault;
 mod keep;
 mod line;
@@ -27,6 +29,7 @@ mod record;
 #[cfg(test)]
 mod tests;
 
+pub use extra::Checked;
 use fault::Fault;
 pub use keep::{Closed, Store};
 pub use load::{Plan, Planned};
@@ -35,6 +38,8 @@ pub use load::{Plan, Planned};
 pub const FILE: &str = "plots.log";
 /// The folder of its daily copies.
 pub const COPIES: &str = "copies";
+/// The folder of readable files with all plots.
+pub const EXPORTS: &str = "exports";
 
 /// The kinds of things in the file.
 mod kind {
@@ -46,4 +51,6 @@ mod kind {
     pub const PLOTS: &str = "plots";
     /// What is still to do on the ground, by number.
     pub const WORKS: &str = "works";
+    /// Clusters by area and name, `plotworld;market`.
+    pub const CLUSTERS: &str = "clusters";
 }

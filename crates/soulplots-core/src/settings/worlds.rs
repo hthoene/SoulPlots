@@ -71,7 +71,7 @@ const GROUND: [&str; 19] = [
 const LIMITS: [&str; 2] = ["generator.min", "generator.max"];
 /// All other settings and tables of an area. They can change at any time, and a mistake in one
 /// does no harm to the ground. Any other key may be a mistyped one of the ground.
-const RULES: [&str; 19] = [
+const RULES: [&str; 20] = [
     "natural_mob_spawning",
     "mob_spawner_spawning",
     "misc_spawn_unowned",
@@ -81,6 +81,7 @@ const RULES: [&str; 19] = [
     "economy",
     "strict",
     "schematic",
+    "plot.auto_merge",
     "plot.create_signs",
     "plot.sign_material",
     "wall.block_claimed",
@@ -156,6 +157,10 @@ settings! {
         bedrock: bool = true => Switch,
         /// The biome of the whole area.
         biome: String = "minecraft:forest".to_owned() => Text,
+        /// Whether a plot is joined with those of the same owner beside it as soon as it is claimed, for
+        /// economy.prices.merge and with at most as many as the player may join. If that is refused, the
+        /// plot is claimed all the same.
+        auto_merge: bool = false => Switch,
         /// Whether a sign at the corner of each claimed plot names its owner.
         create_signs: bool = true => Switch,
         /// The block of that sign, one that hangs on a wall.
@@ -498,6 +503,7 @@ impl AreaSettings {
         Self {
             generator: other.generator.clone(),
             plot: PlotGround {
+                auto_merge: self.plot.auto_merge,
                 create_signs: self.plot.create_signs,
                 sign_material: self.plot.sign_material.clone(),
                 ..other.plot.clone()
@@ -585,6 +591,7 @@ impl AreaSettings {
                 home: self.home.default,
                 guest_home: self.home.nonmembers,
                 prices: self.economy.prices().map(Arc::new),
+                joins_claimed: self.plot.auto_merge,
                 schematic: Arc::new(OnClaim {
                     always: (schematic.on_claim && !schematic.file.is_empty())
                         .then(|| schematic.file.clone()),

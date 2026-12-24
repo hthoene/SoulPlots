@@ -38,6 +38,9 @@ use crate::rights::key;
 const SMALL: u64 = 32 * 1024;
 /// So many run side by side, small and large ones.
 const MOST: [usize; 2] = [16, 4];
+/// So many works without a place are looked at in one go to learn how large they are. After a purge
+/// thousands wait.
+const LOOKS: usize = 32;
 /// The memory for all works together.
 const MEMORY: usize = 64 << 20;
 /// How often a work is tried until the next start of the server.
@@ -86,7 +89,8 @@ struct Folders {
 
 struct Known {
     phase: Phase,
-    is_large: bool,
+    /// `None` as long as nobody has worked out how much it is.
+    is_large: Option<bool>,
     tries: u32,
     /// At both places.
     changed: [Changed; 2],
@@ -193,18 +197,26 @@ impl Works {
             });
             let is_running = |known: &&Known| known.phase == Phase::Running;
             for known in state.known.values().filter(is_running) {
-                let kind = usize::from(known.is_large);
+                let kind = usize::from(known.is_large == Some(true));
                 free[kind] = free[kind].saturating_sub(1);
             }
         }
         self.clean(&mut folders, view);
+        let mut looked = 0;
         let mut works = view.works().iter();
         let running = works
             .find(|(number, work)| roads::part(work).is_some() && self.is_running(*number))
             .map(|(_, work)| &**work);
         let mut busy: BTreeMap<&str, Busy> = BTreeMap::new();
         for (number, work) in view.works().iter() {
-            let phase = self.phase(number);
+            let (phase, is_large) = {
+                let state = self.state();
+                let known = state.known.get(&number);
+                (
+                    known.map(|known| known.phase),
+                    known.and_then(|known| known.is_large),
+                )
+            };
             if phase == Some(Phase::Settled) || roads::part(work).is_some() {
                 continue;
             }
@@ -222,14 +234,20 @@ impl Works {
                     .extend(place.lots.iter().flat_map(|&(id, _)| around(id)));
             }
             let is_waiting = phase.is_none_or(|phase| phase == Phase::Waiting);
-            if !is_free || !is_waiting || !is_there(view, work) || free == [0, 0] {
+            // Thousands can wait for the few places there are for large ones.
+            let has_place = is_large.map_or(free != [0, 0] && looked < LOOKS, |large| {
+                free[usize::from(large)] > 0
+            });
+            if !is_free || !is_waiting || !is_there(view, work) || !has_place {
                 continue;
             }
             if !work.is_prepared {
                 let known = folders.works.as_mut();
                 known.map(|works| works.insert(number));
             }
-            self.start(view, number, work, &mut free);
+            if !self.start(view, number, work, &mut free) {
+                looked += 1;
+            }
         }
         if running.is_none() {
             let is_over = |number| {
@@ -242,6 +260,37 @@ impl Works {
         }
     }
 
+    /// How many works wait, run, have failed, and are done but not saved with their chunks yet.
+    pub fn phases(&self) -> [usize; 4] {
+        let view = self.0.areas.get();
+        let state = self.state();
+        let mut count = [0; 4];
+        for (number, _) in view.works().iter() {
+            let phase = state.known.get(&number).map(|known| known.phase);
+            count[phase.unwrap_or(Phase::Waiting) as usize] += 1;
+        }
+        count
+    }
+
+    /// Whether a work on plots runs, or could as soon as it is its turn. Making all roads takes hours,
+    /// and nobody waits for that.
+    pub fn is_busy(&self) -> bool {
+        let view = self.0.areas.get();
+        let state = self.state();
+        let mut works = view.works().iter();
+        works.any(|(number, work)| {
+            if roads::part(work).is_some() {
+                return false;
+            }
+            let phase = state.known.get(&number).map(|known| known.phase);
+            match phase.unwrap_or(Phase::Waiting) {
+                Phase::Running => true,
+                Phase::Waiting => is_there(&view, work),
+                Phase::Failed | Phase::Settled => false,
+            }
+        })
+    }
+
     fn phase(&self, number: WorkNo) -> Option<Phase> {
         self.state().known.get(&number).map(|known| known.phase)
     }
@@ -251,14 +300,15 @@ impl Works {
         self.phase(number) == Some(Phase::Running)
     }
 
-    /// Begins the next part of a work if there is room for its size.
-    fn start(&self, view: &View, number: WorkNo, work: &Arc<Work>, free: &mut [usize; 2]) {
+    /// Begins the next part of a work if there is room for its size, and answers whether there was.
+    fn start(&self, view: &View, number: WorkNo, work: &Arc<Work>, free: &mut [usize; 2]) -> bool {
         let edits = self.edits_for(view, number, work);
         let size: u64 = edits.iter().flatten().map(|edit| edit.job.size).sum();
         let is_large = size > SMALL;
+        self.state().known(number).is_large = Some(is_large);
         let left = &mut free[usize::from(is_large)];
         if *left == 0 {
-            return;
+            return false;
         }
         *left -= 1;
         let count = edits.as_ref().map_or(0, Vec::len);
@@ -266,10 +316,10 @@ impl Works {
         let changed = {
             let mut state = self.state();
             if state.is_stopped {
-                return;
+                return true;
             }
             let known = state.known(number);
-            (known.phase, known.is_large) = (Phase::Running, is_large);
+            known.phase = Phase::Running;
             known.run = Some(Arc::clone(&run));
             known.changed.clone()
         };
@@ -280,6 +330,7 @@ impl Works {
             Ok(edits) if edits.is_empty() => self.ended(&run),
             Ok(edits) => self.begin(&run, edits, &changed),
         }
+        true
     }
 
     /// Deletes files of works that are over, and backups that are too old.
@@ -891,7 +942,7 @@ impl State {
     fn known(&mut self, number: WorkNo) -> &mut Known {
         self.known.entry(number).or_insert_with(|| Known {
             phase: Phase::Waiting,
-            is_large: false,
+            is_large: None,
             tries: 0,
             changed: <[Changed; 2]>::default(),
             run: None,

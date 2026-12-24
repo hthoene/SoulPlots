@@ -378,7 +378,8 @@ impl View {
 
     fn edit_work(&mut self, number: WorkNo, edit: impl FnOnce(&mut Work)) -> Option<Arc<Work>> {
         let all = Arc::make_mut(&mut self.works.all);
-        let (_, work) = all.iter_mut().find(|entry| entry.0 == number)?;
+        let at = all.binary_search_by_key(&number, |entry| entry.0).ok()?;
+        let work = &mut all[at].1;
         edit(Arc::make_mut(work));
         Some(Arc::clone(work))
     }
