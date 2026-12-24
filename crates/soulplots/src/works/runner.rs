@@ -27,7 +27,9 @@ use soulplots_core::schematic::{self, Name};
 use soulplots_core::settings;
 use soulplots_core::store::Closed;
 use soulplots_core::view::{Area, View, WorkNo, WorldKey};
-use soulplots_core::work::{self, Job, JobError, Keeper, Kept, Materials, SignText, Which, Work};
+use soulplots_core::work::{
+    self, Job, JobError, Keeper, Kept, Materials, SignLine, SignText, Which, Work,
+};
 
 use super::listener::{Changed, Follow, Over, Run};
 use super::shelf::Shelf;
@@ -539,16 +541,19 @@ impl Works {
             .owners()
             .map(|owner| who::name(owner).unwrap_or_default());
         let owners: Vec<_> = owners.filter(|name| !name.is_empty()).collect();
-        let line = |key: &'static str, arg: String| {
-            let line = self.0.texts.plain(&Message::new(key).arg(arg));
-            line.chars().take(384).collect()
-        };
         let (id, owners) = (plot.id().to_string(), owners.join(", "));
+        let settings = self.settings();
+        let colors = &settings.colors;
+        let line = |key: &'static str, look, value: &str, value_look| {
+            let words = Message::new(key).arg(SignLine::VALUE.to_string());
+            SignLine::new(&self.0.texts.plain(&words), look, value, value_look)
+        };
+        let (label, of_id, of_owner) = (colors.sign_label, colors.sign_id, colors.sign_owner);
         [
-            line("work.sign.id", id.clone()),
-            line("work.sign.owner", id.clone()),
-            line("work.sign.name", owners),
-            line("work.sign.claimed", id),
+            line("work.sign.id", label, &id, of_id),
+            line("work.sign.owner", label, &id, of_id),
+            line("work.sign.name", of_owner, &owners, of_owner),
+            line("work.sign.claimed", colors.sign_claimed, &id, of_id),
         ]
     }
 

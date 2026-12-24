@@ -4,13 +4,65 @@ use souledit_core::common::nbt::{Compound, EncodedCompound, Tag};
 use souledit_core::common::section::{BlockEntity, SectionContent};
 use souledit_core::common::state::StateId;
 use souledit_core::world::OldWorld;
+use soulkit::palette::Style;
 use soulkit::pos::{BlockPos, ChunkPos};
 
 use super::site::Columns;
 use crate::blank::{Blank, Cover, columns as single, layers};
 
 /// The lines of a sign.
-pub type SignText = [String; 4];
+pub type SignText = [SignLine; 4];
+
+/// The most letters of a line's words, and of the value in it.
+const MOST: usize = 384;
+
+/// A line of a sign: pieces of text, each with its look.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SignLine(Vec<(String, Style)>);
+
+impl SignLine {
+    /// Stands in the words of a line where its value belongs.
+    pub const VALUE: char = '\0';
+
+    /// These words in one look, and the value in another wherever [`VALUE`](Self::VALUE) stands.
+    pub fn new(words: &str, look: Style, value: &str, value_look: Style) -> Self {
+        let cut = |text: &str| -> String { text.chars().take(MOST).collect() };
+        let (words, value) = (cut(words), cut(value));
+        let mut pieces = Vec::new();
+        for (index, words) in words.split(Self::VALUE).enumerate() {
+            if index > 0 {
+                pieces.push((value.clone(), value_look));
+            }
+            pieces.push((words.to_owned(), look));
+        }
+        pieces.retain(|(text, _)| !text.is_empty());
+        Self(pieces)
+    }
+
+    /// The line as the game stores it.
+    fn into_tag(self) -> Tag {
+        let mut pieces: Vec<_> = self.0.into_iter().map(piece).collect();
+        if pieces.len() == 1 {
+            return pieces.remove(0);
+        }
+        let mut line = Compound::from_iter([(Box::from("text"), Tag::String(String::new()))]);
+        if !pieces.is_empty() {
+            line.insert("extra", Tag::List(pieces));
+        }
+        Tag::Compound(line)
+    }
+}
+
+fn piece((text, look): (String, Style)) -> Tag {
+    let mut piece = Compound::from_iter([(Box::from("text"), Tag::String(text))]);
+    if let Some(color) = look.color {
+        piece.insert("color", Tag::String(color.to_string()));
+    }
+    if look.is_bold {
+        piece.insert("bold", Tag::Byte(1));
+    }
+    Tag::Compound(piece)
+}
 
 /// The places of signs, each with its text or with what belongs there without a sign.
 #[derive(Debug, Default)]
@@ -21,7 +73,7 @@ impl Signs {
     pub fn put_at(&mut self, at: BlockPos, text: Option<SignText>) {
         let data = text.and_then(|text| {
             let compound = |name: &str, value| Compound::from_iter([(Box::from(name), value)]);
-            let lines = Tag::List(text.into_iter().map(Tag::String).collect());
+            let lines = Tag::List(text.into_iter().map(SignLine::into_tag).collect());
             let side = Tag::Compound(compound("messages", lines));
             // Four short texts always fit.
             EncodedCompound::new(&compound("front_text", side)).ok()
@@ -69,5 +121,40 @@ impl Signs {
             only.intersect(&single(|at| at == block.get() % 256));
             blank.fill_as(Cover::Road, section, &only, new);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use soulkit::palette::Color;
+
+    use super::*;
+
+    #[test]
+    fn each_piece_of_a_line_has_its_look() {
+        let (gold, gray) = (Style::of(Color::Gold), Style::of(Color::Gray));
+        let part = |text: &str, color: &str| {
+            Tag::Compound(Compound::from_iter([
+                (Box::from("text"), Tag::String(text.to_owned())),
+                (Box::from("color"), Tag::String(color.to_owned())),
+            ]))
+        };
+        let id = SignLine::new("ID: \0", gold, "1;2", gray).into_tag();
+        let parts = Tag::List(vec![part("ID: ", "gold"), part("1;2", "gray")]);
+        let expected = Compound::from_iter([
+            (Box::from("text"), Tag::String(String::new())),
+            (Box::from("extra"), parts),
+        ]);
+        assert_eq!(id, Tag::Compound(expected));
+
+        let name = SignLine::new("\0", gold, "Anna", gray).into_tag();
+        assert_eq!(name, part("Anna", "gray"));
+
+        let own = SignLine::new("Owner:", Style::of(Color::Rgb(0xff_aa_01)).bold(), "", gray);
+        let Tag::Compound(mut own) = own.into_tag() else {
+            panic!("no compound")
+        };
+        assert_eq!(own.remove("bold"), Some(Tag::Byte(1)));
+        assert_eq!(Tag::Compound(own), part("Owner:", "#ffaa01"));
     }
 }

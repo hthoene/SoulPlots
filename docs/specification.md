@@ -184,7 +184,7 @@ An area with plot size `s` (42) and road width `r` (7) repeats every `s + r` blo
 
 - So an odd road has its extra block on the low side (north and west of the plot). Examples: 42/7 has the plot at 4 to 45 and walls at 3 and 46; 20/6 has it at 3 to 22, walls at 2 and 23. Width 2 is only two walls, width 1 one wall shared by both neighbours, width 0 nothing.
 - **Heights [O1]:** bedrock at -64, `plot.filling` up to 61, `plot.floor` at 62; the wall's body reaches 62, its top lies at 63 (all with the default heights).
-- **The sign** of a claimed plot hangs outside on the north wall at its west end: one block west and two blocks north of the plot's first block, in the layer above the floor (63), facing north **[O1]**.
+- **The sign** of a claimed plot hangs outside on the north wall at its west end: one block west and two blocks north of the plot's first block, in the layer above the floor (63), facing north **[O1]**. Its four lines, on the front only, are `ID: ` in gold with the id in gray, `Owner:` in gold, the owner's name in gray, and `Claimed` in dark gray; nothing is bold and the text does not glow **[O18]**. The colours are settings of ours (`colors.sign-label`, `sign-id`, `sign-owner`, `sign-claimed`).
 - `X` grows to the east, `Z` to the south **[O1]**.
 
 **Finding the plot at a block** is arithmetic plus one look into a table (section 24). It never depends on how many plots exist.
@@ -1385,6 +1385,7 @@ On 2026-12-23 (O17: 2026-12-24), from outside, with scripted players and by read
 | **O15** | `storage.db`, backups | complete; two tables have swapped names | 21.2 |
 | **O16** | Names of the main command | seven, without `plot2`, `plotz`, `ap` | 2.1 |
 | **O17** | Worlds as plots, on 2026-12-24 | area `*`, a world `X_Z` for each plot, unloaded after 13 to 16 seconds; several commands fail, two end the server | 16.6 |
+| **O18** | Colours of the sign | gold, gray and dark gray, not bold, not glowing; read from the signs in the worlds it saved | 3.2 |
 
 **Not seen** and still assumptions: everything marked **[A]**, the commands for the console in 2.5, sculk sensors, and buckets of strangers.
 

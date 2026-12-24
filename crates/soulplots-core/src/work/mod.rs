@@ -77,7 +77,7 @@ pub use measuring::{Measured, Measuring};
 pub use record::BadRecord;
 pub use roads::roads_beside;
 pub use shape::PlotShape;
-pub use sign::SignText;
+pub use sign::{SignLine, SignText};
 /// The blocks and biomes of a server.
 pub use souledit_core::common::tables::Tables;
 pub use transfer::{Asked, shape_at};
