@@ -11,7 +11,11 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib"]
 
-# A second plugin for the tests on a server.
+# Other plugins for the tests on a server.
+[[example]]
+name = "neighbour"
+crate-type = ["cdylib"]
+
 [[example]]
 name = "purses"
 crate-type = ["cdylib"]

@@ -8,7 +8,7 @@ use soulplots_core::flag;
 use super::change;
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
-use crate::{Command, PLOT, SoulPlots, claim};
+use crate::{Command, PLOT, SoulPlots, ask, claim};
 
 arguments! {
     struct Input for SoulPlots {
@@ -33,6 +33,7 @@ pub const COMMAND: Command = Command::new(&["continue"], "soulplots.continue", |
     {
         claim::has_room(caller, player, spot.area, plot.lots().len())?;
     }
+    ask::others(caller, "continue", spot, &[])?;
     change(caller, spot, admin, "setting.resume.done", |plot| {
         plot.flags.remove(flag::DONE);
         Ok(())

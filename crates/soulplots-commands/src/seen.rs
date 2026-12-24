@@ -29,6 +29,9 @@ pub trait Server: Send + Sync {
     /// saved soon. `edit` must not ask the server for anything.
     fn change(&self, edit: Edit<'_>) -> Result<(), Message>;
 
+    /// The plots as they are now, which can be ahead of [`Seen::view`].
+    fn newest(&self) -> Arc<View>;
+
     /// Runs something off the tick with the newest state as soon as all changes up to now are on
     /// disk. For what must not begin before, such as work on the ground.
     fn saved(&self, then: Saved);

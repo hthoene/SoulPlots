@@ -18,6 +18,7 @@
   "soulplots.access.not-plot": "This is no plot. A plot looks like 3;-2 or plotworld;3;-2.",
   "soulplots.access.not-yours": "Plot %s is not yours.",
   "soulplots.access.on-road": "You are not on a plot.",
+  "soulplots.access.refused-by-plugin": "Another plugin does not allow that.",
   "soulplots.access.taken": "Plot %s already has an owner.",
   "soulplots.access.too-many-members": "A plot cannot have that many members.",
   "soulplots.access.unowned": "Plot %s has no owner.",

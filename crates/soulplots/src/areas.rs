@@ -9,6 +9,7 @@ use soulplots_core::settings::AreaSettings;
 use soulplots_core::store::Closed;
 use soulplots_core::view::View;
 
+use crate::contract::Events;
 use crate::files::Files;
 use crate::needs::Handlers;
 use crate::rights::key;
@@ -53,6 +54,11 @@ impl Areas {
     /// The handlers, for what they themselves have.
     pub fn handlers(&self) -> Weak<Handlers> {
         Arc::downgrade(&self.handlers)
+    }
+
+    /// What tells other plugins of plots.
+    pub fn events(&self) -> Events {
+        self.handlers.events()
     }
 
     /// Something else holds for this player.

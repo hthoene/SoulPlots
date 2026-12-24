@@ -111,8 +111,12 @@ class Flags:
         self.check(not self.passes("if entity @e[type=item,x=4,y=-64,z=4,dx=20,dy=20,dz=20]"), "and drop nothing")
         self.set("1;2", "instabreak", "true")
         olga.go(MERGED[0] + 5, MERGED[1] + 5)
-        olga.do("break 1 -1 0")
-        self.check(self.until("if entity @e[type=item]"), "without tile-drop false they do")
+        # The first one can come before the server has taken in where she is.
+        for x in (1, 2, 1):
+            olga.do(f"break {x} -1 0")
+            if self.until("if entity @e[type=item]"):
+                break
+        self.check(self.passes("if entity @e[type=item]"), "without tile-drop false they do")
         self.set("1;2", "instabreak", "false")
         olga.do("break 1 -1 1")
         self.check(not self.passes(f"if block {MERGED[0] + 6} {Y - 1} {MERGED[1] + 6} air"), "without instabreak it takes a while")

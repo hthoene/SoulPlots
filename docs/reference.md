@@ -993,6 +993,46 @@ plot nor its area says anything.
 | `server-plot` | `true`, `false` | false | everybody | The plot belongs to the server. |
 | `keep` | `true`, or a time such as `5w3h` | none | everybody | The plot does not expire, for a time or forever. |
 
+## Placeholders
+
+What other plugins can write into their texts, such as those for chat, tab list or scoreboard. Each
+is there as `%plotsquared_…%` too, so that texts made for the original stay as they are.
+[For developers](for-developers.md) says more about them.
+
+| Placeholder | Value |
+|---|---|
+| `%soulplots_currentplot_alias%` | Its name |
+| `%soulplots_currentplot_owner%` | Its owner, the one of the lowest id if there are several |
+| `%soulplots_currentplot_owners%` | All of its owners |
+| `%soulplots_currentplot_members%` | How many players are added or trusted |
+| `%soulplots_currentplot_members_added%` | How many players are added |
+| `%soulplots_currentplot_members_added_list%` | Who is added |
+| `%soulplots_currentplot_members_trusted%` | How many players are trusted |
+| `%soulplots_currentplot_members_trusted_list%` | Who is trusted |
+| `%soulplots_currentplot_members_denied%` | How many players are denied |
+| `%soulplots_currentplot_members_denied_list%` | Who is denied |
+| `%soulplots_currentplot_can_build%` | Whether the player may build here: `true` or `false` |
+| `%soulplots_currentplot_xy%` | Its id, such as `1;2`; of a merged plot the lowest one |
+| `%soulplots_currentplot_x%` | The first number of this id |
+| `%soulplots_currentplot_y%` | The second number of this id |
+| `%soulplots_currentplot_abs_xy%` | The id of that part of a merged plot the player is in |
+| `%soulplots_currentplot_abs_x%` | The first number of this id |
+| `%soulplots_currentplot_abs_y%` | The second number of this id |
+| `%soulplots_currentplot_rating%` | The average of its ratings, such as `7.5` |
+| `%soulplots_currentplot_biome%` | The biome the player is in. It follows a moment after they have reached another one |
+| `%soulplots_currentplot_size%` | How many plots a merged one consists of |
+| `%soulplots_currentplot_creationdate%` | When it was claimed, as the section `timeformat` of the settings writes it |
+| `%soulplots_currentplot_flag_<flag>%` | The value of a flag that holds on the plot |
+| `%soulplots_currentplot_localflag_<flag>%` | The value of a flag if it is set on the plot itself |
+| `%soulplots_world_name%` | The name of the world they are in |
+| `%soulplots_allowed_plot_count%` | How many plots they can have, `infinite` without a limit |
+| `%soulplots_total_grants%` | How many plots beyond that they can still claim |
+| `%soulplots_has_plot%` | Whether the player has a plot: `true` or `false` |
+| `%soulplots_plot_count%` | How many plots the player has, each part of a merged one counted |
+| `%soulplots_base_plot_count%` | The same with a merged plot counted once |
+| `%soulplots_server_plot_count%` | How many plots have an owner, each part of a merged one counted |
+| `%soulplots_server_base_plot_count%` | The same with a merged plot counted once |
+
 ## Settings
 
 They are in `plugins/soulplots/config.toml`.
@@ -1017,6 +1057,8 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 | `component-presets` | `true` | Whether /plot components offers the entries of components.toml. |
 | `disable-beacon-effect-overflow` | `true` | Whether a beacon acts only on players in its own plot. |
 | `comment-notifier` | `true` | Whether owners hear on entering their plot how many new comments there are, if they have the permission soulplots.comments.notifications.enabled. |
+| `external-placeholders` | `true` | Whether placeholders are filled in: those of SoulPlots, such as %soulplots_currentplot_owner%, in the texts of other plugins, and those of other plugins in greetings, farewells and titles of plots. |
+| `plot-crossing-events` | `false` | Whether other plugins hear who comes to plots and leaves them, by the event soulplots:crossed. It is off because the server tells no plugin whether anybody listens. |
 
 ### `[paper-components]`
 

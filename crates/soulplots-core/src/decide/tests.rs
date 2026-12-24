@@ -12,12 +12,12 @@ use soulkit_protect::{
     Action, Being, Blast, BlockState, Case, Ground, Origin, Spot, Subject, What, ask,
 };
 
-use super::{Pass, Protection, Whose, Why};
+use super::{Pass, Protection, Reach, Tool, Whose, Why};
 use crate::flag::{self, Defaults, Flag, Flags, Reading, Value};
 use crate::grid::{Grid, Limits, PlotId, Side};
 use crate::plot::{Plot, Role};
 use crate::rule::{self, Deed};
-use crate::set::{PlotNo, Plots};
+use crate::set::{Place, PlotNo, Plots};
 use crate::view::{Area, Rules, View, WorkNo, WorldKey};
 
 const KEY: WorldKey = WorldKey {
@@ -610,4 +610,133 @@ fn a_row_of_blocks_is_judged_like_each_block() {
             assert_eq!(stay, refused.collect::<Vec<_>>(), "{round}");
         }
     }
+}
+
+/// Tools get for a whole box what hands get block by block, less what only tools are refused.
+#[test]
+fn a_box_is_judged_like_its_blocks() {
+    let mut town = Town::new(3);
+    let one = PlotId::new(1, 1);
+    for (id, owner) in [
+        (PlotId::new(0, 0), OWNER),
+        (PlotId::new(1, 0), OWNER),
+        (PlotId::new(0, 1), NEIGHBOUR),
+    ] {
+        let mut plot = Plot::new(id, owner, 0);
+        plot.members.put(ADDED, Role::Added).unwrap();
+        town.area().plots.insert(plot).unwrap();
+    }
+    let quiet = town.area().plots.at(PlotId::new(0, 1)).unwrap();
+    let edit = |plot: &mut Plot| set(&mut plot.flags, flag::NO_WORLDEDIT, "true");
+    town.area().plots.change(quiet, edit).unwrap();
+    town.area().plots.join(one, Side::East).unwrap();
+    town.area().plots.join(one, Side::North).unwrap();
+    let busy = PlotId::new(0, 0);
+    town.area().locks.lock([busy], WorkNo(1)).unwrap();
+    town.rules().heights = [-62, -60];
+    town.rules().bedrock = Some(-64);
+
+    let ground = Protection::new(&town.view, KEY, &|_| true).unwrap();
+    let (_, area) = town.view.find("town").unwrap();
+    let mut random = Rng::new(17);
+    let mut answers = [0; 3];
+    for round in 0..3000 {
+        let (wide, high) = ([1, 8, 40][random.below(3) as usize], 1 + random.below(8));
+        let [x, z] = [0; 2].map(|_: i32| random.below(150).cast_signed() - 75);
+        let min = BlockPos::new(x, random.below(8).cast_signed() - 67, z);
+        let far = [wide, high, wide].map(|most| random.below(most).cast_signed());
+        let within = BlockBox::new(min, min.offset(far));
+        let tool = Tool {
+            player: random.below(7).into(),
+            action: [Action::Break, Action::Place][random.below(2) as usize],
+            is_unbound: random.below(4) == 0,
+        };
+        let all_pass = random.below(4) == 0;
+        let gets_past = |why: Why| all_pass && why.pass(rule::of(tool.action).deed).is_some();
+        let by_hand = |at: BlockPos| {
+            let mut case = Case::new(tool.action, What::Nothing);
+            let ask = || Subject::Player(tool.player);
+            let answer = ask::all(&ground, &mut case, &[at], ask);
+            answer.map_or_else(gets_past, |()| true)
+        };
+        let with_tool = |at: BlockPos| {
+            let Place::Plot(number) = area.plots.place(at.x, at.z) else {
+                return by_hand(at);
+            };
+            let is_added = tool.player == ADDED && !all_pass;
+            by_hand(at) && (tool.is_unbound || (number != quiet && !is_added))
+        };
+        let mut closed = Vec::new();
+        let answer = ground.reach(
+            tool,
+            &within,
+            &gets_past,
+            Some(&mut |part| closed.push(part)),
+        );
+        let (mut open, mut blocks) = (0_u64, 0_u64);
+        for at in blocks_of(&within) {
+            let times = closed.iter().filter(|part| part.contains(at)).count();
+            assert_eq!(
+                times,
+                usize::from(!with_tool(at)),
+                "{round}: {at:?} {tool:?}"
+            );
+            open += u64::from(times == 0);
+            blocks += 1;
+        }
+        let expected = match open {
+            0 => Reach::Nothing,
+            open if open == blocks => Reach::All,
+            _ => Reach::Some,
+        };
+        assert_eq!(answer, expected, "{round}: {within:?} {tool:?}");
+        assert_eq!(ground.reach(tool, &within, &gets_past, None), expected);
+        answers[expected as usize] += 1;
+    }
+    assert!(answers.iter().all(|&count| count > 100), "{answers:?}");
+}
+
+/// Nobody waits for the answer to a box as large as the world.
+#[test]
+fn a_huge_box_is_cut_by_whoever_asks() {
+    let town = Town::new(3);
+    let ground = Protection::new(&town.view, KEY, &|_| true).unwrap();
+    let tool = Tool {
+        player: OWNER,
+        action: Action::Place,
+        is_unbound: false,
+    };
+    let world = |edge: i32| {
+        BlockBox::new(
+            BlockPos::new(-edge, -64, -edge),
+            BlockPos::new(edge, 319, edge),
+        )
+    };
+    // The area ends after eleven plots, and outside everything is open.
+    assert_eq!(
+        ground.reach(tool, &world(30_000_000), &|_| false, None),
+        Reach::Some
+    );
+    let outside = BlockBox::new(BlockPos::new(1000, 0, 0), BlockPos::new(30_000_000, 319, 9));
+    assert_eq!(ground.reach(tool, &outside, &|_| false, None), Reach::All);
+    let mut endless = View::default();
+    let plots = Plots::new(Grid::new(10, 3, None).unwrap());
+    endless.insert(Area::new("w", "w", plots)).unwrap();
+    endless.load(KEY, "w");
+    let ground = Protection::new(&endless, KEY, &|_| true).unwrap();
+    assert_eq!(
+        ground.reach(tool, &world(400), &|_| false, None),
+        Reach::Nothing
+    );
+    assert_eq!(
+        ground.reach(tool, &world(30_000_000), &|_| false, None),
+        Reach::Some
+    );
+}
+
+fn blocks_of(within: &BlockBox) -> impl Iterator<Item = BlockPos> {
+    let (min, max) = (within.min(), within.max());
+    (min.x..=max.x).flat_map(move |x| {
+        (min.y..=max.y).flat_map(move |y| (min.z..=max.z).map(move |z| BlockPos::new(x, y, z)))
+    })
 }

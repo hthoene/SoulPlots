@@ -66,7 +66,8 @@ pub const COMMAND: Command = Command::new(
         };
         let spot = access::spot(caller, input.plot)?;
         let right = access::manage(caller, spot, "soulplots.admin.command.setbiome")?;
-        begin::work(caller, spot, right, |view, plot, by| {
+        let more = [("biome", biome.clone())];
+        begin::work(caller, spot, right, ("biome", &more), |view, plot, by| {
             view.set_biome(spot.area, plot, &biome, by)
         })?;
         let line = Message::new("ground.setbiome.begun").arg(begin::name(caller, spot));

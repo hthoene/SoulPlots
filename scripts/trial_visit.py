@@ -76,6 +76,13 @@ class Visits:
         self.wait(what, is_so, seconds)
         self.check(True, what)
 
+    def revives(self, player):
+        """The player comes back to life after `kill`, as soon as the server has carried that out."""
+        is_dead = lambda: self.data(player, "Health") == "0.0f"
+        self.wait(f"{player.name} is dead", is_dead)
+        player.do("respawn")
+        self.wait(f"{player.name} lives", lambda: re.fullmatch(r"[\d.]+f", self.data(player, "Health")) and not is_dead())
+
     def stands(self, player, x, z=Z):
         player.go(x, z)
         self.wait(f"{player.name} stands at {x}, {z}", lambda: self.data(player, "Pos").startswith(f"[{x + 0.5}d, "))
@@ -160,8 +167,7 @@ class Visits:
         self.until("and reads why", lambda: DENIED in dora.told(start))
         self.server.ask(f"spawnpoint Dora 13 {Y} {Z}", "spawn point")
         self.server.say("kill Dora")
-        time.sleep(0.3)
-        dora.do("respawn")
+        self.revives(dora)
         time.sleep(0.5)
         self.check(not 4 <= self.x(dora) < 24, f"nobody comes back to life there: {self.x(dora)}")
 
@@ -306,8 +312,7 @@ class Homes(Visits):
         self.until("and reads so", lambda: "You are at plot -1;-1." in greg.told(0))
         self.stands(greg, 0, 0)
         self.server.say("kill Greg")
-        time.sleep(0.3)
-        greg.do("respawn")
+        self.revives(greg)
         self.until("comes back to life there", is_home)
         self.stands(greg, 0, 0)
         told = self.answer(greg, "/plot home")
@@ -316,10 +321,12 @@ class Homes(Visits):
         self.check(waits, f"waits for a command: {told}")
         self.until(f"and gets there: {greg.heard[-12:]}", is_home)
         self.stands(greg, 0, 0)
+        start = len(greg.heard)
         greg.do("/plot home")
+        self.wait("Greg is asked to stand still", lambda: "Please stand still for 1 seconds." in greg.told(start))
         greg.do("walk 0.25 0 8")
-        time.sleep(1.5)
-        self.check("You have moved, so you stay here." in greg.told(-40) and not is_home(), "unless Greg moves")
+        self.until("unless Greg moves", lambda: "You have moved, so you stay here." in greg.told(start))
+        self.check(not is_home(), "and stays there")
         self.to_nether(greg)
         self.server.ask("gamemode survival Greg", "game mode|Game Mode")
         self.tp(greg, 0, 0)

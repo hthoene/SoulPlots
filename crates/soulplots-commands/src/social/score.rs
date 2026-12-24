@@ -1,7 +1,7 @@
 //! What ratings amount to.
 
 use soulkit::message::Message;
-use soulplots_core::plot::Plot;
+use soulplots_core::plot::{More, Plot};
 use soulplots_core::settings::Ratings;
 
 use crate::access::Spot;
@@ -15,19 +15,8 @@ pub const MOST_EACH: u8 = 8;
 /// not win over many.
 const PRIOR: f64 = 3.0;
 
-/// The sum of what each player gives on average, and how many they are.
 fn sum(plot: &Plot) -> (f64, u32) {
-    let ratings = plot.more().map_or(&[][..], |more| &more.ratings);
-    let mut all = (0.0, 0);
-    for rating in ratings {
-        let count = u32::try_from(rating.points.len()).unwrap_or(u32::MAX);
-        if count > 0 {
-            let points: u32 = rating.points.iter().map(|&point| u32::from(point)).sum();
-            all.0 += f64::from(points) / f64::from(count);
-            all.1 += 1;
-        }
-    }
-    all
+    plot.more().map_or((0.0, 0), More::points)
 }
 
 /// The ratings of a plot in words; `None` if there are none.

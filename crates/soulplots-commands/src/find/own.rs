@@ -101,16 +101,21 @@ pub fn visit(caller: Asker<'_>, player: u128, spot: Spot) -> Result<Outcome<Soul
     may_visit(caller, player, spot)?;
     let area = access::area(&caller.own().view, spot)?;
     let to = arrive::home(area, spot.id, player);
-    Ok(travel(caller, player, to, spot))
+    Ok(travel(caller, player, to, spot)?)
 }
 
-/// Takes the sender somewhere, and says so if that needs time.
-pub fn travel(caller: Asker<'_>, player: u128, to: arrive::Goal, spot: Spot) -> Outcome<SoulPlots> {
-    let trip = arrive::go(caller, player, to, spot);
+/// Takes the sender to a plot if no other plugin refuses it, and says so if that needs time.
+pub fn travel(
+    caller: Asker<'_>,
+    player: u128,
+    to: arrive::Goal,
+    spot: Spot,
+) -> Result<Outcome<SoulPlots>, Message> {
+    let trip = arrive::go(caller, player, to, spot, "command")?;
     let mut lines = Vec::new();
     if trip.delay > 0 {
         lines.push(Message::new("find.stand-still").arg(look::value(trip.delay.to_string())));
     }
     let trips = vec![trip];
-    Outcome::Own(Effect::Travel { lines, trips })
+    Ok(Outcome::Own(Effect::Travel { lines, trips }))
 }

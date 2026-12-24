@@ -14,20 +14,20 @@ pub use allowed::has_room;
 
 soulkit::area! { Command: claim, auto, buy, delete, setowner, grant }
 
-/// Tells the new owner, and takes them there if the settings say so.
+/// Tells the new owner, and takes them there if there is a cause for it and no other plugin refuses.
 fn done(
     caller: Asker<'_>,
     player: u128,
     spot: Spot,
-    is_taken_there: bool,
+    cause: Option<&str>,
     more: Vec<Message>,
 ) -> Result<Outcome<SoulPlots>, Failure> {
     let view = &caller.own().view;
     let id = look::value(look::typed(view, spot));
     let line = look::done(Message::new("claim.done").arg(id));
-    if !is_taken_there {
+    let Some(cause) = cause else {
         return Ok(pay::with(line.into(), more));
-    }
+    };
     // The state this command began with does not know the new owner yet.
     let mut area = access::area(view, spot)?.clone();
     if area.plots.at(spot.id).is_none() {
@@ -35,10 +35,13 @@ fn done(
         inserted.map_err(|why| access::refused(&why, &area))?;
     }
     let to = arrive::home(&area, spot.id, player);
-    let travel = Outcome::Own(Effect::Travel {
-        lines: vec![line],
-        trips: vec![arrive::go(caller, player, to, spot)],
-    });
+    let travel = match arrive::go(caller, player, to, spot, cause) {
+        Ok(trip) => Outcome::Own(Effect::Travel {
+            lines: vec![line],
+            trips: vec![trip],
+        }),
+        Err(_) => line.into(),
+    };
     Ok(pay::with(travel, more))
 }
 

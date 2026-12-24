@@ -39,7 +39,8 @@ pub const COMMAND: Command = Command::new(
             }
             asked => {
                 asked?;
-                begin::work(caller, spot, right, |view, plot, by| {
+                let more = [("creates-roads", creates_roads.to_string())];
+                begin::work(caller, spot, right, ("unlink", &more), |view, plot, by| {
                     view.unlink(spot.area, plot, creates_roads, by)
                 })?;
                 let line = Message::new("merge.unlink.done").arg(begin::name(caller, spot));

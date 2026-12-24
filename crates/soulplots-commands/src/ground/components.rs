@@ -98,7 +98,12 @@ pub const COMMAND: Command = Command::new(
             caller,
             deal,
             move |caller| {
-                begin::work(caller, spot, right, |view, plot, by| {
+                let more = [
+                    ("component", component.name().to_owned()),
+                    ("blocks", blocks.clone()),
+                ];
+                let what = ("component", &more[..]);
+                begin::work(caller, spot, right, what, |view, plot, by| {
                     view.set_component(spot.area, plot, component, (&blocks, seed), by)
                 })
             },

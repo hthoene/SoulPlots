@@ -65,7 +65,11 @@ pub const COMMAND: Command = Command::new(&["set", "s"], "soulplots.set", |given
     // Any number does, as long as the next command gets another one.
     let seed = call.own().server.now_ms().cast_unsigned();
     check(caller, &input.blocks, seed)?;
-    begin::work(caller, spot, right, |view, plot, by| {
+    let more = [
+        ("component", component.name().to_owned()),
+        ("blocks", input.blocks.clone()),
+    ];
+    begin::work(caller, spot, right, ("component", &more), |view, plot, by| {
         view.set_component(spot.area, plot, component, (&input.blocks, seed), by)
     })?;
     let line = Message::new("ground.set.begun").arg(look::value(component.name()));

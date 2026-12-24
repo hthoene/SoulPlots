@@ -43,7 +43,8 @@ pub const COMMAND: Command = Command::new(
                 return Err(line.arg(size(x, z)).arg(size(wide, long)).into());
             }
             let asked = begin::asked(caller);
-            begin::work(caller, spot, right, |view, plot, _| {
+            let more = [("schematic", found.name.text().to_owned())];
+            begin::work(caller, spot, right, ("paste", &more), |view, plot, _| {
                 view.paste(spot.area, plot, found.name.text(), asked)
             })?;
             let line = Message::new("file.paste.begun").arg(look::value(found.name.text()));

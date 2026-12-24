@@ -1,0 +1,163 @@
+# SoulPlots for other plugins
+
+What a plugin on a Soulshale server can use of SoulPlots. Everything here goes through the server, so it needs no dependency, works with the native and the WASM build of either plugin, and does nothing if SoulPlots is not there. The names are those of the Rust SDK `soulshale-plugin`.
+
+- [What plots protect by themselves](#what-plots-protect-by-themselves)
+- [Asking whether something may be](#asking-whether-something-may-be)
+- [Placeholders](#placeholders)
+- [Events](#events)
+- [The WASM build](#the-wasm-build)
+
+## What plots protect by themselves
+
+SoulPlots hears what the server tells about players, beings and machines. What a plugin lets a player do (`Action::break_block` on the player) is refused as if the player had done it by hand.
+
+**Whoever changes blocks directly** (setting, destroying, filling) **is not heard and cannot be stopped.** The server tells nobody about such a change. So a plugin that changes blocks for a player, such as a tree cutter, a drill or a spell, has to ask before each block, as the next section shows, and leave out what is refused.
+
+SoulEdit asks for each block of every edit, undo and redo included. An edit that reaches over several plots changes only those the player may build on.
+
+## Asking whether something may be
+
+```rust
+use soulshale_plugin::services::{self, Action};
+
+if services::may(Some(player), Action::Break, world, pos)? {
+    // Break it.
+}
+```
+
+This works from any thread. It asks whichever protection plugins there are, and without any the answer is yes.
+
+| Question | Answer |
+|---|---|
+| `Break`, `Place` | as if the player broke or placed a block there: who belongs to the plot, its flags, the heights of the area |
+| `Interact` | as if the player used something there. The question does not name the block, so where chests, doors and animals differ, the answer is the stricter one |
+| `Damage` | as if the player hit this being at this place |
+| `Enter` | whether the plot lets the player in, by whichever way: `denied` and the border of the area |
+
+- **Without a player** (`None`) the question is about nobody known, who is a stranger on every plot.
+- **Permissions count,** such as `soulplots.admin.build.other`.
+- **SoulPlots says no or nothing.** Where it has no objection it answers `Abstain`, and the next protection plugin is asked, so that a region of SoulGuard inside a plot world is heard, too. It has the priority `Highest`.
+- **Added players** may build only while an owner is online, and that is the answer they get here as well.
+- **In a closed area,** one whose files have a mistake, everything is refused.
+- **Without any area** SoulPlots is not registered at all, so nobody has to ask.
+
+## Placeholders
+
+`services::resolve_placeholders` replaces them in a text, `services::placeholder("soulplots", "currentplot_xy", Some(player))` reads one. [The reference](reference.md#placeholders) lists all of them.
+
+- They have the names they have in PlotSquared, behind `soulplots_`. **Behind `plotsquared_` they are there, too,** unless another plugin offers this namespace, so texts written for the original stay as they are.
+- `%soulplots_currentplot_…%` is about the plot the player is in. It is empty on roads and outside of areas; on a plot without an owner only what needs none is there, such as the id.
+- `%soulplots_plot_count%` and the others that count can end in `_this` for the area the player is in, or in `_` and the name of an area or a world: `%soulplots_plot_count_plotworld%`.
+- **What the original calls `%server_plot_count%` is `%soulplots_server_plot_count%`** and `%plotsquared_server_plot_count%` here: a namespace `server` would take that name away from every other plugin.
+- In the name of a flag `_` and `-` are the same: `%soulplots_currentplot_flag_guest_gamemode%`.
+- Reading one never waits for a file or a chunk. `%soulplots_currentplot_biome%` therefore is empty at first and can be a few seconds old.
+- `enabled-components.external-placeholders = false` in `config.toml` turns them off.
+
+## Events
+
+Events of a plugin have a name and some bytes. SoulPlots' bytes are UTF-8, a line `key=value` for each value. In a value `\n` stands for the end of a line and `\\` for `\`. Players are UUIDs, plots their ids such as `3;-2`. Skip keys you do not know, since later versions can add some.
+
+```rust
+load.on_custom("soulplots:ask")?.handle(|_, _, event| {
+    let text = String::from_utf8_lossy(event.data());
+    if text.lines().any(|line| line == "what=claim") {
+        event.cancel();
+    }
+    Ok(())
+})?;
+```
+
+| Event | When | Cancelling it |
+|---|---|---|
+| `soulplots:ask` | somebody wants to change a plot or go to one, and SoulPlots permits it | **keeps it from happening**; the player reads that another plugin does not allow it |
+| `soulplots:plot` | plots have changed | changes nothing |
+| `soulplots:ground` | a work on the ground of a plot is done | changes nothing |
+| `soulplots:crossed` | a player has come to a plot or left one | changes nothing |
+
+### `soulplots:ask`
+
+It comes before the change and before any payment, once all of SoulPlots' own rules are met. Your handler holds up the command, so it should not take long. It can still come to nothing afterwards, for instance if somebody else is faster; `soulplots:plot` tells what has really changed.
+
+| Key | Value |
+|---|---|
+| `what` | what is about to happen, see below |
+| `player` | who wants it; empty for the console |
+| `area`, `world` | names of the area and its world |
+| `plot` | id of the plot, the lowest one of a merged plot |
+| `owners` | with commas between them; empty if nobody owns it |
+
+| `what` | More keys |
+|---|---|
+| `claim` | `schematic`: what is laid on the plot; missing if nothing is |
+| `auto` | `plots`: all that are claimed, with spaces between them; `schematic` as for `claim` |
+| `buy` | `price` |
+| `merge` | `way` (`north`, `east`, `south`, `west`, `all`, `auto`), `with`: the plots it is joined with, `removes-roads` |
+| `unlink` | `creates-roads` |
+| `owner` | `owner`: the new one, or empty |
+| `delete`, `clear` | |
+| `component` | `component`, `blocks` |
+| `biome` | `biome` |
+| `copy`, `move`, `swap` | `to`, `to-area`, `to-world`: the other plot |
+| `paste` | `schematic` |
+| `save`, `load` | a backup is made or brought back |
+| `trust`, `add`, `deny`, `remove` | `players`, `*` for everybody. `remove` is also asked for whoever leaves a plot |
+| `flag` | `flag`, and `value`: what it will be; missing if the flag is removed. `/plot desc` is the flag `description` |
+| `done`, `continue` | |
+| `rate` | `points` |
+| `teleport` | `cause`: `command`, `claim`, `auto`, `login` or `death` |
+
+### `soulplots:plot`
+
+It comes a moment after the change, on the server's global thread, whichever command, plugin or file has made it.
+
+| Key | Value |
+|---|---|
+| `change` | `made`, `changed`, `removed`, `joined`, `parted` or `all` |
+| `area`, `world` | names of the area and its world |
+| `plot` | id of the plot |
+| `differs` | only with `changed`: which of the keys below are different, with spaces between them |
+| `into` | only with `joined`: the plot this one is a part of now |
+| `from` | only with `parted`: the plot this one was a part of |
+| `plots` | the ids of all its parts, with spaces between them |
+| `owners`, `trusted`, `added`, `denied` | with commas between them, `*` for everybody |
+| `claimed` | when, in milliseconds since 1970 |
+| `alias`, `home`, `ratings` | name, block `x,y,z`, number of ratings; each missing if there is none |
+| `flag.<flag>` | value of a flag, for each one that is set on the plot |
+
+For `removed` and `joined` the values are the last ones. With `all` there is only the area: it was read from the files, has gone, or very many of its plots have changed at once.
+
+### `soulplots:ground`
+
+| Key | Value |
+|---|---|
+| `work` | `clear`, `delete`, `merge`, `unlink`, `release` (given up without clearing), `set`, `biome`, `copy`, `move`, `swap`, `paste`, `save`, `load`, `frame` (only the wall), `signs`, `ground` (the whole area; `plots` is empty) |
+| `player` | who wanted it, or empty |
+| `area`, `world`, `plots` | where |
+| `to-area`, `to-world`, `to-plots` | only with `copy`, `move` and `swap`: the other place |
+
+The plots are free for players again by then. After a crash a work can be told twice.
+
+### `soulplots:crossed`
+
+**It exists only with `enabled-components.plot-crossing-events = true`** in `plugins/soulplots/config.toml`. SoulPlots cannot find out whether anybody listens, and following every player for nobody would cost time. Tell the users of your plugin to switch it on.
+
+| Key | Value |
+|---|---|
+| `player` | who |
+| `way` | `walk`, `ride`, `teleport` or `respawn` |
+| `left`, `left-area`, `left-world` | the plot they come from; missing if it was none with an owner |
+| `entered`, `entered-area`, `entered-world` | the plot they are on now; missing likewise |
+
+Joining and leaving the server is no crossing. Read `%soulplots_currentplot_xy%` for a player who joins. To keep somebody out, deny them on the plot.
+
+## The WASM build
+
+SoulPlots' WASM build answers `services::may` and placeholders only with the grant `services.provide` in `plugins/wasm/permissions.toml`:
+
+```toml
+[grants]
+soulplots = ["services.provide", "commands.watch"]
+```
+
+Without it plots are protected as before, but nobody who asks gets an answer, SoulEdit included. Placeholders without a player are not answered by this build.

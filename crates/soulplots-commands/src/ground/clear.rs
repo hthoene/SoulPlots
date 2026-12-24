@@ -25,7 +25,7 @@ pub const COMMAND: Command =
         let id = begin::name(caller, spot);
         let sure = Message::new("ground.clear.sure").arg(id.clone());
         begin::sure(caller, &call.agreement(), spot, sure)?;
-        begin::work(caller, spot, right, |view, plot, by| {
+        begin::work(caller, spot, right, ("clear", &[]), |view, plot, by| {
             view.clear(spot.area, plot, by)
         })?;
         let trips = if call.own().settings.teleport.on_clear {

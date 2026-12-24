@@ -10,7 +10,7 @@ use soulplots_core::view::Area;
 use super::score;
 use crate::access::{self, Spot};
 use crate::find::own;
-use crate::{Asker, SoulPlots, arrive, look};
+use crate::{Asker, SoulPlots, arrive, ask, look};
 
 /// Deletes the ratings of a plot.
 const PURGE: &str = "soulplots.admin.command.rate";
@@ -42,6 +42,14 @@ pub fn give(caller: Asker<'_>, spot: Spot, player: u128, points: &[u8]) -> Resul
         player,
         points: points.into(),
     };
+    check(
+        caller,
+        access::area(&caller.own().view, spot)?,
+        spot,
+        player,
+    )?;
+    let shown: Vec<_> = points.iter().map(ToString::to_string).collect();
+    ask::others(caller, "rate", spot, &[("points", shown.join(","))])?;
     caller.own().change(|view| {
         check(caller, access::area(view, spot)?, spot, player)?;
         let area = view.area_mut(spot.area).ok_or_else(access::no_area)?;
@@ -98,6 +106,6 @@ pub fn next(call: &Call<'_, SoulPlots>) -> Answer<SoulPlots> {
         let (spot, _) = next.ok_or_else(|| Message::new("social.rate.no-more"))?;
         let area = access::area(view, *spot)?;
         let to = arrive::home(area, spot.id, player);
-        Ok(own::travel(caller, player, to, *spot))
+        Ok(own::travel(caller, player, to, *spot)?)
     }))
 }

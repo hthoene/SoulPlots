@@ -6,6 +6,7 @@ mod areas;
 mod around;
 mod bank;
 mod borders;
+mod contract;
 mod exports;
 mod files;
 mod fresh;

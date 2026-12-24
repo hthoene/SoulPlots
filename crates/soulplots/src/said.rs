@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 use soulplots_commands::Draft;
 
+use crate::contract::LastBiome;
 use crate::menu::Shown;
 use crate::travel::Latest;
 use crate::visit::Felt;
@@ -15,6 +16,8 @@ pub struct Own {
     pub trip: Latest,
     /// What the place they are at does to them.
     pub felt: Felt,
+    /// The biome they were in, for placeholders.
+    pub biome: LastBiome,
     /// The menu they have open.
     pub menu: Shown,
     /// What they have said about an area they want to have.
