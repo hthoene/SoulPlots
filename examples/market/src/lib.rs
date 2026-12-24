@@ -12,16 +12,20 @@
 //! | `show <plot>` | tells what a plot has |
 //! | `list` | tells which plots there are: `area=plots owner=Kim member=Kim count=5` |
 //! | `areas` | tells which areas there are |
-//! | `at <x,y,z>` | tells which plot is there and what `flag=pvp` comes to, also `world=minecraft:plots` |
+//! | `at <x,y,z>` | tells which plot is there and what `flag=pvp` comes to |
 //! | `many <places>` | asks for that many places at once |
 //! | `left <player>` | how many plots somebody may still have |
 //! | `cost <calls>` | how long a call takes |
+//!
+//! The area is `plotworld`, unless `area=` names another one, and its world `minecraft:plotworld`,
+//! unless `world=` does.
 //!
 //! **Plots whose name begins with `market` stay:** nobody deletes or clears them, whoever wants it.
 //! The question SoulPlots asks does not say the name, so the handler asks for it.
 
 #![deny(unsafe_code)]
 
+use std::mem;
 use std::time::Instant;
 
 use soulkit::arguments;
@@ -86,7 +90,11 @@ arguments! {
 
 const COMMANDS: Commands<Market> = &[&[&Command::new(&["market"], "market.use", |given, _| {
     let Input { deed, text, fields } = Input::read(given)?;
-    let (text, fields) = (text.unwrap_or_default(), fields.unwrap_or_default());
+    let (mut text, mut fields) = (text.unwrap_or_default(), fields.unwrap_or_default());
+    if text.contains('=') {
+        // `list` needs nothing before the fields.
+        fields = format!("{} {fields}", mem::take(&mut text));
+    }
     Ok(act(move |here| {
         let Some(ctx) = here.ctx() else {
             return Ok(Vec::new());
@@ -129,6 +137,10 @@ impl<'a> Fields<'a> {
         self.get("area").unwrap_or(AREA)
     }
 
+    fn world(&self) -> &'a str {
+        self.get("world").unwrap_or(WORLD)
+    }
+
     fn player(&self, name: &str) -> Result<Option<Uuid>, Fault> {
         self.get(name).map(player).transpose()
     }
@@ -160,7 +172,7 @@ fn run(ctx: &Ctx<'_>, deed: Deed, text: &str, fields: &Fields<'_>) -> Result<Str
             Ok(areas.collect::<Vec<_>>().join("; "))
         }
         Deed::At => {
-            let (at, world) = (block(text)?, fields.get("world").unwrap_or(WORLD));
+            let (at, world) = (block(text)?, fields.world());
             let flag = fields.get("flag").unwrap_or("pvp");
             let value = flag_at(ctx, flag, world, at)?;
             let place = match plot_at(ctx, world, at)? {
@@ -174,13 +186,13 @@ fn run(ctx: &Ctx<'_>, deed: Deed, text: &str, fields: &Fields<'_>) -> Result<Str
             };
             Ok(format!("{place}, {flag} is {value:?}"))
         }
-        Deed::Many => many(ctx, number(text)?),
+        Deed::Many => many(ctx, fields.world(), number(text)?),
         Deed::Left => {
             let limit = limit(ctx, player(text)?, fields.area())?;
             let (has, left) = (limit.has, limit.left());
             Ok(format!("has {has}, {left:?} left"))
         }
-        Deed::Cost => cost(ctx, number(text)?),
+        Deed::Cost => cost(ctx, fields.world(), number(text)?),
     }
 }
 
@@ -201,8 +213,14 @@ fn open(ctx: &Ctx<'_>, player: Uuid, fields: &Fields<'_>) -> Result<String, Faul
         // It belongs to nobody yet. `soulplots:plot` tells when it does.
         return Ok(format!("{} is being paid", got.plot));
     }
-    change(ctx, Change::of(area, &*got.plot).flag("pvp", "true"))?;
-    Ok(format!("{} is claimed", got.plot))
+    match change(ctx, Change::of(area, &*got.plot).flag("pvp", "true")) {
+        // Several plots are being joined. `soulplots:ground` tells when that is done.
+        Err(Fault::Refused(no)) if no.reason.word() == "busy" => Ok(format!(
+            "{} is claimed, and work is running there",
+            got.plot
+        )),
+        done => done.map(|_| format!("{} is claimed", got.plot)),
+    }
 }
 
 /// A change out of typed fields.
@@ -226,7 +244,7 @@ fn one_change(plot: &str, fields: &Fields<'_>) -> Result<Change, Fault> {
             });
         }
         Ok(match field {
-            "area" => change,
+            "area" | "world" => change,
             "alias" if value.is_empty() => change.no_alias(),
             "alias" => change.alias(value),
             "home" if value.is_empty() => change.no_home(),
@@ -296,11 +314,11 @@ fn list(ctx: &Ctx<'_>, fields: &Fields<'_>) -> Result<String, Fault> {
 }
 
 /// Many questions as one call, which is much cheaper than one after the other.
-fn many(ctx: &Ctx<'_>, count: u32) -> Result<String, Fault> {
+fn many(ctx: &Ctx<'_>, world: &str, count: u32) -> Result<String, Fault> {
     let places = 0..i32::try_from(count).unwrap_or(i32::MAX);
     let places = places.map(|x| BlockPos { x, y: 64, z: 10 });
     let asked = At {
-        world: WORLD.to_owned(),
+        world: world.to_owned(),
         at: None,
         places: Some(places.collect()),
     };
@@ -319,13 +337,13 @@ fn many(ctx: &Ctx<'_>, count: u32) -> Result<String, Fault> {
 }
 
 /// How long a call takes that asks for the plot at a place.
-fn cost(ctx: &Ctx<'_>, calls: u32) -> Result<String, Fault> {
+fn cost(ctx: &Ctx<'_>, world: &str, calls: u32) -> Result<String, Fault> {
     let at = BlockPos { x: 9, y: 64, z: 9 };
     let mut best = f64::INFINITY;
     for _ in 0..10 {
         let start = Instant::now();
         for _ in 0..calls.max(1) {
-            plot_at(ctx, WORLD, at)?;
+            plot_at(ctx, world, at)?;
         }
         best = best.min(start.elapsed().as_secs_f64() / f64::from(calls.max(1)));
     }

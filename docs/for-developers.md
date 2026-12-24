@@ -1,11 +1,12 @@
 # SoulPlots for other plugins
 
-What a plugin on a Soulshale server can use of SoulPlots. Everything here goes through the server, so it needs no dependency, works with the native and the WASM build of either plugin, and does nothing if SoulPlots is not there. The names are those of the Rust SDK `soulshale-plugin`.
+What a plugin on a Soulshale server can use of SoulPlots. Everything here goes through the server, so it needs no dependency (there is a crate that makes it easier), works with the native and the WASM build of either plugin, and does nothing if SoulPlots is not there. The names are those of the Rust SDK `soulshale-plugin`.
 
 - [What plots protect by themselves](#what-plots-protect-by-themselves)
 - [Asking whether something may be](#asking-whether-something-may-be)
 - [Placeholders](#placeholders)
 - [Events](#events)
+- [Reading, claiming and changing plots](#reading-claiming-and-changing-plots)
 - [The WASM build](#the-wasm-build)
 
 ## What plots protect by themselves
@@ -182,6 +183,20 @@ A player has come to another plot, or to none. SoulPlots makes this event only w
 
 Joining and leaving the server is no crossing. Read `%soulplots_currentplot_xy%` for a player who joins. To keep somebody out, deny them on the plot.
 
+## Reading, claiming and changing plots
+
+SoulPlots answers functions that other plugins call: which plot is at a place, everything a plot has, all plots of a player, how many somebody may still claim. Plugins can claim plots for players, with limit and price or without, and change flags, members, name, home and owner. The [reference for authors](api.md) lists them all.
+
+```rust
+let world = "minecraft:plotworld";
+if let Some(place) = soulplots_api::plot_at(ctx, world, pos)? {
+    let shop = Change::of(place.area, place.plot.unwrap_or_default()).flag("pvp", "false");
+    soulplots_api::change(ctx, shop)?;
+}
+```
+
+This is Rust with the crate `soulplots-api` of this repository, which has the events above as types, too. `examples/market` is a whole plugin that uses it. Clearing, joining and the other works on the ground follow later.
+
 ## The WASM build
 
 SoulPlots' WASM build answers `services::may`, `may_area` and placeholders only with the grant `services.provide` in `plugins/wasm/permissions.toml`:
@@ -192,3 +207,5 @@ soulplots = ["services.provide", "commands.watch"]
 ```
 
 Without it plots are protected as before, but nobody who asks gets an answer, SoulEdit included. Placeholders without a player are not answered by this build.
+
+**A handler of `soulplots:ask` cannot call functions of this build.** They answer `BUSY`, since Soulshale lets nobody into a sandbox that is running already. The native build answers those that change nothing.

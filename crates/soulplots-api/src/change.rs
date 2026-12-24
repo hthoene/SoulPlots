@@ -170,7 +170,9 @@ record! {
         area: String,
         /// The id of the plot, which nobody owns.
         plot: Option<String>,
-        /// The next free place for so many plots, as `/plot auto` finds it; `{}` for one.
+        /// The next free place for so many plots, as `/plot auto` finds it; `{}` for one. Several are
+        /// joined on their ground afterwards; until `soulplots:ground` tells that this is done,
+        /// `plot.change` answers `busy`.
         auto: Option<Size>,
         /// Leaves limit and price away. Without it the player has to be in the game.
         free: bool = false,

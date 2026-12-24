@@ -266,7 +266,7 @@ Request:
 | `player` | a UUID as text | not allowed | Who gets it. |
 | `area` | a text | not allowed | The name of the area. |
 | `plot` | a text |  | The id of the plot, which nobody owns. |
-| `auto` | fields |  | The next free place for so many plots, as `/plot auto` finds it; `{}` for one. |
+| `auto` | fields |  | The next free place for so many plots, as `/plot auto` finds it; `{}` for one. Several are joined on their ground afterwards; until `soulplots:ground` tells that this is done, `plot.change` answers `busy`. |
 | `auto.x` | a whole number | `1` | How many in x. |
 | `auto.z` | a whole number | `1` | How many in z. |
 | `free` | `true` or `false` | `false` | Leaves limit and price away. Without it the player has to be in the game. |

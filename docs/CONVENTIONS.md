@@ -180,11 +180,12 @@ similar_names = "allow"
 
 # Part 2: SoulPlots
 
-- **Crates:** `soulplots-core`, `soulplots-commands`, `soulplots`. Who may depend on what is in section 1 of the [architecture plan](architecture.md).
+- **Crates:** `soulplots-core`, `soulplots-commands`, `soulplots-api`, `soulplots`. Who may depend on what is in section 1 of the [architecture plan](architecture.md).
 - **SoulKit and SoulEdit's engine are raised together:** first a SoulEdit that names the new SoulKit, then both here. `scripts/lint.py` finds two versions of SoulKit.
 - **The WASM build is checked, not released,** until WASM plugins can describe worlds: `[workspace.metadata.release]` in `Cargo.toml`.
 - **Releases:** `scripts/release.sh` builds the package for all systems, licences, checksums and notes into `dist/release/`; `--publish` makes the GitHub release of the version in `Cargo.toml`, whose section `CHANGELOG.md` must have. Both scripts are the same in all repositories, and SoulKit has the originals.
 - **Settings** of the server are in `soulplots-core/src/settings.rs`, colours among them, those of areas in `settings/worlds.rs`. A setting comes with the package that makes it work, so none in the file does nothing. One of an area is an entry there plus its name in `GROUND` or `RULES`, and if a decision needs it, a field of `view::Rules`; `UPDATE_REFERENCE=1 cargo test --package=soulplots-commands reference` writes `docs/reference.md` again.
+- **The interface for other plugins** is `soulplots-api`. A new field or function gets its description there, `UPDATE_REFERENCE=1 cargo test --package=soulplots-api` writes `docs/api.md` again, and the crate's version follows SoulKit's rules for interfaces, not SoulPlots' version. `scripts/interface.py` tries it on real servers with `examples/market`.
 - **The plot at a block is found by arithmetic,** never by a search. All plots form one unchangeable state that is read without a lock and swapped as a whole.
 - **One function says what untouched ground looks like.** The generator, clearing, unlinking and backups ask it.
 - **Every change of the ground goes through SoulEdit's engine** and is written down before it begins, so that it can be repeated from its start.

@@ -8,6 +8,7 @@
 - [Copies and backups](#copies-and-backups)
 - [Money](#money)
 - [Together with SoulEdit and SoulGuard](#together-with-souledit-and-soulguard)
+- [Other plugins that use plots](#other-plugins-that-use-plots)
 - [Stricter than PlotSquared](#stricter-than-plotsquared)
 - [Known limits](#known-limits)
 - [When work on a plot fails](#when-work-on-a-plot-fails)
@@ -238,6 +239,17 @@ SoulPlots needs neither of them. If they are there, nothing has to be set.
 - **In worlds without plots** SoulPlots refuses nothing.
 
 **Other plugins** can ask what is allowed, read placeholders and hear of changes: [for developers](for-developers.md). One that sets blocks directly without asking cannot be held back by any protection.
+
+## Other plugins that use plots
+
+Plugins can read plots, claim them for players and change what they have. `[api]` in `config.toml` says what they may:
+
+- **Switching it off:** `api.enabled = false` for all, `api.denied-plugins = ["some-plugin"]` for some.
+- **Who does what:** `api.log-changes = true` writes each change a plugin makes into the server's log.
+- **Limit and price** hold for a claim, unless the plugin asks to leave both aside. A plugin needs no permission for a change, as the console needs none; shut out those you do not trust.
+- **Plugins in the WASM build** need `/wasm grant <plugin> plugins.call.soulplots` first.
+
+The [reference for authors](api.md) lists all functions.
 
 ## Stricter than PlotSquared
 

@@ -174,36 +174,37 @@ class Server:
 
     def __init__(self, wasm, console=False, trial="", files=None, beside=None, examples=(), under=(), has_plugin=True, properties=""):
         """Servers side by side are a `trial` each. `files` are those of the plugin by name, such as
-        config.toml. `beside` is the package of another plugin with its files, `examples`
-        are the names of those in crates/soulplots/examples that are there too, or libraries
-        from elsewhere. `under` is a command that starts the server. `properties` are more lines of
-        server.properties."""
+        config.toml. `beside` are packages of other plugins with their files, native or WASM whatever the
+        build of this one is. `examples` are the names of those in crates/soulplots/examples that are
+        there too, or libraries from elsewhere. `under` is a command that starts the server.
+        `properties` are more lines of server.properties."""
         kind = ("wasm" if wasm else "native") + trial
-        self.is_wasm = wasm
+        own = {ROOT / "dist" / f"{ID}.{'wasm' if wasm else 'soul'}": files or {}} if has_plugin else {}
+        both = {**own, **(beside or {})}
+        self.is_wasm = wasm or any(package.suffix == ".wasm" for package in both)
         self.under = under
         self.folder = TARGET / "server" / kind
         # Minecraft's data stays unpacked for the next start, everything else is new.
         for entry in self.folder.glob("*"):
             if entry.name != "cache":
                 shutil.rmtree(entry) if entry.is_dir() else entry.unlink()
-        plugins = self.folder / "plugins" / "wasm" if wasm else self.folder / "plugins"
-        plugins.mkdir(parents=True)
-        own = {ROOT / "dist" / f"{ID}.{'wasm' if wasm else 'soul'}": files or {}} if has_plugin else {}
-        both = {**own, **(beside or {})}
+        sandbox = self.folder / "plugins" / "wasm"
+        (sandbox if self.is_wasm else sandbox.parent).mkdir(parents=True)
         for package, files in both.items():
+            plugins = sandbox if package.suffix == ".wasm" else sandbox.parent
             shutil.copy(package, plugins)
             for name, text in {"": "", **files}.items():
                 file = plugins / package.stem / name
                 file.parent.mkdir(parents=True, exist_ok=True)
                 if name:
                     file.write_text(text)
-        if wasm:
+        if self.is_wasm:
             if layer := os.environ.get("LAYER"):
-                shutil.copytree(layer, plugins, dirs_exist_ok=True)
+                shutil.copytree(layer, sandbox, dirs_exist_ok=True)
             # Without them other plugins get no answers, plots block no commands, and nobody knows who is
             # banned.
-            grants = "".join(f'{package.stem} = ["commands.watch", "services.provide", "server.lists"]\n' for package in both)
-            (plugins / "permissions.toml").write_text(f"[grants]\n{grants}")
+            grants = "".join(f'{package.stem} = ["commands.watch", "services.provide", "server.lists"]\n' for package in both if package.suffix == ".wasm")
+            (sandbox / "permissions.toml").write_text(f"[grants]\n{grants}")
         for example in examples:
             library = EXAMPLES / f"lib{example}.so" if isinstance(example, str) else example
             name = library.stem.removeprefix("lib")
