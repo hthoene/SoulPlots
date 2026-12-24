@@ -893,7 +893,7 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 
 ## 18. Clusters
 
-A cluster is a rectangle of plots with an owner of its own, helpers and invited players; only they may claim inside. It exists in areas of any kind. In partial areas it also shapes the ground; that part is *later*.
+A cluster is a rectangle of plots with an owner of its own, helpers and invited players; only they may claim inside. It exists in areas of any kind, and the ground is what the area says. An old page of the original's says that a cluster made in an ordinary world brings an area of its own [API]; today's command takes plot ids, which only an area gives, so that is `/plot area create` (16.1) **[A]**.
 
 > **`[plot] /plot cluster <list [area] | info [name] | create <name> <X;Z> <X;Z> | delete [name] | resize <X;Z> <X;Z> | invite <player> | kick <player> | leave [name] | helpers <add | remove> <player> | tp [name] | sethome [none]>`** (`clusters`) · `soulplots.cluster.<command>`, others' clusters `.other` · rare · any; `create`, `leave`, `tp` and `sethome` player
 
@@ -1337,7 +1337,6 @@ Each has its place already and needs no rebuild:
 
 | What | Why not at once |
 |---|---|
-| Clusters that shape the ground of partial areas | needs partial areas |
 | Limits per chunk for edits with SoulEdit | SoulEdit has to ask about the block, not only the place |
 | Service and own flags for other plugins | nobody can use it yet |
 | Each plot a world of its own | rare, a project of its own |
