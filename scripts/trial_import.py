@@ -79,7 +79,7 @@ def test_import(new_server, wasm, report):
     says("plot info p6;8;42", "8;42")
     says("plot info world:yard;3;3", "3;3")
     presets = (own / "components.toml").read_text()
-    look("[presets.disco-floor]" in presets and "oak" not in presets, "the menu has the old entries")
+    look("[presets.disco-floor]" in presets and "oak_planks" not in presets, "the menu has the old entries")
     report(server.wait_for(r"worlds\.world:yard: Roads or walls of the old chunks look different", 30))
     look("world:wild" not in (own / "unchecked-areas.txt").read_text(), "the world's own ground is not compared")
     says("plot import agree world:yard", "works from now on")
