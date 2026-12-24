@@ -287,7 +287,7 @@ Clearing, joining, moving and the like can fail, for example because the disk is
 
 ## Switching things off, keeping an eye on it
 
-- **Names another plugin needs:** `commands.familiar-names = false` gives up `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2` and `/plotme` after a restart. `/plot` and `/soulplots` stay.
+- **Names another plugin needs:** `commands.familiar-names = false` gives up `/plots` and `/p` after a restart. `/plot` and `/soulplots` stay.
 - **Commands nobody shall use:** do not give their permission.
 - **What runs now:** `/plot debug` shows areas with their plots, works that wait, run or have failed, what is awake, how many plots are due, and whether everything is saved.
 - **Old plots:** `enabled-components.plot-expiry = true` and `[auto-clear-defaults]`. By default staff decide about each one on entering it; `/plot list expired` shows all of them first. With `confirmation = false` they are deleted by themselves. `threshold` spares plots on which much was built: `/plot debugexec analyze` in some plots shows which number tells them from empty ones.

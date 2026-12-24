@@ -80,7 +80,7 @@ The first version: plots for Soulshale 0.1.0-beta.38 or newer, with the commands
 
 ### Running a server
 
-- `/plot` is also `/soulplots` and, unless `commands.familiar-names` is false, `/plots`, `/p`, `/plotsquared`, `/p2`, `/ps`, `/2` and `/plotme`. `/plot help` shows what one can do, `/plot plugin` version, build and server.
+- `/plot` is also `/soulplots` and, unless `commands.familiar-names` is false, `/plots` and `/p`. `/plot help` shows what one can do, `/plot plugin` version, build and server.
 - As in PlotSquared, operators have no permission by themselves; `op-permissions = true` changes that.
 - Plots are kept in `plots.log`, where every change is within a second and without the server waiting for it. A damaged file is not touched: all areas are closed, the console names line, reason and the newest copy, and `/plot reload` goes on once it is [mended](docs/for-operators.md#when-the-file-is-damaged). The last seven daily copies stay in `copies/` (`storage.daily-copies`).
 - `/plot reload` reads settings, areas and texts again. If one of the files has a mistake, nothing changes.

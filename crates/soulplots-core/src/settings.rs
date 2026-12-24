@@ -83,9 +83,8 @@ settings! {
 
 settings! {
     pub struct Commands {
-        /// Whether /plot also answers to the other names players know from elsewhere: /plots, /p,
-        /// /plotsquared, /p2, /ps, /2 and /plotme. A name another plugin has already taken stays with it.
-        /// Takes effect after a restart.
+        /// Whether /plot also answers to /plots and /p. A name another plugin has already taken stays with
+        /// it. Takes effect after a restart.
         familiar_names: bool = true => Switch,
     }
 }
