@@ -110,8 +110,10 @@ class Neighbour(Visits):
         heard = self.hears("plot: change=made|", start)
         self.check("|plot=2;1|" in heard and f"|owners={GREG}|" in heard + "|", "a plot has come")
         start = len(self.server.lines)
-        told = self.answer(greg, "/plot 2;1 set floor gold_block")
-        self.check("plot 2;1 are on the way" in " ".join(told), f"Greg gives the plot a floor: {told}")
+        since = len(greg.heard)
+        self.answer(greg, "/plot 2;1 set floor gold_block")
+        # What the claim says on arrival can still come in between.
+        self.wait("Greg gives the plot a floor", lambda: "plot 2;1 are on the way" in " ".join(greg.told(since)), 20)
         heard = self.hears("ground: work=set|", start)
         self.check(f"|player={GREG}|" in heard and heard.endswith("|plots=2;1"), "and its ground is done")
 
