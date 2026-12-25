@@ -47,6 +47,8 @@ fn a_plot_that_went_elsewhere_stays_locked_until_it_is_on_the_disk() {
         [from, to].map(|id| locks.by(id))
     };
     assert_eq!(locks(&ground), [Some(work); 2]);
+    let is_done = |ground: &Ground| ground.view.area(area).unwrap().locks.has_landed(work);
+    assert!(is_done(&ground));
 
     // What it has brought has gone over the wall, somebody else's has come, and the server crashes.
     let mut beside = new;
@@ -60,6 +62,8 @@ fn a_plot_that_went_elsewhere_stays_locked_until_it_is_on_the_disk() {
     assert_eq!(again.stage, Stage::Landed);
     ground.view.restore_work(work, again).unwrap();
     assert_eq!(locks(&ground), [Some(work); 2]);
+    // It writes again.
+    assert!(!is_done(&ground));
     assert!(ground.go(work, usize::MAX, &mut random));
     assert_eq!(ids(&mut ground), [3, came]);
 }

@@ -52,7 +52,17 @@ pub(super) fn judge(
         return Err(Why::Closed);
     }
     if let Some(work) = area.locks.by(at.id) {
-        return Err(Why::Working(work));
+        // One that was put back at each tick would never be on the disk, and a plot that has gone
+        // elsewhere is closed until all of it is. Before that, one that rolls into a chunk already
+        // read would be in none of the files.
+        let rolls_on = case.action == Action::RollVehicle
+            && area.locks.has_landed(work)
+            && from.is_some_and(|it| it.is_same(at));
+        return if rolls_on {
+            Ok(())
+        } else {
+            Err(Why::Working(work))
+        };
     }
     if let Way::Appear(origin) = rule.way {
         return if area.rules.origins.has(origin) {

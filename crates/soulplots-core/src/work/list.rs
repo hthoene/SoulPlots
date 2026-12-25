@@ -589,6 +589,13 @@ impl View {
                 }
             }
         });
+        let work = self.works.get(number).cloned();
+        for place in work.iter().flat_map(|work| work.places()) {
+            let area = self.find(&place.area).map(|(area, _)| area);
+            if let Some(area) = area.and_then(|area| self.area_mut(area)) {
+                area.locks.land(number);
+            }
+        }
     }
 
     /// The ground of a work is done: its plots are free for the next one. It is noted until the

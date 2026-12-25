@@ -15,6 +15,8 @@ pub struct Locks {
     cells: Option<Arc<Vec<(PlotId, WorkNo)>>>,
     /// Has the whole area, and then nothing else runs in it.
     all: Option<WorkNo>,
+    /// Works whose ground is done, and that wait only for the disk.
+    landed: Option<Arc<Vec<WorkNo>>>,
 }
 
 /// This work runs there already.
@@ -31,6 +33,18 @@ impl Locks {
         let all = self.cells.as_deref()?;
         let at = all.binary_search_by_key(&id, |entry| entry.0).ok()?;
         Some(all[at].1)
+    }
+
+    /// The ground of a work that has locked something here is done: it reads and writes no more.
+    pub fn land(&mut self, work: WorkNo) {
+        if !self.has_landed(work) {
+            Arc::make_mut(self.landed.get_or_insert_default()).push(work);
+        }
+    }
+
+    /// Whether the ground of a work is done.
+    pub fn has_landed(&self, work: WorkNo) -> bool {
+        self.landed.as_ref().is_some_and(|all| all.contains(&work))
     }
 
     /// Whether nothing is locked.
@@ -85,6 +99,12 @@ impl Locks {
     /// The work is done: gives its cells back.
     pub fn unlock(&mut self, work: WorkNo) {
         self.all = self.all.filter(|other| *other != work);
+        if self.has_landed(work) {
+            let landed = self.landed.take().map(Arc::unwrap_or_clone);
+            let others = landed.into_iter().flatten().filter(|other| *other != work);
+            let others: Vec<_> = others.collect();
+            self.landed = (!others.is_empty()).then(|| Arc::new(others));
+        }
         let Some(all) = &mut self.cells else {
             return;
         };
@@ -111,7 +131,13 @@ mod tests {
         );
         assert_eq!(locks.by(id(3)), None);
         assert_eq!(locks.lock([id(3)], WorkNo(2)), Ok(()));
+        locks.land(WorkNo(1));
+        locks.land(WorkNo(2));
         locks.unlock(WorkNo(1));
+        assert_eq!(
+            [1, 2].map(|work| locks.has_landed(WorkNo(work))),
+            [false, true]
+        );
         assert_eq!(
             [1, 2, 3].map(|x| locks.by(id(x))),
             [None, None, Some(WorkNo(2))]

@@ -383,6 +383,12 @@ fn some_things_nobody_may() {
     }
     assert_eq!(town.act(Action::MoveItem, 5, &[6]), locked);
     assert_eq!(town.act(Action::MoveItem, 18, &[19]), Ok(()));
+    // Once the ground is done, an empty minecart goes on falling, but neither out nor in.
+    assert_eq!(town.act(Action::RollVehicle, 5, &[6]), locked);
+    town.area().locks.land(WorkNo(9));
+    assert_eq!(town.act(Action::RollVehicle, 5, &[6]), Ok(()));
+    assert_eq!(town.act(Action::RollVehicle, 12, &[11]), locked);
+    assert!(town.act(Action::RollVehicle, 11, &[12]).is_err());
 
     town.area().is_open = false;
     assert_eq!(
