@@ -593,7 +593,45 @@ def town(new_server, player):
         one.players.kill()
 
 
-KINDS = {"idle": idle, "claims": claims, "works": works, "import": moving_over, "single": single, "beside": beside, "town": town}
+def untouched(new_server, _):
+    """`chunk-processor.auto-trim`: a chunk nobody has changed as it is made, in a round of looks, and as it unloads."""
+    count = 256
+
+    def work(setting):
+        config = CONFIG.replace("[", f"enabled-components.chunk-processor = true\nchunk-processor.auto-trim = {setting}\n[", 1)
+        counted = Counted(new_server, f"untouched-{setting}", {"worlds.toml": AREA, "config.toml": config})
+        server = counted.server
+        server.wait_for(f"Loaded world {WORLD}", 120)
+        forced = lambda what: server.ask(f"execute in minecraft:{WORLD} run forceload {what}", "force load", 300)
+
+        def come():
+            forced("add 16000 16000 16255 16255")
+            for x in range(16000, 16256, 16):
+                for z in range(16000, 16256, 16):
+                    while "failed" in server.ask(f"execute in minecraft:{WORLD} if loaded {x} 0 {z}", r"Test (passed|failed)", 300):
+                        time.sleep(0.2)
+
+        def go():
+            forced("remove all")
+            # Chunks unload five seconds after nobody can reach them any more.
+            time.sleep(40)
+
+        found = {}
+        # A round takes 600 ticks. The comparisons run beside them.
+        for what, act in {"as it is made": come, "in a round": lambda: (sprint(server, 600), time.sleep(10)), "as it unloads": go}.items():
+            one = counted.count(act)
+            ours = sum(cost for library, cost in one.own.items() if library and "soulplots" in library)
+            found[what] = ours // count, one.handlers("soulplots")
+        server.kill()
+        return setting, found
+
+    with ThreadPoolExecutor(2) as pool:
+        for setting, found in pool.map(work, ("false", "true")):
+            for what, (ours, handlers) in found.items():
+                say(f"{setting}, {what}: {ours} instructions in the plugin for each of {count} chunks; handlers with what the server does {handlers}")
+
+
+KINDS = {"idle": idle, "claims": claims, "works": works, "import": moving_over, "single": single, "beside": beside, "town": town, "untouched": untouched}
 CACHE = None
 
 

@@ -78,6 +78,7 @@ scripts/check.sh              # everything, with both packages
 scripts/server.py test        # both builds on a real server
 scripts/server.py tricks      # the known tricks one by one, on a real server
 scripts/server.py trim        # /plot trim, on a Soulshale with soulshale.trim 1.2 (SERVER=…)
+scripts/server.py untouched   # chunk-processor.auto-trim, on a Soulshale with soulshale.chunks 1.11
 scripts/server.py costs       # what plots cost a server
 scripts/interface.py          # the interface for other plugins, with examples/market
 ```

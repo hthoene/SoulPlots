@@ -1326,6 +1326,7 @@ What a single chunk may hold, once enabled-components.chunk-processor is on. Roa
 | `max-tiles` | `4096` | Blocks with contents or data of their own, such as chests, signs, heads and hoppers. Players cannot place more of them, and /plot set takes none at all. Those there already stay. |
 | `max-entities` | `512` | Animals, monsters, vehicles, armour stands, frames and the like. More do not appear. If a chunk with more is loaded, animals, villagers, monsters and shots go until so many are left: none with a name, tame or on a leash. Items lying around do not count. |
 | `disable-physics` | `false` | Whether blocks are not updated by their neighbours at all, as with the flag disable-physics on every plot and road. |
+| `auto-trim` | `false` | Whether chunks that no claimed plot needs, by the same rule as for /plot trim, are left out of the saves as long as nobody has changed anything in them: they are made again when somebody comes. That keeps the files of plot worlds small. What is on the disk already stays there. Needs a Soulshale that can leave chunks out of the saves; the console says if not. |
 
 ### `[paper-components]`
 

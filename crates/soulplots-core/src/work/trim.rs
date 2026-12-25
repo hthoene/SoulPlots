@@ -4,7 +4,7 @@ use super::roads::lots_near;
 use super::{Order, WorkError};
 use crate::grid::{Grid, Plan, PlotId};
 use crate::set::Plots;
-use crate::view::{Area, AreaNo, View, WorkNo};
+use crate::view::{Area, AreaNo, View, WorkNo, WorldKey};
 
 /// The chunks of a region on each axis, and the blocks of a chunk.
 const CHUNKS: usize = 32;
@@ -74,23 +74,43 @@ impl View {
         Ok(place)
     }
 
-    /// The chunks of a region that touch neither a claimed plot with the roads around it nor the
-    /// ground of a work. Nobody can claim a plot in the region from now on.
-    pub fn trim(&mut self, area: AreaNo, at: [i32; 2]) -> Result<Spare, WorkError> {
-        let place = self.can_trim(area)?;
-        let (part, grid) = (region(at), place.plots.grid());
+    /// What has to stay in a part of the world of an area: claimed plots and the ground of works, each
+    /// with the roads around it.
+    fn needed(&self, place: &Area, part: Plan) -> impl Iterator<Item = Plan> {
+        let grid = place.plots.grid();
         let claimed = lots_near(&place.plots, &part).into_iter();
         let mut stays: Vec<_> = claimed.map(|(id, _)| grid.whole_cell(id)).collect();
         for (_, work) in self.works().iter() {
             let here = work.places().filter(|at| at.area == place.name);
             stays.extend(here.flat_map(|at| work.plans(at, grid)));
         }
+        let stays = stays.into_iter().map(|plan| with_roads(grid, plan));
+        stays.filter(move |plan| plan.meets(&part))
+    }
+
+    /// Whether a chunk of a world is one [`trim`](Self::trim) would remove, and `chunk-processor.auto-trim`
+    /// is on: then it need not be saved as long as it is as it was made.
+    pub fn is_spare(&self, world: WorldKey, [x, z]: [i32; 2]) -> bool {
+        let areas = self.world(world).filter(|_| self.acting.skips_untouched);
+        let Some(&area) = areas.and_then(|areas| areas.first()) else {
+            return false;
+        };
+        let min = [x, z].map(|at| at.saturating_mul(BLOCKS));
+        let part = Plan {
+            min,
+            max: min.map(|at| at.saturating_add(BLOCKS - 1)),
+        };
+        let place = self.can_trim(area);
+        place.is_ok_and(|place| self.needed(place, part).next().is_none())
+    }
+
+    /// The chunks of a region that touch neither a claimed plot with the roads around it nor the
+    /// ground of a work. Nobody can claim a plot in the region from now on.
+    pub fn trim(&mut self, area: AreaNo, at: [i32; 2]) -> Result<Spare, WorkError> {
+        let place = self.can_trim(area)?;
+        let part = region(at);
         let mut is_free = [[true; CHUNKS]; CHUNKS];
-        for plan in stays {
-            let plan = with_roads(grid, plan);
-            if !plan.meets(&part) {
-                continue;
-            }
+        for plan in self.needed(place, part) {
             let along = |axis: usize| {
                 let from = plan.min[axis].max(part.min[axis]) - part.min[axis];
                 let to = plan.max[axis].min(part.max[axis]) - part.min[axis];
@@ -219,6 +239,14 @@ mod tests {
                 }
             }
             let plots = view.area(area).unwrap().plots.clone();
+            let key = WorldKey {
+                index: 0,
+                generation: 0,
+            };
+            view.load(key, "a");
+            assert!(!view.is_spare(key, [1000, 1000]), "the setting is off");
+            view.acting.skips_untouched = true;
+            assert!(view.is_spare(key, [1000, 1000]));
             for at in [[0, 0], [-1, 0], [0, -1], [-1, -1]] {
                 let spare = view.clone().trim(area, at).unwrap();
                 let first = at.map(|at| at * 32);
@@ -230,6 +258,11 @@ mod tests {
                     assert_eq!(
                         !needed,
                         spare.chunks.contains(&chunk),
+                        "{size} {road} {chunk:?}"
+                    );
+                    assert_eq!(
+                        view.is_spare(key, chunk),
+                        !needed,
                         "{size} {road} {chunk:?}"
                     );
                 }

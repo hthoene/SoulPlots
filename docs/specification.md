@@ -930,7 +930,10 @@ The original can let players claim whole worlds: `enabled-components.worlds`, of
 - **It goes region by region beside the tick,** and pauses while ticks are slow. Nobody can claim a plot in the region that is worked on; this takes moments. One world at a time; typing the command again shows how far it is. It ends with a restart and is then typed again **[A]**: what is removed already stays removed, and after a crash each chunk is there or gone as a whole.
 - **At least 1 GiB of the disk has to be free** **[A]**: a region is written down before its chunks are removed. Otherwise it stops and says so.
 - **Where Soulshale cannot do it,** below `soulshale.trim` 1.2, the command says so and changes nothing.
-- `chunk-processor.auto-trim` (chunks without claims are not saved) waits for Soulshale: a call that keeps a chunk from being saved. It is worth having: it keeps files of plot worlds small from the start.
+- **`chunk-processor.auto-trim`** (off, and only with `enabled-components.chunk-processor`) leaves chunks out of the saves that `/plot trim` would remove, as long as they are as they were made [CH]. They are made again when somebody comes, so files of plot worlds stay small from the start. Needs a Soulshale with `soulshale.chunks` 1.11 and the native build; elsewhere the console says once that the setting does nothing.
+  - **Whatever is changed is saved** **[A]**: blocks, biomes, contents, beings and items, whoever changes them. What players, plots and works do and what SoulEdit asks about counts at once. What commands, other plugins and edits past the protection do is seen within half a minute, and at the latest when the chunk unloads or the server stops. Only a crash before that takes it.
+  - **What is on the disk stays there,** as with the original: `/plot trim` removes it.
+  - **Soulshale does not switch off a plugin that makes worlds** while the server runs. Only an error can end SoulPlots; then what has changed by that moment and what is near players is saved, and the server should be restarted.
 
 ### 17.5 Limits per chunk
 
@@ -1338,7 +1341,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | Areas are not laid over others, and a new world does not take a folder that exists | loss of data |
 | `/plot import`, `/plot regenallroads stop` | additions; moving over |
 | `/plot 3;-2 cluster …`, names for `cluster tp` and `list` in other areas | additions, change nothing else; the console can manage clusters |
-| The compass and `auto-trim` come later | Soulshale, until the gaps are closed |
+| The compass comes later | Soulshale, until the gap is closed |
 | `/plot trim` refuses areas that are only a part of their world | loss of data: the ground around them cannot be made again |
 | Commands with a price are refused while no plugin keeps money | loss of data: plots would be given away because another plugin does not start |
 | Payments are written down first, and open ones named after a crash | loss of data |
@@ -1431,7 +1434,7 @@ Each has its place already and needs no rebuild:
 |---|---|
 | Augmented worlds and terrain `ore`, `road` in partial areas | generating Vanilla's ground apart from the world, for clearing |
 | `/plot trim`, *built* | a Soulshale that removes chosen chunks from worlds of a plugin's generator (`soulshale.trim` 1.2) |
-| `auto-trim` | not saving chosen chunks |
+| `auto-trim`, *built* | a Soulshale that leaves chosen chunks out of the saves (`soulshale.chunks` 1.11) |
 | `/plot target` | compass of one player |
 | Jukeboxes that change discs with a chest over a border | an event for them |
 | Changing an imported world's generator without editing settings | a flag for loading a world |

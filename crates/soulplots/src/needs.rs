@@ -11,6 +11,7 @@ use soulplots_core::view::View;
 use crate::contract::Events;
 use crate::handler::Topic;
 use crate::rights::{self, Rights};
+use crate::untouched::Untouched;
 use crate::visit::{self, Visits};
 
 /// What a handler is for: those shared with other plugins and our own.
@@ -54,6 +55,7 @@ pub struct Handlers {
     /// Follows players through the areas, once it is there.
     visits: OnceLock<Visits>,
     events: Events,
+    untouched: Untouched,
     /// The state other plugins know. It shares everything with the newest one.
     told: Mutex<View>,
     /// Which plugins have changed plots since then.
@@ -64,6 +66,7 @@ impl Handlers {
     pub fn new(wake: Wake<Need>, rights: Rights, events: Events) -> Self {
         Self {
             wake,
+            untouched: rights.untouched.clone(),
             contract: rights::contract(rights),
             visits: OnceLock::new(),
             events,
@@ -103,6 +106,11 @@ impl Handlers {
         names.into_iter().collect()
     }
 
+    /// The chunks that are not saved.
+    pub const fn untouched(&self) -> &Untouched {
+        &self.untouched
+    }
+
     /// Something else holds for this player.
     pub fn look_at(&self, player: u128) {
         if let Some(visits) = self.visits.get() {
@@ -124,6 +132,7 @@ impl Follow<View> for Handlers {
             self.contract.rest();
         }
         self.wake.rest(|need| wants(now, need));
+        self.untouched.follow(now);
         if let Some(visits) = self.visits.get() {
             movement::look(visits, now.needs().areas);
         }
@@ -195,6 +204,14 @@ mod tests {
             Topic::Chunks,
             Topic::Chunks,
             Topic::Chunks,
+            Topic::Untouched,
+            Topic::Untouched,
+            Topic::Untouched,
+            Topic::Untouched,
+            Topic::Untouched,
+            Topic::Untouched,
+            Topic::Untouched,
+            Topic::Untouched,
         ];
         let flags = flags.map(Need::Own).to_vec();
         // Portals have flags of their own.
@@ -212,6 +229,7 @@ mod tests {
             most_beings: 1,
             is_still: false,
         });
+        view.acting.skips_untouched = true;
         let area = view.area_mut(area).unwrap();
         Arc::make_mut(&mut area.rules).strict.pushing_vehicles = true;
         let mut plot = Plot::new(PlotId::new(0, 0), 1, 0);

@@ -15,6 +15,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - Members put out their own fire in a cauldron of their plot.
 - **Tags of data packs follow `/reload`:** flags and settings such as `use = "#mine:shops"` have the new blocks at once, without a restart. A tag that is gone stays in the flag and counts again once it is back; until then the rest of the list goes on counting, and the console names the tag once.
 - `/plot trim <world>` removes all chunks of a world of plots that no claimed plot needs, so that its files become smaller; they are made again when somebody comes. It asks before, goes on beside the game, and leaves each chunk whole after a crash. With `regenerate`, free ground that shares a chunk with a plot is made anew as well. **It needs a Soulshale with `soulshale.trim` 1.2;** on others it says so and changes nothing.
+- `chunk-processor.auto-trim = true` leaves chunks no claimed plot needs out of the saves as long as nobody has changed anything in them, so that files of plot worlds stay small. They are made again when somebody comes. It is off, as with PlotSquared, and needs `enabled-components.chunk-processor = true`, the native build and a **Soulshale with `soulshale.chunks` 1.11**; on others the console says that it does nothing. Read [what it does and does not see](docs/for-operators.md#switching-things-off-keeping-an-eye-on-it) first.
 
 ## 0.1.0
 

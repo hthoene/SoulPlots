@@ -209,7 +209,6 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 | The settings `worldedit-restrictions`, `per-user-locale` and `default-locale` in `enabled-components`, `always-show-explosions` and `scientific` in `general`, `creature-spawn`, `spawner-spawn` and `cancel-chunk-spawn` in `paper-components` | later. Until then everybody reads the language of their client where there is a file for it |
 | `soulplots.permpack.*` | wait for Soulshale: a permission that is denied cannot be told from one nobody has set |
 | `/plot target` | waits for Soulshale: a compass for a single player |
-| `auto-trim` | waits for Soulshale: keeping single chunks from being saved. `/plot trim` does the same afterwards |
 | Plots laid over a world of another generator (`augmented`), terrain `road` and `ore` | wait for Soulshale: the untouched ground of such a world |
 | A WASM package | waits for Soulshale: such plugins cannot make worlds |
 
