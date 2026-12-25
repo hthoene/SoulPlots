@@ -9,6 +9,7 @@
 - [Money](#money)
 - [Together with SoulEdit and SoulGuard](#together-with-souledit-and-soulguard)
 - [Other plugins that use plots](#other-plugins-that-use-plots)
+- [AI agents](#ai-agents)
 - [Stricter than PlotSquared](#stricter-than-plotsquared)
 - [Known limits](#known-limits)
 - [After a crash](#after-a-crash)
@@ -268,6 +269,16 @@ Plugins can read plots, claim them for players, change what they have and work o
 - **Plugins in the WASM build** need `/wasm grant <plugin> plugins.call.soulplots` first.
 
 The [reference for authors](api.md) lists all functions.
+
+## AI agents
+
+A plugin that lets AI agents onto the server, such as [SoulMCP](https://github.com/hthoene/SoulMCP), finds functions of SoulPlots with which they look up plots, claim them for players, change who may build there, flags and names, and clear, delete, join and take apart plots. SoulPlots needs no setting for it; without such a plugin nothing runs.
+
+- **Who may:** that plugin decides which agents may read, change and destroy. An agent that acts for nobody in particular may change any plot, as the console may.
+- **Clearing, deleting and taking apart** cannot be undone by an agent, so a person has to agree first. If `automatic-backups` is on, there are backups as after the commands.
+- **For a player** who has allowed it an agent does what they could do themself with `/plot`: with their permissions, how many plots they can have, and prices. **Rights of admins do not count,** and whoever is to be joined with somebody else's plot has to ask them in the game. With `op-permissions = true` nobody can tell what an operator has only as one, so an agent changes nothing for operators then.
+- **Limits:** `api.max-open-orders`, together with everything else that plugin orders.
+- **Switching it off:** `api.denied-plugins = ["soulmcp"]`. All other functions are closed to that plugin then as well.
 
 ## Stricter than PlotSquared
 

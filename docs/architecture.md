@@ -1354,6 +1354,8 @@ As built (SP5):
 |---|---|
 | `crates/soulplots-api` | requests, answers, `Plot`, the events, a function for each call; `Flag<T>`, a flag of a plugin's own with the type of its values, and `add_flags`. Its test writes `docs/api.md` |
 | `soulplots-commands/src/foreign/` | without a server: what a call may do, through the same functions as the commands |
+| `soulplots-commands/src/foreign/behalf.rs` | a plugin in the name of a player: the commands themselves, without the permissions only admins have |
+| `soulplots/src/foreign/agents/` | the functions for AI agents, `soulplots:tools`, by [SoulKit's agreement](https://github.com/hthoene/SoulKit/blob/main/docs/tools.md): for the server through the functions here, for a player through `behalf`; the work a command has begun becomes an order afterwards |
 | `soulplots-core/src/flag/foreign.rs` | the table of foreign flags; values in `More` |
 | `soulplots-core/src/outside/authors.rs` | which plugin has changed a plot, for the key `by` |
 | `soulplots-core/src/work/record.rs` | the id of the order in the line of a work |

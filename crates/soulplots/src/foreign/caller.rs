@@ -71,6 +71,13 @@ impl<'a> Call<'a> {
         }
     }
 
+    /// Tells players something.
+    pub fn tell(&self, lines: Vec<(u128, Message)>) {
+        for (player, line) in lines {
+            self.around.texts.send(Sender::Player(player), vec![line]);
+        }
+    }
+
     /// Why nothing was done, for the plugin that calls.
     pub fn refused(&self, refusal: &Refusal) -> Refused {
         let refused = Refused::new(refusal.word.name().into(), self.text(&refusal.text));
