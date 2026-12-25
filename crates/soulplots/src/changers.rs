@@ -6,7 +6,7 @@ use soulkit_api::By;
 use soulkit_server::api::{self, by};
 use soulplots_commands::Changer;
 use soulplots_core::grid::PlotId;
-use soulplots_core::plot::{Plot, Role};
+use soulplots_core::plot::{Lot, Plot, Role};
 use soulplots_core::set::Plots;
 use soulplots_core::view::{AreaNo, View};
 
@@ -60,7 +60,7 @@ impl Changers {
                 .into_iter()
                 .flat_map(|(was, is)| [was, is])
                 .flatten();
-            let ids: BTreeSet<_> = plots.flat_map(Plot::lots).map(|lot| lot.id()).collect();
+            let ids: BTreeSet<_> = plots.flat_map(Plot::lots).map(Lot::id).collect();
             let of =
                 |plots: &'_ Plots, id| plots.at(id).and_then(|number| plots.get(number)).cloned();
             touched.extend(ids.into_iter().filter_map(|id| {

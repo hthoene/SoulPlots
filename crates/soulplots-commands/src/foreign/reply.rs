@@ -24,12 +24,12 @@ pub struct Refusal {
     /// The same for a log, or for the player it is about.
     pub text: Message,
     /// The field of the call that is to blame, if it is one.
-    pub field: Option<String>,
+    pub field: Option<Box<str>>,
 }
 
 impl Refusal {
     /// This field is to blame.
-    pub(super) fn of(field: impl Into<String>, text: Message) -> Self {
+    pub(super) fn of(field: impl Into<Box<str>>, text: Message) -> Self {
         let field = Some(field.into());
         Self {
             field,

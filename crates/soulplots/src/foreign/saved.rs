@@ -43,5 +43,5 @@ pub fn are_saved(now: &View, written: &Written, asked: &[Seen]) -> Result<Kept, 
     let states = states.collect::<Result<_, Fault>>()?;
     let all = now.has_same_plots(view);
     let text = problem.as_ref().filter(|_| !all);
-    Ok(Kept::new(all, text.map(|text| text.to_string()), states))
+    Ok(Kept::new(all, text.map(ToString::to_string), states))
 }

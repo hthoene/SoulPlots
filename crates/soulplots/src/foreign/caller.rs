@@ -75,7 +75,7 @@ impl<'a> Call<'a> {
     pub fn refused(&self, refusal: &Refusal) -> Refused {
         let refused = Refused::new(refusal.word.name().into(), self.text(&refusal.text));
         match &refusal.field {
-            Some(field) => refused.with("field", field.clone()),
+            Some(field) => refused.with("field", field.to_string()),
             None => refused,
         }
     }

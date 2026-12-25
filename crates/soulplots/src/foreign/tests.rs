@@ -687,5 +687,5 @@ fn versions_say_what_is_on_the_disk() {
     assert_eq!(reason(ask(&[seen("away", "alias")])), Reason::NotFound);
     let many: Vec<_> = (0..1001).map(|_| seen("plots", "alias")).collect();
     assert_eq!(reason(ask(&many)), Reason::Limit);
-    assert!(ask(&[]).unwrap().plots.is_empty());
+    assert_eq!(ask(&[]).unwrap().plots, []);
 }

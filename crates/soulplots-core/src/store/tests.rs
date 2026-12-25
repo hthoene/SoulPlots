@@ -439,9 +439,9 @@ fn homes_come_back_to_the_last_digit() {
     let folder = folder("store-homes");
     let trial = open(&folder);
     let mut random = Rng::new(9);
-    let mut digits = || f64::from(random.below(u32::MAX)) / 4_294_967.291;
     for x in 0..200 {
-        let (at, turn) = ([digits(), digits(), digits()], digits() as f32);
+        let at = [(); 3].map(|()| f64::from(random.below(u32::MAX)) / 4_294_967.291);
+        let turn = f32::from(u16::try_from(random.below(65_536)).unwrap()) / 364.1;
         let plot = trial.claim("a", id(x, 1), 7).unwrap();
         let home = Home {
             at,

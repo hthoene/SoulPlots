@@ -115,7 +115,7 @@ pub fn change(
         let edit = |plot: &mut Plot| apply(plot, &flags, changes, |_, _, _| Ok(()));
         let changed = place.plots.change(number, edit).map_err(|why| {
             if let ChangeError::NameTaken(_) = why {
-                to_blame = Some("alias".to_owned());
+                to_blame = Some("alias".into());
             }
             access::refused(&why, place)
         });
