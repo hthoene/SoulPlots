@@ -88,6 +88,8 @@ pub struct Strict {
     pub pushing_vehicles: bool,
     /// `double-chests`: the half that lies in another plot is asked, too.
     pub double_chests: bool,
+    /// `mace-pushes`: whom the smash of a mace pushes is asked like whom it hits.
+    pub mace_pushes: bool,
 }
 
 /// Some ways for beings to come into the world. Tame ones may always.

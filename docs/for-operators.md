@@ -263,6 +263,7 @@ By default SoulPlots lets through what PlotSquared lets through, also where that
 | `kill-road-mobs`, `kill-road-items`, `kill-road-vehicles` in `enabled-components` | roads stay clean near players |
 | `strict.pushing-vehicles = true` | only those who may use a boat or minecart move it by walking into it |
 | `strict.double-chests = true` | chests on two plots are asked at both; matters only without a road in between |
+| `strict.mace-pushes = true` | the smash of a mace pushes only those beside its target whom the player may hurt |
 | `drop-protection`, `lectern-read-book`, `prevent-creative-copy` set to `true` | strangers take no items and books, and copy no chests with their contents |
 | `untrusted-visit = false`, `deny-teleport` | strangers do not come by command |
 | `deny-portals`, `deny-portal-travel` set to `true` | no portals |

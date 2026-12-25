@@ -1737,6 +1737,7 @@ Switches that close gaps PlotSquared has as well.
 |---|---|---|
 | `pushing-vehicles` | `false` | Whether walking into a boat or minecart moves it only if one may use it (vehicle-use). |
 | `double-chests` | `false` | Whether placing a chest beside one of another plot, and breaking one half of a double chest, are asked at the other half, too. Matters only without a road between the plots. |
+| `mace-pushes` | `false` | Whether the smash of a mace pushes only those beside its target whom the player may hurt. |
 
 ## Settings of plot worlds
 
@@ -1886,6 +1887,7 @@ Switches that close gaps PlotSquared has as well.
 |---|---|---|
 | `pushing-vehicles` | `false` | Whether walking into a boat or minecart moves it only if one may use it (vehicle-use). |
 | `double-chests` | `false` | Whether placing a chest beside one of another plot, and breaking one half of a double chest, are asked at the other half, too. Matters only without a road between the plots. |
+| `mace-pushes` | `false` | Whether the smash of a mace pushes only those beside its target whom the player may hurt. |
 
 ## The menu of `/plot components`
 

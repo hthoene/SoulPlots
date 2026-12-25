@@ -196,10 +196,19 @@ impl Spot for Near<'_> {
         places: &[BlockPos],
         mut stay: impl FnMut(usize),
     ) -> Result<(), Why> {
-        // An explosion that may not be where it begins is none anywhere.
+        // An explosion that may not be where it begins breaks nothing anywhere. Where it may hurt or
+        // push beings all the same, it does only that; otherwise there is none.
         if let (Way::Inside, Some(from)) = (self.rule.way, case.from) {
             let found = self.protection.find(from);
-            judge(self.rule, case, &found, None, self.protection.online)?;
+            let ask = |rule| judge(rule, case, &found, None, self.protection.online);
+            if let Err(why) = ask(self.rule) {
+                let Action::Explode(blast) = case.action else {
+                    return Err(why);
+                };
+                ask(rule::of(Action::HurtByBlast(blast))).map_err(|_| why)?;
+                (0..places.len()).for_each(stay);
+                return Ok(());
+            }
         }
         self.each(case, places, |index, answer| {
             if answer.is_err() {

@@ -6,7 +6,8 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 
 - **Needs a Soulshale newer than 0.1.0-beta.39.** On beta.39 this version does not start.
 - **Riders are asked at every border** like walking players, on horses and all other animals too, and also those who sit behind somebody. Whoever may not go on gets off, but not over more than three blocks of air: there the mount just stops.
-- Explosions and maces no longer push whom they may not hurt, and wind charges push beings only where their thrower may hurt them. Everybody can still jump with their own.
+- **Whom explosions push follows the flags as with PlotSquared.** TNT, creepers and the like hurt and push everybody on a plot with `pve`, whoever has lit them and also without `explosion` or `pvp`; players in creative mode are pushed only with both `pve` and `explosion`. A wind charge pushes players only with `explosion` and `pvp`, also the one who has thrown it, and beings where the thrower may hurt them.
+- The new setting `strict.mace-pushes` keeps the smash of a mace from pushing those beside its target whom the player may not hurt. By default it pushes them, as with PlotSquared.
 - A creeper somebody has lit breaks something only where they may light one.
 - Copper golems carry items only inside the plot where they were built, and dragon eggs, melons and pumpkins stay in their plot.
 - Items whose data say what a dispenser does with them (`dispense_behavior`) are asked about like any other.

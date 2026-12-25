@@ -332,7 +332,7 @@ The rule behind all rows: a thing belongs to the plot it is in; the road, walls 
 | **Water and lava** | Flow only inside their plot, never over the wall, on the road or into a neighbour **[O6]**. `liquid-flow` disabled stops them inside, too; enabled lets them flow where the area forbids it. On the road they stand still; also as wall or border, for which `/plot set border water` may choose them [IS 4925]. Flowing water carries no being out of the plot past a cap **[A]**. Below the lowest and above the highest height to build at, the same holds [IS 3582]. |
 | **Dispenser** | May place, light or empty only inside its plot, whatever the item is: buckets, boats, armour stands, spawn eggs (only with `event.spawn.egg`), TNT, and items whose data (`dispense_behavior`, since 26.4) makes the dispenser do something. Arrows from it carry its plot. |
 | **Hopper** | Pulls and pushes only inside its plot; on refusal nothing moves, and nothing breaks **[A]**. A minecart with a hopper takes items as long as it and the container are well inside one plot, whoever pushed it there **[A]**. |
-| **Explosion** | Destroys blocks only with `explosion` true, and only in the (merged) plot where it started: the road, the wall and other plots stay, even if `explosion` is on there, too. Beings and players are hurt only with `pve` true, the owner as well, and only in this plot **[O6]**. TNT, a minecart or a sulfur cube with TNT that moved into another plot after it was lit or put down breaks nothing there **[A]**; a wither breaks no wall [IS 4049]. With `general.always-show-explosions` the effect is seen even if nothing breaks [S]. |
+| **Explosion** | Destroys blocks only with `explosion` true, and only in the (merged) plot where it started: the road, the wall and other plots stay, even if `explosion` is on there, too. Beings and players are hurt only with `pve` true, whoever is behind it, the owner as well, and only in this plot **[O6]**, **[O19]**; with `pve` alone it breaks nothing and hurts all the same. TNT, a minecart or a sulfur cube with TNT that moved into another plot after it was lit or put down breaks nothing there **[A]**; a wither breaks no wall [IS 4049]. With `general.always-show-explosions` the effect is seen even if nothing breaks [S]. |
 | **Falling sand, anvils, dripstone, sulfur spikes, icicles** | Fall inside their plot, over a merged plot's former road too. Over the wall, the road or another plot they disappear, without an item **[O6]**; also when they come through a portal. |
 | **Trees, huge mushrooms** | Only the blocks inside the plot of the sapling grow, also if the next plot has the same owner; a sapling on the road stays one. With bone meal the player also has to be allowed to build there. |
 | **Bone meal** | Lets something grow only inside the plot, however narrow the road is, each block on its own. Both halves of a tall plant grow or none. If nothing may grow, a player keeps the bone meal. |
@@ -342,7 +342,7 @@ The rule behind all rows: a thing belongs to the plot it is in; the road, walls 
 | **Copper golem, jukebox under a chest** | As a hopper. A golem belongs to the plot where it was built: led to another one it carries nothing there **[A]**. *The jukebox waits for an event of Soulshale.* |
 | **Boat, minecart** | May not leave the plot with nobody in it **[A]** [IS 1633]. Guests can push them by walking into them, as in the original [IS 3552]; `strict.pushing-vehicles` closes that (20.4). With a rider: the rider's rights at the new place count. |
 | **Leashed or ridden animals on the road** | Stay, unless `kill-owned-road-mobs`. |
-| **Pushes** | Whom an explosion or a mace may not hurt it does not push either. Wind charges push beings only where their thrower may hurt them; everybody can jump with their own **[A]**. |
+| **Pushes** | As in the original **[O19]**. Owner, members and guests are the same here. **Explosions** push players in survival mode and beings with `pve`, players in creative mode with `pve` and `explosion`; whoever flies is never pushed. A **player's wind charge** pushes players, also the one who has thrown it, only with `explosion` and `pvp`, and beings where the thrower may hurt them; that of a breeze needs `explosion` and `pve`. The **smash of a mace** pushes everybody beside a target that may be hit; `strict.mace-pushes` closes that (20.4). The gust of the enchantment "wind burst" pushes players with `explosion`. |
 | **Lit creeper** | Breaks something only where whoever lit it may light one (`hostile-interact` for guests), so nobody brings one from outside **[A]**. One that explodes by itself counts as a being of the plot it is in. |
 | **Beacon** | Acts only on players in its own plot (`disable-beacon-effect-overflow`, on by default) [S]; `beacon-effects` false switches it off in this plot. |
 | **Ender pearl, chorus fruit** | As going there on foot: refused where the player is denied. |
@@ -1052,12 +1052,13 @@ By default SoulPlots lets through what the original lets through, also where tha
 
 Set as `flags` or `road.flags` of an area (16.4) they hold for all its plots or its road.
 
-**Ours,** both false, each for one area. They come with the shared protection and mean the same as in [SoulGuard](https://github.com/hthoene/SoulGuard/blob/main/docs/specification.md#1214-strict-stricter-than-the-original).
+**Ours,** all false, each for one area. The first two mean the same as in [SoulGuard](https://github.com/hthoene/SoulGuard/blob/main/docs/specification.md#1214-strict-stricter-than-the-original).
 
 | Setting | With `true` | |
 |---|---|---|
 | `strict.pushing-vehicles` | Walking into a boat or minecart moves it only if one may use it (`vehicle-use`). | rare |
 | `strict.double-chests` | Placing a chest beside one of another plot, and breaking one half of a double chest, are asked at the other half, too. Matters only without a road between the plots. | rare |
+| `strict.mace-pushes` | The smash of a mace pushes only those beside its target whom the player may hurt. | rare |
 
 SoulGuard's other `strict` settings are not needed here: a thing acts only inside its own plot anyway (6).
 
@@ -1296,6 +1297,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | No MySQL; own storage; the original's data only imported | nothing in the documentation needs a shared database; a server beside the server costs start time and can fail |
 | Unreadable plot data closes the areas instead of showing plots as free | loss of data: strangers could claim and clear |
 | Daily copies of the storage | loss of data |
+| An explosion that hurts or pushes somebody is seen also where `explosion` is off | Soulshale: hurting and showing are one step; the original shows nothing |
 | Clearing, merging and moving go on after a restart | loss of data: half a plot, half a swap |
 | Backups for merged plots | loss of data |
 | What has come to a plot is kept for a day and compared after a crash | loss of data: the server can lose beings it has called saved |
@@ -1371,7 +1373,7 @@ All of them are measured on a prepared world, together with a number that shows 
 
 ### 26.2 Observed on the original
 
-On 2026-12-23 (O17: 2026-12-24), from outside, with scripted players and by reading files the original wrote. PlotSquared 7.6.1 (the makers' published binaries), Paper 26.1.2, WorldEdit 7.4.6, LuckPerms, for prices Vault and EssentialsX. Areas with plot size 20 and roads of 0, 1, 2, 3 and 6 blocks, and with 42 and 7.
+On 2026-12-23 (O17: 2026-12-24, O19: 2026-12-25), from outside, with scripted players and by reading files the original wrote. PlotSquared 7.6.1 (the makers' published binaries), Paper 26.1.2, WorldEdit 7.4.6, LuckPerms, for prices Vault and EssentialsX. Areas with plot size 20 and roads of 0, 1, 2, 3 and 6 blocks, and with 42 and 7.
 
 | | Question | Seen | Section |
 |---|---|---|---|
@@ -1393,8 +1395,9 @@ On 2026-12-23 (O17: 2026-12-24), from outside, with scripted players and by read
 | **O16** | Names of the main command | seven, without `plot2`, `plotz`, `ap` | 2.1 |
 | **O17** | Worlds as plots, on 2026-12-24 | area `*`, a world `X_Z` for each plot, unloaded after 13 to 16 seconds; several commands fail, two end the server | 16.6 |
 | **O18** | Colours of the sign | gold, gray and dark gray, not bold, not glowing; read from the signs in the worlds it saved | 3.2 |
+| **O19** | Pushes, on 2026-12-25 | explosions as in section 6; without `pve` they push nobody, the owner on their own plot neither; `pvp`, `animal-attack`, `hostile-attack` and `invincible` change nothing about TNT; from the road nothing reaches into a plot | 6 |
 
-**Not seen** and still assumptions: everything marked **[A]**, the commands for the console in 2.5, sculk sensors, and buckets of strangers.
+**Not seen** and still assumptions: everything marked **[A]**, the commands for the console in 2.5, a mace swung on the road beside a plot, sculk sensors, and buckets of strangers.
 
 **Seen besides:** when many players claimed plots in chunks that were not loaded, the original held up the server for more than 30 seconds, because it waited for a chunk inside a tick. SoulPlots never waits for a chunk in a tick: the claim holds at once, wall and sign follow when the chunk is there.
 

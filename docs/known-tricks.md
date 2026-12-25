@@ -59,6 +59,7 @@ How players got around plots, and what SoulPlots does about each. Collected on 2
 | 32 | Teleport in from another world | [3782], 2022 | Stopped, §6 |
 | 33 | Slip through half blocks at the edge | [1305], 2016 | Stopped, §8: asked is the block the feet are in |
 | 34 | Let beings flow in with water to pass the caps | [2063], 2018 | Stopped, §7.3 |
+| 35 | Push others around on their own plot with TNT, wind or a mace | tried on a server with the original, 2026-12-25 | As in the original, §6: explosions and wind only where flags permit them, a mace always; setting `strict.mace-pushes` |
 
 ## 2. What this changed
 

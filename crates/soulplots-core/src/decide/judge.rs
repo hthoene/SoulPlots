@@ -94,10 +94,13 @@ fn may_unowned(way: Way, rules: &Rules) -> bool {
 /// What has to be on or off for everybody.
 #[inline]
 fn switches(rule: &Rule, rules: &Rules, own: &flag::Flags) -> Result<(), Why> {
-    match (rule.needs, rule.forbids) {
-        (Some(flag), _) if !rules.flags.is_on(own, flag) => Err(Why::Flag(flag)),
-        (_, Some(flag)) if rules.flags.is_on(own, flag) => Err(Why::Flag(flag)),
-        _ => Ok(()),
+    let is_on = |flag: &flag::Flag| rules.flags.is_on(own, *flag);
+    let is_off = |flag: &flag::Flag| !is_on(flag);
+    let missing = rule.needs.filter(is_off);
+    let missing = missing.or_else(|| rule.needs_too.filter(is_off));
+    match missing.or_else(|| rule.forbids.filter(is_on)) {
+        Some(flag) => Err(Why::Flag(flag)),
+        None => Ok(()),
     }
 }
 
@@ -105,14 +108,14 @@ fn switches(rule: &Rule, rules: &Rules, own: &flag::Flags) -> Result<(), Why> {
 fn road(rule: &Rule, case: &Case, rules: &Rules) -> Result<(), Why> {
     let own = rules.roads.flags();
     let is_on = |flag| rules.roads.is_on(own, flag);
-    let may = match rule.way {
-        Way::Rights(guests) => {
-            rule.needs.is_none_or(is_on)
-                && !rule.forbids.is_some_and(is_on)
-                && !rule.keeps.is_some_and(is_on)
-                && guests.may(&rules.roads, own, case.what)
-        }
-        _ => rule.needs.is_some_and(|flag| own.is_on(flag)),
+    let may = if let Way::Rights(guests) = rule.way {
+        rule.needs.is_none_or(is_on)
+            && !rule.forbids.is_some_and(is_on)
+            && !rule.keeps.is_some_and(is_on)
+            && guests.may(&rules.roads, own, case.what)
+    } else {
+        let is_on = |flag| own.is_on(flag);
+        rule.needs.is_some_and(is_on) && rule.needs_too.is_none_or(is_on)
     };
     if may { Ok(()) } else { Err(Why::Road) }
 }
