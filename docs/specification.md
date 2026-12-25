@@ -1149,7 +1149,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 
 | Question | Answer |
 |---|---|
-| `may` BREAK, PLACE, INTERACT, DAMAGE, ENTER | the decision of section 4 at this place |
+| `may` BREAK, PLACE, INTERACT, DAMAGE, ENTER | the decision of section 4 at this place, for the block or the kind of being that is named; without a name for a block no flag names, and for an animal |
 | `may_area` | for a box: allowed, denied or mixed with one bit per block. **Counts as editing with a tool:** added players are refused, `no-worldedit` refuses all (23.2) |
 
 - Soulshale asks providers one after the other until one says allowed or denied. **SoulPlots therefore only ever answers "denied" or "no opinion"** and asks to be placed first. So a region of SoulGuard inside a plot world is still heard, and one refusal of either is enough, as with the originals.

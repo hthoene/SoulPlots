@@ -12,6 +12,8 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - A creeper somebody has lit breaks something only where they may light one.
 - Copper golems carry items only inside the plot where they were built, and dragon eggs, melons and pumpkins stay in their plot.
 - Items whose data say what a dispenser does with them (`dispense_behavior`) are asked about like any other.
+- **Other plugins get exact answers** if they name the block or the kind of being when they ask whether a player may use or hurt something: `use` holds for the lever it names, and monsters are no animals. [For developers](docs/for-developers.md#asking-whether-something-may-be) shows how.
+- The WASM build has the flags of other plugins right after `/wasm reload soulplots`; `/plot reload` is not needed any more.
 - Members put out their own fire in a cauldron of their plot.
 - **Tags of data packs follow `/reload`:** flags and settings such as `use = "#mine:shops"` have the new blocks at once, without a restart. A tag that is gone stays in the flag and counts again once it is back; until then the rest of the list goes on counting, and the console names the tag once.
 - `/plot trim <world>` removes all chunks of a world of plots that no claimed plot needs, so that its files become smaller; they are made again when somebody comes. It asks before, goes on beside the game, and leaves each chunk whole after a crash. With `regenerate`, free ground that shares a chunk with a plot is made anew as well. **It needs a Soulshale with `soulshale.trim` 1.2;** on others it says so and changes nothing.

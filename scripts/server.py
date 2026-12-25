@@ -19,7 +19,7 @@ SOULPLOTS_TRIAL=1: such a package gives permissions away and is for nothing else
 SOULGUARD=<folder with its packages> SoulGuard is tried beside it, with SOULEDIT=<folder with its
 packages> players edit plots with SoulEdit. The server is the release of Soulshale the plugin needs, or
 the program SERVER names. LAYER names a folder with the WebAssembly layer to use instead of the one that
-comes with the server; the WASM build needs 0.1.4. By starting the server you accept Minecraft's EULA
+comes with the server; the WASM build needs one after 0.1.4. By starting the server you accept Minecraft's EULA
 (https://aka.ms/MinecraftEULA). `measure` needs Linux.
 """
 

@@ -94,17 +94,6 @@ class Trial(Server):
             rf"(?i){plugin}.* (is )?({word})",
         )
 
-    def finds(self, what, start):
-        """SoulPlots finds the flags of Market when it is switched on after Market."""
-        with self.news:
-            line = self.news.wait_for(lambda: next((l for l in self.lines[start:] if re.search(f"{ADDS}|WrongPhase", l)), None), 10)
-        if line and "WrongPhase" in line:
-            # Until the WebAssembly layer lets a plugin call others in its `enable`.
-            report("WAITS ", f"{self.pair}: for Soulshale: a WASM build asks other plugins in its `enable`")
-            start = len(self.lines)
-            self.say("plot reload")
-        self.expect(what, ADDS, start)
-
     def reads(self, **files):
         """Writes files of SoulPlots and has it read them."""
         for name, text in files.items():
@@ -275,8 +264,7 @@ def ends(server):
     crash(server)
     market("flags after a crash", "stall 5;5", "Stall: a sale costs 8, sells .*axe.*, note Some")
     market("those of areas", "stall 6;6", "Stall: a sale costs 9, ")
-    if not server.ours_wasm:
-        server.expect_not("they are known before the plots", "Nobody on this server knows this flag", 0)
+    server.expect_not("they are known before the plots", "Nobody on this server knows this flag", 0)
     server.api("log-changes = true")
     market("a line in the log", "change 5;5 alias=logged", "the plugin market has called plot.change")
     server.api('denied-plugins = ["market"]')
@@ -290,7 +278,8 @@ def ends(server):
         market("without SoulPlots", "at 9,70,40", "no SoulPlots: ")
         start = len(server.lines)
         server.turn(True)
-        server.finds("flags are found again", start)
+        server.expect("flags are found again", ADDS, start)
+        server.expect_not("again before the plots", "Nobody on this server knows this flag", start)
         market("with their values", "stall 5;5", "Stall: a sale costs 8, sells .*axe.*, note Some")
     market("with it again", "at 117,70,117", "At: plot 5;5 of world, owned, pvp is Some..true")
     # In the sandbox 50 ms are the end of a call.

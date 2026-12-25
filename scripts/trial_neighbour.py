@@ -14,7 +14,7 @@ from trial_visit import Visits, west
 # 1;0 and 1;1 lie one behind the other: z from -23 to -4 and from 4 to 23, x from 4 to 23.
 PLOTS = {
     "world;1;1": {"owner": OLGA, "added": [ALAN], "denied": [DORA], "alias": "hall", "flags": {"greeting": "Hi"}},
-    "world;1;0": {"owner": GREG},
+    "world;1;0": {"owner": GREG, "flags": {"use": "lever", "animal-attack": True, "vehicle-use": True}},
 }
 FILES = {
     "worlds.toml": '[worlds.world]\nplot.size = 20\nworld.gamemode = "none"\n',
@@ -67,6 +67,17 @@ class Neighbour(Visits):
             ("Greg", "break", 10, -10, True),
             ("Greg", "place", 40, 10, False),
             ("nobody", "place", 10, 10, False),
+            # What is named counts for itself, and nothing named as the stricter case.
+            ("Olga", "interact", 10, -10, False),
+            ("Olga", "interact@lever", 10, -10, True),
+            ("Olga", "interact@chest", 10, -10, False),
+            ("Olga", "interact@chest", 10, 10, True),
+            ("Olga", "interact:chest_minecart", 10, -10, True),
+            ("Olga", "interact:item_frame", 10, -10, False),
+            ("Olga", "damage:cow", 10, -10, True),
+            ("Olga", "damage:zombie", 10, -10, False),
+            ("Olga", "damage:minecart", 10, -10, False),
+            ("Olga", "damage:minecart", 10, 10, True),
         ):
             found = self.ask(f"may {who} {what} {x} {Y} {z}")
             self.check(found == str(may).lower(), f"{who} may {what} at {x}, {z}: {found}")

@@ -697,7 +697,6 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | WASM: a guest does not hear what it causes itself | PL10 | after its own teleports the plugin looks where the player is |
 | Jukeboxes moving discs (26.4) | PL9 | a jukebox reaches only the chest straight above |
 | Updates of blocks in one batch, for typed handlers | PL9 | one event per block while a plot has `disable-physics` |
-| `may` tells containers, doors, animals apart | PL17 | answered as the stricter case |
 | Players' steps side by side while a plugin listens to moving borders or to events of other plugins | PL18 | 0.9 ms of every tick with 100 players in one world (13.8) |
 | Light per section, beings in bulk, time left in the tick | PL8, PL12 | slower or less exact |
 | `CHUNKS_SAVED` for chunks in which only beings have changed | PL12 | if a server crashes after a work in its place, such as a clearing, that changed nothing but beings in a chunk, and before that chunk is saved, that is not done again once the rest was saved. `chunks.on_disk` could tell, but asks for closed plots |
@@ -768,7 +767,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL22** `condense`, limits per chunk, analysis of plots, `download world`, import of backups and templates, *done*; `uuidconvert` is left out | M3; each on its own |
 | **PL23** `trim`, *built*; `auto-trim` | gap 5 for `trim` to do anything, gap 6 for `auto-trim` |
 | **PL24** Augmented worlds, terrain `road` and `ore` | Vanilla's ground apart from the world, gap 7 |
-| **PL25** Functions and flags for other plugins: section 16, packages SP1 to SP6, all built, *done* | nothing, in beta.39 |
+| **PL25** Functions and flags for other plugins: section 16, packages SP1 to SP6, all built, *done* | nothing, in beta.39; telling a chest from a door when another plugin asks: `soulshale.services` 1.3 |
 | **PL26** WASM package | gap 8 |
 | **PL27** Each plot a world of its own: plan in section 15, packages OW1 to OW8 | the decision to build it; gap 15 before a release |
 
@@ -1346,10 +1345,9 @@ As built (SP1):
 
 As built (SP5):
 
-- **SoulPlots looks for such plugins in `enable`, before the plots are read,** so that the console names no flag of an area as unknown that is known a moment later. After `/plot reload` those are asked again that had no good answer.
+- **SoulPlots looks for such plugins in `enable`, before the plots are read,** so that the console names no flag of an area as unknown that is known a moment later. The WASM build needs a WebAssembly layer after 0.1.4 for it. After `/plot reload` those are asked again that had no good answer.
 - **Nothing is read again when flags come,** as values are text all the time. Only the settings of areas are looked through once more: a value that does not fit the new flag is named on the console.
 - **What is wrong with a flag** is one line, once for each plugin, however often it is asked.
-- **SoulPlots' WASM build finds flags at the start only after the plots are read,** and after `/wasm reload soulplots` with `/plot reload`: Soulshale lets no WASM plugin call others in its `enable` yet ([SoulKit](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md#1314-gaps-in-soulshale), gap 8).
 
 ### 16.5 The way through the code
 

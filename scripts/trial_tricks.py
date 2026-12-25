@@ -36,7 +36,11 @@ CONFIG = "op-permissions = true\n[messages]\nrepeat-after-ms = 0\n"
 
 # What a flag of a region means for a plot. None: a plot has nothing like it.
 FLAGS = {
-    ("use", "allow"): ("use", "crafting_table"),
+    ("use", "allow"): ("use", "crafting_table,lever"),
+    ("use", "deny"): None,
+    ("wind-charge-burst", "allow"): None,
+    ("wind-charge-burst", "deny"): None,
+    ("breeze-charge-explosion", "deny"): ("explosion", "false"),
     ("pistons", "deny"): ("redstone", "false"),
     ("blocked-cmds", "/list"): ("blocked-cmds", "list"),
     ("item-pickup", "deny"): ("drop-protection", "true"),
@@ -92,6 +96,8 @@ DIFFERENT = {
     "a hopper minecart of a member": (True, "it is Anna's own plot"),
     **{f"a {what} that Anna lit": (False, "nothing explodes over an edge") for what in ("chain of TNT", "creeper outside")},
     "Anna's TNT pushes a cow": (False, "nothing explodes over an edge"),
+    **{f"{what} at a lever{flag}": (False, "nothing explodes over an edge") for what, flag in (
+        ("Anna's wind", ""), ("Ben's wind", " wind_charge_burst allow"), ("Ben's wind", " use allow"), ("a breeze", ""), ("the gust of Ben's mace", ""))},
     "a copper golem carries a diamond out": (False, "as a hopper, section 6"),
     "a melon grows over the border": (False, "needs no setting here"),
     "a dragon egg jumps in": (False, "needs no setting here"),

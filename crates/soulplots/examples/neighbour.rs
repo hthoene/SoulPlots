@@ -2,7 +2,8 @@
 //! offers and nothing else. It writes every event of SoulPlots to the console, as
 //! `heard <name>: <lines joined by |>`, and has a command whose answers begin with `neighbour: `:
 //!
-//! - `/neighbour may <player|nobody> <place|break|interact|enter> <x> <y> <z>` answers `true`
+//! - `/neighbour may <player|nobody> <place|break|interact|damage|enter> <x> <y> <z>` answers `true`;
+//!   `interact@chest` names a block, `damage:cow` a kind of being
 //! - `/neighbour read <player|nobody> <text>` answers the text with its placeholders replaced
 //! - `/neighbour refuse <text>` refuses from now on whatever SoulPlots asks with this in it;
 //!   without a text, nothing
@@ -17,9 +18,10 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use soulkit_server::sdk::prelude::*;
-use soulkit_server::sdk::services::{self, Action, ServicePriority};
+use soulkit_server::sdk::services::{self, Action, ServicePriority, Subject};
 use soulkit_server::sdk::{
-    BlockPos, Concurrent, ConcurrentPlugin, Ctx, World, data, export_plugin, info, raw,
+    BlockPos, BlockState, Concurrent, ConcurrentPlugin, Ctx, Key, World, data, export_plugin, info,
+    raw,
 };
 
 /// What SoulPlots asks before it does something.
@@ -85,10 +87,22 @@ fn may(who: &str, question: &str) -> Result<String> {
     let [what, at @ ..] = &*words else {
         return Ok("nothing is asked".to_owned());
     };
-    let action = match *what {
+    let mut subject = Subject::new();
+    let what = if let Some((what, state)) = what.split_once('@') {
+        subject = subject.state(BlockState::parse(state)?);
+        what
+    } else if let Some((what, kind)) = what.split_once(':') {
+        subject = subject.entity_type(Key::of(kind)?);
+        what
+    } else {
+        what
+    };
+    let action = match what {
         "place" => Action::Place,
         "break" => Action::Break,
         "interact" => Action::Interact,
+        // Nobody on the server has this id.
+        "damage" => Action::Damage(Uuid::from_u128(1)),
         "enter" => Action::Enter,
         _ => return Ok(format!("no action: {what}")),
     };
@@ -96,7 +110,7 @@ fn may(who: &str, question: &str) -> Result<String> {
     let mut next = || at.next().unwrap_or_default();
     let (x, y, z) = (next(), next(), next());
     let world = World(raw::worlds::find("minecraft:overworld")?);
-    let may = services::may(player(who)?, action, world, BlockPos { x, y, z })?;
+    let may = services::may_subject(player(who)?, action, subject, world, BlockPos { x, y, z })?;
     Ok(may.to_string())
 }
 
