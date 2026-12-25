@@ -136,7 +136,7 @@ impl ConcurrentPlugin for SoulPlots {
             op_permissions: settings.op_permissions,
         });
         let kit = commands(&areas, &server, &travel, &archive);
-        let kit = Arc::new(kit.familiar(familiar));
+        let kit = Arc::new(kit.familiar(familiar).asks(events.ask()));
         let wait = settings.messages.repeat_after_ms;
         kit.texts().repeat_after(Duration::from_millis(wait.into()));
         travel.get_or_init(|| Travel {

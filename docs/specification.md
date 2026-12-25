@@ -1162,7 +1162,7 @@ All of the original's [PH], with our prefix, and with the old one as long as no 
 Before and after, where a plugin may refuse the first: claim, automatic claim (also with the plots chosen), merge, automatic merge, unlink, change of owner, delete, clear, copy, move, swap, paste of a schematic, backup, component and biome, flag set or removed, denied, trusted, added, removed from the lists, teleport to a plot with its cause, rating, marking as done, buying. Only after: entering, leaving, a being removed from the road (with 17.7) [EV].
 
 - Our addition: before and after everything that changes a cluster. Setting its home is only told afterwards.
-- There are five of them, `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and `soulplots:crossed`, with lines `key=value` as in SoulGuard: [For developers](for-developers.md).
+- There are five of them, `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and `soulplots:crossed`, with lines `key=value` as in SoulGuard. Each has a second name with `-fields` at its end, under which it says the same with fields, for plugins in Java and other languages: [For developers](for-developers.md).
 - Others are asked last, when all rules of SoulPlots are met, and before any payment. Kicking, the name and the home of a plot are not asked.
 - What happened afterwards is told by comparing the plots before and after, so no change can be forgotten, whoever made it.
 - Entering and leaving is told only while another plugin has a handler for it, which Soulshale knows.

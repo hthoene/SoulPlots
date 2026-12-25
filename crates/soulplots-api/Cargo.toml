@@ -2,7 +2,7 @@
 name = "soulplots-api"
 description = "What other plugins can do with SoulPlots: ask for plots and flags, claim plots and change them."
 # That of the interface, not that of the plugin.
-version = "1.0.0"
+version = "1.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

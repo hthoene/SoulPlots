@@ -1279,7 +1279,7 @@ From PlotSquared's public documentation ([API](https://intellectualsites.gitbook
 
 ### 16.2 Functions
 
-API `soulplots`, version 1.0. A plot is named by `area` and `plot` (`3;-2`); any part of a merged plot stands for the whole.
+API `soulplots`, version 1.1: the events with fields came with it. A plot is named by `area` and `plot` (`3;-2`); any part of a merged plot stands for the whole.
 
 | Function | Request | Answer |
 |---|---|---|
@@ -1380,7 +1380,7 @@ As built (SP4), with the reasons where it differs from what was planned:
 
 As built (SP6):
 
-- **Events with lines go out through `LineEvent` of SoulKit** (`events.publish`), so the server vouches for SoulPlots as their source, and the crate hears only genuine ones.
+- **Events go out through `BothForms` of SoulKit** (`events.publish`), so the server vouches for SoulPlots as their source, and the crate hears only genuine ones. Each has two names, `soulplots:plot` with lines and `soulplots:plot-fields` with fields (1.1), after [SoulKit, 13.5](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md#135-encoding). The fields come from the lines, so there is one place that says what an event tells. `soulplots:ask` goes to the listeners with lines first; if one of them cancels it, that is decided.
 - **Without a listener nothing is prepared:** no comparison of old and new plots, no text, no question about a teleport. A call that goes on in the background waits for no tick then.
 - **`by` belongs to the plot, not to the event as a whole.** Changes that meet are told as one comparison, whoever makes them. So the step in which a plugin changes something notes which plots it was (`Authors`), under a number that goes along with the state, and whoever tells takes out what the state has. This is done only while somebody listens to `soulplots:plot`.
 - **`soulplots:ground` has `by`, too,** which was not planned: the plugin stands with the work already.

@@ -78,7 +78,7 @@ scripts/check.sh              # everything, with both packages
 scripts/server.py test        # both builds on a real server
 scripts/server.py tricks      # the known tricks one by one, on a real server
 scripts/server.py costs       # what plots cost a server
-scripts/interface.py          # the interface for other plugins, with examples/market
+scripts/interface.py          # the interface for other plugins, with examples/market and, with JAVA_HOME, its plugin in Java
 ```
 
 - [Conventions](docs/CONVENTIONS.md): the rules for code, texts and changes

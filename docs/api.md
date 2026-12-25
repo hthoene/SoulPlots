@@ -4,7 +4,7 @@
 
 What other plugins can do with SoulPlots, for authors in any language. Plugins in Rust use the crate `soulplots-api`, whose documentation has an example; `examples/market` is a whole plugin. What works without these functions, such as asking whether a player may build, is in [SoulPlots for other plugins](for-developers.md).
 
-Version 1.0. A plugin calls the functions of the interface `soulplots` as Soulshale's guide for calls between plugins describes it.
+Version 1.1. A plugin calls the functions of the interface `soulplots` as Soulshale's guide for calls between plugins describes it.
 
 - **A plot is named by `area` and `plot`,** its id such as `3;-2`. Any part of a merged plot stands for the whole, and answers name the lowest one.
 - **Everything answers at once,** from any thread, and what was changed is seen by the next call. Two things end later: a claim that costs money, which says so with `paying`, and [works](#works) on the ground.
@@ -495,11 +495,154 @@ Words of `flags[].kind`; later versions may have more:
 
 ## Other events
 
-SoulPlots tells also `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and `soulplots:crossed` as lines of `key=value`. [SoulPlots for other plugins](for-developers.md#events) describes them.
+Each of these events has two names, and a plugin listens to one of them. `soulplots:ask-fields`, `soulplots:plot-fields`, `soulplots:cluster-fields`, `soulplots:ground-fields` and `soulplots:crossed-fields` have the fields below, for every language. `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and `soulplots:crossed` say the same as lines of `key=value`; [SoulPlots for other plugins](for-developers.md#events) describes them. The crate `soulplots-api` reads the lines and hands over the same fields.
 
-- **Only SoulPlots can publish them.** A plugin can still fire an event with such a name, so look at the source the server names, or subscribe with the flag `GENUINE`. The crate `soulplots-api` does it.
+- **Only SoulPlots can publish them.** A plugin can still fire an event with such a name, so look at the source the server names, or subscribe with the flag `GENUINE`. The crate `soulplots-api` does it, and so does the library for Java.
 - **SoulPlots prepares them only while somebody listens.**
+- **Who listens to the lines comes first.** If one of them cancels `soulplots:ask`, it is decided, and those who listen to the fields do not hear of it.
 - **`by` is the id of the plugin** whose call has caused it. A plugin hears of its own changes, too, but is not asked about them.
+- **The interface has the names with fields since 1.1.** An older SoulPlots never tells them.
+
+### `soulplots:ask-fields`
+
+Something is about to happen to a plot. Cancelling keeps it from happening. The same as `soulplots:ask`, which has lines.
+
+Fields:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `what` | a text | not allowed | What: `claim`, `clear`, `flag`, `trust` and so on. |
+| `player` | a UUID as text |  | The player who wants it, or whom a plugin claims a plot for. `None` for the console and for other calls. |
+| `by` | a text |  | The id of the plugin that wants it. `None` for commands. |
+| `area` | a text | not allowed | The name of the area. |
+| `world` | a text | not allowed | The name of the world. |
+| `plot` | a text |  | The plot, the lowest id of a merged one. `None` if it is about a cluster. |
+| `owners` | a list, each a UUID as text | not allowed | Its owners. |
+| `more` | fields with names of any kind, each a text | not allowed | What else there is to say, by its key: `flag` and `value`, `players`, `to`, `cluster`. |
+
+### `soulplots:plot-fields`
+
+Plots have changed. The same as `soulplots:plot`, which has lines.
+
+Fields:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `change` | a word | not allowed | What has become of it. |
+| `area` | a text | not allowed | The name of the area. |
+| `world` | a text | not allowed | The name of the world. |
+| `differs` | a list, each a text | not allowed | With `changed`: what is different, by the keys `owners`, `trusted`, `alias`, `flag.pvp` and so on. |
+| `by` | a text |  | The id of the plugin that has changed it. `None` for commands and files. |
+| `other` | a text |  | With `joined`: the plot it is a part of now. With `parted`: the one it was a part of. |
+| `plot` | fields |  | The plot, unless it is about all of them. |
+| `plot.area` | a text | not allowed | The name of its area. |
+| `plot.world` | a text | not allowed | The name of its world. |
+| `plot.plot` | a text | not allowed | Its id, `3;-2`; the lowest one of a merged plot. |
+| `plot.plots` | a list, each a text | `[]` | The ids of all its parts. One that is not merged has only itself. |
+| `plot.boxes` | a list, each fields | not allowed | The blocks of each part, in the same order. The event does not say them. |
+| `plot.boxes[].min-x` | a whole number | not allowed | The lowest x. |
+| `plot.boxes[].min-z` | a whole number | not allowed | The lowest z. |
+| `plot.boxes[].max-x` | a whole number | not allowed | The highest x. |
+| `plot.boxes[].max-z` | a whole number | not allowed | The highest z. |
+| `plot.owned` | `true` or `false` | not allowed | Whether it belongs to somebody, or to the server. If not, it has nothing of what follows. |
+| `plot.owners` | a list, each a UUID as text | not allowed | Its owners. A plot of the server has none. |
+| `plot.trusted` | a list, each a UUID as text, or `*` for everybody | `[]` | Who can always build. |
+| `plot.added` | a list, each a UUID as text, or `*` for everybody | `[]` | Who can build while an owner is in the game. |
+| `plot.denied` | a list, each a UUID as text, or `*` for everybody | `[]` | Who has to stay outside. |
+| `plot.claimed` | a whole number |  | When it was claimed, in milliseconds since 1970. |
+| `plot.alias` | a text |  | Its name. |
+| `plot.home` | fields |  | Where one arrives, if somebody has chosen a place. The event does not say yaw and pitch. |
+| `plot.home.x` | a number | not allowed | x, counted from the lowest block of the plot whose id the merged plot has. |
+| `plot.home.y` | a number | not allowed | The height in the world. |
+| `plot.home.z` | a number | not allowed | z, counted like x. |
+| `plot.home.yaw` | a number | not allowed | The direction one looks, in degrees. |
+| `plot.home.pitch` | a number | not allowed | How far down one looks, in degrees. |
+| `plot.ratings` | a whole number | `0` | How many ratings it has. |
+| `plot.flags` | fields with names of any kind, each a text | `{ }` | The flags set on the plot itself: each by its name, with its value as players type it. What they come to with the area says `flags.at`. |
+
+Words of `change`; later versions may have more:
+
+- `made`: Somebody has claimed it.
+- `changed`: Something about it is different.
+- `removed`: Nobody owns it any more; what is told of it is the last there was.
+- `joined`: It is a part of another one now.
+- `parted`: It was a part of another one.
+- `all`: The whole area was read or has gone, or very many plots have changed at once. No plot is named: ask for those that matter.
+
+### `soulplots:cluster-fields`
+
+Clusters have changed. The same as `soulplots:cluster`, which has lines.
+
+Fields:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `change` | a word | not allowed | What has become of it: `made`, `changed` or `removed`, with the last there was. |
+| `area` | a text | not allowed | The name of the area. |
+| `world` | a text | not allowed | The name of the world. |
+| `cluster` | a text | not allowed | Its name. |
+| `differs` | a list, each a text | not allowed | With `changed`: which of the fields below are different. |
+| `owner` | a UUID as text | not allowed | Whose it is. |
+| `from` | a text | not allowed | The plot at its lowest end. |
+| `to` | a text | not allowed | The plot at its highest end. |
+| `helpers` | a list, each a UUID as text | not allowed | Who helps the owner. |
+| `invited` | a list, each a UUID as text | not allowed | Who may claim in it. |
+| `home` | fields |  | Where one arrives, if somebody has chosen a place. |
+| `home.x` | a number | not allowed | x, counted from the first block of the plot `from`. |
+| `home.y` | a number | not allowed | The height in the world. |
+| `home.z` | a number | not allowed | z, counted like x. |
+
+Words of `change`; later versions may have more:
+
+- `made`: Somebody has claimed it.
+- `changed`: Something about it is different.
+- `removed`: Nobody owns it any more; what is told of it is the last there was.
+- `joined`: It is a part of another one now.
+- `parted`: It was a part of another one.
+- `all`: The whole area was read or has gone, or very many plots have changed at once. No plot is named: ask for those that matter.
+
+### `soulplots:ground-fields`
+
+A work on the ground of a plot is done. The same as `soulplots:ground`, which has lines.
+
+Fields:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `work` | a text | not allowed | Which: `clear`, `delete`, `merge`, `paste` and so on. |
+| `player` | a UUID as text |  | The player who wanted it. |
+| `by` | a text |  | The id of the plugin that has ordered it. |
+| `area` | a text | not allowed | The name of the area. |
+| `world` | a text | not allowed | The name of the world. |
+| `plots` | a list, each a text | not allowed | The ids of all parts it was about. |
+| `to-area` | a text |  | With `copy`, `move` and `swap`: the name of the other area. |
+| `to-plots` | a list, each a text | not allowed | The ids of all parts there. |
+
+### `soulplots:crossed-fields`
+
+A player has come to a plot or left one. The same as `soulplots:crossed`, which has lines.
+
+Fields:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `player` | a UUID as text | not allowed | Who. |
+| `way` | a word | not allowed | How. |
+| `left` | fields |  | The plot they come from, if it has an owner. |
+| `left.area` | a text | not allowed | The name of the area. |
+| `left.world` | a text | not allowed | The name of the world. |
+| `left.plot` | a text | not allowed | Its id, the lowest one of a merged plot. |
+| `entered` | fields |  | The plot they are on now, if it has an owner. |
+| `entered.area` | a text | not allowed | The name of the area. |
+| `entered.world` | a text | not allowed | The name of the world. |
+| `entered.plot` | a text | not allowed | Its id, the lowest one of a merged plot. |
+
+Words of `way`; later versions may have more:
+
+- `walk`: On foot, swimming, flying.
+- `ride`: On or in something.
+- `teleport`: By a teleport or a portal.
+- `respawn`: After dying.
 
 ---
 

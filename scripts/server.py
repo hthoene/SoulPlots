@@ -152,8 +152,8 @@ class Server:
 
     def __init__(self, wasm, console=False, trial="", files=None, beside=None, examples=(), under=(), has_plugin=True, properties=""):
         """Servers side by side are a `trial` each. `files` are those of the plugin by name, such as
-        config.toml. `beside` are packages of other plugins with their files, native or WASM whatever the
-        build of this one is. `examples` are the names of those in crates/soulplots/examples that are
+        config.toml. `beside` are packages of other plugins with their files, native, WASM or Java
+        whatever the build of this one is, or whole folders. `examples` are the names of those in crates/soulplots/examples that are
         there too, or libraries from elsewhere. `under` is a command that starts the server.
         `properties` are more lines of server.properties."""
         kind = ("wasm" if wasm else "native") + trial
@@ -170,6 +170,9 @@ class Server:
         (sandbox if self.is_wasm else sandbox.parent).mkdir(parents=True)
         for package, files in both.items():
             plugins = sandbox if package.suffix == ".wasm" else sandbox.parent
+            if package.is_dir():
+                shutil.copytree(package, plugins / package.name)
+                continue
             shutil.copy(package, plugins)
             for name, text in {"": "", **files}.items():
                 file = plugins / package.stem / name

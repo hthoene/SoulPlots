@@ -1,0 +1,8 @@
+name: Broker
+version: 1.0.0
+main: soulplots.example.Broker
+api-version: '1.21'
+description: Uses SoulPlots from Java, for scripts/interface.py.
+commands:
+  broker:
+    description: Uses the interface of SoulPlots.

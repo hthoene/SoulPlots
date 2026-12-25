@@ -17,14 +17,6 @@ use crate::work::Work;
 
 /// Something is about to happen to a plot. Whoever cancels it keeps it from happening.
 pub const ASK: &str = "soulplots:ask";
-/// Plots have changed.
-pub const PLOT: &str = "soulplots:plot";
-/// Clusters have changed.
-pub const CLUSTER: &str = "soulplots:cluster";
-/// The ground of a plot is done.
-pub const GROUND: &str = "soulplots:ground";
-/// A player has come to a plot or left one.
-pub const CROSSED: &str = "soulplots:crossed";
 
 /// The lines of one event.
 #[derive(Clone, Debug, PartialEq, Eq)]
