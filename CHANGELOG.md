@@ -2,6 +2,16 @@
 
 Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises the middle number.
 
+## Unreleased
+
+- **Needs a Soulshale newer than 0.1.0-beta.39.** On beta.39 this version does not start.
+- **Riders are asked at every border** like walking players, on horses and all other animals too, and also those who sit behind somebody. Whoever may not go on gets off, but not over more than three blocks of air: there the mount just stops.
+- Explosions and maces no longer push whom they may not hurt, and wind charges push beings only where their thrower may hurt them. Everybody can still jump with their own.
+- A creeper somebody has lit breaks something only where they may light one.
+- Copper golems carry items only inside the plot where they were built, and dragon eggs, melons and pumpkins stay in their plot.
+- Items whose data say what a dispenser does with them (`dispense_behavior`) are asked about like any other.
+- Members put out their own fire in a cauldron of their plot.
+
 ## 0.1.0
 
 The first version: plots for Soulshale 0.1.0-beta.39 or newer, with the commands, flags and settings PlotSquared's users know. [Installation and first steps](README.md), [reference](docs/reference.md), [changing over from PlotSquared](docs/from-plotsquared.md), [for server operators](docs/for-operators.md).

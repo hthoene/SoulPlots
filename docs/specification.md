@@ -336,12 +336,14 @@ The rule behind all rows: a thing belongs to the plot it is in; the road, walls 
 | **Falling sand, anvils, dripstone, sulfur spikes, icicles** | Fall inside their plot, over a merged plot's former road too. Over the wall, the road or another plot they disappear, without an item **[O6]**; also when they come through a portal. |
 | **Trees, huge mushrooms** | Only the blocks inside the plot of the sapling grow, also if the next plot has the same owner; a sapling on the road stays one. With bone meal the player also has to be allowed to build there. |
 | **Bone meal** | Lets something grow only inside the plot, however narrow the road is, each block on its own. Both halves of a tall plant grow or none. If nothing may grow, a player keeps the bone meal. |
-| **Grass, vines, mycelium, sculk, fire** | Spread only inside the plot, each with its own flag (7.3). |
+| **Grass, vines, mycelium, sculk, fire, melons and pumpkins** | Spread only inside the plot, each with its own flag (7.3); a melon is where its stem is. |
 | **Arrow, potion, trident** | The shooter counts at the place of the hit; a cloud belongs to whoever threw it, so it harms nobody whom they may not hurt there **[A]**. |
 | **Mob that walks out** | With `paper-components.entity-pathing` (on by default) mobs plan no way out of their plot [S]. That holds most animals and monsters, not those that fly or drift freely, such as ghasts, bats and squids, nor endermen (tried, section 13.1 of the plan). A mob that gets out in spite of that is removed on the road only if the area says so (17.7). |
-| **Copper golem, jukebox under a chest** | As a hopper. *Waits for events of Soulshale;* until then only `entity-pathing` keeps golems in their plot. |
+| **Copper golem, jukebox under a chest** | As a hopper. A golem belongs to the plot where it was built: led to another one it carries nothing there **[A]**. *The jukebox waits for an event of Soulshale.* |
 | **Boat, minecart** | May not leave the plot with nobody in it **[A]** [IS 1633]. Guests can push them by walking into them, as in the original [IS 3552]; `strict.pushing-vehicles` closes that (20.4). With a rider: the rider's rights at the new place count. |
 | **Leashed or ridden animals on the road** | Stay, unless `kill-owned-road-mobs`. |
+| **Pushes** | Whom an explosion or a mace may not hurt it does not push either. Wind charges push beings only where their thrower may hurt them; everybody can jump with their own **[A]**. |
+| **Lit creeper** | Breaks something only where whoever lit it may light one (`hostile-interact` for guests), so nobody brings one from outside **[A]**. One that explodes by itself counts as a being of the plot it is in. |
 | **Beacon** | Acts only on players in its own plot (`disable-beacon-effect-overflow`, on by default) [S]; `beacon-effects` false switches it off in this plot. |
 | **Ender pearl, chorus fruit** | As going there on foot: refused where the player is denied. |
 | **Portal** | With `deny-portals` none can be made. A nether portal that would place blocks outside its plot is refused. |
@@ -467,7 +469,7 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 - **Title:** plot id or alias and owner, for `titles-fade-in`, `-stay`, `-fade-out` ticks (10, 50, 20) [S]; as action bar with `titles-as-actionbar`. Not on unowned plots; on plots of the server only with `display-default-on-server-plot`. A plot's own `plot-title` is shown in any case. `/plot toggle titles` switches it off for oneself.
 - **Denied while standing there** (`/plot deny`, `*`): the player is brought out at once. So is everybody who is online in the plot and denied by `*`. Who was denied while away is brought out on joining, and nobody respawns in a plot that denies them [IS 3070]: they appear at the spawn of the world instead. The way out leads to the road north of the plot.
 - **Kick:** `/plot kick` sends a player to the road beside the plot or, if that is not possible, to the world's spawn **[A]**.
-- **Riders** of boats and minecarts are stopped at the border with the vehicle. Riders of horses and other animals are not reported by Soulshale yet; until then they are asked once they get off inside, and brought back.
+- **Riders** are asked like walking players, on boats and minecarts, horses and all other animals, whether they steer or sit behind. Whoever may not go on gets off, but not over more than three blocks of air: there the mount just stops.
 - **On joining and after death:** with `teleport.on-login` and `teleport.on-death` (both off) players come to their oldest plot, without `teleport.delay`. Whoever has none stays.
 - **Closed areas** (2.9) let nobody in from outside; who is there can move and leave.
 - **World border:** with `world.border` the border follows the plot claimed farthest from the centre, plus `border_size` plots [WR, RN 7.2.0]. It grows with claims and shrinks on a restart **[A]**. Players see it as Minecraft's border, each for themselves, and no step, vehicle or teleport leads across; whoever is outside already can come back. Claiming is not limited by it: `/plot auto` makes it grow. Permission to pass it: `soulplots.admin.border.bypass`; the original has one, too [RN 6.1.4], but its pages do not name it.
@@ -1418,8 +1420,7 @@ Each has its place already and needs no rebuild:
 | Augmented worlds and terrain `ore`, `road` in partial areas | generating Vanilla's ground apart from the world, for clearing |
 | `/plot trim`, `auto-trim` | deleting or not saving chosen chunks of a plugin's world |
 | `/plot target` | compass of one player |
-| Riders of animals at the border | movement of riders |
-| Copper golems and jukeboxes that move items over a border | events for both |
+| Jukeboxes that change discs with a chest over a border | an event for them |
 | Changing an imported world's generator without editing settings | a flag for loading a world |
 | Plot worlds in the WASM build | generators for WASM |
 

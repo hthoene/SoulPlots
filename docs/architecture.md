@@ -684,13 +684,11 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | A biome that can be read from any thread | PL17 | the placeholder looks it up in the background |
 | Vanilla's ground apart from the world | later | no augmented worlds, no terrain `road`, `ore` |
 | The dispenser whose bone meal grows something | PL9 | the block in front of it counts as its place |
-| Riders of living mounts | PL10 | they are asked once they get off inside and brought back |
 | Which other names a command has | PL10 | `blocked-cmds` knows all names of `/plot` and the names with a plugin in front |
 | A renderer for chat that can remember something, such as the plot | PL10 | plot chat is sent as lines of its own, so it is not signed |
 | WASM: a guest does not hear what it causes itself | PL10 | after its own teleports the plugin looks where the player is |
-| Copper golems and jukeboxes moving items (26.4) | PL9 | mobs plan no way out of their plot; a jukebox reaches only the chest straight above |
+| Jukeboxes moving discs (26.4) | PL9 | a jukebox reaches only the chest straight above |
 | Updates of blocks in one batch, for typed handlers | PL9 | one event per block while a plot has `disable-physics` |
-| Where a melon or pumpkin grows from | PL9 | without a road the fruit can grow onto the plot beside it |
 | `may` tells containers, doors, animals apart | PL17 | answered as the stricter case |
 | Players' input side by side while a plugin listens to joining, leaving, breaking or clicking | PL18 | 1.2 ms of every tick with 100 players, for any plugin that listens (13.8) |
 | Light per section, beings in bulk, time left in the tick | PL8, PL12 | slower or less exact |

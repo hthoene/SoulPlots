@@ -18,7 +18,7 @@ Plots for [Soulshale](https://soulshale.org) servers, as a native plugin written
 
 ## Install
 
-SoulPlots needs [Soulshale 0.1.0-beta.39](https://github.com/hthoene/soulshale/releases) or newer; it does not start on beta.38. It runs on Linux and macOS (x86_64 and ARM64) and on Windows (x86_64).
+SoulPlots needs a [Soulshale](https://github.com/hthoene/soulshale/releases) newer than 0.1.0-beta.39; it does not start on beta.39. It runs on Linux and macOS (x86_64 and ARM64) and on Windows (x86_64).
 
 Copy `soulplots.soul` into `plugins/` and restart the server.
 

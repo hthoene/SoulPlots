@@ -277,7 +277,7 @@ These lie in the server or wait for something in it.
 | Limit | What you can do |
 |---|---|
 | **A crash of the whole server can take part of a plot that was copied, moved, swapped or brought back not long before.** SoulPlots repeats a work after a crash until the server says that its chunks are saved. That word can come too early, and for beings, such as minecarts with chests, it is now and then wrong | nothing is lost for good: SoulPlots keeps what came and says what is missing, [after a crash](#after-a-crash) |
-| **Who rides a horse onto a plot that denies them** is brought back only once they get off | |
+| **New tags of a data pack** count for flags and settings such as `use = "#mine:shops"` from the next start on, not after `/reload` | restart after changing them |
 
 ## After a crash
 

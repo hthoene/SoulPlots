@@ -152,24 +152,34 @@ class Visits:
         self.until("another world leads in neither", lambda: DENIED in dora.told(start))
         self.check(self.is_in_nether(dora), "nor does it let go")
         self.tp(dora, 0)
-        # The mount carries them in unasked, but they do not stay.
-        self.stands(dora, west(SHUT) - 1)
-        start = len(dora.heard)
-        self.server.say(f"summon horse {west(SHUT) + 0.5} {Y} {Z + 0.5} {{Tame:1b,NoAI:1b,Tags:[mount]}}")
-        dora.wait_for("being", start)
-        self.server.ask("ride Dora mount @e[tag=mount,limit=1]", "started riding|riding")
-        self.server.say(f"tp @e[tag=mount] 10.5 {Y} {Z + 0.5}")
-        time.sleep(0.3)
-        start = len(dora.heard)
-        self.server.say("ride Dora dismount")
-        self.until("whoever gets off a horse inside is brought back", lambda: self.x(dora) < 4)
-        self.server.say("kill @e[tag=mount]")
-        self.until("and reads why", lambda: DENIED in dora.told(start))
+        self.on_a_horse(dora)
         self.server.ask(f"spawnpoint Dora 13 {Y} {Z}", "spawn point")
         self.server.say("kill Dora")
         self.revives(dora)
         time.sleep(0.5)
         self.check(not 4 <= self.x(dora) < 24, f"nobody comes back to life there: {self.x(dora)}")
+
+    def on_a_horse(self, dora):
+        """Its steps are asked like those of a player, and it is put back if a command moves it."""
+        horse = "@e[tag=mount]"
+        for way in ("rides", "is taken"):
+            self.stands(dora, west(SHUT) - 1)
+            start = len(dora.heard)
+            saddle = "equipment:{saddle:{id:saddle,count:1}}"
+            self.server.say(f"summon horse {west(SHUT) - 0.5} {Y} {Z + 0.5} {{Tame:1b,NoAI:1b,Tags:[mount],{saddle}}}")
+            dora.wait_for("being", start)
+            self.server.ask("ride Dora mount @e[tag=mount,limit=1]", "started riding|riding")
+            start = len(dora.heard)
+            if way == "rides":
+                dora.do(f"ride {Y} 0.25 0 20")
+                dora.wait_for("walked", start)
+            else:
+                self.server.say(f"tp {horse} 10.5 {Y} {Z + 0.5}")
+            self.until(f"Dora {way} to the plot on a horse and reads why not", lambda: DENIED in dora.told(start))
+            self.until("and has got off outside", lambda: not self.trial.passes("as Dora on vehicle if entity @s") and self.x(dora) < west(SHUT) + 1)
+            self.check(not self.trial.passes(f"if entity @e[tag=mount,x=4,y=-64,z=4,dx=19,dy=60,dz=19]"), "the horse has not got in either")
+            self.server.say(f"kill {horse}")
+            self.wait("the horse is gone", lambda: not self.trial.passes(f"if entity {horse}"))
 
     def trap(self, greg):
         inside = west(TRAP) + 18

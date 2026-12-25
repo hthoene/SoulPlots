@@ -4,9 +4,10 @@
 //! so does what a wither or a ghast shoots, and a lit creeper can be brought.
 
 use soulkit_protect::{Action, Being, Blast, Case, Subject, What};
-use soulkit_protect_server::{Protects as _, behind, refuse};
+use soulkit_protect_server::{Protects as _, refuse};
+use soulkit_server::sdk::abi::entities::prop;
 use soulkit_server::sdk::event::{EntityExplode, Event as _, ExplodeEvent};
-use soulkit_server::sdk::{Ctx, Result, Uuid};
+use soulkit_server::sdk::{Ctx, Result, Uuid, Value};
 use soulkit_server::worlds;
 
 use super::{Handlers, Topic};
@@ -33,7 +34,11 @@ fn explode(plugin: &SoulPlots, ctx: &Ctx<'_>, event: &mut ExplodeEvent<'_>) {
     let (is_alive, blast) = (catalog.harm(kind).is_alive(), catalog.blast(kind));
     drop(catalog);
     if is_alive {
-        if blast == Blast::Creeper && is_smuggled(plugin, ctx, event, (source, kind)) {
+        if blast == Blast::Creeper
+            && let Ok(Value::Uuid(player)) = being.get(prop::CREEPER_IGNITER)
+            && !player.is_nil()
+            && !may_light(plugin, event, (source, kind), player)
+        {
             event.cancel();
         }
         return;
@@ -48,18 +53,16 @@ fn explode(plugin: &SoulPlots, ctx: &Ctx<'_>, event: &mut ExplodeEvent<'_>) {
     }
 }
 
-fn is_smuggled(
+/// Whether this player may light a creeper where it explodes.
+fn may_light(
     plugin: &SoulPlots,
-    ctx: &Ctx<'_>,
     event: &ExplodeEvent<'_>,
     (creeper, kind): (Uuid, u32),
+    player: Uuid,
 ) -> bool {
-    let world = event.world();
-    let who @ Subject::Player(_) = behind::being(plugin, ctx, world, creeper) else {
-        return false;
-    };
     let being = Being::new(&plugin.kept().catalog(), kind, creeper.to_u128());
     let mut case = Case::new(Action::LightCreeper, What::Being(being));
     let places = [worlds::block(event.center())];
-    refuse::check(plugin, world, &mut case, &places, || who).is_some()
+    let who = || Subject::Player(player.to_u128());
+    refuse::check(plugin, event.world(), &mut case, &places, who).is_none()
 }

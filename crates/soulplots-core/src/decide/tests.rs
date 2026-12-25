@@ -599,6 +599,15 @@ fn areas_side_by_side_are_kept_apart() {
     assert_eq!(town.act(Action::FlowWater, 41, &[42]), Err(Why::Crosses));
 }
 
+/// Without `pve` an explosion pushes nobody, but whoever has a wind charge can jump with it.
+#[test]
+fn wind_pushes_whoever_has_thrown_it() {
+    let town = Town::new(3);
+    let push = |blast| town.ask(OWNER, Action::HurtByBlast(blast), What::Nothing);
+    assert_eq!(push(Blast::WindCharge), Ok(()));
+    assert_eq!(push(Blast::Tnt), Err(Why::Flag(flag::PVE)));
+}
+
 /// Many places at once have the answers they have one by one.
 #[test]
 fn a_row_of_blocks_is_judged_like_each_block() {

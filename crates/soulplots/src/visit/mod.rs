@@ -139,8 +139,8 @@ impl Visits {
         }
     }
 
-    /// Whether the player may be here after a way on which nobody was asked, such as on a living
-    /// mount. If nobody knows how they came, any way will do.
+    /// Whether the player may be here after a way on which nobody was asked, such as on a mount that
+    /// went to another world. If nobody knows how they came, any way will do.
     fn enter_unasked(
         &self,
         ctx: &Ctx<'_>,
