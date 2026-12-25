@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
@@ -31,9 +32,9 @@ use crate::setup::Draft;
 /// What commands need of the server around them. The plugin implements it, and tests do.
 pub trait Server: Send + Sync {
     /// Changes the plots in one step. An error changes nothing. The change counts at once and is
-    /// saved soon. `edit` must not ask the server for anything. `by` is the plugin that wants it, if
-    /// it is one, which others are told.
-    fn change(&self, by: Option<&Arc<str>>, edit: Edit<'_>) -> Result<(), Message>;
+    /// saved soon. `edit` must not ask the server for anything. `by` is who wants it, which others
+    /// are told.
+    fn change(&self, by: &Changer, edit: Edit<'_>) -> Result<(), Message>;
 
     /// The plots as they are now, which can be ahead of [`Seen::view`].
     fn newest(&self) -> Arc<View>;
@@ -261,8 +262,29 @@ pub struct Seen {
     pub settings: Arc<Settings>,
     /// The server, through which plots are changed.
     pub server: Arc<dyn Server>,
-    /// The other plugin that acts here, if nobody has typed anything.
-    pub by: Option<Arc<str>>,
+    /// Who acts here.
+    pub by: Changer,
+}
+
+/// Somebody who changes plots.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Changer {
+    /// Somebody who has typed something.
+    Sender(Sender),
+    /// Another plugin.
+    Plugin(Arc<str>),
+    /// SoulPlots by itself, such as when nobody has used a plot for long.
+    Own,
+}
+
+impl Changer {
+    /// The other plugin, if it is one.
+    pub const fn plugin(&self) -> Option<&Arc<str>> {
+        match self {
+            Self::Plugin(plugin) => Some(plugin),
+            Self::Sender(_) | Self::Own => None,
+        }
+    }
 }
 
 impl Seen {
@@ -275,7 +297,7 @@ impl Seen {
     ) -> Result<R, Message> {
         let mut edit = Some(edit);
         let mut result = None;
-        self.server.change(self.by.as_ref(), &mut |view| {
+        self.server.change(&self.by, &mut |view| {
             if let Some(edit) = edit.take() {
                 result = Some(edit(view)?);
             }

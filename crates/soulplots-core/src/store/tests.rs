@@ -12,7 +12,7 @@ use soulkit_protect::State;
 use super::*;
 use crate::flag::Reading;
 use crate::grid::{Grid, Limits, PlotId, Side};
-use crate::plot::Plot;
+use crate::plot::{Home, Plot};
 use crate::set::PlotNo;
 use crate::view::{Rules, View, WorkNo};
 use crate::work::{Ended, Left, Ordered};
@@ -391,10 +391,23 @@ fn a_disk_that_fails_loses_nothing() {
     fs::create_dir(file(&folder)).unwrap();
     trial.claim("a", id(1, 1), 7).unwrap();
     assert!(trial.store.save(0).is_err() && !trial.store.is_saved());
+    let reason = trial.store.written().problem.unwrap();
+    assert!(!reason.contains("busy"), "{reason}");
+    assert_eq!(plots(&trial.store.written().view).len(), 0);
+    // Only the pause before the next attempt, which is no reason.
     assert!(trial.store.save(1).is_err());
+    assert_eq!(trial.store.written().problem, Some(reason));
     fs::remove_dir(file(&folder)).unwrap();
     trial.claim("a", id(2, 1), 7).unwrap();
+    assert!(
+        !trial
+            .store
+            .get()
+            .has_same_plots(&trial.store.written().view)
+    );
     trial.save(LATER);
+    let written = trial.store.written();
+    assert!(written.problem.is_none() && trial.store.get().has_same_plots(&written.view));
     assert_eq!(plots(&open(&folder).store.get()).len(), 2);
     assert_eq!(trial.said().len(), 1);
     // Neither a new file nor a copy can be made; the line is written all the same.
@@ -419,6 +432,29 @@ fn a_disk_that_fails_loses_nothing() {
     assert!(trial.store.is_saved());
     let lines = fs::read_to_string(file(&folder)).unwrap().lines().count();
     assert!(lines < 10, "{lines}");
+}
+
+#[test]
+fn homes_come_back_to_the_last_digit() {
+    let folder = folder("store-homes");
+    let trial = open(&folder);
+    let mut random = Rng::new(9);
+    let mut digits = || f64::from(random.below(u32::MAX)) / 4_294_967.291;
+    for x in 0..200 {
+        let (at, turn) = ([digits(), digits(), digits()], digits() as f32);
+        let plot = trial.claim("a", id(x, 1), 7).unwrap();
+        let home = Home {
+            at,
+            yaw: turn,
+            pitch: -turn,
+        };
+        let edit = |plot: &mut Plot| plot.edit_more(|more| more.home = Some(home));
+        trial
+            .edit("a", |plots| plots.change(plot, edit).unwrap())
+            .unwrap();
+    }
+    trial.save(0);
+    assert_eq!(plots(&open(&folder).store.get()), plots(&trial.store.get()));
 }
 
 #[test]

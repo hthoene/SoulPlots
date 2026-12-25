@@ -4,11 +4,11 @@
 
 What other plugins can do with SoulPlots, for authors in any language. Plugins in Rust use the crate `soulplots-api`, whose documentation has an example; `examples/market` is a whole plugin. What works without these functions, such as asking whether a player may build, is in [SoulPlots for other plugins](for-developers.md).
 
-Version 1.1. A plugin calls the functions of the interface `soulplots` as Soulshale's guide for calls between plugins describes it.
+Version 1.2. A plugin calls the functions of the interface `soulplots` as Soulshale's guide for calls between plugins describes it.
 
 - **A plot is named by `area` and `plot`,** its id such as `3;-2`. Any part of a merged plot stands for the whole, and answers name the lowest one.
 - **Everything answers at once,** from any thread, and what was changed is seen by the next call. Two things end later: a claim that costs money, which says so with `paying`, and [works](#works) on the ground.
-- **A refusal** is an answer with the fields `refused` (a word), `text` (one sentence for a log) and sometimes more. Nothing has changed then. `not-found`: there is no such area, plot or flag, or nobody owns the plot that is to be changed. `not-loaded`: the world is not loaded. `closed`: the plots of the area are not read yet or have a mistake. `limit`: more than allowed. `offline`: the player is not in the game. `off`: the operator does not want it. For changes also `refused-by-plugin`: a handler of `soulplots:ask` has cancelled it; `exists`: the plot has an owner, or another plot has the name; `unreadable`: a value cannot be read; `busy`: work is running on the plot; `changed`: somebody else was faster, try again; `no-money`; `not-invited`: the plot lies in a closed cluster; `no-room`: no plot is free; `not-ready`: the server is still reading its blocks; `unfit`: it is not possible there; `failed`: something went wrong on the server.
+- **A refusal** is an answer with the fields `refused` (a word), `text` (one sentence for a log) and sometimes more. Nothing has changed then. `not-found`: there is no such area, plot or flag, or nobody owns the plot that is to be changed. `not-loaded`: the world is not loaded. `closed`: the plots of the area are not read yet or have a mistake. `limit`: more than allowed. `offline`: the player is not in the game. `off`: the operator does not want it. For changes also `refused-by-plugin`: a handler of `soulplots:ask` has cancelled it; `exists`: the plot has an owner, or another plot has the name; `unreadable`: a value cannot be read; `busy`: work is running on the plot; `changed`: somebody else was faster, try again; `no-money`; `not-invited`: the plot lies in a closed cluster; `no-room`: no plot is free; `not-ready`: the server is still reading its blocks; `unfit`: it is not possible there; `failed`: something went wrong on the server; `conflict`: see [Changing only what you have seen](#changing-only-what-you-have-seen). If one field of a change is to blame, `field` names it, such as `flags.pvp`.
 - **Unknown fields and wrong values** are mistakes in the calling plugin: the call fails, and its text names the field.
 - **An answer has at most about 512 KiB.** `plots.list` has parts anyway.
 - **A WASM plugin** needs the consent of the operator for the restricted functions: `/wasm grant <plugin> plugins.call.soulplots`.
@@ -120,6 +120,7 @@ Request:
 |---|---|---|---|
 | `area` | a text | not allowed | The name of the area, or that of its world if there is no other area. |
 | `plot` | a text | not allowed | The id of the plot or of any part of it. |
+| `versions` | `true` or `false` | `false` | Whether the answer has the versions of its values. |
 
 Answer:
 
@@ -149,6 +150,7 @@ Answer:
 | `home.pitch` | a number | not allowed | How far down one looks, in degrees. |
 | `ratings` | a whole number | `0` | How many ratings it has. |
 | `flags` | fields with names of any kind, each a text | `{ }` | The flags set on the plot itself: each by its name, with its value as players type it. What they come to with the area says `flags.at`. |
+| `versions` | fields with names of any kind, each a version as text | `{ }` | Only in answers, if they were asked for: the versions of `owners`, `trusted`, `added`, `denied`, `alias` and `home`, of each flag that is set, `flags.pvp`, and of `flags`, which stands for all flags together. What is not in it is not there: its version is `none`. |
 
 ### `plots.list`
 
@@ -164,6 +166,7 @@ Request:
 | `after` | a text |  | Where to go on: `next` of the part before. It counts until the plots are read again. |
 | `count` | a whole number | `100` | How many at most, up to 1000. There can be fewer although others follow. |
 | `only` | a list, each a word |  | Only these parts of each plot, besides its place, which saves time. What is left out looks as if the plot had none. Missing: everything. |
+| `versions` | `true` or `false` | `false` | Whether each plot has the versions of these parts. |
 
 Words of `only`; later versions may have more:
 
@@ -202,6 +205,7 @@ Answer:
 | `entries[].home.pitch` | a number | not allowed | How far down one looks, in degrees. |
 | `entries[].ratings` | a whole number | `0` | How many ratings it has. |
 | `entries[].flags` | fields with names of any kind, each a text | `{ }` | The flags set on the plot itself: each by its name, with its value as players type it. What they come to with the area says `flags.at`. |
+| `entries[].versions` | fields with names of any kind, each a version as text | `{ }` | Only in answers, if they were asked for: the versions of `owners`, `trusted`, `added`, `denied`, `alias` and `home`, of each flag that is set, `flags.pvp`, and of `flags`, which stands for all flags together. What is not in it is not there: its version is `none`. |
 | `next` | a text |  | Behind which entry the list goes on. Missing in the last part. |
 
 ### `player.limit`
@@ -227,7 +231,7 @@ Answer:
 
 ### `plot.change`
 
-Changes what a plot has besides its ground, all or nothing. Other plugins are asked about each thing that would be different, with `soulplots:ask`. It counts at once, and the file follows some seconds later. Restricted. It changes something.
+Changes what a plot has besides its ground, all or nothing. Other plugins are asked about each thing that would be different, with `soulplots:ask`. It counts at once, and the file follows half a second later. A refusal says in `field` which field is to blame, if it is one. Restricted. It changes something.
 
 Request:
 
@@ -248,12 +252,18 @@ Request:
 | `home.yaw` | a number | not allowed | The direction one looks, in degrees. |
 | `home.pitch` | a number | not allowed | How far down one looks, in degrees. |
 | `owner` | a UUID as text |  | Who owns all parts of it from now on. |
+| `expects` | fields with names of any kind, each a version as text | `{ }` | What the caller has seen: versions of values of this plot, by their names, as `plot.get` gives them; `none` for what was not there. If one is another by now, nothing changes, and the call is refused with `conflict`. Values that are not named here are not compared. |
+| `versions` | `true` or `false` | `false` | Whether the answer has the versions of what was changed. |
 
 Answer:
 
 | Field | Form | If missing | What it says |
 |---|---|---|---|
 | `differs` | a list, each a text | not allowed | What is different now, by the keys of the event `soulplots:plot`: `owners`, `trusted`, `alias`, `flag.pvp` and so on. Empty if everything was so already. |
+| `plots` | a list, each fields |  | If versions were asked for: the plot, with the versions of what the call names, as they are after it. |
+| `plots[].area` | a text | not allowed | The name of the area. |
+| `plots[].plot` | a text | not allowed | The id of the plot or of any part of it. |
+| `plots[].versions` | fields with names of any kind, each a version as text | not allowed | Versions of its values, by their names, `flags.pvp`. |
 
 ### `plot.claim`
 
@@ -277,6 +287,50 @@ Answer:
 |---|---|---|---|
 | `plot` | a text | not allowed | The id of the plot, of several the lowest one. |
 | `paying` | `true` or `false` | not allowed | Whether it is being paid right now. A payment is written to the disk first, which no call waits for: limit, money and other plugins have allowed the claim, and a moment later the plot belongs to the player. `soulplots:plot` tells it, and `plot.get` says who owns it. In the rare case that it fails, such as when somebody else is faster, the money is given back. |
+
+## Changing only what you have seen
+
+Two plugins, or two people who use one, can change the same plot. So that none of them overwrites the other unnoticed, say what you have seen:
+
+1. `plot.get` or `plots.list` with `versions: true` gives each value a version: `"versions": { "owners": "…", "flags": "…", "flags.pvp": "…" }`.
+2. `plot.change` takes them back in `expects`, for the values that matter to you: `{ "area": "plots", "plot": "3;-2", "flags": { "pvp": "true" }, "expects": { "flags.pvp": "…" } }`. Somebody else may have changed another flag of the plot meanwhile: that is no conflict.
+3. With `versions: true` the answer has the new versions in `plots`, which holds the one plot. Keep them for the next change, and for `plots.saved`.
+
+- **Names of values:** `owners`, `trusted`, `added`, `denied`, `alias`, `home`, `flags` for all flags together as `plot.get` tells them, and `flags.<name>` for a single one, also for a hidden one.
+- **Versions are only compared.** They are made of the content, so they stay the same after a restart, and a value that was changed and changed back has the version it had. `none` is the version of what is not there: a flag that is not set, or every value of a plot nobody owns.
+- **Putting somebody into one list** takes them out of the others, and a new owner leaves all three. Expect the lists that matter to you.
+- **They are compared right before the change,** and before `soulplots:ask` asks anybody.
+- **The refusal `conflict`** has a list `conflicts`, with `field`, `value` (missing if there is none, or if it is too long to be told), `version` and `by` for each value that is another one. `by` says who has changed it last, if that is known: `kind` is `plugin`, `player` or `console`, and `id` the plugin or the UUID of the player. What SoulPlots does by itself, such as giving up plots nobody uses, is told as the plugin `soulplots`. `left-out` says how many more there are if they are too many for an answer.
+
+A change counts at once, and the file follows half a second later. `plots.saved` says of the versions a change has answered whether they are on the disk: `saved`, `waiting`, `failed` or `different`. The event `soulplots:saved` tells when it is worth asking. After `failed` SoulPlots goes on trying. If SoulPlots was loaded anew or the server has crashed, ask again with the same versions: `different` means that the change is lost, or that somebody has changed the value since. Flags of plugins that are not on the server at that moment do not count for `flags`, so ask for single ones.
+
+### `plots.saved`
+
+Whether values are on the disk, by their versions. It waits for nothing, and knows it after SoulPlots was loaded anew or the server has crashed as well. Restricted.
+
+Request:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `plots` | a list, each fields | not allowed | Up to 1000, each with the versions that are meant, as `plot.change` has answered them. Empty for the whole file alone. |
+| `plots[].area` | a text | not allowed | The name of the area. |
+| `plots[].plot` | a text | not allowed | The id of the plot or of any part of it. |
+| `plots[].versions` | fields with names of any kind, each a version as text | not allowed | Versions of its values, by their names, `flags.pvp`. |
+
+Answer:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `all` | `true` or `false` | not allowed | Whether all plots of all areas are on the disk as they are now. |
+| `text` | a text |  | Why the last attempt to write the file has failed. Missing: it has not. |
+| `plots` | a list, each a word | `[]` | For each of the plots, in the same order, what has become of those versions. |
+
+Words of `plots`; later versions may have more:
+
+- `saved`: They are on the disk.
+- `waiting`: They count and will be written in a moment.
+- `failed`: They count, but could not be written. It is tried again.
+- `different`: They do not count any more: somebody has changed them since, or the server has crashed before they were written.
 
 ## Works
 
@@ -495,13 +549,13 @@ Words of `flags[].kind`; later versions may have more:
 
 ## Other events
 
-Each of these events has two names, and a plugin listens to one of them. `soulplots:ask-fields`, `soulplots:plot-fields`, `soulplots:cluster-fields`, `soulplots:ground-fields` and `soulplots:crossed-fields` have the fields below, for every language. `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and `soulplots:crossed` say the same as lines of `key=value`; [SoulPlots for other plugins](for-developers.md#events) describes them. The crate `soulplots-api` reads the lines and hands over the same fields.
+Each of these events but `soulplots:saved` has two names, and a plugin listens to one of them. `soulplots:ask-fields`, `soulplots:plot-fields`, `soulplots:cluster-fields`, `soulplots:ground-fields` and `soulplots:crossed-fields` have the fields below, for every language. `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and `soulplots:crossed` say the same as lines of `key=value`; [SoulPlots for other plugins](for-developers.md#events) describes them. The crate `soulplots-api` reads the lines and hands over the same fields.
 
 - **Only SoulPlots can publish them.** A plugin can still fire an event with such a name, so look at the source the server names, or subscribe with the flag `GENUINE`. The crate `soulplots-api` does it, and so does the library for Java.
 - **SoulPlots prepares them only while somebody listens.**
 - **Who listens to the lines comes first.** If one of them cancels `soulplots:ask`, it is decided, and those who listen to the fields do not hear of it.
 - **`by` is the id of the plugin** whose call has caused it. A plugin hears of its own changes, too, but is not asked about them.
-- **The interface has the names with fields since 1.1.** An older SoulPlots never tells them.
+- **The interface has the names with fields since 1.1, and `soulplots:saved` since 1.2.** An older SoulPlots never tells them.
 
 ### `soulplots:ask-fields`
 
@@ -559,6 +613,7 @@ Fields:
 | `plot.home.pitch` | a number | not allowed | How far down one looks, in degrees. |
 | `plot.ratings` | a whole number | `0` | How many ratings it has. |
 | `plot.flags` | fields with names of any kind, each a text | `{ }` | The flags set on the plot itself: each by its name, with its value as players type it. What they come to with the area says `flags.at`. |
+| `plot.versions` | fields with names of any kind, each a version as text | `{ }` | Only in answers, if they were asked for: the versions of `owners`, `trusted`, `added`, `denied`, `alias` and `home`, of each flag that is set, `flags.pvp`, and of `flags`, which stands for all flags together. What is not in it is not there: its version is `none`. |
 
 Words of `change`; later versions may have more:
 
@@ -643,6 +698,17 @@ Words of `way`; later versions may have more:
 - `ride`: On or in something.
 - `teleport`: By a teleport or a portal.
 - `respawn`: After dying.
+
+### `soulplots:saved`
+
+The file with the plots of all areas was written, or could not be. The second is told once and not for each attempt.
+
+Fields:
+
+| Field | Form | If missing | What it says |
+|---|---|---|---|
+| `saved` | `true` or `false` | not allowed | Whether the plots of all areas are on the disk, as they were a moment ago. |
+| `text` | a text |  | Why not. |
 
 ---
 

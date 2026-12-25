@@ -8,10 +8,12 @@ use soulkit::command::{Caller as _, Sender};
 use soulkit_protect::State;
 use soulkit_protect_server::movement::{self, Walks};
 use soulkit_protect_server::{Kept, Wake, handler as shared};
+use soulkit_server::api::Tell;
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, data_dir};
 use soulkit_server::{Kit, PlayerData, players};
-use soulplots_commands::{COMMANDS, Effect, Seen, Server};
+use soulplots_api::SAVED;
+use soulplots_commands::{COMMANDS, Changer, Effect, Seen, Server};
 use soulplots_core::import::Staged;
 use soulplots_core::profile::Profile;
 use soulplots_core::settings;
@@ -88,7 +90,8 @@ impl ConcurrentPlugin for SoulPlots {
         let borders = Borders::default();
         Borders::follow(load)?;
         menu::follow(load)?;
-        let (files, problems) = Files::open(folder, settings, problems, state);
+        let (files, problems) =
+            Files::open(folder, settings, problems, state, Tell::while_heard(SAVED)?);
         let settings = files.settings();
         contract::register(&rights, &files, &players)?;
         let areas = Areas::new(files, handlers);
@@ -218,7 +221,7 @@ impl ConcurrentPlugin for SoulPlots {
     fn disable(&self, ctx: &Ctx<'_>) -> Result<()> {
         movement::disable(&self.visits, ctx);
         self.works.stop();
-        self.areas.files().disable();
+        self.areas.files().disable(ctx);
         self.orders.finish(ctx);
         self.players.finish();
         Ok(())
@@ -239,11 +242,11 @@ fn commands(
     Kit::with(
         "soulplots",
         COMMANDS,
-        move |_| Seen {
+        move |sender| Seen {
             view: files.plots(),
             settings: files.settings(),
             server: Arc::clone(&server),
-            by: None,
+            by: Changer::Sender(sender),
         },
         move |effect, ask| match effect {
             Effect::Travel { lines, trips } => {

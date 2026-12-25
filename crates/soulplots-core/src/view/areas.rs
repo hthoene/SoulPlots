@@ -180,6 +180,14 @@ impl View {
         all.filter_map(|(number, area)| Some((number, area.as_deref()?)))
     }
 
+    /// Whether no plot of its areas has changed since that moment. A look at each area.
+    pub fn has_same_plots(&self, old: &Self) -> bool {
+        self.areas().all(|(number, area)| {
+            let old = old.area(number);
+            old.map_or(area.plots.is_empty(), |old| area.plots.is_same(&old.plots))
+        })
+    }
+
     /// The flags other plugins have described.
     pub fn foreign(&self) -> &ForeignFlags {
         &self.foreign

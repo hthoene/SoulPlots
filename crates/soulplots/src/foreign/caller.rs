@@ -15,7 +15,7 @@ use soulkit_server::sdk::{Ctx, Error, Result, error, scheduler};
 use soulkit_server::{Texts, who, worlds};
 use soulplots_commands::arrive::Trip;
 use soulplots_commands::foreign::{Job, Refusal};
-use soulplots_commands::{Seen, Server, SoulPlots as Commands};
+use soulplots_commands::{Changer, Seen, Server, SoulPlots as Commands};
 use soulplots_core::view;
 
 use crate::contract::Events;
@@ -73,7 +73,11 @@ impl<'a> Call<'a> {
 
     /// Why nothing was done, for the plugin that calls.
     pub fn refused(&self, refusal: &Refusal) -> Refused {
-        Refused::new(refusal.word.name().into(), self.text(&refusal.text))
+        let refused = Refused::new(refusal.word.name().into(), self.text(&refusal.text));
+        match &refusal.field {
+            Some(field) => refused.with("field", field.clone()),
+            None => refused,
+        }
     }
 
     /// A text for a log.
@@ -167,7 +171,7 @@ impl Caller<Commands> for Call<'_> {
             view: files.plots(),
             settings: files.settings(),
             server: Arc::clone(server),
-            by: Some(Arc::clone(&self.around.by)),
+            by: Changer::Plugin(Arc::clone(&self.around.by)),
         })
     }
 

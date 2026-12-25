@@ -4,12 +4,13 @@ use std::sync::{Arc, OnceLock, Weak};
 
 use soulkit::message::Message;
 use soulkit_server::sdk::{Result, World, WorldHandle};
-use soulplots_commands::Renewed;
+use soulplots_commands::{Changer, Renewed};
 use soulplots_core::flag::Foreign;
 use soulplots_core::settings::AreaSettings;
 use soulplots_core::store::Closed;
 use soulplots_core::view::View;
 
+use crate::changers::Changers;
 use crate::contract::Events;
 use crate::expiry::Expiry;
 use crate::files::{Described, Files};
@@ -29,6 +30,8 @@ pub struct Areas {
     works: Arc<OnceLock<Works>>,
     /// What runs in the background as long as a setting asks for it.
     keepers: Arc<OnceLock<(Expiry, Roads)>>,
+    /// Who has changed plots lately.
+    changers: Changers,
 }
 
 impl Areas {
@@ -39,6 +42,7 @@ impl Areas {
             handlers: Arc::new(handlers),
             works: Arc::default(),
             keepers: Arc::default(),
+            changers: Changers::default(),
         }
     }
 
@@ -87,6 +91,11 @@ impl Areas {
         self.handlers.awake()
     }
 
+    /// Who has changed plots lately.
+    pub const fn changers(&self) -> &Changers {
+        &self.changers
+    }
+
     /// All areas as they are now.
     pub fn get(&self) -> Arc<View> {
         self.files.plots()
@@ -99,28 +108,36 @@ impl Areas {
         &self,
         edit: impl FnOnce(&mut View) -> std::result::Result<R, E>,
     ) -> std::result::Result<R, E> {
-        self.change_by(None, edit)
+        self.change_by(&Changer::Own, edit)
     }
 
-    /// The same for another plugin, which others are told.
+    /// The same for anybody, which others are told.
     pub fn change_by<R, E: From<Closed>>(
         &self,
-        by: Option<&Arc<str>>,
+        who: &Changer,
         edit: impl FnOnce(&mut View) -> std::result::Result<R, E>,
     ) -> std::result::Result<R, E> {
         let mut has_work = false;
         // Without a listener nobody wants to know.
-        let by = by.filter(|_| self.events().tells_plots());
+        let by = who.plugin().filter(|_| self.events().tells_plots());
+        let mut states = None;
         let result = self.files.change(&*self.handlers, |view| {
             let before = view.works().clone();
-            let old = by.map(|plugin| (plugin, view.clone()));
+            let is_followed = self.changers.is_following();
+            let old = (by.is_some() || is_followed).then(|| view.clone());
             let result = edit(view)?;
-            if let Some((plugin, old)) = old {
-                self.handlers.note(plugin, &old, view);
+            if let Some(old) = old {
+                if let Some(plugin) = by {
+                    self.handlers.note(plugin, &old, view);
+                }
+                states = is_followed.then(|| (old, view.clone()));
             }
             has_work = !view.works().is_same(&before);
             Ok::<_, E>(result)
         })?;
+        if let Some((old, new)) = states {
+            self.changers.changed(&old, &new, who);
+        }
         if let Some(works) = self.works.get().filter(|_| has_work) {
             works.look();
         }
@@ -129,7 +146,12 @@ impl Areas {
 
     /// Takes in the flags a plugin adds; see [`Files::describe`].
     pub fn describe(&self, plugin: &str, flags: Vec<Foreign>) -> Described {
-        self.files.describe(&*self.handlers, plugin, flags)
+        let described = self.files.describe(&*self.handlers, plugin, flags);
+        if !described.0.is_empty() {
+            // They count for `flags` of each plot that has them, and nobody has changed those.
+            self.changers.forget();
+        }
+        described
     }
 
     /// Reads the plots, and finds the areas of all worlds that are loaded. Belongs into `enable`.

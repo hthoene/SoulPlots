@@ -5,7 +5,9 @@ use std::fmt::{self, Display};
 
 use soulkit_api::sdk::calls::Data;
 use soulkit_api::sdk::{Ctx, Uuid};
-use soulkit_api::{Fault, Form, Function, Page, Unknown, Value, Wrong, record, words};
+use soulkit_api::{
+    Fault, Form, Function, Page, Unknown, Value, Version, Versions, Wrong, record, words,
+};
 
 use crate::SOULPLOTS;
 
@@ -263,6 +265,10 @@ record! {
         /// The flags set on the plot itself: each by its name, with its value as players type it. What
         /// they come to with the area says `flags.at`.
         flags: BTreeMap<String, String> = BTreeMap::new(),
+        /// Only in answers, if they were asked for: the versions of `owners`, `trusted`, `added`,
+        /// `denied`, `alias` and `home`, of each flag that is set, `flags.pvp`, and of `flags`, which
+        /// stands for all flags together. What is not in it is not there: its version is `none`.
+        versions: Versions = Versions::new(),
     }
 }
 
@@ -285,7 +291,14 @@ impl Plot {
             home: None,
             ratings: 0,
             flags: BTreeMap::new(),
+            versions: Versions::new(),
         }
+    }
+
+    /// The version of one of its values, `flags.pvp`, if versions were asked for.
+    pub fn version(&self, field: &str) -> Version {
+        let version = self.versions.get(field).cloned();
+        version.unwrap_or_else(Version::none)
     }
 
     /// Whether this player is one of its owners.
@@ -302,6 +315,28 @@ record! {
         area: String,
         /// The id of the plot or of any part of it.
         plot: String,
+        /// Whether the answer has the versions of its values.
+        versions: bool = false,
+    }
+}
+
+impl Which {
+    /// The plot with this id.
+    pub fn of(area: impl Into<String>, plot: impl Into<String>) -> Self {
+        Self {
+            area: area.into(),
+            plot: plot.into(),
+            versions: false,
+        }
+    }
+
+    /// With the versions of its values.
+    #[must_use]
+    pub fn with_versions(self) -> Self {
+        Self {
+            versions: true,
+            ..self
+        }
     }
 }
 
@@ -338,6 +373,8 @@ record! {
         /// Only these parts of each plot, besides its place, which saves time. What is left out looks as
         /// if the plot had none. Missing: everything.
         only: Option<Vec<Part>>,
+        /// Whether each plot has the versions of these parts.
+        versions: bool = false,
     }
 }
 
@@ -351,6 +388,7 @@ impl List {
             after: None,
             count: 100,
             only: None,
+            versions: false,
         }
     }
 }
@@ -425,8 +463,7 @@ pub fn areas(ctx: &Ctx<'_>) -> Result<Vec<Area>, Fault> {
 
 /// The plot with this id, whether somebody owns it or not.
 pub fn plot(ctx: &Ctx<'_>, area: &str, plot: &str) -> Result<Plot, Fault> {
-    let (area, plot) = (area.to_owned(), plot.to_owned());
-    SOULPLOTS.call(ctx, &GET, Which { area, plot })
+    SOULPLOTS.call(ctx, &GET, Which::of(area, plot))
 }
 
 /// All plots a list asks for, one part after another.

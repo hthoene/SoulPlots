@@ -8,7 +8,11 @@ For authors of plugins. What other plugins use already stays as it is.
 
 - **Events with fields:** `soulplots:ask-fields`, `soulplots:plot-fields`, `soulplots:cluster-fields`, `soulplots:ground-fields` and `soulplots:crossed-fields` say the same as the events without `-fields`, which have lines of text. Plugins in Java hear only these: the library they use passes on no events with lines.
 - The crate `soulplots-api` has the event about clusters, too.
-- `examples/market/java` is a plugin in Java that hears the events, keeps a plot as it is, changes and clears one. The interface `soulplots` has version 1.1.
+- `examples/market/java` is a plugin in Java that hears the events, keeps a plot as it is, changes and clears one. The interface `soulplots` has version 1.2.
+- **Two plugins that change the same plot no longer overwrite each other unnoticed.** `plot.get` and `plots.list` give each value a version if asked, and `plot.change` takes them back in `expects`. If one of them is another by now, nothing changes, and the refusal `conflict` names each value, what it is now, its version and who has changed it: a plugin, a player or the console. Another flag of the same plot is no conflict.
+- **Whether a change is on the disk:** the event `soulplots:saved` tells when the plots were written or could not be, and the function `plots.saved` says it of single values, also after SoulPlots was loaded anew or the server has crashed.
+- A refusal of `plot.change` names the field in `field` if one is to blame, such as `flags.pvp`.
+- In Rust `Which` and `List` have the new field `versions`; `Which::of` makes one without it.
 
 Trips to plots, such as `/plot home` and `/plot visit`, go through SoulKit's `Travel` now. For players this changes:
 

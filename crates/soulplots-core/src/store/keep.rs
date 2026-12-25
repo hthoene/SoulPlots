@@ -1,7 +1,7 @@
 //! The areas with their plots, and the file they are in.
 
 use std::fmt;
-use std::io;
+use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -12,7 +12,7 @@ use soulkit_protect::{Follow, State};
 
 use super::disk::Disk;
 use super::load::{self, any_grid};
-use super::{Plan, Planned, kind};
+use super::{FILE, Plan, Planned, kind};
 use crate::flag::Reading;
 use crate::set::Plots;
 use crate::view::{Area, View};
@@ -61,7 +61,18 @@ pub struct Store {
     /// Whether the file was read. As long as it was not, no plot can be changed.
     is_read: AtomicBool,
     disk: Mutex<Disk>,
+    /// Never locked for long, so also for whoever owns a world.
+    written: Mutex<Written>,
     report: Box<dyn Fn(Problem) + Send + Sync>,
+}
+
+/// What the file has.
+#[derive(Clone, Debug, Default)]
+pub struct Written {
+    /// The plots in it.
+    pub view: Arc<View>,
+    /// Why the last attempt to write it has failed.
+    pub problem: Option<Arc<str>>,
 }
 
 /// The plots of an area cannot be changed, because its settings or the file are damaged.
@@ -86,6 +97,7 @@ impl Store {
             state,
             is_read: AtomicBool::new(false),
             disk: Mutex::new(Disk::new(folder)),
+            written: Mutex::default(),
             report: Box::new(report),
         }
     }
@@ -152,6 +164,7 @@ impl Store {
             self.is_read.store(disk.saved.is_some(), Ordering::Release);
             Ok::<_, Closed>((view, problems))
         });
+        self.note(&disk, None);
         done.unwrap_or_default()
     }
 
@@ -199,6 +212,7 @@ impl Store {
     pub fn save(&self, now_ms: i64) -> io::Result<bool> {
         let mut disk = self.disk();
         let result = disk.save(&self.get(), now_ms);
+        self.note(&disk, result.as_ref().err());
         self.tell(disk);
         result
     }
@@ -207,8 +221,35 @@ impl Store {
     pub fn finish(&self, now_ms: i64) -> io::Result<()> {
         let mut disk = self.disk();
         let result = disk.save_at_once(&self.get(), now_ms);
+        self.note(&disk, result.as_ref().err());
         self.tell(disk);
         result
+    }
+
+    /// What the file has. Does not touch it and does not wait for whoever does.
+    pub fn written(&self) -> Written {
+        self.written_now().clone()
+    }
+
+    /// Keeps how the last attempt to write the file has gone.
+    pub(super) fn note(&self, disk: &Disk, error: Option<&io::Error>) {
+        let mut written = self.written_now();
+        if let Some(view) = disk.in_file() {
+            written.view = Arc::clone(view);
+        }
+        match error {
+            // That is the pause before the next attempt. The reason stays the one before.
+            Some(error) if error.kind() == ErrorKind::ResourceBusy && written.problem.is_some() => {
+            }
+            Some(error) => written.problem = Some(format!("{FILE}: {error}").into()),
+            None if disk.in_file().is_some() => written.problem = None,
+            // The new file is not whole yet.
+            None => {}
+        }
+    }
+
+    fn written_now(&self) -> MutexGuard<'_, Written> {
+        self.written.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(super) fn tell(&self, mut disk: MutexGuard<'_, Disk>) {

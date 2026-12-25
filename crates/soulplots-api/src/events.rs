@@ -32,6 +32,32 @@ record! {
     }
 }
 
+record! {
+    /// The file with the plots was written, or could not be.
+    #[non_exhaustive]
+    pub struct Saved {
+        /// Whether the plots of all areas are on the disk, as they were a moment ago.
+        saved: bool,
+        /// Why not.
+        text: Option<String>,
+    }
+}
+
+impl Saved {
+    /// The file was written, or could not be for this reason.
+    pub const fn new(text: Option<String>) -> Self {
+        let saved = text.is_none();
+        Self { saved, text }
+    }
+}
+
+/// The plots were saved, or could not be. It has fields and no other name.
+pub const SAVED: Event<Saved> = Event::new(
+    "soulplots:saved",
+    "The file with the plots of all areas was written, or could not be. The second is told once and \
+     not for each attempt.",
+);
+
 words! {
     /// What has become of a plot.
     pub enum What {

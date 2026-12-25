@@ -1279,7 +1279,7 @@ From PlotSquared's public documentation ([API](https://intellectualsites.gitbook
 
 ### 16.2 Functions
 
-API `soulplots`, version 1.1: the events with fields came with it. A plot is named by `area` and `plot` (`3;-2`); any part of a merged plot stands for the whole.
+API `soulplots`, version 1.2. The events with fields came with 1.1; versions, `plots.saved` and `soulplots:saved` with 1.2. A plot is named by `area` and `plot` (`3;-2`); any part of a merged plot stands for the whole.
 
 | Function | Request | Answer |
 |---|---|---|
@@ -1289,7 +1289,8 @@ API `soulplots`, version 1.1: the events with fields came with it. A plot is nam
 | `plot.get` | `area`, `plot` | everything the event `soulplots:plot` has, as fields, and the box of each part; also for a plot without an owner |
 | `plots.list` | `area`, `owner`, `member`, `after`, `count`, `only` | a page of plots |
 | `player.limit` | `player`, `area` | how many plots the player has and may have, and grants; `offline` if they are not in the game |
-| **`plot.change`** | `area`, `plot`; `flags` (text or `null`), `trust`, `add`, `deny`, `remove`, `alias`, `home`, `owner` | what has changed, or a refusal |
+| **`plot.change`** | `area`, `plot`; `flags` (text or `null`), `trust`, `add`, `deny`, `remove`, `alias`, `home`, `owner` | what has changed, or a refusal with `field`: which of the fields is to blame |
+| **`plots.saved`** (1.2) | `plots`: up to 1,000, with versions | for each one `saved`, `waiting`, `failed` or `different`; `all` and `text` for the file |
 | **`plot.claim`** | `player`, `area`; `plot`, or `auto` with `x` and `z`; `free` | `plot`, `paying`; or `exists`, `limit`, `no-money`, `refused-by-plugin` |
 | **`plot.work`** (order) | `id`, `area`, `plot`, `work` and what it needs | `end` if the order is over already |
 | `work.get` | `id` | `state`: `waiting`, `running`, `failing` with the reason and the time of the next try, `ended` with the end |
@@ -1302,6 +1303,15 @@ API `soulplots`, version 1.1: the events with fields came with it. A plot is nam
 - **The end of an order** is the event `soulplots:done` with `id`, `plugin`, `end`, `text`, `work`, `area` and `plot`. `soulplots:ground` stays what it is, the news of every work for everybody.
 - **The id of an order is written down with the work,** so that `work.get` still knows it after a crash. A work that cannot write its files goes on trying (7.2); it is `failing`, not ended.
 - **A plot in work** answers changes of its data as for a command.
+
+**Versions** (1.2) have the form of [SoulKit, 13.17](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md#1317-versions-and-whether-a-change-is-saved), which also says why they are made of the content and why saving is asked with them.
+
+- **What is other than in SoulGuard:** `plot.change` is about one plot, so `expects` stands in the request itself and a conflict has no `index`; the answer has the one plot in a list all the same, which `plots.saved` takes as it is. One file has the plots of all areas, so `plots.saved` and `soulplots:saved` name none. Nobody is told as `file`, because `plots.log` is not read again while its plots count.
+- **`foreign/values.rs`** is the only place that says what a value of a plot is and how it looks: answers, versions and conflicts come from it. A flag of another plugin has the same version before its plugin is there, since its text is kept as it is told. `flags` has only those that `plot.get` tells: neither hidden ones nor those nobody has described.
+- **Compared twice:** before other plugins are asked, so that nobody is asked about what will not happen, and under the lock of the change, where nothing can slip in between. A mismatch takes the state along (a copy of a few pointers); what the refusal says is put together afterwards, without the lock.
+- **`changers.rs`** notes for each change which values are different and who it was, by each id of a plot, as merging makes two plots one. A change of more than 1,000 plots makes it forget everything. It rests until a call asks for versions.
+- **`Store::written`** has the plots as the file has them and why the last attempt has failed. Whoever writes the file locks it only to put the new state in, so `plots.saved` can ask it on any thread. The memory is shared with the plots in force. If somebody else has changed the file, nothing counts as saved until the new one is whole.
+- **Homes are read to the last digit** (`float_roundtrip` of `serde_json`), or their version could be another one after a start.
 
 **Later, each as an addition:** clusters, comments, ratings, teleporting, making areas, limits that a plugin decides instead of permissions.
 
@@ -1347,7 +1357,8 @@ As built (SP5):
 | `soulplots-core/src/outside/authors.rs` | which plugin has changed a plot, for the key `by` |
 | `soulplots-core/src/work/record.rs` | the id of the order in the line of a work |
 | `soulplots-core/src/work/ended.rs` | how orders have ended |
-| `soulplots/src/foreign/` | `mod`: the functions and what they are offered with. `here`: a place. `list`: areas and plots. `change`: claiming and changing. `caller`: the server as the functions of the commands see it. `orders`: works and their ends. `flags`: takes in the flags of others |
+| `soulplots/src/changers.rs` | who has changed which value |
+| `soulplots/src/foreign/` | `mod`: the functions and what they are offered with. `here`: a place. `list`: areas and plots. `change`: claiming and changing. `values`: the values of a plot and their versions. `saved`: whether they are on the disk. `caller`: the server as the functions of the commands see it. `orders`: works and their ends. `flags`: takes in the flags of others |
 
 As built (SP2), `soulplots_commands::foreign` has `claim`, `change` and `work`:
 

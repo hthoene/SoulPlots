@@ -6,6 +6,7 @@ mod areas;
 mod around;
 mod bank;
 mod borders;
+mod changers;
 mod contract;
 mod expiry;
 mod exports;
