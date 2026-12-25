@@ -279,7 +279,7 @@ These lie in the server or wait for something in it.
 |---|---|
 | **A crash can take part of a plot whose backup was brought back not long before.** SoulPlots repeats this work after a crash until the server says that the chunks are saved, and that word can come too early. Plots that were copied, moved or swapped wait for the disk instead | nothing is lost for good: SoulPlots keeps what came and says what is missing, [after a crash](#after-a-crash) |
 | **Copied, moved and swapped plots stay closed for up to a minute** after their ground is done, until the server has written it to the disk (every 30 seconds, `storage.commit-interval` in `soulshale.toml`) | after `/save-off` they stay closed until `/save-all`; the console names them after `queue.disk-warning` seconds (120) |
-| **They stay closed longer where the ground does not come to rest:** while an item lies in one of the chunks, until somebody picks it up from outside or it disappears, and while a redstone clock or a hopper line runs in a chunk they share with a neighbour. After a crash it can happen that the server calls no chunk of a region saved any more. The cause is in Soulshale and reported there | stop the machine or remove the item (`/kill @e[type=item,…]`); a restart ends the last case. Nothing is lost: the work is done once more |
+| **They stay closed longer while a redstone clock or a hopper line runs** in a chunk they share with a neighbour, because such a chunk changes again before it is written | stop the machine. Nothing is lost: after a crash the work is done once more |
 
 ## After a crash
 
