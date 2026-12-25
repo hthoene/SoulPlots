@@ -61,10 +61,11 @@ def test_analysis(new_server, report):
                 raise ValueError(f"{x};{z} is not cleared")
             time.sleep(0.1)
     # Twenty of a hundred columns get one block each: 0.2 changes on average. Nothing else differs.
+    # Of glass, as grass turns to dirt under anything that keeps the light off.
     x, z = FIRST + CELL, FIRST
-    server.ask(f"fill {x} 63 {z} {x + 9} 63 {z + 1} gold_block", "Success")
+    server.ask(f"fill {x} 63 {z} {x + 9} 63 {z + 1} glass", "Success")
     # One block is a tenth of that.
-    server.ask(f"setblock {FIRST} 63 {FIRST} gold_block", "Changed the block")
+    server.ask(f"setblock {FIRST} 63 {FIRST} glass", "Changed the block")
     start = len(server.lines)
     line = says(f"plot {AREA};2;1 debugexec analyze", "changes: ")
     check("changes: 20, standard deviation 40" in line, line)

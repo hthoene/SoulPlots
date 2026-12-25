@@ -253,7 +253,8 @@ class Neighbour(Visits):
 
         def blocks():
             """What stands at each depth, by the first letter."""
-            kinds = ("glass", "stone", "dirt")
+            # No dirt: grass would grow over it.
+            kinds = ("glass", "stone", "clay")
             return "".join(next((k[0] for k in kinds if self.trial.block(10, z, k)), "?") for z in depths)
 
         select = (f"//pos1 10,{Y},-6", f"//pos2 10,{Y},6")
@@ -262,8 +263,8 @@ class Neighbour(Visits):
         # Three blocks of each plot, and seven of the road and its walls.
         self.until(f"Greg changes only Greg's plot: {told}", lambda: blocks() == "sss" + 10 * "g")
         self.stands(olga, 12, 10)
-        told = edit(olga, *select, "//set dirt")
-        self.until(f"Olga changes only Olga's: {told}", lambda: blocks() == "sss" + 7 * "g" + "ddd")
+        told = edit(olga, *select, "//set clay")
+        self.until(f"Olga changes only Olga's: {told}", lambda: blocks() == "sss" + 7 * "g" + "ccc")
         told = edit(olga, "//undo")
         self.until(f"and undoes only that: {told}", lambda: blocks() == "sss" + 10 * "g")
         # Whose plot it is counts when somebody edits, not when they selected.

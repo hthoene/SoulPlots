@@ -642,7 +642,7 @@ From section 24.2 of the specification, on the reference machine. What was measu
 | **T12** Claim | answered in the same tick, chunk loaded or not; on disk within 1 s; `/plot auto` with 100,000 plots below 0.1 ms | benchmark; server with 50 bots claiming in chunks that do not exist |
 | **T13** 100,000 plots | below 25 MB; read in below 1 s | counting allocator, benchmark |
 | **T14** Import of 100,000 plots | below 30 s | benchmark with a made-up `storage.db` |
-| **T15** 100 players building, machines and fluids running | tick time with and without SoulPlots differs by less than 1 ms. **Missed on beta.38 and beta.39, 1.2 ms of it in Soulshale** (13.8) | server with bots |
+| **T15** 100 players building, machines and fluids running | tick time with and without SoulPlots differs by less than 1 ms. **Missed, also on the state after beta.39, most of it in Soulshale** (13.8) | server with bots |
 | **T16** Both plugins, a region over plots | T4 holds for each of the two | benchmark, server |
 
 - **Hot paths** (`grid`, `decide`, `set`, `blank`, the shared handlers): a change states before and after.
@@ -690,7 +690,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | Jukeboxes moving discs (26.4) | PL9 | a jukebox reaches only the chest straight above |
 | Updates of blocks in one batch, for typed handlers | PL9 | one event per block while a plot has `disable-physics` |
 | `may` tells containers, doors, animals apart | PL17 | answered as the stricter case |
-| Players' input side by side while a plugin listens to joining, leaving, breaking or clicking | PL18 | 1.2 ms of every tick with 100 players, for any plugin that listens (13.8) |
+| Players' steps side by side while a plugin listens to moving borders or to events of other plugins | PL18 | 0.9 ms of every tick with 100 players in one world (13.8) |
 | Light per section, beings in bulk, time left in the tick | PL8, PL12 | slower or less exact |
 | Word that saved chunks and their beings are on the disk, not only handed to the storage | PL8, PL12 | what has come to a plot is kept for a day and compared after a crash (7.2); what is missing is told, not brought back by itself |
 | `CHUNKS_SAVED` for chunks in which only beings have changed, or a way to ask whether a chunk is saved | PL12 | if a server crashes after a work that changed nothing but beings in a chunk, and before that chunk is saved, they are not brought again once the rest was saved |
@@ -1075,6 +1075,15 @@ SoulPlots needs beside SoulGuard as much for pistons and water as alone (13.4). 
 | **T14** Import of 100,000 plots | 1.6 s; the start that takes them over 2.3 s | 75 |
 | **T15** Processor time of the thread that ticks | 0.44 ms without the plugin, +1.25 ms with no area, +1.71 ms on plots; a tick is 2.05 ms longer in the median | 39 |
 | **T16** Instructions of a hopper, a piston, water | SoulPlots 2,495, 1,604 and 1,389; SoulGuard 8,834, 6,450 and 1,711 | 23 to 25 |
+
+**On the state after beta.39** (Soulshale `fec849f4a`), release builds:
+
+| | After beta.39 | Load |
+|---|---|---|
+| **T15** Processor time of the thread that ticks | 0.54 ms without the plugin, +1.55 ms with no area, +2.00 ms on plots; a tick is 1.75 ms longer in the median | 72 |
+| **T16** Instructions of a hopper, a piston, water | SoulPlots 1,523, 1,604 and 1,389; SoulGuard 4,173, 5,960 and 2,261 | 40 to 44 |
+
+**T15 is still missed.** A plugin that listens only to `PLAYER_JOIN` costs nothing any more, and one that listens to `BLOCK_BREAK` nothing in ticks in which players only walk. But every event that Soulshale does not know to be apart from walking (`sources` in `world/joint_input.rs`) has it handle all steps in turn: 0.9 ms more for the thread that ticks as soon as a plugin of ten lines listens to `BORDER_SIZE_CHANGE` beside `PLAYER_JOIN`. SoulPlots listens to the three events of borders and to those of other plugins. While players click and break in nearly every tick, listening to breaking alone costs 1.1 ms.
 
 ---
 

@@ -176,8 +176,10 @@ class Visits:
             else:
                 self.server.say(f"tp {horse} 10.5 {Y} {Z + 0.5}")
             self.until(f"Dora {way} to the plot on a horse and reads why not", lambda: DENIED in dora.told(start))
-            self.until("and has got off outside", lambda: not self.trial.passes("as Dora on vehicle if entity @s") and self.x(dora) < west(SHUT) + 1)
-            self.check(not self.trial.passes(f"if entity @e[tag=mount,x=4,y=-64,z=4,dx=19,dy=60,dz=19]"), "the horse has not got in either")
+            self.until("and has got off outside", lambda: "no elements" in self.data(dora, "RootVehicle") and self.x(dora) < west(SHUT) + 1)
+            with self.trial.asking:
+                at = float(self.server.ask("data get entity @e[tag=mount,limit=1] Pos[0]", "entity data").split()[-1].rstrip("d"))
+            self.check(at < west(SHUT) + 1, f"the horse has not got in either: {at}")
             self.server.say(f"kill {horse}")
             self.wait("the horse is gone", lambda: not self.trial.passes(f"if entity {horse}"))
 
