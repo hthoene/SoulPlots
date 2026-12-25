@@ -47,6 +47,8 @@ FLAGS = {
     # Set in Ben's plots only, or the same without a flag.
     **{(name, "deny"): None for name in ("pvp", "enderman-grief", "wither-damage", "other-explosion", "frosted-ice-form",
                                          "snowman-trails", "copper-fade")},
+    ("pvp", "allow"): ("pvp", "true"),
+    ("invincible", "allow"): ("invincible", "true"),
     ("tnt", "allow"): None,
     ("allowed-cmds", "/me"): None,
 }
@@ -93,6 +95,7 @@ DIFFERENT = {
     "a copper golem carries a diamond out": (False, "as a hopper, section 6"),
     "a melon grows over the border": (False, "needs no setting here"),
     "a dragon egg jumps in": (False, "needs no setting here"),
+    "a charge unseats an invincible player": (True, "invincible only stops damage"),
     "shooting out of a safe zone": (True, "the place of the victim counts"),
 }
 PUSHED = "a mace pushes a cow beside the one it hits"
@@ -122,13 +125,15 @@ class Actor(Player):
         """Does it and answers what the server sent since."""
         start = len(self.heard)
         self.send(line)
-        if line.split()[0] in ("click", "use", "break", "against"):
+        word = line.split()[0]
+        if word in ("click", "use", "break", "against"):
             self.wait_for("done", start)
-            # What the player is told can come a moment later.
-            time.sleep(0.1)
         else:
             time.sleep(0.05)
             self.settle()
+        if word in ("click", "use", "break", "against", "jab"):
+            # What the player is told can come a moment later.
+            time.sleep(0.1)
         return self.heard[start:]
 
     def told(self, line, answers=False):
