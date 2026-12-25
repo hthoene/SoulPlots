@@ -51,7 +51,7 @@
 //! | [`change()`], [`Change`] | flags, people, name, home and owner of a plot |
 //! | [`claim`], [`Claim`] | a plot for a player |
 //! | [`Work`], [`progress`], [`WORKS`] | orders that change the ground: clear, delete, merge, paste… |
-//! | [`ASK`], [`PLOT`], [`GROUND`], [`CROSSED`] | events |
+//! | [`ASK`], [`PLOT`], [`CLUSTER`], [`GROUND`], [`CROSSED`] | events |
 //! | [`SOULPLOTS`] | calls the functions, and says whether SoulPlots is there |
 //!
 //! **Whether a player may build, use, hit or enter** asks [`sdk::services::may`], for whole boxes
@@ -86,7 +86,8 @@ use soulkit_api::Api;
 
 pub use change::{CHANGE, CLAIM, Change, Changed, Claim, Claimed, Size, change, claim};
 pub use events::{
-    ASK, Asked, CROSSED, Crossing, GROUND, PLOT, PlotChanged, Spot, Way, What, Worked,
+    ASK, Arrival, Asked, CLUSTER, CROSSED, ClusterChanged, Crossing, GROUND, PLOT, PlotChanged,
+    Spot, Way, What, Worked,
 };
 pub use flag::{Blocks, FLAGS_VERSION, Flag, FlagKind, FlagValue, NewFlag, NewFlags, add_flags};
 pub use here::{
@@ -104,7 +105,7 @@ pub use work::{
 };
 
 /// The version of the interface, not that of the plugin.
-pub const VERSION: (u32, u32) = (1, 0);
+pub const VERSION: (u32, u32) = (1, 1);
 
 /// The functions of SoulPlots.
 pub static SOULPLOTS: Api = Api::new("soulplots", VERSION);
@@ -126,7 +127,7 @@ What other plugins can do with SoulPlots, for authors in any language. Plugins i
 without these functions, such as asking whether a player may build, is in \
 [SoulPlots for other plugins](for-developers.md).
 
-Version 1.0. A plugin calls the functions of the interface `soulplots` as Soulshale's guide for calls \
+Version 1.1. A plugin calls the functions of the interface `soulplots` as Soulshale's guide for calls \
 between plugins describes it.
 
 - **A plot is named by `area` and `plot`,** its id such as `3;-2`. Any part of a merged plot stands for \
@@ -190,15 +191,22 @@ asks once each time. In Rust `add_flags` does that.
   `/wasm grant soulplots plugins.call.<plugin>`, and then `/plot reload`.";
 
     const EVENTS: &str = "\
-SoulPlots tells also `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and \
-`soulplots:crossed` as lines of `key=value`. \
-[SoulPlots for other plugins](for-developers.md#events) describes them.
+Each of these events has two names, and a plugin listens to one of them. `soulplots:ask-fields`, \
+`soulplots:plot-fields`, `soulplots:cluster-fields`, `soulplots:ground-fields` and \
+`soulplots:crossed-fields` have the fields below, for every language. `soulplots:ask`, `soulplots:plot`, \
+`soulplots:cluster`, `soulplots:ground` and `soulplots:crossed` say the same as lines of `key=value`; \
+[SoulPlots for other plugins](for-developers.md#events) describes them. The crate `soulplots-api` reads \
+the lines and hands over the same fields.
 
 - **Only SoulPlots can publish them.** A plugin can still fire an event with such a name, so look at \
-  the source the server names, or subscribe with the flag `GENUINE`. The crate `soulplots-api` does it.
+  the source the server names, or subscribe with the flag `GENUINE`. The crate `soulplots-api` does it, \
+  and so does the library for Java.
 - **SoulPlots prepares them only while somebody listens.**
+- **Who listens to the lines comes first.** If one of them cancels `soulplots:ask`, it is decided, and \
+  those who listen to the fields do not hear of it.
 - **`by` is the id of the plugin** whose call has caused it. A plugin hears of its own changes, too, but \
-  is not asked about them.";
+  is not asked about them.
+- **The interface has the names with fields since 1.1.** An older SoulPlots never tells them.";
 
     #[test]
     fn the_reference_is_up_to_date() {
@@ -221,6 +229,11 @@ SoulPlots tells also `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `so
         page.section("Flags of your own", ADDING);
         page.function(&describe::<NewFlags>());
         page.section("Other events", EVENTS);
+        page.event(&ASK);
+        page.event(&PLOT);
+        page.event(&CLUSTER);
+        page.event(&GROUND);
+        page.event(&CROSSED);
         page.check(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/api.md"));
     }
 

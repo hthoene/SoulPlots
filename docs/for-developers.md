@@ -66,7 +66,27 @@ For all questions:
 
 ## Events
 
-Events of a plugin have a name and some bytes. SoulPlots' bytes are UTF-8, a line `key=value` for each value. In a value `\n` stands for the end of a line and `\\` for `\`. Players are UUIDs, plots their ids such as `3;-2`. Skip keys you do not know, since later versions can add some.
+Each event has two names. `soulplots:plot` has lines of text, and `soulplots:plot-fields` says the same with fields, as functions answer. **Listen to one of the two,** or you hear everything twice.
+
+| You write in | Listen to |
+|---|---|
+| Rust | the crate's `ASK`, `PLOT`, `CLUSTER`, `GROUND` and `CROSSED`, which read either one: `PLOT.listen(load, …)` |
+| Java | the names with `-fields`. The library [Open Bukkit Plugin APIs](https://central.sonatype.com/artifact/org.openbukkit/openbukkit-plugin-apis) passes on no others |
+| another language | either one; [the reference](api.md#other-events) lists the fields |
+
+```java
+PluginApis.of(this).on("soulplots:ask-fields", event -> {
+    if (event.data().text("what").equals("claim")) {
+        event.setCancelled(true);
+    }
+});
+```
+
+If somebody cancels `soulplots:ask`, that is decided, and the listeners of `soulplots:ask-fields`, who come second, are not asked. `examples/market/java` is a whole plugin in Java.
+
+The tables below are about the lines. The fields have the same names and hold numbers, lists and records instead of text; what `soulplots:ask` says beyond its first table stands in the field `more`.
+
+The bytes of the names without `-fields` are UTF-8, a line `key=value` for each value. In a value `\n` stands for the end of a line and `\\` for `\`. Players are UUIDs, plots their ids such as `3;-2`. Skip keys you do not know, since later versions can add some.
 
 ```rust
 load.on_custom("soulplots:ask")?.handle(|_, _, event| {
@@ -204,7 +224,7 @@ if let Some(place) = soulplots_api::plot_at(ctx, world, pos)? {
 }
 ```
 
-This is Rust with the crate `soulplots-api` of this repository, which has the events above as types, too. `examples/market` is a whole plugin that uses it.
+This is Rust with the crate `soulplots-api` of this repository, which has the events above as types, too. `examples/market` is a whole plugin that uses it, and `examples/market/java` one in Java, where `PluginApis.of(this).find("soulplots", 1).call("plot.change", …)` does the same.
 
 A work on the ground answers at once and ends later:
 
@@ -264,5 +284,7 @@ soulplots = ["services.provide", "commands.watch"]
 Without it plots are protected as before, but nobody who asks gets an answer, SoulEdit included. Placeholders without a player are not answered by this build.
 
 **A handler of `soulplots:ask` cannot call functions of this build.** They answer `BUSY`, since Soulshale lets nobody into a sandbox that is running already. The native build answers those that change nothing.
+
+**This build does not ask in commands that work beside the tick,** since a sandbox cannot wait there for an answer: making a cluster, putting back a backup, and a new owner or names on the lists of a plot if a player has to be looked up. `soulplots:ask` and `soulplots:ask-fields` stay silent then, and the change happens. The events that tell of it come as always.
 
 **Flags of other plugins are missing after `/wasm reload soulplots` until `/plot reload`,** because Soulshale does not yet let a WASM plugin call others while it is switched on. At the start of the server they are found a moment after the plots are read, so the console can name them in `worlds.toml` as unknown first.

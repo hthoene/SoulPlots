@@ -74,6 +74,47 @@ record! {
 }
 
 record! {
+    /// Where one arrives at a cluster.
+    pub struct Arrival {
+        /// x, counted from the first block of the plot `from`.
+        x: f64,
+        /// The height in the world.
+        y: f64,
+        /// z, counted like x.
+        z: f64,
+    }
+}
+
+record! {
+    /// A cluster has changed: a rectangle of plots in which only invited players claim.
+    #[non_exhaustive]
+    pub struct ClusterChanged {
+        /// What has become of it: `made`, `changed` or `removed`, with the last there was.
+        change: What,
+        /// The name of the area.
+        area: String,
+        /// The name of the world.
+        world: String,
+        /// Its name.
+        cluster: String,
+        /// With `changed`: which of the fields below are different.
+        differs: Vec<String>,
+        /// Whose it is.
+        owner: Uuid,
+        /// The plot at its lowest end.
+        from: String,
+        /// The plot at its highest end.
+        to: String,
+        /// Who helps the owner.
+        helpers: Vec<Uuid>,
+        /// Who may claim in it.
+        invited: Vec<Uuid>,
+        /// Where one arrives, if somebody has chosen a place.
+        home: Option<Arrival>,
+    }
+}
+
+record! {
     /// A work on the ground of a plot is done.
     #[non_exhaustive]
     pub struct Worked {
@@ -144,25 +185,37 @@ pub const ASK: Event<Asked> = Event::of_lines(
     "soulplots:ask",
     "Something is about to happen to a plot. Cancelling keeps it from happening.",
     asked,
-);
+)
+.and_fields("soulplots:ask-fields");
 
 /// Plots have changed, a moment ago. The plugin that has changed them hears it as well.
 pub const PLOT: Event<PlotChanged> =
-    Event::of_lines("soulplots:plot", "Plots have changed.", changed);
+    Event::of_lines("soulplots:plot", "Plots have changed.", changed)
+        .and_fields("soulplots:plot-fields");
+
+/// Clusters have changed, a moment ago. [`What::All`] of [`PLOT`] stands for those of the area as well.
+pub const CLUSTER: Event<ClusterChanged> = Event::of_lines(
+    "soulplots:cluster",
+    "Clusters have changed.",
+    cluster_changed,
+)
+.and_fields("soulplots:cluster-fields");
 
 /// A work on the ground of a plot is done.
 pub const GROUND: Event<Worked> = Event::of_lines(
     "soulplots:ground",
     "A work on the ground of a plot is done.",
     worked,
-);
+)
+.and_fields("soulplots:ground-fields");
 
 /// A player has come to a plot or left one.
 pub const CROSSED: Event<Crossing> = Event::of_lines(
     "soulplots:crossed",
     "A player has come to a plot or left one.",
     crossing,
-);
+)
+.and_fields("soulplots:crossed-fields");
 
 /// What every question says, so not under [`Asked::more`].
 const USUAL: &[&str] = &["what", "player", "by", "area", "world", "plot", "owners"];
@@ -202,18 +255,12 @@ fn told(lines: &Lines<'_>, plot: Plot) -> Result<Plot, Wrong> {
         let number = number.transpose();
         number.map_err(|_| Wrong::new("it is no whole number").within(key))
     };
-    let home = lines.get("home").map(|text| {
-        let numbers: Result<Vec<f64>, _> = text.split(',').map(str::parse).collect();
-        match numbers.as_deref() {
-            Ok(&[x, y, z]) => Ok(Home {
-                x,
-                y,
-                z,
-                yaw: 0.0,
-                pitch: 0.0,
-            }),
-            _ => Err(Wrong::new("it is no place x,y,z").within("home")),
-        }
+    let home = home(lines)?.map(|[x, y, z]| Home {
+        x,
+        y,
+        z,
+        yaw: 0.0,
+        pitch: 0.0,
     });
     let flags = lines.behind("flag.");
     Ok(Plot {
@@ -225,12 +272,41 @@ fn told(lines: &Lines<'_>, plot: Plot) -> Result<Plot, Wrong> {
         denied: people(lines, "denied")?,
         claimed: number("claimed")?,
         alias: lines.get("alias"),
-        home: home.transpose()?,
+        home,
         ratings: number("ratings")?.map_or(0, |count| u32::try_from(count).unwrap_or(0)),
         flags: flags
             .map(|(flag, value)| (flag.to_owned(), value))
             .collect(),
         ..plot
+    })
+}
+
+/// The numbers of the line `home`, which can be missing or empty.
+fn home(lines: &Lines<'_>) -> Result<Option<[f64; 3]>, Wrong> {
+    let Some(text) = lines.get("home").filter(|text| !text.is_empty()) else {
+        return Ok(None);
+    };
+    let numbers: Result<Vec<f64>, _> = text.split(',').map(str::parse).collect();
+    match numbers.as_deref() {
+        Ok(&[x, y, z]) => Ok(Some([x, y, z])),
+        _ => Err(Wrong::new("it is no place x,y,z").within("home")),
+    }
+}
+
+fn cluster_changed(lines: &Lines<'_>) -> Result<ClusterChanged, Wrong> {
+    let owner = people(lines, "owner")?.into_iter().next();
+    Ok(ClusterChanged {
+        change: What::from(lines.need("change")?.as_str()),
+        area: lines.need("area")?,
+        world: lines.need("world")?,
+        cluster: lines.need("cluster")?,
+        differs: words(lines, "differs"),
+        owner: owner.ok_or_else(|| Wrong::new("it is missing").within("owner"))?,
+        from: lines.need("from")?,
+        to: lines.need("to")?,
+        helpers: people(lines, "helpers")?,
+        invited: people(lines, "invited")?,
+        home: home(lines)?.map(|[x, y, z]| Arrival { x, y, z }),
     })
 }
 
@@ -330,6 +406,17 @@ mod tests {
         let step = crossing(&lines(&text)).unwrap();
         assert!(step.left.is_none() && step.way == Way::Walk);
         assert_eq!(step.entered.unwrap().plot, "1;2");
+
+        let text = format!(
+            "change=changed\narea=a\nworld=b\ncluster=town\ndiffers=invited home\nowner={ID}\nfrom=0;0\n\
+             to=2;3\nhelpers=\ninvited={ID}\nhome=1.5,64,-2\n"
+        );
+        let told = cluster_changed(&lines(&text)).unwrap();
+        assert_eq!((told.change, told.differs.len()), (What::Changed, 2));
+        assert_eq!((told.to.as_str(), told.invited.len()), ("2;3", 1));
+        assert_eq!(told.home.unwrap().z, -2.0);
+        let text = text.replace("home=1.5,64,-2", "home=");
+        assert!(cluster_changed(&lines(&text)).unwrap().home.is_none());
 
         let wrong = worked(&lines(
             "work=clear\nplayer=Kim\narea=a\nworld=b\nplots=1;2\n",
