@@ -8,7 +8,7 @@ use soulplots_core::view::AreaNo;
 use super::make;
 use crate::arrive::Trip;
 use crate::kind::OneArea;
-use crate::{Command, Effect, PLOT, SoulPlots, access, look};
+use crate::{Command, Effect, PLOT, SoulPlots, access};
 
 arguments! {
     struct Input for SoulPlots {
@@ -25,7 +25,7 @@ pub const COMMAND: Command = Command::new(
         let view = &call.own().view;
         let area = view.area(number).ok_or_else(access::no_area)?;
         let to = make::way(view, number).ok_or_else(access::no_area)?;
-        let line = Message::new("setup.tp.arrived").arg(look::value(&*area.name));
+        let line = Message::new("setup.tp.arrived").arg(&*area.name);
         let trip = Trip {
             player,
             to,

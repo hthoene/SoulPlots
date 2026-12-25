@@ -6,7 +6,7 @@ use soulplots_core::grid::Side;
 
 use crate::access;
 use crate::file::{Export, Exports};
-use crate::{Command, PLOT, begin, look};
+use crate::{Command, PLOT, begin};
 
 pub const COMMAND: Command = Command::new(
     &["createroadschematic", "crs"],
@@ -39,14 +39,8 @@ pub const COMMAND: Command = Command::new(
             line,
             Export::Roads(spot),
             move |_| {
-                let line = Message::new("roads.create.done").arg(look::value(&*name));
-                let again = format!("/plot regenallroads {name}");
-                let again = look::writes(
-                    look::value(&*again),
-                    again.clone(),
-                    Message::new("roads.regenall.help"),
-                );
-                vec![look::done(line.arg(again))]
+                let line = Message::new("roads.create.done").arg(&*name);
+                vec![line]
             },
         )))
     },

@@ -10,7 +10,7 @@ use soulplots_core::view::AreaNo;
 use super::{MOST_HEIGHT, make};
 use crate::access;
 use crate::kind::OneArea;
-use crate::{Asker, Command, PLOT, SoulPlots, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, begin};
 
 arguments! {
     struct Input for SoulPlots {
@@ -32,7 +32,7 @@ pub const COMMAND: Command = Command::new(
             return Err(Message::new("access.wild").into());
         }
         let extent = area.plots.grid().extent();
-        let name = look::value(&*area.name);
+        let name = Message::from(&*area.name);
         if !begin::is_never_asked(caller) {
             let sure = Message::new("roads.regenall.sure").arg(name.clone());
             let seconds = seen.settings.confirmation.confirmation_timeout_seconds;
@@ -49,7 +49,7 @@ pub const COMMAND: Command = Command::new(
                 .collect();
             make(caller, input.area, &parts, input.height.unwrap_or(0))?;
             let line = Message::new("roads.regenall.begun").arg(name);
-            Ok(look::done(line.arg(look::value(parts.len()))).into())
+            Ok(line.arg(parts.len()).into())
         }))
     },
 )

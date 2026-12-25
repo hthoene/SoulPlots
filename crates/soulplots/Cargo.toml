@@ -20,6 +20,10 @@ crate-type = ["cdylib"]
 name = "purses"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "rights"
+crate-type = ["cdylib"]
+
 [dependencies]
 souledit-core.workspace = true
 souledit-world.workspace = true

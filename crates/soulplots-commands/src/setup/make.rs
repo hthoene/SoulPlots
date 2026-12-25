@@ -44,9 +44,7 @@ pub fn read_name(text: &str) -> Result<String, Message> {
 
 /// Something wrong with one setting, as a sentence.
 pub fn wrong(key: &str, what: Message) -> Message {
-    Message::new("setup.wrong-value")
-        .arg(look::value(key))
-        .arg(what)
+    Message::new("setup.wrong-value").arg(key).arg(what)
 }
 
 /// The setting that describes no ground on this server, with the reason.
@@ -84,14 +82,14 @@ pub fn check(caller: Asker<'_>, name: &str, settings: &AreaSettings) -> Result<(
             return Err(Message::new("setup.no-worlds"));
         }
         if server.loaded_world(name).is_some() {
-            return Err(Message::new("setup.world-there").arg(look::value(name)));
+            return Err(Message::new("setup.world-there").arg(name));
         }
     }
     server.areas().refusal(name, settings).map_or(Ok(()), Err)
 }
 
 pub fn no_world(name: &str) -> Message {
-    Message::new("setup.no-world").arg(look::value(name))
+    Message::new("setup.no-world").arg(name)
 }
 
 /// How many plots lie between two ids, both included.
@@ -119,12 +117,12 @@ pub fn question(seen: &Seen, name: &str, settings: &AreaSettings) -> Option<Ques
         "setup.sure"
     };
     let what = Message::new(key)
-        .arg(look::value(name))
-        .arg(look::value(count(limits).to_string()))
-        .arg(look::value(limits.min.to_string()))
-        .arg(look::value(limits.max.to_string()))
-        .arg(look::value(place(plan.min)))
-        .arg(look::value(place(plan.max)));
+        .arg(name)
+        .arg(count(limits).to_string())
+        .arg(limits.min.to_string())
+        .arg(limits.max.to_string())
+        .arg(place(plan.min))
+        .arg(place(plan.max));
     Some(asked(seen, what, &format!("{name} {settings:?}")))
 }
 
@@ -146,11 +144,7 @@ pub fn place([x, z]: [i32; 2]) -> String {
 /// The name of an area that takes one there.
 pub fn click(name: &str) -> Message {
     let explained = Message::new("setup.tp.help");
-    look::runs(
-        look::value(name),
-        format!("/plot area tp {name}"),
-        explained,
-    )
+    look::runs(name, format!("/plot area tp {name}"), explained)
 }
 
 /// Makes the area and says so, off the tick: files are written, and a world has to come.
@@ -165,9 +159,9 @@ pub fn made(caller: Asker<'_>, name: &str, settings: &AreaSettings) -> Answer<So
     if let Some(player) = by {
         draft::change(seen, player, |draft| *draft = Draft::default());
     }
-    let shown = look::value(name);
+    let shown = Message::from(name);
     if !settings.is_partial() {
-        let line = look::done(Message::new("setup.made").arg(shown.clone()));
+        let line = Message::new("setup.made").arg(shown.clone());
         let trip = by.map(|player| Trip {
             player,
             to: Goal::Spawn { world: name.into() },
@@ -186,7 +180,7 @@ pub fn made(caller: Asker<'_>, name: &str, settings: &AreaSettings) -> Answer<So
         })?;
         "setup.made-ground"
     };
-    Ok(look::done(Message::new(key).arg(click(name))).into())
+    Ok(Message::new(key).arg(click(name)).into())
 }
 
 /// Why the ground of a whole area cannot be made.

@@ -9,7 +9,7 @@ use soulplots_core::view::{AreaNo, OnClaim, View, WorkNo};
 use soulplots_core::work::Asked;
 
 use crate::access::{self, Spot};
-use crate::{Asker, SoulPlots, begin, look};
+use crate::{Asker, SoulPlots, begin};
 
 /// The name of one the area offers.
 #[derive(Clone, Copy, Debug)]
@@ -64,9 +64,9 @@ pub fn chosen(
     let mut names = choice.iter();
     let name = names.find(|name| name.eq_ignore_ascii_case(typed));
     let name = name.ok_or_else(|| {
-        let names = look::list(choice.iter().map(|name| Message::text(&**name)));
+        let names = Message::listed(choice.iter().map(|name| Message::text(&**name)));
         Message::new("claim.schematic.unknown")
-            .arg(look::value(typed))
+            .arg(typed)
             .arg(names)
     })?;
     allowed(caller, name)?;

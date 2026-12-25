@@ -33,7 +33,7 @@ pub const COMMAND: Command = Command::new(&["kick", "k"], "soulplots.kick", |giv
             let mut known = players.known.iter();
             known.any(|known| known.id == player.id) || players.everyone && !is_sender(player)
         };
-        let id = look::value(look::typed(view, spot));
+        let id = Message::from(look::typed(view, spot));
         let (mut gone, mut stay, mut trips) = (Vec::new(), Vec::new(), Vec::new());
         for player in caller.players().into_iter().filter(is_named) {
             if !out::is_in(caller, spot, player.id) {
@@ -50,11 +50,11 @@ pub const COMMAND: Command = Command::new(&["kick", "k"], "soulplots.kick", |giv
         }
         let mut lines = Vec::new();
         if !gone.is_empty() {
-            let line = Message::new("member.kick.done").arg(look::list(gone)).arg(id);
-            lines.push(look::done(line));
+            let line = Message::new("member.kick.done").arg(Message::listed(gone)).arg(id);
+            lines.push(line);
         }
         if !stay.is_empty() {
-            let line = Message::new("member.kick.stays").arg(look::list(stay));
+            let line = Message::new("member.kick.stays").arg(Message::listed(stay));
             lines.push(look::error(line));
         }
         if lines.is_empty() {

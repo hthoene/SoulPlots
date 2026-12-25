@@ -65,8 +65,8 @@ fn condensed(area: &str, done: &Condensed) -> Message {
         .arg(done.moved.to_string());
     let line = line.arg(done.radius.to_string());
     if stay == 0 {
-        line.tone(Tone::Done)
+        line
     } else {
-        line.arg(stay.to_string()).tone(Tone::Done)
+        line.arg(stay.to_string())
     }
 }

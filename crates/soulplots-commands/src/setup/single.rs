@@ -9,7 +9,7 @@ use soulplots_core::grid::PlotId;
 use soulplots_core::settings::{AreaKind, RoadOffset};
 
 use super::make;
-use crate::{Asker, Command, PLOT, SoulPlots, access, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, access, begin};
 
 arguments! {
     struct Input for SoulPlots {
@@ -36,9 +36,9 @@ pub const COMMAND: Command = Command::new(
         let sides = [one.x.abs_diff(two.x), one.z.abs_diff(two.z)].map(|side| side.saturating_add(1));
         let most = seen.settings.single_plots.max_size;
         if sides.iter().any(|side| *side > most) {
-            let [x, z] = sides.map(look::value);
+            let [x, z] = sides.map(Message::from);
             let what = Message::new("setup.single.too-large").arg(x).arg(z);
-            return Err(what.arg(look::value(most)).into());
+            return Err(what.arg(most).into());
         }
         let mut settings = seen.settings.area_defaults.clone();
         settings.generator.r#type = AreaKind::Single;
@@ -65,7 +65,7 @@ pub const COMMAND: Command = Command::new(
                 begun.map_err(|why| make::refused(&why))
             })?;
             let line = Message::new("setup.single.made").arg(make::click(&name));
-            Ok(look::done(line).into())
+            Ok(line.into())
         }))
     },
 )

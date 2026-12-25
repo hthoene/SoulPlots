@@ -10,7 +10,7 @@ use soulplots_core::view::{AreaNo, View};
 
 use crate::access::{self, Spot};
 use crate::kind::Which;
-use crate::{Asker, Effect, Seen, SoulPlots, arrive, look};
+use crate::{Asker, Effect, Seen, SoulPlots, arrive};
 
 /// Enters plots although denied there.
 const DENIED: &str = "soulplots.admin.entry.denied";
@@ -66,7 +66,7 @@ pub fn pick(
         return Err(none());
     }
     let found = which.unwrap_or(Which::Number(1)).of(plots);
-    let found = found.ok_or_else(|| Message::new("find.only").arg(look::value(plots.len())))?;
+    let found = found.ok_or_else(|| Message::new("find.only").arg(plots.len()))?;
     Ok(found.0)
 }
 
@@ -77,7 +77,7 @@ pub fn may_visit(caller: Asker<'_>, player: u128, spot: Spot) -> Result<(), Mess
         return access::needs(caller, "soulplots.visit.unowned");
     };
     let standing = plot.standing(player);
-    let id = || look::value(spot.id.to_string());
+    let id = || Message::from(spot.id.to_string());
     if standing == Standing::Denied && !access::may(caller, DENIED) {
         return Err(Message::new("find.denied").arg(id()));
     }
@@ -118,7 +118,7 @@ pub fn travel(
 pub fn sets_out(trip: arrive::Trip) -> Outcome<SoulPlots> {
     let mut lines = Vec::new();
     if trip.delay > 0 {
-        lines.push(Message::new("find.stand-still").arg(look::value(trip.delay.to_string())));
+        lines.push(Message::new("find.stand-still").arg(trip.delay.to_string()));
     }
     let trips = vec![trip];
     Outcome::Own(Effect::Travel { lines, trips })

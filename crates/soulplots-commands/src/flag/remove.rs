@@ -10,7 +10,7 @@ use super::kind::{EntryOfFlag, OneFlag};
 use super::{OTHER, Values, change, read_as, right};
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
-use crate::{Asker, Command, PLOT, SoulPlots, look};
+use crate::{Asker, Command, PLOT, SoulPlots};
 
 arguments! {
     struct Input for SoulPlots {
@@ -31,7 +31,7 @@ pub const COMMAND: Command = Command::new(
         access::needs(caller, &right::node(flag))?;
         let area = access::area(&call.own().view, spot)?;
         let (_, plot) = access::owned(area, spot.id)?;
-        let unset = || Message::new("flag.remove.unset").arg(look::value(flag.name()));
+        let unset = || Message::new("flag.remove.unset").arg(flag.name());
         let own = flag.of_plot(plot, &Values::of(caller).reading()).ok_or_else(unset)?;
         let left = match input.value {
             Some(text) => without(caller, flag, &own, &text)?,
@@ -54,8 +54,8 @@ fn without(
     let gone = read_as(caller, flag, text, true)?;
     let missing = |entry: &str| {
         Message::new("flag.remove.not-in")
-            .arg(look::value(entry))
-            .arg(look::value(flag.name()))
+            .arg(entry)
+            .arg(flag.name())
     };
     let (own_entries, gone_entries) = (own.entries(), gone.entries());
     if own_entries.is_empty() {

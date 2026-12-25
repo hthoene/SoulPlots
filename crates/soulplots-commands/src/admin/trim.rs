@@ -10,7 +10,7 @@ use soulplots_core::view::AreaNo;
 
 use crate::access::{self, Spot};
 use crate::kind::OneArea;
-use crate::{Asker, Command, PLOT, SoulPlots, Trimming, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, Trimming, begin};
 
 /// What happens besides.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,7 +38,7 @@ pub const COMMAND: Command = Command::new(&["trim"], "soulplots.admin", |given, 
     let id = PlotId::new(0, 0);
     let refused = |why| begin::refused(&why, &seen.view, Spot { area, id });
     seen.view.can_trim(area).map_err(refused)?;
-    let name = look::value(&*place.name);
+    let name = Message::text(&*place.name);
     if !begin::is_never_asked(caller) {
         let sure = Message::new(if renews {
             "admin.trim.sure-regenerate"
@@ -54,7 +54,7 @@ pub const COMMAND: Command = Command::new(&["trim"], "soulplots.admin", |given, 
         let server = &caller.own().server;
         let parts = server.trim(area, renews, begin::who(caller))?;
         let line = Message::new("admin.trim.begun").arg(name);
-        Ok(look::done(line.arg(look::value(parts))).into())
+        Ok(line.arg(parts).into())
     }))
 })
 .within(&PLOT)
@@ -64,9 +64,9 @@ pub const COMMAND: Command = Command::new(&["trim"], "soulplots.admin", |given, 
 /// How far the one is that runs.
 fn progress(running: &Trimming) -> Message {
     Message::new("admin.trim.running")
-        .arg(look::value(&*running.area))
-        .arg(look::value(running.done))
-        .arg(look::value(running.all))
+        .arg(&*running.area)
+        .arg(running.done)
+        .arg(running.all)
 }
 
 #[cfg(test)]

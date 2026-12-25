@@ -44,7 +44,7 @@ mod tests {
         assert_eq!(town.show(2, 1).unwrap().lots().len(), 2);
         assert!(typed("/plot merge s", 9)[0].starts_with("Work is still running on plot 1;1: it"));
         assert_eq!(town.done(), [Order::Merge]);
-        assert!(typed("/plot merge s", 3)[0].starts_with("Together these would be 4 plots"));
+        assert!(typed("/plot merge s", 3)[0].contains("Together these would be 4."));
         assert_eq!(
             typed("/plot merge all", 4),
             ["Plot 1;1 consists of 4 plots now."]

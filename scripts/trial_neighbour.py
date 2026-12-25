@@ -127,7 +127,7 @@ class Neighbour(Visits):
         before = len(greg.heard)
         self.answer(greg, "/plot claim")
         # The last of the answers, which must not be taken for that of the next command.
-        greg.wait_for("chat [Plots] You are at plot 2;1.", before)
+        greg.wait_for("chat SoulPlots » You are at plot 2;1.", before)
         self.hears(f"ask: what=claim|player={GREG}|", start)
         heard = self.hears("plot: change=made|", start)
         self.check("|plot=2;1|" in heard and f"|owners={GREG}|" in heard + "|", "a plot has come")

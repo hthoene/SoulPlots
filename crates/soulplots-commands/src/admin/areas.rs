@@ -7,7 +7,7 @@ use soulkit::message::Message;
 use soulplots_core::import::Old;
 
 use super::import::{places, take};
-use crate::{Asker, Command, PLOT, SoulPlots, look};
+use crate::{Asker, Command, PLOT, SoulPlots};
 
 arguments! {
     struct Input for SoulPlots {
@@ -22,7 +22,7 @@ pub const COMMAND: Command = Command::new(&["import areas"], "soulplots.admin", 
         let own = caller.own().server.folder();
         let Some(file) = places(&own, &input.file).find(|file| file.is_file()) else {
             let what = Message::new("admin.areas.no-file");
-            return Err(what.arg(look::value(&*input.file)).into());
+            return Err(what.arg(&*input.file).into());
         };
         // Areas that are there stay, so nothing has to be forced.
         Ok(take(caller, &file, Old::areas(&file), input.only_shows, true)?.into())

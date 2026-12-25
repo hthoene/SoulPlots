@@ -2,14 +2,14 @@
 
 use soulkit::command::kind::{Kind as Argument, Rest};
 use soulkit::command::{Caller, Fault, Offers};
-use soulkit::message::Message;
+use soulkit::message::{Message, Tone};
 use soulplots_core::flag::{Flag, Kind};
 use soulplots_core::plot::AnyFlag;
 use soulplots_core::view::View;
 
 use super::Values;
 use crate::kind::offer_blocks;
-use crate::{SoulPlots, access, look};
+use crate::{SoulPlots, access};
 
 /// How many similar names are offered.
 const SIMILAR: usize = 3;
@@ -51,7 +51,7 @@ impl Argument<SoulPlots> for OneFlag {
 
 /// With up to three names that could have been meant.
 fn unknown(text: &str, view: &View) -> Message {
-    let unknown = Message::new("flag.unknown").arg(look::value(text));
+    let unknown = Message::new("flag.unknown").arg(text);
     let typed = text.to_ascii_lowercase();
     let most = (typed.len() / 3).max(1);
     let far = |name: &str| {
@@ -68,8 +68,8 @@ fn unknown(text: &str, view: &View) -> Message {
     }
     names.sort_unstable();
     names.truncate(SIMILAR);
-    let names = look::list(names.into_iter().map(|(_, name)| Message::text(name)));
-    let similar = Message::new("flag.similar").arg(names);
+    let names = Message::listed(names.into_iter().map(|(_, name)| Message::typed(name)));
+    let similar = Message::new("flag.similar").arg(names).tone(Tone::Quiet);
     Message::join([unknown, Message::text(" "), similar])
 }
 
@@ -167,7 +167,7 @@ pub fn explain(kind: Kind) -> Message {
         Kind::Decimal => "flag.values.decimal",
         Kind::Choice(choices) => {
             let names = choices.iter().map(|names| Message::text(names[0]));
-            return Message::new("flag.values.choice").arg(look::list(names));
+            return Message::new("flag.values.choice").arg(Message::listed(names));
         }
         Kind::Text => "flag.values.text",
         Kind::TwoTexts => "flag.values.two-texts",

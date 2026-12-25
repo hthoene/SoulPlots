@@ -32,7 +32,7 @@ mod tests {
         assert_eq!(
             lines("/plot clear", &town.anna()),
             [
-                "Work is still running on plot 1;1: its ground is being put back. Please wait \
+                "Work is still running on plot 1;1: its ground is being put back. Wait \
                  until it is done."
             ]
         );
@@ -103,7 +103,7 @@ mod tests {
         assert_eq!(
             typed("/plot set wall stone,oak_sign"),
             [
-                "One of these blocks cannot be used on plots, from here on: oak_sign. You would \
+                "These blocks cannot be used on plots, from here on: oak_sign. You would \
                  need the permission soulplots.admin.unsafe."
             ]
         );

@@ -1,7 +1,7 @@
 //! Backups of plots: making, listing and bringing them back.
 
 use soulkit::command::{Failure, Outcome};
-use soulkit::message::Message;
+use soulkit::message::{Message, Tone};
 use soulplots_core::backup::{Backup, Why};
 
 use crate::access::{self, Right, Spot};
@@ -51,7 +51,7 @@ fn about(caller: Asker<'_>, backup: &Backup) -> Message {
         Why::Arrived => "backup.why.arrived",
     });
     let about = Message::new("backup.about");
-    about.arg(look::value(made)).arg(why).arg(by)
+    about.arg(made).arg(why.tone(Tone::Quiet)).arg(by)
 }
 
 /// All backups of a plot, each to click on.
@@ -62,28 +62,20 @@ fn listing(caller: Asker<'_>, plot: Option<Spot>) -> Result<Outcome<SoulPlots>, 
         let id = look::typed(&caller.own().view, spot);
         let all = backups(caller, spot)?;
         if all.is_empty() {
-            return Ok(Message::new("backup.none").arg(look::value(id)).into());
+            return Ok(Message::new("backup.none").arg(id).into());
         }
-        let mut lines = vec![
-            Message::new("backup.title")
-                .arg(look::value(&*id))
-                .heading(),
-        ];
+        let mut lines = vec![Message::new("backup.title").arg(&*id).heading()];
         for (number, backup) in (1..).zip(&all) {
             let load = look::writes(
-                look::value(number),
+                number,
                 format!("/plot {id} backup load {number}"),
                 Message::new("backup.load.help"),
             );
             let kib = backup.bytes.div_ceil(1024);
-            let line = Message::new("backup.line")
-                .arg(load)
-                .arg(about(caller, backup));
-            let mut line = line.arg(look::value(kib.to_string()));
-            if backup.gone_ms.is_some() {
-                line = Message::join([line, Message::text(" "), Message::new("backup.gone")]);
-            }
-            lines.push(line);
+            let size = Message::new("backup.size").arg(kib);
+            let gone = backup.gone_ms.map(|_| Message::new("backup.gone"));
+            let parts = [load, about(caller, backup), size].into_iter().chain(gone);
+            lines.push(Message::dotted(parts));
         }
         Ok(lines.into())
     }))
@@ -213,7 +205,7 @@ mod tests {
         assert_eq!(
             lines("/plot backup load 2 missing", &town.ordinary(1)),
             [
-                "Only from a backup of how the plot came here can missing beings be brought back. Backup 2 is another one."
+                "Backup 2 is not of how the plot came here. Only from such a one can missing beings be brought back."
             ]
         );
         assert_eq!(town.done(), []);

@@ -18,7 +18,7 @@ const PURGE: &str = "soulplots.admin.command.rate";
 /// An error if a player cannot rate a plot.
 pub fn check(caller: Asker<'_>, area: &Area, spot: Spot, player: u128) -> Result<(), Message> {
     let (_, plot) = access::owned(area, spot.id)?;
-    let id = || look::value(spot.id.to_string());
+    let id = || Message::from(spot.id.to_string());
     if plot.is_owner(player) {
         return Err(Message::new("social.rate.own"));
     }
@@ -74,8 +74,8 @@ pub fn purge(caller: Asker<'_>, spot: Spot) -> Answer<SoulPlots> {
         let changed = area.plots.change(number, edit);
         changed.map_err(|why| access::refused(&why, area))
     })?;
-    let id = look::value(look::typed(&caller.own().view, spot));
-    Ok(look::done(Message::new("social.rate.purged").arg(id)).into())
+    let id = Message::from(look::typed(&caller.own().view, spot));
+    Ok(Message::new("social.rate.purged").arg(id).into())
 }
 
 /// Leads to a plot the player has not rated yet, the best ones first. Whoever stands on one of them

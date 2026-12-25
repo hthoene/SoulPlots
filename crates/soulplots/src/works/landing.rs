@@ -96,7 +96,7 @@ impl Works {
             Ok(())
         });
         self.lift(&run.work);
-        self.tell(&run.work, Message::new("work.landing").tone(Tone::Quiet));
+        self.tell(&run.work, Message::new("work.landing"));
         if let Some(known) = self.state().known.get_mut(&run.number)
             && known.phase == Phase::Landing
         {

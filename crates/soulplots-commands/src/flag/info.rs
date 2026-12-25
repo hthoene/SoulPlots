@@ -10,7 +10,7 @@ use super::kind::OneFlag;
 use super::{Values, about, kind};
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
-use crate::{Asker, Command, PLOT, SoulPlots, look};
+use crate::{Asker, Command, PLOT, SoulPlots};
 
 arguments! {
     struct Input for SoulPlots {
@@ -33,13 +33,8 @@ pub const COMMAND: Command = Command::new(
             }),
             AnyFlag::Foreign(_) => None,
         };
-        let set = look::writes(
-            look::value(format!("/plot flag set {}", flag.name())),
-            format!("/plot flag set {} ", flag.name()),
-            Message::new("flag.set.help"),
-        );
         let mut lines = vec![
-            Message::new("flag.info.title").arg(look::value(flag.name())).heading(),
+            Message::new("flag.info.title").arg(flag.name()).heading(),
             about::text(flag),
             Message::new("flag.info.values").arg(kind::explain(flag.kind())),
         ];
@@ -49,7 +44,7 @@ pub const COMMAND: Command = Command::new(
         if let Ok(spot) = access::spot(call.caller(), input.plot) {
             lines.push(Message::new("flag.info.here").arg(here(call.caller(), spot, flag)?));
         }
-        lines.push(Message::new("flag.info.set").arg(set));
+        lines.push(Message::new("flag.info.set").arg(flag.name()));
         Ok(lines.into())
     },
 )
@@ -70,7 +65,7 @@ fn here(caller: Asker<'_>, spot: Spot, flag: &AnyFlag) -> Result<Message, Messag
         .or_else(|| of_area().map(|value| (value, "flag.info.of-area")))
         .or_else(|| Some((flag.by_default(&reading)?, "flag.info.default")));
     Ok(match found {
-        Some((value, from)) => Message::new(from).arg(look::value(value.to_string())),
+        Some((value, from)) => Message::new(from).arg(value.to_string()),
         None => Message::new("flag.info.unset"),
     })
 }

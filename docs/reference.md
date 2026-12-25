@@ -1462,7 +1462,7 @@ How the time is written at which a plot was claimed.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `prefix` | `"Plots"` | The name in brackets in front of answers to players, or a whole prefix with colours, such as "\<dark_gray>[\</dark_gray>\<gold>Plots\</gold>\<dark_gray>]\</dark_gray>". "": none. |
+| `prefix` | `"SoulPlots"` | The name in front of messages to players; its colours are in the section "colors". Or a whole beginning with colours of its own, such as "\<gold>Name\</gold> \<gray>:". "": none. |
 | `repeat-after-ms` | `5000` | After how many thousandths of a second a player reads the same line again at the earliest if nothing else came in between: refusals and answers to commands. Another line and answers of several lines come at once. 0: every time. Takes effect after a restart. |
 
 ### `[general]`
@@ -1486,19 +1486,18 @@ How plots are cleared, deleted, joined and changed. That runs in the background,
 
 ### `[colors]`
 
-The colours of messages: black, dark_blue, dark_green, dark_aqua, dark_red, dark_purple, gold, gray, dark_gray, blue, green, aqua, red, light_purple, yellow, white, any other as "#ffaa00", or "none" for the colour of the message around it. With " bold" behind it the text is bold, such as "red bold". Signs that hang already get another colour when SoulPlots writes them again.
+The colours of messages, and those of signs. Signs that hang already get another colour when SoulPlots writes them again. Each is black, dark_blue, dark_green, dark_aqua, dark_red, dark_purple, gold, gray, dark_gray, blue, green, aqua, red, light_purple, yellow, white, any other as "#ffaa00", or "none" for the colour of the text around it. With " bold" behind it the text is bold.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `text` | `"gray"` | Plain sentences. |
-| `hint` | `"gray"` | Hints and explanations. |
-| `done` | `"dark_aqua"` | What a command has changed, and the names of switches. |
-| `error` | `"red"` | Refusals and mistakes. |
-| `value` | `"gold"` | Values: plots, players, amounts, permissions. |
-| `name` | `"gold"` | Names in lists, most of them to click on. |
-| `command` | `"gold"` | Commands a message offers to type or click. |
-| `heading` | `"gold"` | Titles of lists. |
-| `frame` | `"dark_gray"` | Lines, dashes and brackets of lists and help. "none" leaves out the lines beside a title. |
+| `text` | `"gray"` | Texts. |
+| `hint` | `"gray"` | Hints, and the way out behind a refusal. |
+| `value` | `"white"` | Values in texts: numbers, names, places. |
+| `heading` | `"white"` | Titles of lists. |
+| `name` | `"#e6b04a"` | The name in front of messages, and entries of lists that can be clicked. |
+| `command` | `"#e6b04a"` | Commands and words to type or click. |
+| `separator` | `"dark_gray"` | What separates parts: the sign behind the name, dots, arrows beside pages. |
+| `error` | `"red"` | Refusals and mistakes. The faulty word is underlined as well. |
 | `sign-label` | `"gold"` | On the signs of plots: the words "ID:" and "Owner:". For signs "none" is black. |
 | `sign-id` | `"gray"` | On the signs of plots: the id. |
 | `sign-owner` | `"gray"` | On the signs of plots: the names of the owners. |

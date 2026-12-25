@@ -26,7 +26,7 @@
   "soulplots.claim.no-number": "You cannot have any plots.",
   "soulplots.claim.none-left": "There is no room left for that in this area.",
   "soulplots.claim.none-within": "No plot of this area lies within the border of the world.",
-  "soulplots.claim.not-size": "Please type how many plots in x and z, such as 2,2.",
+  "soulplots.claim.not-size": "This is no size. Type how many plots in x and z, such as `2,2`.",
   "soulplots.claim.offline": "This player has to be in the game to get a plot, unless it is given for free.",
   "soulplots.claim.of-server": "Plot %s belongs to the server.",
   "soulplots.claim.schematic.none": "In this area no schematic can be chosen.",
@@ -38,10 +38,10 @@
   "soulplots.claim.setowner.sure": "Give plot %s to %s?",
   "soulplots.claim.setowner.sure-none": "Take plot %s from its owner? Anybody can claim it then. What is built stays, its members and flags are gone.",
   "soulplots.claim.setowner.told": "Plot %s is yours now.",
-  "soulplots.claim.single": "There is only a single plot here. Please go to it and type /plot claim.",
+  "soulplots.claim.single": "There is only a single plot here. Go to it and type `/plot claim`.",
   "soulplots.claim.taken": "Plot %s belongs to %s.",
   "soulplots.claim.too-large": "You can claim at most %s plots at once.",
   "soulplots.claim.too-many": "You have %s of %s possible plots.",
-  "soulplots.claim.which-area": "There are several areas. Please go to one of them first: %s",
+  "soulplots.claim.which-area": "There are several areas. Go to one of them first: %s",
   "soulplots.claim.yours": "Plot %s is yours already."
 }

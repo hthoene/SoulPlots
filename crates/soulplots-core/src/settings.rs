@@ -16,8 +16,8 @@ use std::path::Path;
 use soulkit::config::{self, ChatStyle, List, Named, Section as _, Switch, Text, Whole};
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
-use soulkit::palette::{Color, Palette, Style};
-use soulkit::settings;
+use soulkit::palette::{Color, Style};
+use soulkit::{color_settings, message_settings, settings};
 
 use crate::backup::Limits;
 use crate::blank::Base;
@@ -79,6 +79,20 @@ settings! {
         api: config::Api,
         area_defaults: AreaSettings,
     }
+    renewed 2 {
+        "messages" => &[("prefix", "\"Plots\"", "prefix")],
+        "colors" => &[
+            ("text", "\"gray\"", "text"),
+            ("hint", "\"gray\"", "hint"),
+            ("done", "\"dark_aqua\"", ""),
+            ("error", "\"red\"", "error"),
+            ("value", "\"gold\"", "value"),
+            ("name", "\"gold\"", "name"),
+            ("command", "\"gold\"", "command"),
+            ("heading", "\"gold\"", "heading"),
+            ("frame", "\"dark_gray\"", "separator"),
+        ],
+    }
 }
 
 settings! {
@@ -89,11 +103,8 @@ settings! {
     }
 }
 
-settings! {
-    pub struct Messages {
-        /// The name in brackets in front of answers to players, or a whole prefix with colours, such as
-        /// "<dark_gray>[</dark_gray><gold>Plots</gold><dark_gray>]</dark_gray>". "": none.
-        prefix: String = "Plots".to_owned() => Text,
+message_settings! {
+    pub struct Messages for "SoulPlots" {
         /// After how many thousandths of a second a player reads the same line again at the earliest if
         /// nothing else came in between: refusals and answers to commands. Another line and answers of
         /// several lines come at once. 0: every time. Takes effect after a restart.
@@ -314,30 +325,10 @@ settings! {
     }
 }
 
-settings! {
-    /// The colours of messages: black, dark_blue, dark_green, dark_aqua, dark_red, dark_purple, gold,
-    /// gray, dark_gray, blue, green, aqua, red, light_purple, yellow, white, any other as "#ffaa00", or
-    /// "none" for the colour of the message around it. With " bold" behind it the text is bold, such as
-    /// "red bold". Signs that hang already get another colour when SoulPlots writes them again.
+color_settings! {
+    /// The colours of messages, and those of signs. Signs that hang already get another colour when
+    /// SoulPlots writes them again.
     pub struct Colors {
-        /// Plain sentences.
-        text: Style = Style::of(Color::Gray) => ChatStyle,
-        /// Hints and explanations.
-        hint: Style = Style::of(Color::Gray) => ChatStyle,
-        /// What a command has changed, and the names of switches.
-        done: Style = Style::of(Color::DarkAqua) => ChatStyle,
-        /// Refusals and mistakes.
-        error: Style = Style::of(Color::Red) => ChatStyle,
-        /// Values: plots, players, amounts, permissions.
-        value: Style = Style::of(Color::Gold) => ChatStyle,
-        /// Names in lists, most of them to click on.
-        name: Style = Style::of(Color::Gold) => ChatStyle,
-        /// Commands a message offers to type or click.
-        command: Style = Style::of(Color::Gold) => ChatStyle,
-        /// Titles of lists.
-        heading: Style = Style::of(Color::Gold) => ChatStyle,
-        /// Lines, dashes and brackets of lists and help. "none" leaves out the lines beside a title.
-        frame: Style = Style::of(Color::DarkGray) => ChatStyle,
         /// On the signs of plots: the words "ID:" and "Owner:". For signs "none" is black.
         sign_label: Style = Style::of(Color::Gold) => ChatStyle,
         /// On the signs of plots: the id.
@@ -373,44 +364,6 @@ impl Schematics {
     /// The bytes one may take.
     pub fn most_bytes(&self) -> usize {
         usize::try_from(self.max_megabytes).unwrap_or(usize::MAX) << 20
-    }
-}
-
-impl Colors {
-    /// Which tone has which colour.
-    pub const fn palette(&self) -> Palette {
-        Palette::new()
-            .with_style(Tone::Plain, self.text)
-            .with_style(Tone::Neutral, self.text)
-            .with_style(Tone::Quiet, self.hint)
-            .with_style(Tone::Done, self.done)
-            .with_style(Tone::Error, self.error)
-            .with_style(Tone::Marked, self.error)
-            .with_style(Tone::Alert, self.error)
-            .with_style(Tone::Value, self.value)
-            .with_style(Tone::Place, self.value)
-            .with_style(Tone::Saved, self.value)
-            .with_style(Tone::Accent, self.name)
-            .with_style(Tone::Command, self.command)
-            .with_style(Tone::Heading, self.heading)
-            .with_style(Tone::Label, self.frame)
-            .with_style(Tone::Line, self.frame)
-    }
-}
-
-impl Messages {
-    /// What stands in front of answers; `None` if there shall be nothing.
-    pub fn prefix(&self) -> Option<Message> {
-        let name = self.prefix.trim();
-        if name.is_empty() {
-            return None;
-        }
-        if name.contains('<') {
-            return Some(Message::markup(format!("{name} ")));
-        }
-        let frame = |text| Message::text(text).tone(Tone::Line);
-        let name = Message::text(name).tone(Tone::Accent);
-        Some(Message::join([frame("["), name, frame("] ")]))
     }
 }
 

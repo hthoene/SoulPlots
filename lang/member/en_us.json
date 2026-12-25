@@ -16,7 +16,7 @@
   "soulplots.member.leave.done": "You do not belong to plot %s any more.",
   "soulplots.member.leave.help": "Takes you off somebody else's plot you were added to.",
   "soulplots.member.leave.no-member": "You are neither added nor trusted here.",
-  "soulplots.member.leave.owner": "This plot is yours. You can give it up with /plot delete.",
+  "soulplots.member.leave.owner": "This plot is yours. You can give it up with `/plot delete`.",
   "soulplots.member.no-number": "You cannot put anybody on this list.",
   "soulplots.member.remove.done": "Removed: %s from the lists of plot %s",
   "soulplots.member.remove.help": "Takes players off all lists of the plot: added, trusted and denied.",

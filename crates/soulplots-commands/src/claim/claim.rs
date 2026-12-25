@@ -46,14 +46,14 @@ pub fn one(
 ) -> Result<(Wish, impl Getting + use<>), Message> {
     let seen = caller.own();
     let area = access::area(&seen.view, spot)?;
-    let id = look::value(spot.id.to_string());
+    let id = Message::from(spot.id.to_string());
     if let Ok((_, plot)) = access::owned(area, spot.id) {
         return Err(if plot.is_owner(player) {
             Message::new("claim.yours").arg(id)
         } else if plot.is_of_server() {
             Message::new("claim.of-server").arg(id)
         } else {
-            let owners = look::list(plot.owners().map(|owner| look::player(caller, owner)));
+            let owners = Message::listed(plot.owners().map(|owner| look::player(caller, owner)));
             Message::new("claim.taken").arg(id).arg(owners)
         });
     }

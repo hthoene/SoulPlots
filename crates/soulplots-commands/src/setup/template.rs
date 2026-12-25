@@ -10,7 +10,7 @@ use soulplots_core::template::Templates;
 use soulplots_core::view::AreaNo;
 
 use crate::kind::OneArea;
-use crate::{Asker, Command, PLOT, Seen, SoulPlots, access, look};
+use crate::{Asker, Command, PLOT, Seen, SoulPlots, access};
 
 arguments! {
     struct Input for SoulPlots {
@@ -32,8 +32,8 @@ pub const COMMAND: Command = Command::new(&["template export"], "soulplots.admin
         let name = templates(seen).export(&area.name, settings, &schematics(seen));
         let name = name.map_err(|problem| Problem::message(&problem))?;
         let line = Message::new("setup.template.exported");
-        let line = line.arg(look::value(&*area.name)).arg(look::value(name));
-        Ok(look::done(line).into())
+        let line = line.arg(&*area.name).arg(name);
+        Ok(line.into())
     }))
 })
 .within(&PLOT)

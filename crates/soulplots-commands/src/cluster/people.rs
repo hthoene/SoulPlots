@@ -6,7 +6,7 @@ use soulkit::message::Message;
 use soulplots_core::outside;
 
 use super::found::Which;
-use crate::{Asker, Effect, SoulPlots, begin, look};
+use crate::{Asker, Effect, SoulPlots, begin};
 
 /// Players by name. `*` would open the cluster to everybody, which is as good as none.
 pub const PLAYERS: SomePlayers = SomePlayers(Everyone::No, crate::member::listing::MOST);
@@ -36,7 +36,7 @@ pub fn ids(players: &[KnownPlayer]) -> String {
 
 /// Names in a row.
 pub fn names(players: &[&KnownPlayer]) -> Message {
-    look::list(players.iter().map(|player| player.shown()))
+    Message::listed(players.iter().map(|player| player.shown()))
 }
 
 /// The answer to the sender, and a line to each of these players who is in the game.

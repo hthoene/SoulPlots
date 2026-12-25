@@ -24,6 +24,7 @@ The first version: plots for Soulshale 0.1.0-beta.39 or newer, with the commands
 
 - **Native only.** WASM plugins cannot make worlds yet, so there is no `soulplots.wasm`.
 - **Very untested,** and its further development is not guaranteed. Try it on a copy of your server first, and read the [known limits](docs/for-operators.md#known-limits).
+- **After `/plot setbiome` a crash can lose more than the biome.** On Soulshale 0.1.0-beta.39 a chunk in which only biomes were changed may be saved only when it unloads. If the server crashes before that, the biomes are as before, and what was built in that chunk afterwards can be missing too. A proper stop saves everything. The fault is Soulshale's and is fixed after beta.39.
 - **[Not there yet](docs/from-plotsquared.md#not-there-yet):** some rare commands. Java plugins that need PlotSquared do not find it with SoulPlots.
 
 ### Plot worlds
@@ -95,7 +96,7 @@ The first version: plots for Soulshale 0.1.0-beta.39 or newer, with the commands
 - `/plot condense <area> start <radius>` moves plots far out to free places near the middle, joined ones as well; `info` says before how many there are, and `stop` ends it.
 - `/plot database export`, `backup` and `check` write all plots into a readable file, make a copy that stays, and compare the file with the plots in memory. `/plot debug` shows areas, works and what is awake, and `/plot debugallowunsafe` opens plots on which work is running.
 - `kill-road-mobs`, `kill-road-items` and `kill-road-vehicles` (off) keep roads clean near players. `strict` closes two gaps PlotSquared leaves open.
-- The colours of messages are PlotSquared's; the section `colors` changes them, `messages.prefix` the name in front. No line repeats itself within five seconds, answers to commands included (`messages.repeat-after-ms`).
+- Messages have the look all our plugins share, with commands and entries to click; the section `colors` changes their colours, `messages.prefix` the name in front. No line repeats itself within five seconds, answers to commands included (`messages.repeat-after-ms`).
 
 ### Changing over from PlotSquared
 

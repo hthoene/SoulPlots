@@ -7,13 +7,12 @@ use crate::{Command, PLOT};
 const LINK: &str = env!("CARGO_PKG_REPOSITORY");
 
 pub const COMMAND: Command = Command::new(&["plugin", "version"], "soulplots.use", |_, call| {
-    let value = |text: String| Message::text(text).tone(Tone::Value);
     let about = call.about();
     let version = Message::new("find.plugin.version")
-        .arg(value(about.version))
-        .arg(about.format)
-        .arg(value(about.server));
-    let link = value(LINK.to_owned()).click(Click::Copy(LINK.to_owned()));
+        .arg(about.version)
+        .arg(about.format.to_string())
+        .arg(about.server);
+    let link = Message::text(LINK).tone(Tone::Accent).click(Click::Copy(LINK.to_owned()));
     Ok(vec![
         version,
         Message::new("find.plugin.about"),
@@ -39,7 +38,7 @@ mod tests {
             let told = typed(line, &anna);
             assert_eq!(
                 told[0],
-                "SoulPlots 1.2.3 (native) on Soulshale 0.1.0 for Minecraft 26.4.1"
+                "Version 1.2.3, native, on Soulshale 0.1.0 for Minecraft 26.4.1"
             );
             assert_eq!(told[2], "Source and guides: https://github.com/hthoene/SoulPlots");
         }

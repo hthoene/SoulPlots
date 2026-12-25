@@ -234,12 +234,12 @@ impl Trim {
             Ok(()) => {
                 let line = Message::new("admin.trim.done").arg(name).arg(removed);
                 let line = line.arg((tally.bytes >> 20).to_string());
-                lines.push(line.tone(Tone::Done));
+                lines.push(line);
             }
         }
         if tally.kept > 0 {
             let line = Message::new("admin.trim.kept").arg(tally.kept.to_string());
-            lines.push(line.tone(Tone::Quiet));
+            lines.push(line);
         }
         let whose = self.by.map_or(Sender::Console, Sender::Player);
         self.works.texts().send(whose, lines);

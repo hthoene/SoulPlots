@@ -27,7 +27,7 @@ pub const COMMAND: Command = Command::new(
         let shown = ALL.iter().filter(|(name, ..)| may(name));
         let commands = shown.map(|&(name, runs, about)| {
             let typed = format!("/plot cluster {name}");
-            let (part, about) = (look::value(typed.clone()), Message::new(about));
+            let (part, about) = (Message::from(typed.clone()), Message::new(about));
             if runs {
                 look::runs(part, typed, about)
             } else {
@@ -36,7 +36,7 @@ pub const COMMAND: Command = Command::new(
             }
         });
         Ok(Message::new("cluster.overview.commands")
-            .arg(look::list(commands))
+            .arg(Message::listed(commands))
             .into())
     },
 )

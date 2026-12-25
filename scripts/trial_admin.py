@@ -197,11 +197,11 @@ class Admin:
         self.sets(plot_expiry="true", ban_deleter="true")
         self.server.wait_for("2 plots do not expire although nobody has seen their owners", 20)
         self.ask("plot debug", "Expiry: 2 plots are due. Of 2 more nobody knows")
-        self.types(anna, "list expired", ".*", "1;1 of .*", "9;1 of Greg")
+        self.types(anna, "list expired", ".*", "1;1 · owner: .*", "9;1 · owner: Greg")
         self.enters(anna, 1, "owners of plot 1;1 have been away for too long: delete it, keep it, or decide later")
         self.enters(anna, 9, "owners of plot 9;1 are banned: delete it, keep it")
         self.types(anna, "flag set keep 1d", ".*keep.*")
-        self.types(anna, "list expired", ".*", "1;1 of .*")
+        self.types(anna, "list expired", ".*", "1;1 · owner: .*")
         self.stay()
         start = len(self.server.lines)
         self.sets(confirmation="false")
@@ -214,7 +214,7 @@ class Admin:
         self.stay("1;1", "3;1")
 
     def purge(self):
-        self.ask("plot purge", "say which plots you mean")
+        self.ask("plot purge", "says which plots you mean")
         self.ask("plot purge owner:Greg", "Really give up 1 plots: .*9;1")
         self.ask("plot purge world:world", "Really give up 6 plots")
         self.stay("1;1", "3;1")

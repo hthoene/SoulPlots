@@ -7,7 +7,7 @@ use soulkit::message::Message;
 use super::found::{self, OneCluster, Rank, Right};
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
-use crate::{Command, PLOT, SoulPlots, ask, look};
+use crate::{Command, PLOT, SoulPlots, ask};
 
 arguments! {
     struct Input for SoulPlots {
@@ -33,7 +33,7 @@ pub const COMMAND: Command = Command::new(
             Ok(())
         })?;
         let line = Message::new("cluster.delete.done").arg(which.shown());
-        Ok(look::done(line).into())
+        Ok(line.into())
     },
 )
 .within(&PLOT)

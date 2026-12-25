@@ -34,7 +34,7 @@ use crate::roads::Roads;
 use crate::travel::Travel;
 use crate::visit::{self, Visits};
 use crate::works::{self, Shelf, Works};
-use crate::{fresh, handler, menu, nodes, trial};
+use crate::{fresh, handler, menu, nodes};
 
 /// The plugin while it is loaded.
 #[derive(Debug)]
@@ -166,9 +166,6 @@ impl ConcurrentPlugin for SoulPlots {
         kit.log(&problems);
         kit.load(load)?;
         nodes::register(load, &settings)?;
-        if trial::IS_ON {
-            trial::let_players_play(load)?;
-        }
         let new_chunks = fresh::register(load)?;
         let grounds = Grounds::load(&areas, kit.texts(), new_chunks)?;
         to_come.get_or_init(|| Arc::clone(&grounds));

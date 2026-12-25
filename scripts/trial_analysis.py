@@ -85,7 +85,7 @@ def test_analysis(new_server, report):
     line = says("plot debug", "Expiry: ")
     check("Expiry: 0 plots are due" in line, line)
     line = says(f"plot info {AREA};2;1", "Owner")
-    check("unknown (00000000)" in line, f"2;1 is still there: {line}")
+    check("unknown, 00000000" in line, f"2;1 is still there: {line}")
     server.stop()
     log = (server.folder / "console.log").read_text()
     check(not re.search(rf"{AREA};2;1 has expired", log), "and was never deleted")

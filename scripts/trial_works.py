@@ -322,7 +322,7 @@ class Works:
         for _ in range(3):
             self.types(olga, "2;1 backup save", "The backup is made")
         start = len(olga.heard)
-        self.types(olga, "2;1 backup list", "Backups of plot .*2;1", "4 is|3: ")
+        self.types(olga, "2;1 backup list", "Backups of plot .*2;1", "4 is|3 · ")
         listed = [l for l in olga.heard[start:] if "made by Olga" in l]
         self.check(len(listed) == 3, f"only three are kept: {listed}")
         self.types(olga, "2;1 delete", "free for somebody else")

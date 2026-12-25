@@ -10,7 +10,7 @@ use soulplots_core::work::Ordered;
 
 use crate::access::{self, Right, Spot};
 use crate::kind::{Goal, OneGoal, OnePlot};
-use crate::{Asker, Command, PLOT, SoulPlots, ask, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, ask, begin};
 
 /// For plots of others.
 const OTHER: &str = "soulplots.admin.command.swap";
@@ -32,7 +32,7 @@ pub const COMMAND: Command = Command::new(&["swap", "switch"], "soulplots.swap",
     ];
     swap(caller, rights, [one, two], None)?;
     let line = Message::new("ground.swap.begun").arg(begin::name(caller, one));
-    Ok(look::done(line.arg(begin::name(caller, two))).into())
+    Ok(line.arg(begin::name(caller, two)).into())
 })
 .within(&PLOT)
 .takes(Input::PARAMS)

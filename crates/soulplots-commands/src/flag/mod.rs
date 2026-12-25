@@ -69,22 +69,22 @@ fn read_as(
     let value = Value::parse(kind, text, &reading).map_err(|why| wrong(&why, flag, text))?;
     match &value {
         Value::Text(name) if kind == Kind::Item && !server.has_item(name) => {
-            Err(Message::new("flag.unknown-item").arg(look::value(&**name)))
+            Err(Message::new("flag.unknown-item").arg(&**name))
         }
         _ => Ok(value),
     }
 }
 
 fn wrong(why: &Wrong, flag: &AnyFlag, text: &str) -> Message {
-    let name = || look::value(flag.name());
+    let name = || Message::from(flag.name());
     match why {
         Wrong::Form => Message::new("flag.wrong")
-            .arg(look::value(text))
+            .arg(text)
             .arg(name())
             .arg(kind::explain(flag.kind())),
-        Wrong::TooMany => Message::new("flag.too-many").arg(look::value(MAX_ENTRIES)),
-        Wrong::UnknownBlock(block) => Message::new("flag.unknown-block").arg(look::value(&**block)),
-        Wrong::UnknownTag(tag) => Message::new("flag.unknown-tag").arg(look::value(&**tag)),
+        Wrong::TooMany => Message::new("flag.too-many").arg(MAX_ENTRIES),
+        Wrong::UnknownBlock(block) => Message::new("flag.unknown-block").arg(&**block),
+        Wrong::UnknownTag(tag) => Message::new("flag.unknown-tag").arg(&**tag),
         Wrong::Everything => Message::new("flag.everything").arg(name()),
     }
 }
@@ -106,8 +106,8 @@ pub fn put(plot: &mut Plot, flag: &AnyFlag, value: Option<Value>) -> Result<(), 
     flag.put(plot, value).map_err(|why| match why {
         NotSet::Kind => Message::new("access.changed"),
         NotSet::TooLarge => Message::new("flag.too-large")
-            .arg(look::value(flag.name()))
-            .arg(look::value(MAX_BYTES / 1024)),
+            .arg(flag.name())
+            .arg(MAX_BYTES / 1024),
     })
 }
 
@@ -150,16 +150,16 @@ fn change_as(
         }
         put(plot, flag, value.clone())
     })?;
-    let name = look::value(flag.name());
-    let id = look::value(look::typed(&seen.view, spot));
+    let name = Message::from(flag.name());
+    let id = Message::from(look::typed(&seen.view, spot));
     let line = match value {
         Some(value) => Message::new("flag.done")
             .arg(name)
-            .arg(look::value(value.to_string()))
+            .arg(value.to_string())
             .arg(id),
         None => Message::new("flag.gone").arg(name).arg(id),
     };
-    Ok(look::done(line).into())
+    Ok(line.into())
 }
 
 #[cfg(test)]

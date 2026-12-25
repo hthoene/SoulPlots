@@ -18,7 +18,7 @@ pub const COMMAND: Command = Command::new(
                 let command = format!("/plot flag info {}", flag.name());
                 look::runs(Message::text(flag.name()), command, about::text(&flag))
             });
-            lines.push(Message::new(key).arg(look::list(names)));
+            lines.push(Message::new(key).arg(Message::listed(names)));
         }
         Ok(lines.into())
     },

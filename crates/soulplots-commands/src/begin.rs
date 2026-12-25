@@ -29,7 +29,7 @@ pub fn who(caller: Asker<'_>) -> Option<u128> {
 
 /// The id of a plot for a message.
 pub fn name(caller: Asker<'_>, spot: Spot) -> Message {
-    look::value(look::typed(&caller.own().view, spot))
+    Message::from(look::typed(&caller.own().view, spot))
 }
 
 /// Whether the sender begins at once.
@@ -158,7 +158,7 @@ pub fn refused(why: &WorkError, view: &View, spot: Spot) -> Message {
         (WorkError::Unsure, Some(area)) if area.is_single() => Message::new("ground.unnoted"),
         (WorkError::Unsure, area) => {
             let name = area.map_or("", |area| &*area.name);
-            Message::new("ground.unsure").arg(look::value(name))
+            Message::new("ground.unsure").arg(name)
         }
     }
 }

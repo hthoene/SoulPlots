@@ -266,7 +266,7 @@ def claims(new_server, player):
         # As a control something that changes nothing.
         starts, took = all_type("/plot confirm"), []
         for one, start in zip(players, starts):
-            took.append(1000 * (one.when(r"^chat \[Plots\]", start) - one.when("^sent", start)))
+            took.append(1000 * (one.when(r"^chat SoulPlots »", start) - one.when("^sent", start)))
         say(f"50 commands that do nothing: answered after {middle(took, 'ms', 0)}")
         starts = all_type("/plot auto")
         answered, saved, there = [], [], []

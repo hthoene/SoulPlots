@@ -130,8 +130,8 @@ pub fn check(caller: Asker<'_>, deal: &Deal) -> Result<(), Message> {
     let has = bank.balance(player).unwrap_or(0.0);
     if has < deal.amount {
         let line = Message::new("pay.too-poor");
-        let line = line.arg(look::value(bank.shown(deal.amount)));
-        return Err(line.arg(look::value(bank.shown(has))));
+        let line = line.arg(bank.shown(deal.amount));
+        return Err(line.arg(bank.shown(has)));
     }
     Ok(())
 }
@@ -173,7 +173,7 @@ pub fn paid<R>(
             Unpaid::Failed => Message::new("pay.failed"),
         });
     }
-    let amount = look::value(bank.shown(deal.amount));
+    let amount = Message::from(bank.shown(deal.amount));
     match change() {
         Ok(result) => {
             end_when_saved(caller, number);
@@ -242,7 +242,7 @@ pub fn reward(
         }
         let mut lines = Vec::new();
         for (number, deal) in open {
-            let amount = look::value(bank.shown(deal.amount));
+            let amount = Message::from(bank.shown(deal.amount));
             let is_paid = bank.pay(deal.from, deal.to, deal.amount).is_ok();
             if is_paid {
                 end_when_saved(caller, number);

@@ -43,18 +43,19 @@ pub const COMMAND: Command = Command::new(
                 Some(area) => format!("/plot cluster list {} {page}", area.name),
                 None => format!("/plot cluster list {page}"),
             };
-            let title = Message::new("cluster.list.title").arg(look::value(clusters.len()));
+            let title = Message::new("cluster.list.title").arg(clusters.len());
             let lines = page_turned(title, &clusters, input.page, turn, |(area, cluster)| {
-                let name = look::value(&*cluster.name);
+                let name = Message::from(&*cluster.name);
                 let first = cluster.limits.min;
                 // By a plot in it, since others can have the same name in other areas.
                 let command = format!("/plot {};{first} cluster info", area.name);
                 let name = look::runs(name, command, Message::new("cluster.info.help"));
-                Message::new("cluster.list.line")
-                    .arg(name)
-                    .arg(look::value(first.to_string()))
-                    .arg(look::value(cluster.limits.max.to_string()))
-                    .arg(look::value(look::player(caller, cluster.owner)))
+                let plots = Message::new("cluster.list.from-to")
+                    .arg(first.to_string())
+                    .arg(cluster.limits.max.to_string());
+                let owner = look::player(caller, cluster.owner);
+                let owner = Message::new("find.list.owner").arg(owner);
+                Message::dotted([name, plots, owner])
             })?;
             Ok(lines.into())
         }))

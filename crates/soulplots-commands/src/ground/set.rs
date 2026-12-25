@@ -11,7 +11,7 @@ use soulplots_core::work::{Component, Ordered, UnusableBlocks, parse_blocks, sta
 
 use crate::access::{self, Right, Spot};
 use crate::kind::{OnePlot, offer_blocks};
-use crate::{Asker, Command, PLOT, SoulPlots, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, begin};
 
 const COMPONENT: Choice<Component> = Choice(&[
     (&["main"], Component::Main),
@@ -66,8 +66,8 @@ pub const COMMAND: Command = Command::new(&["set", "s"], "soulplots.set", |given
     let right = access::manage(caller, spot, "soulplots.admin.command.set")?;
     access::needs(caller, &format!("soulplots.set.{component}"))?;
     set(caller, spot, right, (component, &input.blocks), None)?;
-    let line = Message::new("ground.set.begun").arg(look::value(component.name()));
-    Ok(look::done(line.arg(begin::name(caller, spot))).into())
+    let line = Message::new("ground.set.begun").arg(component.name());
+    Ok(line.arg(begin::name(caller, spot)).into())
 })
 .within(&PLOT)
 .takes(Input::PARAMS)
@@ -128,10 +128,10 @@ fn check(caller: Asker<'_>, text: &str, seed: u64) -> Result<(), Message> {
             let Err(UnusableBlocks(from)) = usable else {
                 return Ok(());
             };
-            let why = Message::new("ground.set.forbidden").arg(look::value(from));
+            let why = Message::new("ground.set.forbidden").arg(from);
             let needed = access::missing(UNSAFE);
             return Err(Message::join([why, Message::text(" "), needed]));
         }
     };
-    Err(Message::new("ground.set.no-blocks").arg(look::value(from)))
+    Err(Message::new("ground.set.no-blocks").arg(from))
 }

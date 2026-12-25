@@ -50,8 +50,8 @@ pub const COMMAND: Command = Command::new(&["caps"], "soulplots.caps", |given, c
                     || Message::new("find.caps.no-limit"),
                     |most| Message::text(most.to_string()),
                 );
-                let line = Message::new("find.caps.line").arg(look::value(cap.name()));
-                line.arg(look::value(count)).arg(look::value(most))
+                let line = Message::new("find.caps.line").arg(cap.name());
+                line.arg(count).arg(most)
             });
             let mut all = vec![title.heading()];
             all.extend(lines);

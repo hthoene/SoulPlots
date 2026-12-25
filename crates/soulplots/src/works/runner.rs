@@ -839,7 +839,7 @@ impl Works {
             } else {
                 Message::new("work.saved")
             };
-            self.tell(work, line.tone(Tone::Done));
+            self.tell(work, line);
         }
     }
 
@@ -999,7 +999,7 @@ impl Works {
         let key = match work.order {
             work::Order::Ground => {
                 let name = Message::new("work.ground").arg(work.at.area.to_string());
-                return self.tell(work, name.tone(Tone::Done));
+                return self.tell(work, name);
             }
             work::Order::Delete if is_wild => "work.freed",
             // There are no roads and walls that could change.
@@ -1030,7 +1030,7 @@ impl Works {
                 return;
             }
         };
-        self.tell(work, Message::new(key).tone(Tone::Done));
+        self.tell(work, Message::new(key));
     }
 
     /// Lifts players out of blocks that have come where they stand.

@@ -24,22 +24,17 @@ pub const COMMAND: Command = Command::new(
             return Err(Message::new("setup.list.none").into());
         }
         areas.sort_by(|one, two| one.name.cmp(&two.name));
-        let title = Message::new("setup.list.title").arg(look::value(areas.len()));
+        let title = Message::new("setup.list.title").arg(areas.len());
         let turn = |page| format!("/plot area list {page}");
         let lines = page_turned(title, &areas, page, turn, |area| {
             let name = look::runs(
-                look::value(&*area.name),
+                &*area.name,
                 format!("/plot area info {}", area.name),
                 Message::new("setup.info.help"),
             );
-            let key = if area.is_open {
-                "setup.list.area"
-            } else {
-                "setup.list.closed"
-            };
-            Message::new(key)
-                .arg(name)
-                .arg(look::value(area.plots.len()))
+            let closed = (!area.is_open).then(|| Message::new("setup.list.closed"));
+            let plots = Message::new("setup.list.area").arg(area.plots.len());
+            Message::dotted([name].into_iter().chain(closed).chain([plots]))
         })?;
         Ok(lines.into())
     },

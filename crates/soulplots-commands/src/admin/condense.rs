@@ -11,7 +11,7 @@ use soulplots_core::work::Condensed;
 
 use crate::access::{self, Spot};
 use crate::kind::OneArea;
-use crate::{Asker, Command, PLOT, SoulPlots, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, begin};
 
 /// Farther out no plot can lie.
 const FARTHEST: u32 = 30_000_000;
@@ -64,16 +64,16 @@ fn info(caller: Asker<'_>, area: AreaNo, radius: Option<u32>) -> Result<Vec<Mess
     let outside = place.outside(radius.unwrap_or(0));
     let mut lines = vec![
         Message::new("admin.condense.least")
-            .arg(look::value(&*place.name))
-            .arg(look::value(place.plots.len()))
-            .arg(look::value(outside.least)),
+            .arg(&*place.name)
+            .arg(place.plots.len())
+            .arg(outside.least),
     ];
     if let Some(radius) = radius {
-        let line = Message::new("admin.condense.outside").arg(look::value(radius));
-        lines.push(line.arg(look::value(outside.plots)));
+        let line = Message::new("admin.condense.outside").arg(radius);
+        lines.push(line.arg(outside.plots));
         if outside.in_clusters > 0 {
             let line = Message::new("admin.condense.in-clusters");
-            lines.push(line.arg(look::value(outside.in_clusters)));
+            lines.push(line.arg(outside.in_clusters));
         }
     }
     if let Some(running) = running {
@@ -84,9 +84,9 @@ fn info(caller: Asker<'_>, area: AreaNo, radius: Option<u32>) -> Result<Vec<Mess
 
 fn progress(key: &'static str, condensed: &Condensed) -> Message {
     Message::new(key)
-        .arg(look::value(condensed.radius))
-        .arg(look::value(condensed.moved))
-        .arg(look::value(condensed.outside.plots))
+        .arg(condensed.radius)
+        .arg(condensed.moved)
+        .arg(condensed.outside.plots)
 }
 
 /// What to ask before it begins, or why it cannot.
@@ -94,22 +94,22 @@ fn question(caller: Asker<'_>, area: AreaNo, radius: u32) -> Result<Question, Me
     let seen = caller.own();
     let place = seen.view.area(area).ok_or_else(access::no_area)?;
     access::is_open(place)?;
-    let name = look::value(&*place.name);
+    let name = Message::from(&*place.name);
     if let Some((_, running)) = seen.view.condensing(area) {
         return Err(progress("admin.condense.running", &running));
     }
     let outside = place.outside(radius);
     if outside.plots == 0 {
-        return Err(Message::new("admin.condense.nothing").arg(look::value(radius)));
+        return Err(Message::new("admin.condense.nothing").arg(radius));
     }
     if radius < outside.least {
         let line = Message::new("admin.condense.too-small").arg(name);
-        return Err(line.arg(look::value(outside.least)));
+        return Err(line.arg(outside.least));
     }
     let sure = Message::new("admin.condense.sure")
-        .arg(look::value(outside.plots))
+        .arg(outside.plots)
         .arg(name)
-        .arg(look::value(radius));
+        .arg(radius);
     let seconds = seen.settings.confirmation.confirmation_timeout_seconds;
     Ok(Question::new(sure, (place.name.to_string(), radius)).seconds(seconds))
 }
@@ -122,14 +122,14 @@ fn start(caller: Asker<'_>, area: AreaNo, radius: u32) -> Result<Outcome<SoulPlo
         begun.map_err(|why| begin::refused(&why, view, Spot { area, id }))?;
         Ok(view.area(area).map(|area| area.name.to_string()))
     })?;
-    let line = Message::new("admin.condense.begun").arg(look::value(name.unwrap_or_default()));
-    Ok(look::done(line).into())
+    let line = Message::new("admin.condense.begun").arg(name.unwrap_or_default());
+    Ok(line.into())
 }
 
 fn stop(caller: Asker<'_>, area: AreaNo) -> Result<Outcome<SoulPlots>, Failure> {
     let left = caller.own().change(|view| Ok(view.leave_condensing(area)))?;
     let left = left.ok_or_else(|| Message::new("admin.condense.not-running"))?;
-    Ok(look::done(progress("admin.condense.stopped", &left)).into())
+    Ok(progress("admin.condense.stopped", &left).into())
 }
 
 #[cfg(test)]
@@ -154,7 +154,7 @@ mod tests {
             "Outside of a radius of 7: 1 plots"
         );
         for (line, told) in [
-            ("start", "Please say how far from 0;0 plots can stay: /plot condense <area> start <radius>"),
+            ("start", "The radius is missing. Say how far from 0;0 plots can stay: /plot condense <area> start <radius>"),
             ("start 0", "The plots of world do not fit within that. The smallest radius is 1."),
             ("start 9", "No plot that could move lies outside of a radius of 9."),
             ("stop", "This area is not being condensed."),

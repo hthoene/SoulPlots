@@ -3,7 +3,7 @@
 use soulkit::message::Message;
 use soulplots_core::view::Here;
 
-use crate::{Command, PLOT, access, look};
+use crate::{Command, PLOT, access};
 
 pub const COMMAND: Command = Command::new(&["near"], "soulplots.near", |_, call| {
     let (caller, seen) = (call.caller(), call.own());
@@ -22,7 +22,7 @@ pub const COMMAND: Command = Command::new(&["near"], "soulplots.near", |_, call|
     if names.is_empty() {
         return Ok(Message::new("find.near.nobody").into());
     }
-    Ok(Message::new("find.near.others").arg(look::list(names)).into())
+    Ok(Message::new("find.near.others").arg(Message::listed(names)).into())
 })
 .within(&PLOT)
 .player()

@@ -4,14 +4,14 @@
 //! is checked again when the change is made, because names may have to be looked up in between.
 
 use soulkit::command::{Failure, Sender};
-use soulkit::message::Message;
+use soulkit::message::{Message, Tone};
 use soulplots_core::grid::PlotId;
 use soulplots_core::plot::{Lot, Plot};
 use soulplots_core::set::{ChangeError, Place, PlotNo};
 use soulplots_core::view::{Area, AreaNo, View, WorkNo};
 use soulplots_core::work::{Order, Stage};
 
-use crate::{Asker, look};
+use crate::Asker;
 
 /// Contains all permissions that begin like it.
 const ADMIN: &str = "soulplots.admin";
@@ -59,7 +59,7 @@ impl Right {
     pub fn check(self, area: &Area, id: PlotId) -> Result<(PlotNo, &Plot), Message> {
         let (number, plot) = at_rest_but(area, id, self.before)?;
         if self.owner.is_some_and(|player| !plot.is_owner(player)) {
-            let not_yours = Message::new("access.not-yours").arg(look::value(id.to_string()));
+            let not_yours = Message::new("access.not-yours").arg(id.to_string());
             return Err(Message::join([
                 not_yours,
                 Message::text(" "),
@@ -129,7 +129,7 @@ pub fn needs(caller: Asker<'_>, node: &str) -> Result<(), Message> {
 
 /// Names a permission somebody lacks.
 pub fn missing(node: &str) -> Message {
-    Message::new("access.missing").arg(look::value(node))
+    Message::new("access.missing").arg(node).tone(Tone::Quiet)
 }
 
 /// The highest number behind a permission that the sender has, such as 5 of `soulplots.plot.5`;
@@ -229,7 +229,7 @@ pub fn is_open(area: &Area) -> Result<(), Message> {
 pub fn owned(area: &Area, id: PlotId) -> Result<(PlotNo, &Plot), Message> {
     let number = area.plots.at(id);
     let plot = number.and_then(|number| Some((number, area.plots.get(number)?)));
-    plot.ok_or_else(|| Message::new("access.unowned").arg(look::value(id.to_string())))
+    plot.ok_or_else(|| Message::new("access.unowned").arg(id.to_string()))
 }
 
 /// The right of the sender to change a plot: they own it, or have the permission for those of
@@ -264,7 +264,7 @@ pub fn no_area() -> Message {
 
 /// Said while work runs on a plot.
 pub fn working(id: PlotId) -> Message {
-    Message::new("access.working").arg(look::value(id.to_string()))
+    Message::new("access.working").arg(id.to_string())
 }
 
 /// The same with what is being done.
@@ -290,13 +290,13 @@ pub fn busy(view: &View, work: WorkNo, id: PlotId) -> Message {
         Order::Roads { .. } => "access.work.roads",
         Order::Unowned { .. } => "access.work.unowned",
     };
-    let line = Message::new("access.busy").arg(look::value(id.to_string()));
+    let line = Message::new("access.busy").arg(id.to_string());
     line.arg(Message::new(what))
 }
 
 /// Why plots could not be changed, for the player.
 pub fn refused(why: &ChangeError, area: &Area) -> Message {
-    let named = |key: &'static str, id: PlotId| Message::new(key).arg(look::value(id.to_string()));
+    let named = |key: &'static str, id: PlotId| Message::new(key).arg(id.to_string());
     match why {
         ChangeError::Gone | ChangeError::Shape => Message::new("access.changed"),
         ChangeError::Outside(id) => named("access.no-such-plot", *id),

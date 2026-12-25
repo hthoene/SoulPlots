@@ -122,18 +122,20 @@ fn change(
     tell(caller, what(list.role), spot, asked.everybody, asked.ids)?;
     let (sorted, plot) = seen.change_plot(spot, right, put)?;
 
-    let id = look::value(look::typed(&seen.view, spot));
+    let id = Message::from(look::typed(&seen.view, spot));
     let mut lines = Vec::new();
     if !sorted.new.is_empty() {
-        let line = Message::new(list.done).arg(look::list(sorted.new)).arg(id);
-        lines.push(look::done(line));
+        let line = Message::new(list.done)
+            .arg(Message::listed(sorted.new))
+            .arg(id);
+        lines.push(line);
     }
     if !sorted.known.is_empty() {
-        let line = Message::new(list.already).arg(look::list(sorted.known));
+        let line = Message::new(list.already).arg(Message::listed(sorted.known));
         lines.push(look::error(line));
     }
     if !sorted.owners.is_empty() {
-        let line = Message::new("member.is-owner").arg(look::list(sorted.owners));
+        let line = Message::new("member.is-owner").arg(Message::listed(sorted.owners));
         lines.push(look::error(line));
     }
     if list.role != Role::Denied {
@@ -141,7 +143,7 @@ fn change(
     }
     let (stay, trips) = out::denied(caller, spot, &plot, players)?;
     if !stay.is_empty() {
-        let line = Message::new("member.deny.stays").arg(look::list(stay));
+        let line = Message::new("member.deny.stays").arg(Message::listed(stay));
         lines.push(look::error(line));
     }
     if trips.is_empty() {
@@ -186,7 +188,7 @@ fn too_long(list: List, most: usize, entries: usize) -> Message {
     let why = if most == 0 {
         Message::new("member.no-number")
     } else {
-        Message::new("member.too-long").arg(look::value(most))
+        Message::new("member.too-long").arg(most)
     };
     let needed = access::missing(&format!("{}.{entries}", list.node));
     Message::join([why, Message::text(" "), needed])

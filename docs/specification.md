@@ -110,18 +110,19 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 - All texts are ours, in language files with MiniMessage markup, English by default, the client's language with `enabled-components.per-user-locale` (off by default, as in the original [S]). Placeholders stand in braces.
 - Texts players write themselves (greeting, farewell, description, plot title, alias, comments) may use colours; clicks never work, as with the original's default for `chat.click-event-actions-to-remove` [S].
 - When an action is refused, the player gets a message in the chat that names the missing permission. **The same text as the one before is not repeated for 5 seconds; another text comes at once [O8].** This holds for every message of the plugin, answers to commands included. Refusals for things a player does not start knowingly (pressure plates, picking up items) are silent.
-- **Colours as in the original by default** (seen on 2026-12-23), all of them changeable in one place, and in each single text by its markup:
+- **One look with all our plugins** instead of the original's colours (difference, section 25), described in SoulKit's `docs/chat-design.md`. Colours and name can be changed in one place, and each single text by its markup:
 
 | What | Colour |
 |---|---|
-| Prefix in front of answers: a short name in brackets | name gold, brackets dark grey. The name is ours and a setting; empty means no prefix |
-| Plain sentence | grey |
-| Values: plot ids, names, amounts, permissions, commands | gold |
-| Something succeeded; names of switches | dark aqua |
-| Refusals and mistakes | red, with values in gold |
-| Lines, dashes and brackets of lists and help | dark grey; headings gold |
-| Being brought to a plot | gold |
+| Name in front of messages, `SoulPlots »` | gold of Soulshale, `#e6b04a`; the sign dark grey. The name is a setting; empty means none |
+| Text | grey |
+| Values: plot ids, names, amounts, permissions; titles of lists | white |
+| What can be clicked or typed: commands, entries of lists, pages | gold of Soulshale |
+| Refusals and mistakes | the reason red, the faulty word underlined; the way out behind it grey |
+| Dots between parts of a line, arrows beside pages | dark grey |
 
+- Lists have the name only in front of their title; the lines below are indented. A click that changes something only writes the command into the chat field.
+- Greetings, farewells and the plot chat have the plot in front, not the plugin's name.
 - Messages about entering and leaving go to the action bar with `chat.notification-as-actionbar` [S].
 
 ### 2.8 Long work
@@ -1300,6 +1301,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | Difference | Reason |
 |---|---|
 | No `/plotsquared`, `/p2`, `/ps`, `/2`, `/plotme` (2.1) | the plugins go by their own names |
+| Messages have the look of all our plugins, not the original's colours and brackets (2.7) | one look for whatever a server uses of us; colours and name are settings |
 | Permissions `soulplots.*` instead of `plots.*` | own plugin, as with SoulEdit and SoulGuard; a table and one bulk command of the permission plugin help |
 | No MySQL; own storage; the original's data only imported | nothing in the documentation needs a shared database; a server beside the server costs start time and can fail |
 | Unreadable plot data closes the areas instead of showing plots as free | loss of data: strangers could claim and clear |
