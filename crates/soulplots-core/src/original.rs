@@ -36,6 +36,15 @@ impl Originals {
         Ok(())
     }
 
+    /// Gives a copy of an area the same, unless it has some.
+    pub fn copy(&self, from: &str, to: &str) -> io::Result<()> {
+        let (from, to) = (self.path(from), self.path(to));
+        if from.try_exists()? && !to.try_exists()? {
+            fs::copy(from, to)?;
+        }
+        Ok(())
+    }
+
     /// Forgets the ground of an area that is not there any more.
     pub fn remove(&self, area: &str) -> io::Result<()> {
         match fs::remove_file(self.path(area)) {

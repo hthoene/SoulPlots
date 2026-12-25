@@ -50,6 +50,10 @@ struct World {
 
 /// A grid of plots in a world.
 #[derive(Clone, Debug)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each is a fact of its own about the area"
+)]
 pub struct Area {
     /// Its full name: that of its world, or `world:id` for one of several.
     pub name: Arc<str>,
@@ -71,6 +75,10 @@ pub struct Area {
     pub is_unsure: bool,
     /// The UUID of the world its plots belong to; `None` until such a world was loaded.
     pub identity: Option<u128>,
+    /// The one they were of until the present one has kept them.
+    pub before: Option<u128>,
+    /// Whether its world was deleted on purpose, and nobody has made another one since.
+    pub is_gone: bool,
     /// Whether the console has said that another world keeps the plots. Once is enough: a map can be
     /// copied afresh again and again.
     pub is_told: bool,
@@ -121,6 +129,8 @@ impl Area {
             is_open: true,
             is_unsure: false,
             identity: None,
+            before: None,
+            is_gone: false,
             is_told: false,
             replaced_by: None,
         }
@@ -135,6 +145,22 @@ impl Area {
     /// Whether it is one plot whose ground was there before it, and is kept in a file.
     pub fn is_single(&self) -> bool {
         self.rules.terrain == Terrain::Kept
+    }
+
+    /// Whether it lies in the world with this name.
+    pub fn is_in(&self, world: &str) -> bool {
+        self.world.eq_ignore_ascii_case(world)
+    }
+
+    /// What the same area of another world is called.
+    pub fn name_in(&self, world: &str) -> String {
+        let id = self.name.get(self.world.len()..).unwrap_or_default();
+        format!("{world}{id}")
+    }
+
+    /// Whether there are plots or clusters in it.
+    pub fn has_any(&self) -> bool {
+        !self.plots.is_empty() || !self.clusters.is_empty()
     }
 
     /// Lets other rules hold. Of a single plot nobody knows then whether its ground is kept.
@@ -263,14 +289,39 @@ impl View {
                 found.is_other = true;
                 continue;
             }
-            let was_other = area.identity.replace(identity).is_some();
-            let has_any = !area.plots.is_empty() || !area.clusters.is_empty();
-            if was_other && has_any && !area.is_told {
-                area.is_told = true;
-                found.kept.push(Arc::clone(&area.name));
+            let other = area.identity.replace(identity);
+            area.is_gone = false;
+            if other.is_some() && area.has_any() {
+                area.before = other;
+                if !area.is_told {
+                    area.is_told = true;
+                    found.kept.push(Arc::clone(&area.name));
+                }
             }
         }
         found
+    }
+
+    /// Gives the areas of a copy of the `former` world the same plots and clusters if they have none.
+    /// Answers with the names of the areas and of those they are copies of.
+    pub fn copy(&mut self, former: &str, world: &str) -> Vec<(Arc<str>, Arc<str>)> {
+        let own = self.areas().filter(|(_, area)| area.is_in(former));
+        let own: Vec<_> = own.map(|(_, area)| area.clone()).collect();
+        let mut copied = Vec::new();
+        for from in own {
+            let known = self.find(&from.name_in(world)).map(|(number, _)| number);
+            let Some(area) = known.and_then(|number| self.area_mut(number)) else {
+                continue;
+            };
+            if area.has_any() || !from.has_any() || area.plots.grid() != from.plots.grid() {
+                continue;
+            }
+            area.plots = from.plots;
+            area.clusters = from.clusters;
+            area.is_unsure |= area.is_single();
+            copied.push((Arc::clone(&area.name), from.name));
+        }
+        copied
     }
 
     /// The world with this index is not loaded any more. Its areas stay, without a world.

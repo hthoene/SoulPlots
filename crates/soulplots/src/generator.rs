@@ -11,7 +11,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use soulkit::files::Problem;
-use soulkit::message::Message;
+use soulkit::message::{Message, Tone};
 use soulkit::pos::ChunkPos;
 use soulkit_protect::State;
 use soulkit_protect_server::Wake;
@@ -82,6 +82,7 @@ impl Grounds {
     /// server itself does not load worlds a plugin has made. Belongs into `enable`.
     pub fn load_worlds(&self) {
         let areas = self.files().areas();
+        let view = self.areas.get();
         for name in areas.names() {
             if areas.get(name).is_none_or(AreaSettings::is_partial) || World::find(name).is_ok() {
                 continue;
@@ -90,7 +91,10 @@ impl Grounds {
                 let what = Message::new("setup.no-worlds");
                 return self.log(settings::Areas::problem(name, None, what));
             }
-            if !areas.is_ground_known(name) {
+            if view.find(name).is_some_and(|(_, area)| area.is_gone) {
+                let what = Message::new("setup.world-deleted").tone(Tone::Quiet);
+                self.log(settings::Areas::problem(name, None, what));
+            } else if !areas.is_ground_known(name) {
                 let what = Message::new("setup.closed").arg(name.to_owned());
                 self.log(settings::Areas::problem(name, None, what));
             } else if let Err(error) = self.load_world(name) {

@@ -141,6 +141,7 @@
   "soulplots.setup.unknown-blocks": "The schematics of this area have %s blocks this server does not know. There is air instead.",
   "soulplots.setup.unreadable": "No area can be added as long as this file has mistakes.",
   "soulplots.setup.which-area": "You are in no area, and there is more than one or none. Name one.",
+  "soulplots.setup.world-deleted": "The world of this area was deleted and is not made anew by itself. Bring it back with SoulWorlds, or make a world with this name; if the area is not needed any more, delete its section",
   "soulplots.setup.world-heights": "World %s has blocks from %s to %s only.",
   "soulplots.setup.world-there": "There is a world %s already. An area inside of it is of the kind partial.",
   "soulplots.setup.wrong-value": "%s: %s"

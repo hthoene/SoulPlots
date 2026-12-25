@@ -3,11 +3,12 @@
 use std::io;
 use std::sync::{Arc, OnceLock, Weak};
 
-use soulkit::message::Message;
+use soulkit::message::{Message, Tone};
 use soulkit_server::sdk::{Result, World, WorldHandle, scheduler};
 use soulkit_server::worlds;
 use soulplots_commands::{Changer, Renewed};
 use soulplots_core::flag::Foreign;
+use soulplots_core::original::Originals;
 use soulplots_core::settings::AreaSettings;
 use soulplots_core::store::{Closed, Exchanged};
 use soulplots_core::view::{AreaNo, Identified, View};
@@ -235,6 +236,43 @@ impl Areas {
             self.look_again();
         }
         Ok(done)
+    }
+
+    /// Puts aside what belonged to a world that has gone on purpose; see [`Files::part`].
+    pub fn part(&self, world: &str, gone: u128, next: Option<(u128, &str)>) -> io::Result<()> {
+        let done = self.files.part(&*self.handlers, world, gone, next)?;
+        if !done.is_empty() {
+            self.look_again();
+        }
+        Ok(())
+    }
+
+    /// Gives a world what was put aside for the `former` one; see [`Files::bring_back`].
+    pub fn bring_back(&self, world: &str, former: (&str, u128), is_copy: bool) -> io::Result<()> {
+        let handlers = &*self.handlers;
+        let done = self.files.bring_back(handlers, world, former, is_copy)?;
+        if !done.is_empty() {
+            self.look_again();
+        }
+        Ok(())
+    }
+
+    /// Gives a copy of a world the same plots; see [`View::copy`]. Touches files.
+    pub fn copy(&self, former: &str, world: &str) -> io::Result<()> {
+        let copied: std::result::Result<_, Closed> =
+            self.change(|view| Ok(view.copy(former, world)));
+        let copied = copied.map_err(|_| io::Error::other("the areas are closed"))?;
+        if copied.is_empty() {
+            return Ok(());
+        }
+        let originals = Originals::of(self.files.home());
+        for (area, from) in &copied {
+            let what = Message::new("store.copied").arg(&**from);
+            self.files.log(area, what.tone(Tone::Quiet));
+            originals.copy(from, area)?;
+        }
+        self.look_again();
+        Ok(())
     }
 
     /// Areas have other plots than before.

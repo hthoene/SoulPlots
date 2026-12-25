@@ -1033,3 +1033,57 @@ fn plots_of_two_worlds_survive_whenever_the_server_stops() {
         fs::rename(&old, &aside).unwrap();
     }
 }
+
+#[test]
+fn plots_go_and_come_back_with_a_world_that_was_deleted_on_purpose() {
+    let folder = folder("store-worlds-purpose");
+    let reading = Reading {
+        now_ms: DAY,
+        ..Reading::default()
+    };
+    let trial = open(&folder);
+    comes(&trial, 1, false);
+    trial.claim("a", id(1, 1), 7).unwrap();
+    let is_gone = |trial: &Trial| trial.store.get().find("a").unwrap().1.is_gone;
+    let part = |trial: &Trial, gone, next| trial.store.part(&(), "A", gone, next, &reading);
+
+    // Told twice, as after a crash. A new world under the name has nothing of it.
+    let aside = part(&trial, 1, None).unwrap()[0].aside.clone().unwrap();
+    assert!(aside.ends_with(&soulkit::uuid::write(1)), "{aside}");
+    assert_eq!(part(&trial, 1, None).unwrap(), []);
+    let trial = open(&folder);
+    assert!(trial.loaded.is_empty(), "{:?}", trial.loaded);
+    assert!(is_gone(&trial) && owners(&trial).is_empty());
+
+    // A copy under this name leaves the plots where they are.
+    let bring = |trial: &Trial, whose, is_copy| {
+        let store = &trial.store;
+        let done = store.bring_back(&(), "a", ("a", whose), is_copy, &reading);
+        done.unwrap().len()
+    };
+    assert_eq!((bring(&trial, 5, false), bring(&trial, 1, true)), (0, 1));
+    assert_eq!((owners(&trial), is_gone(&trial)), (vec![7], false));
+    comes(&trial, 2, false);
+    part(&trial, 2, None).unwrap();
+    comes(&trial, 1, false);
+    assert_eq!(owners(&trial), []);
+    assert_eq!((bring(&trial, 1, false), bring(&trial, 1, false)), (1, 0));
+    assert_eq!(owners(&trial), [7]);
+
+    // Another world takes its place and is there before anybody hears of it.
+    assert_eq!(comes(&trial, 2, false).kept.len(), 1);
+    trial.save(DAY);
+    let trial = open(&folder);
+    let done = part(&trial, 1, Some((2, "a"))).unwrap();
+    assert!(done[0].aside.is_some() && done[0].back.is_some());
+    assert_eq!(comes(&trial, 2, false), Identified::default());
+    assert_eq!(owners(&trial), [7], "those of the copy");
+    let wrong = trial.store.check(&reading).unwrap().wrong;
+    assert!(wrong.is_empty(), "{wrong:?}");
+
+    let copied: Result<_, Closed> = trial.store.change(&(), |view| {
+        let copied = view.copy("a", "b");
+        Ok((copied.len(), view.copy("a", "b").len()))
+    });
+    assert_eq!(copied.unwrap(), (1, 0));
+}

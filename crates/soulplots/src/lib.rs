@@ -11,6 +11,7 @@ mod contract;
 mod expiry;
 mod exports;
 mod files;
+mod followed;
 mod foreign;
 mod fresh;
 mod generator;

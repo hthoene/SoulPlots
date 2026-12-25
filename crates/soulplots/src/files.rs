@@ -283,6 +283,56 @@ impl Files {
         self.swap(|store, reading| store.take_back(follow, area, reading))
     }
 
+    /// See [`Store::part`]. The console says what has gone and come.
+    pub fn part(
+        &self,
+        follow: &impl Follow<View>,
+        world: &str,
+        gone: u128,
+        next: Option<(u128, &str)>,
+    ) -> io::Result<Vec<Exchanged>> {
+        let done = self.swap(|store, reading| store.part(follow, world, gone, next, reading))?;
+        self.tell_followed(&done, "store.world-back");
+        Ok(done)
+    }
+
+    /// See [`Store::bring_back`].
+    pub fn bring_back(
+        &self,
+        follow: &impl Follow<View>,
+        world: &str,
+        former: (&str, u128),
+        is_copy: bool,
+    ) -> io::Result<Vec<Exchanged>> {
+        let done =
+            self.swap(|store, reading| store.bring_back(follow, world, former, is_copy, reading))?;
+        let back = if is_copy {
+            "store.copied"
+        } else {
+            "store.world-back"
+        };
+        self.tell_followed(&done, back);
+        Ok(done)
+    }
+
+    fn tell_followed(&self, done: &[Exchanged], back: &'static str) {
+        let mut problems = Vec::new();
+        for one in done {
+            let said = [("store.gone-with-world", &one.aside), (back, &one.back)];
+            let said = said.into_iter().filter_map(|(text, name)| {
+                let what = Message::new(text).arg(name.clone()?);
+                Some(Problem::of(&*one.area, what.tone(Tone::Quiet)))
+            });
+            problems.extend(said);
+        }
+        self.shared.log(&problems);
+    }
+
+    /// Says something about an area or a world on the console.
+    pub fn log(&self, name: &str, what: Message) {
+        self.shared.log(&[Problem::of(name, what)]);
+    }
+
     fn swap<T>(&self, swap: impl FnOnce(&Store, &Reading<'_>) -> io::Result<T>) -> io::Result<T> {
         let _one = self.reading();
         let reading = Reading {

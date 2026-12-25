@@ -12,9 +12,8 @@ use std::vec::IntoIter;
 use soulkit::files::{self, NewFile, Problem};
 use soulkit::message::{Message, Tone};
 use soulkit::records::Rest;
-use soulkit::uuid;
 
-use super::belongs::written;
+use super::belongs::Whose;
 use super::day::date;
 use super::line::Line;
 use super::{COPIES, FILE, kind, record};
@@ -288,7 +287,7 @@ impl Disk {
                 self.others.remove(&key);
                 continue;
             }
-            if let Some(identity) = identity_of(area) {
+            if let Some(identity) = Whose::of(area).map(Whose::write) {
                 self.others.insert(key, identity.into());
                 self.rewriting = None;
             }
@@ -354,11 +353,11 @@ impl Disk {
             }
         }
         for (number, area) in new.areas() {
-            let whose = |area: &Area| (area.identity, area.is_told);
-            if old.area(number).map(whose) != Some(whose(area))
-                && let Some(identity) = identity_of(area)
+            let whose = Whose::of(area);
+            if old.area(number).map(Whose::of) != Some(whose)
+                && let Some(whose) = whose
             {
-                line.put(kind::IDENTITIES, &area.name, Some(&identity));
+                line.put(kind::IDENTITIES, &area.name, Some(&whose.write()));
             }
             let old = old.area(number).map(|area| &area.clusters);
             if old.is_some_and(|old| Arc::ptr_eq(old, &area.clusters)) {
@@ -483,8 +482,8 @@ impl Disk {
         });
         let identities = view.areas().filter_map(|(_, area)| {
             let mut line = Line::default();
-            let identity = identity_of(area)?;
-            line.put(kind::IDENTITIES, &area.name, Some(&identity));
+            let whose = Whose::of(area)?;
+            line.put(kind::IDENTITIES, &area.name, Some(&whose.write()));
             Some(line)
         });
         let mut things = 1;
@@ -685,11 +684,6 @@ pub(super) fn put_work(line: &mut Line, number: WorkNo, work: &Work) -> io::Resu
 fn put_ended(line: &mut Line, number: WorkNo, ended: &Ended) -> io::Result<()> {
     line.put(kind::ORDERS, &number.0.to_string(), Some(&ended.write()?));
     Ok(())
-}
-
-/// Whose the plots of an area are, as it stands in the file.
-fn identity_of(area: &Area) -> Option<String> {
-    Some(written(&uuid::write(area.identity?), area.is_told))
 }
 
 /// The first line of a file.
