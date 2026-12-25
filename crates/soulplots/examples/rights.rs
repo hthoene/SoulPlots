@@ -5,7 +5,7 @@ use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, ConcurrentPlugin, export_plugin, raw};
 
 /// What an admin would give to everybody, behind `soulplots.`.
-const EVERYBODY: [&str; 63] = [
+const EVERYBODY: [&str; 65] = [
     "use",
     "claim",
     "auto",
@@ -69,6 +69,8 @@ const EVERYBODY: [&str; 63] = [
     "move",
     "swap",
     "backup.save",
+    "music",
+    "components",
 ];
 
 /// The plugin.

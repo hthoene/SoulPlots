@@ -49,7 +49,7 @@ settings! {
 
 settings! {
     /// What /plot components offers: a section for each entry, [presets.oak]. Colours in names and
-    /// descriptions are written as in chat, such as &a.
+    /// descriptions are written as in chat, such as <green>.
     pub struct Presets {
         presets: Named<Preset>,
     }
@@ -161,7 +161,7 @@ impl Presets {
                 pattern: "oak_planks".to_owned(),
                 cost: 100.0,
                 permission: String::new(),
-                name: "&6Oak wall".to_owned(),
+                name: "<gold>Oak wall".to_owned(),
                 icon: "minecraft:oak_planks".to_owned(),
                 description: vec!["Wood around your plot.".to_owned()],
             };
