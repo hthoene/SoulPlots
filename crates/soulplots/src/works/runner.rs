@@ -28,7 +28,7 @@ use soulplots_core::settings;
 use soulplots_core::store::Closed;
 use soulplots_core::view::{Area, AreaNo, View, WorkNo, WorldKey};
 use soulplots_core::work::{
-    self, Job, JobError, Keeper, Kept, Materials, SignLine, SignText, Which, Work,
+    self, Job, JobError, Keeper, Kept, Materials, SignLine, SignText, Tables, Which, Work,
 };
 
 use super::arrivals::Arrivals;
@@ -484,7 +484,7 @@ impl Works {
         let mut schematic = None;
         if work.is_prepared && work.order.lays_schematic() {
             let path = shelf.schematic(number);
-            let loaded = schematic::load(&path, tables, settings.most_bytes(), &files.upgraders());
+            let loaded = schematic::load(&path, &tables, settings.most_bytes(), &files.upgraders());
             let loaded = loaded.map_err(|error| wrong(&error))?;
             schematic = Some((loaded.clip, settings.plots_from()));
         }
@@ -505,17 +505,17 @@ impl Works {
             let with = Materials {
                 schematic: schematic.clone(),
                 original,
-                ..self.materials(&blank, &sign)?
+                ..self.materials(&blank, &tables, &sign)
             };
             let mut keeper = None;
             let job = if work.is_prepared {
-                let open = |which| shelf.open(number, which, tables);
+                let open = |which| shelf.open(number, which, &tables);
                 let job = work.job(which, area, &with, &open);
                 job.map_err(|error| wrong(&error))?
             } else {
                 let job = work.saving(which, area, &with, |ground| {
                     let folder = shelf.ground(number, which);
-                    let made = Keeper::new(&folder, ground, tables)?;
+                    let made = Keeper::new(&folder, ground, &tables)?;
                     Ok(keeper.insert(made).clone())
                 });
                 job.map_err(|error| wrong(&error))?
@@ -540,7 +540,7 @@ impl Works {
         }
         let tables = self.0.areas.files().tables();
         let tables = tables.map_err(|error| std::io::Error::other(error.to_string()))?;
-        Kept::open(&path, tables).map(|kept| Some(kept).filter(|kept| kept.is_of(area)))
+        Kept::open(&path, &tables).map(|kept| Some(kept).filter(|kept| kept.is_of(area)))
     }
 
     fn first_report(&self) -> Option<Duration> {
@@ -572,16 +572,17 @@ impl Works {
     pub(super) fn materials<'a>(
         &'a self,
         blank: &'a Arc<Blank>,
+        tables: &'a Tables,
         sign: &'a dyn Fn(&Plot) -> SignText,
-    ) -> Result<Materials<'a>> {
-        Ok(Materials {
+    ) -> Materials<'a> {
+        Materials {
             blank,
-            tables: self.0.areas.files().tables()?,
+            tables,
             continues_walls: self.settings().general.merge_replace_wall,
             sign,
             schematic: None,
             original: None,
-        })
+        }
     }
 
     pub(super) fn arrivals(&self) -> MutexGuard<'_, Arrivals> {
@@ -769,7 +770,7 @@ impl Works {
         }
         let is_ready = tables.and_then(|tables| {
             let when = (&settings.backup, files::now_ms());
-            let ready = shelf.prepare(number, work, when, tables);
+            let ready = shelf.prepare(number, work, when, &tables);
             // Another attempt would find the same.
             ready.map_err(|error| {
                 (
@@ -847,7 +848,7 @@ impl Works {
             let files = self.0.areas.files();
             let tables = files.tables().map_err(|error| error.to_string())?;
             let most = settings.schematics.most_bytes();
-            let read = schematic::load(&backup, tables, most, &files.upgraders());
+            let read = schematic::load(&backup, &tables, most, &files.upgraders());
             read.map_err(|error| format!("{file}: {error}"))?;
             let taken = self.0.shelf.take(run.number, &backup);
             return taken.map_err(|error| format!("{file}: {error}"));
@@ -1034,7 +1035,7 @@ impl Works {
             }
             let areas = self.0.areas.clone();
             let task =
-                move |ctx: &Ctx<'_>| guests::lift(ctx, &parts, world, areas.files().tables()?);
+                move |ctx: &Ctx<'_>| guests::lift(ctx, &parts, world, &areas.files().tables()?);
             scheduler::run_on(Owner::World(world), 0, task)?;
         }
         Ok(())

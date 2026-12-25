@@ -215,7 +215,7 @@ impl Grounds {
     fn build(&self, area: &str, settings: &AreaSettings) -> Result<Blank> {
         let files = self.files();
         let (tables, common) = (files.tables()?, files.settings());
-        let blank = Blank::new(area, settings, tables).map_err(|error| {
+        let blank = Blank::new(area, settings, &tables).map_err(|error| {
             self.log(error.problem(area));
             Error::msg(format!("the settings of area {area} are wrong"))
         })?;
@@ -225,7 +225,7 @@ impl Grounds {
         };
         let folder = files.folder(&common.paths.schematics);
         let most = common.schematics.most_bytes();
-        let designs = schematic::designs(&folder, area, tables, most, &files.upgraders());
+        let designs = schematic::designs(&folder, area, &tables, most, &files.upgraders());
         let (mut designs, losses) = designs.map_err(|(file, error)| {
             let what = Message::new("setup.no-schematic").arg(file);
             refuse(what.arg(schematic::explain(&error)))
@@ -242,7 +242,7 @@ impl Grounds {
         designs.roads_from = common.schematics.roads_from();
         designs.plots_from = common.schematics.plots_from();
         blank
-            .with_designs(area, &designs, tables)
+            .with_designs(area, &designs, &tables)
             .map_err(|misfit| {
                 let [x, z] = misfit.size;
                 let [wide, long] = misfit.wanted;

@@ -84,9 +84,13 @@ struct Entry {
 }
 
 impl Foreign {
-    /// What a text says as a value of this flag; `None` if it does not fit.
+    /// What a stored text says as a value of this flag; `None` if it does not fit.
     pub fn read(&self, text: &str, reading: &Reading<'_>) -> Option<Value> {
-        Value::parse(self.kind, text, reading).ok()
+        let reading = Reading {
+            keeps_tags: true,
+            ..*reading
+        };
+        Value::parse(self.kind, text, &reading).ok()
     }
 
     /// The same as text, for whoever does not know the blocks of the server: a list of blocks

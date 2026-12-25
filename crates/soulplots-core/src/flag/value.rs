@@ -82,6 +82,9 @@ pub struct Reading<'a> {
     pub states: Option<&'a StateTable>,
     /// The time, in milliseconds since 1970.
     pub now_ms: i64,
+    /// Whether a list of blocks may have a tag nobody knows, which means no block until a data pack
+    /// brings it: for what is stored already.
+    pub keeps_tags: bool,
 }
 
 /// Why a text is no value of a kind.
@@ -132,7 +135,8 @@ impl Value {
             Kind::Item => item(word).map(|name| Self::Text(name.into())),
             Kind::Blocks => {
                 let table = reading.states.ok_or(Wrong::Form)?;
-                return BlockList::parse(word, table).map(|list| Self::Blocks(list.into()));
+                return BlockList::parse(word, table, reading.keeps_tags)
+                    .map(|list| Self::Blocks(list.into()));
             }
             Kind::Words => return words(word),
             Kind::Interval => interval(word),
@@ -347,6 +351,7 @@ mod tests {
         let reading = Reading {
             states: Some(&table),
             now_ms: NOW,
+            keeps_tags: false,
         };
         Value::parse(flag.kind(), text, &reading)
     }

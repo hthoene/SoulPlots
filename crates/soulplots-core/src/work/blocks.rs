@@ -45,7 +45,7 @@ pub fn states_with_data(table: &StateTable) -> &StateSet {
 pub fn states_of<'a>(names: impl IntoIterator<Item = &'a str>, table: &StateTable) -> StateSet {
     let lists = names.into_iter();
     let lists: Vec<_> = lists
-        .filter_map(|name| BlockList::of([name], table).ok())
+        .filter_map(|name| BlockList::of([name], table, false).ok())
         .collect();
     let is_in = |state: &souledit_core::common::state::StateId| {
         let state = BlockState(state.get().into());

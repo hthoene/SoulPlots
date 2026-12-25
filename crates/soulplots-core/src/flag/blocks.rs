@@ -1,5 +1,6 @@
 //! Lists of blocks: what an owner has written, and which of the server's block states that is.
 
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use souledit_core::common::state::{Block, StateId, StateTable};
@@ -10,9 +11,11 @@ use super::{MAX_ENTRIES, Wrong};
 /// Blocks, states of blocks and tags, such as `stone`, `oak_door[open=true]` and `#signs`.
 ///
 /// Reading it finds the numbers of the states once, so that a question is one short search. They
-/// are those of the [`StateTable`] it was read with: with new tags the list is to be read again,
-/// from [`BlockList::entries`].
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+/// are those of the [`StateTable`] it was read with, until [`View::renew_lists`] finds them again
+/// for new tags. Lists with the same entries are equal: that is what a file has of them.
+///
+/// [`View::renew_lists`]: crate::view::View::renew_lists
+#[derive(Clone, Debug, Default)]
 pub struct BlockList {
     entries: Box<[Arc<str>]>,
     /// The first and last number of each run of states, ascending and apart from each other.
@@ -21,7 +24,7 @@ pub struct BlockList {
 
 impl BlockList {
     /// Reads entries with a comma in between. Commas in brackets belong to an entry.
-    pub(super) fn parse(text: &str, table: &StateTable) -> Result<Self, Wrong> {
+    pub(super) fn parse(text: &str, table: &StateTable, keeps_tags: bool) -> Result<Self, Wrong> {
         let mut depth = 0_u32;
         let parts = text.split(|letter| {
             match letter {
@@ -31,13 +34,15 @@ impl BlockList {
             }
             letter == ',' && depth == 0
         });
-        Self::of(parts, table)
+        Self::of(parts, table, keeps_tags)
     }
 
-    /// The list of these entries. Repeated ones stand once.
+    /// The list of these entries. Repeated ones stand once. With `keeps_tags` a tag nobody knows
+    /// stands in it and means no block.
     pub fn of<'a>(
         entries: impl IntoIterator<Item = &'a str>,
         table: &StateTable,
+        keeps_tags: bool,
     ) -> Result<Self, Wrong> {
         let mut names: Vec<Arc<str>> = Vec::new();
         let mut runs = Vec::new();
@@ -53,7 +58,10 @@ impl BlockList {
             if names.len() == MAX_ENTRIES {
                 return Err(Wrong::TooMany);
             }
-            find(&entry, table, &mut runs)?;
+            match find(&entry, table, &mut runs) {
+                Err(Wrong::UnknownTag(_)) if keeps_tags => {}
+                found => found?,
+            }
             names.push(entry.into());
         }
         if names.is_empty() {
@@ -63,6 +71,21 @@ impl BlockList {
             entries: names.into(),
             runs: tidy(runs),
         })
+    }
+
+    /// The same list with the blocks its tags have in this table; `None` if they are the same.
+    pub(super) fn renewed(&self, table: &StateTable) -> Option<Self> {
+        self.tags().next()?;
+        let entries = self.entries.iter().map(AsRef::as_ref);
+        let new = Self::of(entries, table, true).ok()?;
+        (new.runs != self.runs).then_some(new)
+    }
+
+    /// The names of the tags in it.
+    pub(super) fn tags(&self) -> impl Iterator<Item = &str> {
+        self.entries
+            .iter()
+            .filter_map(|entry| entry.strip_prefix('#'))
     }
 
     /// The entries as they were given, in lower case and without `minecraft:`.
@@ -95,6 +118,20 @@ impl BlockList {
             entries: entries.into(),
             runs: tidy([&*self.runs, &*other.runs].concat()),
         })
+    }
+}
+
+impl PartialEq for BlockList {
+    fn eq(&self, other: &Self) -> bool {
+        self.entries == other.entries
+    }
+}
+
+impl Eq for BlockList {}
+
+impl Hash for BlockList {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.entries.hash(state);
     }
 }
 

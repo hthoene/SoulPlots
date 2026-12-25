@@ -12,6 +12,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - Copper golems carry items only inside the plot where they were built, and dragon eggs, melons and pumpkins stay in their plot.
 - Items whose data say what a dispenser does with them (`dispense_behavior`) are asked about like any other.
 - Members put out their own fire in a cauldron of their plot.
+- **Tags of data packs follow `/reload`:** flags and settings such as `use = "#mine:shops"` have the new blocks at once, without a restart. A tag that is gone stays in the flag and counts again once it is back; until then the rest of the list goes on counting, and the console names the tag once.
 
 ## 0.1.0
 

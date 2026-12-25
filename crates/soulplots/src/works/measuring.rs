@@ -94,7 +94,7 @@ impl Works {
         let world = view.world_of(spot.area).ok_or_else(gone)?;
         let tables = self.areas().files().tables()?;
         let (measuring, measured) =
-            Measuring::new(area, plot.ok_or_else(gone)?, self.blank(area)?, tables);
+            Measuring::new(area, plot.ok_or_else(gone)?, self.blank(area)?, &tables);
         self.edits()?.submit(Order {
             session: SessionId(SESSION),
             work: Work::Ready(Box::new(Start {

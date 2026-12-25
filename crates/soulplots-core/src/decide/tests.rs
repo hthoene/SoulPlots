@@ -61,7 +61,7 @@ fn set(flags: &mut Flags, flag: Flag, text: &str) {
     let table = blocks();
     let reading = Reading {
         states: Some(&table),
-        now_ms: 0,
+        ..Reading::default()
     };
     let value = Value::parse(flag.kind(), text, &reading).unwrap();
     assert!(flags.set(flag, value));

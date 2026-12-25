@@ -169,13 +169,13 @@ impl Server for Around {
     }
 
     fn tables(&self) -> Option<Tables> {
-        self.areas.files().known_tables().cloned()
+        self.areas.files().known_tables()
     }
 
     fn read_tables(&self) -> Option<Tables> {
         let tables = self.areas.files().tables();
         let tables = tables.inspect_err(|e| sdk::error!("{e}"));
-        tables.ok().cloned()
+        tables.ok()
     }
 
     fn lost_blocks(&self, spot: Spot) -> Option<u64> {
