@@ -2,14 +2,14 @@
 
 use soulkit_api::{Fault, Page, Wrong};
 use soulkit_server::sdk::Uuid;
-use soulplots_api::{self as api, Ground, Heights, Home, Kind, List, Part, Who};
+use soulplots_api::{self as api, Ground, Heights, Kind, List, Part};
 use soulplots_core::blank::Levels;
 use soulplots_core::flag::ForeignFlags;
 use soulplots_core::grid::{Plan, PlotId};
-use soulplots_core::outside;
 use soulplots_core::plot::{Plot, Role};
 use soulplots_core::view::{Area, AreaNo, View, WorldKey};
 
+use super::values::{Values, home, owners, people};
 use super::{open_area, plot_id};
 
 /// How many plots a part has at most.
@@ -55,11 +55,18 @@ pub fn one(view: &View, which: &api::Which) -> Result<api::Plot, Fault> {
     let id = plot_id(area, &which.plot)?;
     let number = area.plots.at(id);
     if let Some(plot) = number.and_then(|number| area.plots.get(number)) {
-        return Ok(tell(area, plot, view.foreign(), |_| true));
+        return Ok(tell(area, plot, view.foreign(), |_| true, which.versions));
     }
     let mut free = api::Plot::new(&*area.name, &*area.world, id.to_string());
     free.plots = vec![id.to_string()];
     free.boxes = vec![ground(area, id)];
+    if which.versions {
+        let values = Values {
+            plot: None,
+            foreign: view.foreign(),
+        };
+        free.versions = values.versions(|_| true);
+    }
     Ok(free)
 }
 
@@ -110,7 +117,8 @@ pub fn some(view: &View, list: &List) -> Result<Page<api::Plot>, Fault> {
         let only = list.only.as_ref();
         only.is_none_or(|only| only.contains(&part))
     };
-    let told = plots.map(|(.., area, _, plot)| tell(area, plot, view.foreign(), has));
+    let told =
+        plots.map(|(.., area, _, plot)| tell(area, plot, view.foreign(), has, list.versions));
     let count = usize::try_from(list.count).unwrap_or(usize::MAX);
     Ok(Page::fill(told, count, |plot| mark(view, plot)))
 }
@@ -126,13 +134,18 @@ fn mark(view: &View, plot: &api::Plot) -> String {
     format!("{area}.{plot}")
 }
 
-/// A plot with those of its parts that somebody wants.
+/// A plot with those of its parts that somebody wants, and with their versions.
 fn tell(
     area: &Area,
     plot: &Plot,
     foreign: &ForeignFlags,
     wants: impl Fn(Part) -> bool,
+    has_versions: bool,
 ) -> api::Plot {
+    let values = Values {
+        plot: Some(plot),
+        foreign,
+    };
     let mut told = api::Plot::new(&*area.name, &*area.world, plot.id().to_string());
     told.owned = true;
     if wants(Part::Ground) {
@@ -141,37 +154,25 @@ fn tell(
         told.boxes = lots.map(|lot| ground(area, lot.id())).collect();
     }
     if wants(Part::Owners) {
-        told.owners = plot.owners().map(Uuid::from_u128).collect();
+        told.owners = owners(plot);
     }
     if wants(Part::Members) {
-        let list = |role| {
-            let everybody = plot.members.everybody() == Some(role);
-            let everybody = everybody.then_some(Who::Everybody).into_iter();
-            let named = plot.members.list(role).map(Uuid::from_u128);
-            everybody.chain(named.map(Who::Player)).collect()
-        };
-        told.trusted = list(Role::Trusted);
-        told.added = list(Role::Added);
-        told.denied = list(Role::Denied);
+        told.trusted = people(plot, Role::Trusted);
+        told.added = people(plot, Role::Added);
+        told.denied = people(plot, Role::Denied);
     }
     if wants(Part::Flags) {
-        told.flags = outside::flags(plot, foreign).collect();
+        told.flags = values.flags();
     }
     if wants(Part::Rest) {
         told.claimed = Some(plot.claimed_ms);
         told.alias = plot.alias().map(str::to_owned);
-        told.home = plot.home().map(|home| {
-            let [x, y, z] = home.at;
-            Home {
-                x,
-                y,
-                z,
-                yaw: home.yaw.into(),
-                pitch: home.pitch.into(),
-            }
-        });
+        told.home = home(plot);
         let ratings = plot.more().map_or(0, |more| more.ratings.len());
         told.ratings = u32::try_from(ratings).unwrap_or(u32::MAX);
+    }
+    if has_versions {
+        told.versions = values.versions(wants);
     }
     told
 }

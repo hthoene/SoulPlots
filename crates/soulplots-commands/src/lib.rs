@@ -45,7 +45,7 @@ use soulplots_core::analysis::Values;
 
 use arrive::Trip;
 pub use pay::{Bank, Unpaid};
-pub use seen::{Change, Edit, LoadedWorld, Renewed, Running, Saved, Seen, Server, Stand};
+pub use seen::{Change, Changer, Edit, LoadedWorld, Renewed, Running, Saved, Seen, Server, Stand};
 pub use setup::Draft;
 
 use access::Spot;

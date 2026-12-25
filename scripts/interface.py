@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 
 import java
 import tester
@@ -152,6 +153,7 @@ def trial(server, program):
     changes(server)
     flags(server)
     events(server)
+    versions(server)
     orders(server)
     ends(server)
 
@@ -309,9 +311,104 @@ def try_java(server):
     try_it("Java works on a plot", "broker clear 5;5", "broker clear: ", r"broker hears: clear is done on \[5;5\]")
 
 
+def version(server, field):
+    """The version of a value of 5;5, as Market reads it."""
+    line = server.ask(f"market show 5;5 versions {HERE}", "market Show: .*owners=")
+    found = re.search(rf" {re.escape(field)}=(\w+)", line)
+    return found[1] if found else "none"
+
+
+def swap(server, value, seen):
+    """Market sets `pvp` of 5;5, which it has seen with this version, and hears the new one."""
+    line = server.ask(f"market change 5;5 flag.pvp={value} seen.flags.pvp={seen} {HERE}", r"market Change: \[flag.pvp\] changed, now")
+    return re.search(r"flags\.pvp=(\w+)", line)[1]
+
+
+def pvp_is_on(server):
+    return 'pvp Some("true")' in server.ask(f"market show 5;5 {HERE}", "market Show: 5;5 is ")
+
+
+def flip(server):
+    """Market gives `pvp` of 5;5 the other value. The versions before and after."""
+    now = version(server, "flags.pvp")
+    return now, swap(server, "false" if pvp_is_on(server) else "true", now)
+
+
+def wait_saved(server, now):
+    end = time.monotonic() + 15
+    while "Saved: saved, everything: true" not in server.ask(f"market saved 5;5 seen.flags.pvp={now} {HERE}", "market Saved: "):
+        if time.monotonic() > end:
+            sys.exit("a flag is not saved")
+        time.sleep(0.1)
+
+
+def full_disk(server):
+    """The file cannot be written until what this answers is deleted: somebody has touched it, so a new one
+    has to be made, and whatever goes there finds a full disk. A sandbox may not even open it."""
+    wait_saved(server, version(server, "flags.pvp"))
+    file = server.data / "plots.log"
+    with open(file, "a") as end:
+        end.write("\n")
+    full = server.data / "plots.log.part"
+    full.symlink_to("/dev/full")
+    return full
+
+
+def versions(server):
+    """Two callers change the same plot, and whether that is on the disk."""
+    market, try_it, pvp = server.market, server.try_it, "flags.pvp"
+    server.say(f"market change 5;5 flag.pvp=true {HERE}")
+    start = len(server.lines)
+    seen, tnt = version(server, pvp), version(server, "flags.explosion")
+    new = swap(server, "false", seen)
+    refused = rf'conflict: .*; {pvp} is Some\(Text\("false"\)\), version {new}, by '
+    market("the second one of two", f"change 5;5 flag.pvp=true seen.{pvp}={seen}", refused + "plugin market")
+    market("another flag", f"change 5;5 flag.explosion=true seen.flags.explosion={tnt}", r"Change: \[flag.explosion\] changed, now ")
+    market("it waits for the disk", f"saved 5;5 seen.{pvp}={new}", "Saved: (waiting|saved), ")
+    server.expect("it is on the disk", "market hears: the plots are saved: true", start)
+    wait_saved(server, new)
+    market("not the one before", f"saved 5;5 seen.{pvp}={seen}", "Saved: different, ")
+    try_it("by a command", "plot world;5;5 flag set pvp true", r"market hears: changed 5;5 \[flag.pvp\], by nobody else")
+    market("which is a conflict", f"change 5;5 flag.pvp=true seen.{pvp}={new}", rf"conflict: .*version {seen}, by console")
+    market("the field to blame", f"change 5;5 flag.nonsense=1 seen.nonsense={new}", "failed: .*expects.nonsense")
+    if server.has_java:
+        start = len(server.lines)
+        look = server.ask(f"broker look 5;5 {pvp}", "broker look: ").split()[-1]
+        server.check(look == seen, "Java sees the same version")
+        try_it("Java changes it", f"broker swap 5;5 pvp false {look}", rf"broker swap: changed, now .*{pvp}={new}")
+        try_it("Java is too late", f"broker swap 5;5 pvp false {look}", rf"(?i)broker swap: refused, conflict .*id=broker.*{new}")
+        server.expect("Java hears of the disk", "broker hears: the plots are saved: true", start)
+        wait_saved(server, new)
+        try_it("Java asks for the disk", f"broker saved 5;5 {pvp} {new}", r"broker saved: \{all=true, plots=\[saved\]")
+
+    full = full_disk(server)
+    start = len(server.lines)
+    _, now = flip(server)
+    server.expect("the disk is full", "market hears: the plots are saved: false .*plots.log", start)
+    market("which can be asked, too", f"saved 5;5 seen.{pvp}={now}", r"Saved: failed, everything: false\. .*plots.log")
+    full.unlink(missing_ok=True)
+    server.expect("there is room again", "market hears: the plots are saved: true", start, 20)
+    market("and it is saved", f"saved 5;5 seen.{pvp}={now}", "Saved: saved, everything: true")
+
+
+def lost(server):
+    """The server is killed before a change is on the disk."""
+    full = full_disk(server)
+    start = len(server.lines)
+    now, new = flip(server)
+    server.expect("it cannot be saved", "market hears: the plots are saved: false", start)
+    server.kill()
+    full.unlink(missing_ok=True)
+    server.start()
+    server.market("the change is lost", f"saved 5;5 seen.flags.pvp={new}", "Saved: different, everything: true")
+    server.market("the one before is there", f"saved 5;5 seen.flags.pvp={now}", "Saved: saved, everything: true")
+
+
 def ends(server):
     market = server.market
+    lost(server)
     crash(server)
+    is_on = pvp_is_on(server)
     market("flags after a crash", "stall 5;5", "Stall: a sale costs 8, sells .*axe.*, note Some")
     market("those of areas", "stall 6;6", "Stall: a sale costs 9, ")
     if not server.ours_wasm:
@@ -325,13 +422,17 @@ def ends(server):
     server.api("enabled = true")
     # The native build makes the ground of worlds, so it stays as long as the server runs.
     if server.ours_wasm:
+        _, new = flip(server)
+        is_on = not is_on
+        # A plugin that is switched off saves first.
         server.turn(False)
         market("without SoulPlots", "at 9,70,40", "no SoulPlots: ")
         start = len(server.lines)
         server.turn(True)
         server.finds("flags are found again", start)
         market("with their values", "stall 5;5", "Stall: a sale costs 8, sells .*axe.*, note Some")
-    market("with it again", "at 117,70,117", "At: plot 5;5 of world, owned, pvp is Some..true")
+        market("saved at the end", f"saved 5;5 seen.flags.pvp={new}", "Saved: saved, everything: true")
+    market("with it again", "at 117,70,117", f"At: plot 5;5 of world, owned, pvp is Some..{str(is_on).lower()}")
     # In the sandbox 50 ms are the end of a call.
     market("cost", f"cost {200 if server.market_wasm else 20_000}", "market Cost: .* µs a call")
     report("   ", f"{server.pair}: load {os.getloadavg()[0]:.0f} on {os.cpu_count()} processors")

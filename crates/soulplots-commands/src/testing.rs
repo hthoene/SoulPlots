@@ -35,8 +35,8 @@ use crate::access::Spot;
 use crate::arrive::Trip;
 use crate::seen::Trouble;
 use crate::{
-    Bank, COMMANDS, Change, Draft, Edit, Effect, Export, Found, LoadedWorld, Renewed, Running,
-    Saved, Schematics, Seen, Server, SoulPlots, Stand, Unpaid,
+    Bank, COMMANDS, Change, Changer, Draft, Edit, Effect, Export, Found, LoadedWorld, Renewed,
+    Running, Saved, Schematics, Seen, Server, SoulPlots, Stand, Unpaid,
 };
 
 /// Who types.
@@ -465,7 +465,7 @@ impl Town {
             view: Arc::new(state.view.clone()),
             settings: Arc::new(state.settings.clone()),
             server: Arc::new(self.clone()),
-            by: None,
+            by: Changer::Sender(Sender::Player(ANNA)),
         });
         if let Some((_, view)) = anna.body {
             anna.body = state.at.get(&ANNA).map(|at| (*at, view));
@@ -507,7 +507,7 @@ impl Town {
 }
 
 impl Server for Town {
-    fn change(&self, _: Option<&Arc<str>>, edit: Edit<'_>) -> Result<(), Message> {
+    fn change(&self, _: &Changer, edit: Edit<'_>) -> Result<(), Message> {
         let is_stopping = self.state().is_stopping;
         assert!(!is_stopping, "the server stops");
         let mut state = self.state();

@@ -31,7 +31,7 @@ mod tests;
 
 pub use extra::Checked;
 use fault::Fault;
-pub use keep::{Closed, Store};
+pub use keep::{Closed, Store, Written};
 pub use load::{Plan, Planned};
 pub(crate) use record::HomeRecord;
 

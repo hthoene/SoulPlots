@@ -14,15 +14,17 @@ use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
 use soulkit_protect::{Follow, State};
-use soulkit_server::sdk::{Result, error, scheduler};
+use soulkit_server::api::Tell;
+use soulkit_server::sdk::{Ctx, Result, error, scheduler};
 use soulkit_server::{PlayerData, Soon, Texts, Wait};
+use soulplots_api as api;
 use soulplots_commands::{Renewed, Saved};
 use soulplots_core::flag::{Foreign, NoFlag, Reading, StateTable};
 use soulplots_core::import::{self, Staged};
 use soulplots_core::original::Originals;
 use soulplots_core::profile::Profile;
 use soulplots_core::settings::{self, AreaSettings, Areas, Presets, Settings};
-use soulplots_core::store::{Checked, Closed, Plan, Planned, Store};
+use soulplots_core::store::{Checked, Closed, Plan, Planned, Store, Written};
 use soulplots_core::view::View;
 
 /// What has changed is on the disk half a second later.
@@ -71,6 +73,8 @@ struct Shared {
     reading: Mutex<()>,
     /// Whether the plots of an import have come in since the start.
     is_import_in: AtomicBool,
+    /// Tells other plugins when plots are on the disk.
+    news: Tell<api::Saved>,
 }
 
 impl Files {
@@ -81,6 +85,7 @@ impl Files {
         settings: Settings,
         mut problems: Vec<Problem>,
         plots: Arc<State<View>>,
+        news: Tell<api::Saved>,
     ) -> (Self, Vec<Problem>) {
         let mut areas = Areas::load(&folder, &settings.area_defaults, &problems);
         problems.extend(areas.pin(&folder));
@@ -106,6 +111,7 @@ impl Files {
                 texts: OnceLock::new(),
                 reading: Mutex::default(),
                 is_import_in: AtomicBool::new(false),
+                news,
             }
         });
         let saved = Arc::clone(&shared);
@@ -223,6 +229,11 @@ impl Files {
         self.shared.store.is_saved()
     }
 
+    /// See [`Store::written`].
+    pub fn written(&self) -> Written {
+        self.shared.store.written()
+    }
+
     /// See [`Store::export`].
     pub fn export(&self) -> io::Result<String> {
         self.shared.store.export(now_ms())
@@ -239,7 +250,7 @@ impl Files {
             now_ms: now_ms(),
             states: self.tables().ok().map(|tables| &*tables.states),
         };
-        self.shared.store.check(&reading)
+        self.shared.writes(|store| store.check(&reading))
     }
 
     /// Says something on the console.
@@ -472,11 +483,12 @@ impl Files {
     }
 
     /// Writes what is not on the disk yet, at the end of the plugin.
-    pub fn disable(&self) {
+    pub fn disable(&self, ctx: &Ctx<'_>) {
         self.saving.finish();
-        if let Err(e) = self.shared.store.finish(now_ms()) {
+        if let Err(e) = self.shared.writes(|store| store.finish(now_ms())) {
             error!("plots.log could not be written, the last changes are lost: {e}");
         }
+        self.shared.news.finish(ctx);
     }
 
     /// Reads the file with the plots unless that has been done.
@@ -524,7 +536,7 @@ impl Shared {
         let due = mem::take(&mut *lock(&self.waiting));
         // Taken after them, so it has their changes; what is written is at least as new.
         let view = self.store.get();
-        match self.store.save(now_ms()) {
+        match self.writes(|store| store.save(now_ms())) {
             Ok(is_more) => {
                 if !due.is_empty() {
                     // Fails only while the plugin ends.
@@ -538,6 +550,22 @@ impl Shared {
                 Err(error)
             }
         }
+    }
+
+    /// Does something that writes the file, and tells other plugins how it went.
+    fn writes<T>(&self, write: impl FnOnce(&Store) -> T) -> T {
+        let before = self.store.written();
+        let result = write(&self.store);
+        let now = self.store.written();
+        let has_news = match &now.problem {
+            Some(_) => now.problem != before.problem,
+            None => before.problem.is_some() || !now.view.has_same_plots(&before.view),
+        };
+        if has_news {
+            let text = now.problem.map(|problem| problem.to_string());
+            self.news.add(api::Saved::new(text));
+        }
+        result
     }
 
     fn use_looks(&self) {

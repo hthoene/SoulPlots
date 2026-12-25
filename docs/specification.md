@@ -1169,7 +1169,7 @@ Before and after, where a plugin may refuse the first: claim, automatic claim (a
 
 ### 22.4 Functions
 
-Native, WASM and Java plugins call them through the server [API]: areas, plot at a place, what flags come to, plots of a player, all data of a plot, how many somebody may claim; claim, set flags, name, home and owner, add and remove members; clear, give up, join, take apart, copy, move and swap plots, paste schematics, set blocks and biomes. The [reference for authors](api.md) describes them, section 16 of the [architecture plan](architecture.md#16-the-interface-for-other-plugins-pl25) the reasons.
+Native, WASM and Java plugins call them through the server [API]: areas, plot at a place, what flags come to, plots of a player, all data of a plot, how many somebody may claim; claim, set flags, name, home and owner, add and remove members, on request only if all that is still as the caller has seen it; clear, give up, join, take apart, copy, move and swap plots, paste schematics, set blocks and biomes. The [reference for authors](api.md) describes them, section 16 of the [architecture plan](architecture.md#16-the-interface-for-other-plugins-pl25) the reasons.
 
 Plugins add flags of their own with type, default and help, at any time, also hidden ones that only keep something for them. SoulPlots keeps and shows them like its own and does nothing with them. Their values stay in the files when the plugin is gone. [For developers](for-developers.md#flags-of-your-own) says how.
 

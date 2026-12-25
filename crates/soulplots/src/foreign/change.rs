@@ -1,31 +1,184 @@
 //! Claiming and changing plots: from what another plugin sends to what the commands do.
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use soulkit::command::Caller;
 use soulkit::command::players::{KnownPlayer, Players};
-use soulkit_api::{Fault, Wrong};
+use soulkit_api::{Conflict, Conflicts, Fault, Refused, Wrong};
 use soulkit_server::sdk::Uuid;
-use soulplots_api::{self as api, Changed, Claimed, Who};
+use soulplots_api::{self as api, Changed, Claimed, Seen, Version, Versions, Who};
 use soulplots_commands::access::Spot;
 use soulplots_commands::foreign::{self, By, Changes, Plots, Reply, Size};
 use soulplots_core::plot::Home;
+use soulplots_core::view::View;
 
 use super::caller::Call;
+use super::values::{Field, PARTS, Values};
 use super::{open_area, plot_id};
+use crate::changers::Changers;
 
 /// Changes a plot, and brings away whoever is denied there now.
-pub fn change(call: &Call<'_>, asked: api::Change) -> Result<Changed, Fault> {
+pub fn change(
+    call: &Call<'_>,
+    changers: &Changers,
+    mut asked: api::Change,
+) -> Result<Changed, Fault> {
     let spot = spot(call, &asked.area, &asked.plot)?;
+    let expects = std::mem::take(&mut asked.expects);
+    let has_versions = asked.versions;
+    let expected = expected(
+        Values::at(&call.view(), spot, call.view().foreign()),
+        expects,
+    )?;
     let changes = changes(asked, &|id| call.player_name(id))?;
     let by = By {
         plugin: call.around.by.clone(),
         player: None,
     };
-    let done = foreign::change(call, &by, spot, &changes);
-    let done = done.map_err(|refusal| call.refused(&refusal))?;
+    // The state that is not as it was seen. What the refusal says is put together without the lock.
+    let other = RefCell::new(None);
+    let is_seen = |view: &View| {
+        let is_seen = is_seen(&expected, Values::at(view, spot, view.foreign()));
+        if !is_seen {
+            *other.borrow_mut() = Some(view.clone());
+        }
+        is_seen
+    };
+    let done = foreign::change(call, &by, spot, &changes, &is_seen);
+    let done = done.map_err(|refusal| match other.take() {
+        Some(view) => {
+            let last = |field: &_| changers.last(spot.area, spot.id, field);
+            conflict(&view, spot, &expected, last)
+        }
+        None => call.refused(&refusal),
+    })?;
     call.bring_away(done.trips);
-    Ok(Changed::new(done.differs))
+    let mut changed = Changed::new(done.differs);
+    if has_versions {
+        let view = call.view();
+        let values = Values {
+            plot: Some(&done.plot),
+            foreign: view.foreign(),
+        };
+        let area = view.area(spot.area).map(|area| area.name.to_string());
+        changed.plots = Some(vec![Seen {
+            area: area.unwrap_or_default(),
+            plot: done.plot.id().to_string(),
+            versions: seen(values, &changes, expected),
+        }]);
+    }
+    Ok(changed)
+}
+
+/// A value as the plugin has seen it.
+#[derive(Debug)]
+pub struct Expected {
+    /// As the plugin has written it.
+    name: String,
+    field: Field,
+    version: Version,
+}
+
+/// Reads what somebody has seen of a plot.
+pub fn expected(plot: Values<'_>, expects: Versions) -> Result<Vec<Expected>, Fault> {
+    let read = |(name, version): (String, Version)| {
+        let field = field(&name).map_err(|wrong| wrong.within("expects"))?;
+        if let Field::Flag(flag) = &field
+            && !plot.knows(flag)
+        {
+            return Err(Refused::not_found(&format!("flag {flag}"))
+                .with("field", name)
+                .into());
+        }
+        Ok(Expected {
+            name,
+            field,
+            version,
+        })
+    };
+    expects.into_iter().map(read).collect()
+}
+
+/// The value with this name.
+pub fn field(name: &str) -> Result<Field, Wrong> {
+    if let Some((_, field, _)) = PARTS.iter().find(|(part, ..)| *part == name) {
+        return Ok(field.clone());
+    }
+    match name.strip_prefix("flags.") {
+        Some(flag) if !flag.is_empty() => Ok(Field::Flag(flag.to_ascii_lowercase().into())),
+        _ => {
+            let what = "a plot has no such value; there are owners, trusted, added, denied, alias, \
+                        home, flags and flags.<name>";
+            Err(Wrong::new(what).within(name))
+        }
+    }
+}
+
+pub fn is_seen(expected: &[Expected], values: Values<'_>) -> bool {
+    let mut all = expected.iter();
+    all.all(|one| values.version(&one.field) == one.version)
+}
+
+/// The refusal for whoever has seen other values than these; `last` says who has changed one.
+pub fn conflict(
+    view: &View,
+    spot: Spot,
+    expected: &[Expected],
+    last: impl Fn(&Field) -> Option<soulkit_api::By>,
+) -> Refused {
+    let values = Values::at(view, spot, view.foreign());
+    let mut conflicts = Conflicts::default();
+    let mut text = None;
+    for Expected {
+        name,
+        field,
+        version,
+    } in expected
+    {
+        let now = values.version(field);
+        if now == *version {
+            continue;
+        }
+        text.get_or_insert_with(|| format!("{name} of the plot {} is not as it was seen", spot.id));
+        let mut conflict = Conflict::new(name.clone());
+        if let Some(value) = values.get(field) {
+            conflict = conflict.now(value, now);
+        }
+        conflict.by = last(field);
+        conflicts.add(conflict);
+    }
+    conflicts.refused(text.unwrap_or_default())
+}
+
+/// The versions of what a call names.
+pub fn seen(values: Values<'_>, changes: &Changes, expected: Vec<Expected>) -> Versions {
+    let has = |people: &Players| people.everyone || !people.known.is_empty();
+    let Changes {
+        remove,
+        trust,
+        add,
+        deny,
+        ..
+    } = changes;
+    // Whoever comes into a list leaves the others, and so does an owner.
+    let people = changes.owner.is_some() || [remove, trust, add, deny].into_iter().any(has);
+    let is_named = |field: &Field| match field {
+        Field::Owners => changes.owner.is_some(),
+        Field::Trusted | Field::Added | Field::Denied => people,
+        Field::Alias => changes.alias.is_some(),
+        Field::Home => changes.home.is_some(),
+        Field::Flags | Field::Flag(_) => !changes.flags.is_empty(),
+    };
+    let parts = PARTS.iter().filter(|(_, field, _)| is_named(field));
+    let parts = parts.map(|(name, field, _)| ((*name).to_owned(), values.version(field)));
+    let flags = changes.flags.iter().map(|(name, _)| {
+        let field = Field::Flag(name.to_ascii_lowercase().into());
+        (format!("flags.{name}"), values.version(&field))
+    });
+    let expected = expected.into_iter();
+    let expected = expected.map(|one| (one.name, values.version(&one.field)));
+    parts.chain(flags).chain(expected).collect()
 }
 
 /// Claims a plot. What costs money goes on in the background.

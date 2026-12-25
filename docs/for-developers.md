@@ -226,6 +226,27 @@ if let Some(place) = soulplots_api::plot_at(ctx, world, pos)? {
 
 This is Rust with the crate `soulplots-api` of this repository, which has the events above as types, too. `examples/market` is a whole plugin that uses it, and `examples/market/java` one in Java, where `PluginApis.of(this).find("soulplots", 1).call("plot.change", …)` does the same.
 
+If somebody decides by what they see, such as an admin in a menu, say what they have seen: read with versions, and change only what is still so. If somebody else was faster, the call is refused with `conflict`, which names the value there is now and who has changed it. [The reference](api.md#changing-only-what-you-have-seen) has the steps.
+
+```rust
+use soulplots_api::{CHANGE, Change, GET, SOULPLOTS, Which};
+
+let plot = SOULPLOTS.call(ctx, &GET, Which::of("plotworld", "3;-2").with_versions())?;
+// … somebody looks at it and decides …
+let change = Change::of("plotworld", "3;-2").flag("pvp", "true").expect("flags.pvp", plot.version("flags.pvp"));
+match SOULPLOTS.call(ctx, &CHANGE, change.with_versions()) {
+    // `plots` has the new versions, for the next change and for `plots.saved`.
+    Ok(changed) => keep(changed.plots),
+    Err(fault) => {
+        for conflict in fault.refused().map(|no| no.conflicts()).unwrap_or_default() {
+            tell(conflict.field, conflict.value, conflict.by);
+        }
+    }
+}
+```
+
+Saving happens by itself half a second later, once for many changes. Whoever has to know it listens to `soulplots:saved` and asks `plots.saved`.
+
 A work on the ground answers at once and ends later:
 
 ```rust

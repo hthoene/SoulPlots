@@ -130,6 +130,12 @@ impl Disk {
         }
     }
 
+    /// What stands in the file; `None` if it was not read, or as long as somebody else's is in its
+    /// place.
+    pub fn in_file(&self) -> Option<&Arc<View>> {
+        self.saved.as_ref().filter(|_| !self.is_foreign)
+    }
+
     /// Whether there is nothing to write.
     pub fn is_saved(&self, now: &Arc<View>) -> bool {
         let is_same = |saved: &Arc<View>| {

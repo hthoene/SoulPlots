@@ -3,15 +3,19 @@ use std::collections::BTreeMap;
 use soulkit_api::{Fault, Page, Reason, Value};
 use soulkit_server::sdk::{BlockPos, Uuid};
 use soulplots_api::{
-    self as api, At, Blocks, Change, Flags, Kind, List, NewFlags, On, Part, Place, Which, Who,
+    self as api, At, Blocks, By, Change, Flags, Kind, List, NewFlags, On, Part, Place, Seen,
+    Stored, Version, Versions, Which, Who,
 };
+use soulplots_commands::access::Spot;
 use soulplots_core::flag::{self, Defaults, Foreign, Kind as FlagKind, NoFlag};
 use soulplots_core::grid::{Grid, PlotId, Side};
 use soulplots_core::plot::{AnyFlag, Home, Plot, Role};
 use soulplots_core::set::Plots;
+use soulplots_core::store::Written;
 use soulplots_core::view::{Area, AreaNo, View, WorldKey};
 
-use super::{change, flags, here, list};
+use super::values::Values;
+use super::{change, flags, here, list, saved};
 
 const WORLD: WorldKey = WorldKey {
     index: 0,
@@ -59,10 +63,7 @@ fn at(view: &View, at: BlockPos) -> Option<Place> {
 }
 
 fn which(plot: &str) -> Which {
-    Which {
-        area: "plots".to_owned(),
-        plot: plot.to_owned(),
-    }
+    Which::of("plots", plot).with_versions()
 }
 
 fn reason(result: Result<impl Sized, Fault>) -> Reason {
@@ -468,4 +469,223 @@ fn a_change_is_read_as_it_was_sent() {
     );
     assert_eq!(read.flags, [("pvp".to_owned(), None)]);
     assert!(read.home == Some(None) && read.alias.is_none() && read.owner.is_none());
+}
+
+fn spot(area: AreaNo, x: i32, z: i32) -> Spot {
+    let id = PlotId::new(x, z);
+    Spot { area, id }
+}
+
+/// What the call would be refused with if somebody has seen this.
+fn conflict(view: &View, spot: Spot, seen: &[(&str, Version)]) -> Option<Vec<api::Conflict>> {
+    let values = Values::at(view, spot, view.foreign());
+    let seen = seen
+        .iter()
+        .map(|(name, version)| ((*name).to_owned(), version.clone()));
+    let expected = change::expected(values, seen.collect()).unwrap();
+    if change::is_seen(&expected, values) {
+        return None;
+    }
+    let refused = change::conflict(view, spot, &expected, |_| Some(By::console()));
+    assert_eq!(refused.reason, Reason::Conflict);
+    let all = refused.conflicts();
+    assert_eq!(refused.get::<String>("field"), Some(all[0].field.clone()));
+    Some(all)
+}
+
+#[test]
+fn nobody_overwrites_what_they_have_not_seen() {
+    let (mut view, area) = view();
+    let set = |view: &mut View, value: bool| {
+        edit(view, area, (1, 1), |plot| {
+            assert!(plot.flags.set(flag::PVP, flag::Value::Switch(value)));
+        });
+    };
+    set(&mut view, true);
+    // Any part of a merged plot stands for the whole.
+    let (here, part) = (spot(area, 1, 1), spot(area, 2, 1));
+    let first = list::one(&view, &which("1;1")).unwrap();
+    assert_eq!(
+        first.versions,
+        list::one(&view, &which("2;1")).unwrap().versions
+    );
+    let names: Vec<_> = first.versions.keys().map(String::as_str).collect();
+    let all = [
+        "added",
+        "alias",
+        "denied",
+        "flags",
+        "flags.pvp",
+        "home",
+        "owners",
+        "trusted",
+    ];
+    assert_eq!(names, all);
+    assert_eq!(first.version("alias"), Version::none());
+    let pvp = || ("flags.pvp", first.version("flags.pvp"));
+    assert!(conflict(&view, part, &[pvp()]).is_none());
+
+    set(&mut view, false);
+    let conflicts = conflict(&view, part, &[pvp(), ("alias", Version::none())]).unwrap();
+    let [one] = &conflicts[..] else {
+        panic!("{conflicts:?}");
+    };
+    let now = list::one(&view, &which("1;1")).unwrap();
+    assert_eq!((&*one.field, one.index), ("flags.pvp", None));
+    assert_eq!(
+        (&one.value, &one.version),
+        (&Some("false".into()), &now.version("flags.pvp"))
+    );
+    assert_eq!(one.by, Some(By::console()));
+    // Another flag is no conflict, also one that was not there. All of them together are.
+    let other = [
+        ("flags.pve", Version::none()),
+        ("owners", first.version("owners")),
+    ];
+    assert!(conflict(&view, here, &other).is_none());
+    let flags = [("flags", first.version("flags"))];
+    assert!(conflict(&view, here, &flags).is_some());
+    set(&mut view, true);
+    assert!(conflict(&view, here, &[pvp(), ("flags", first.version("flags"))]).is_none());
+
+    // It is gone, which is a conflict as well and not a mistake.
+    let plots = &mut view.area_mut(area).unwrap().plots;
+    plots.remove(plots.at(PlotId::new(1, 1)).unwrap()).unwrap();
+    let gone = conflict(&view, here, &[("owners", first.version("owners"))]).unwrap();
+    assert_eq!(
+        (&gone[0].value, &gone[0].version),
+        (&None, &Version::none())
+    );
+    let free = list::one(&view, &which("1;1")).unwrap();
+    assert!(
+        free.versions
+            .values()
+            .all(|version| *version == Version::none())
+    );
+
+    let values = Values::at(&view, here, view.foreign());
+    let expects = |name: &str| Versions::from([(name.to_owned(), Version::none())]);
+    let wrong = change::expected(values, expects("colour"));
+    assert!(mistake(wrong).contains("expects.colour"));
+    let unknown = change::expected(values, expects("flags.no-such"));
+    assert_eq!(reason(unknown), Reason::NotFound);
+}
+
+#[test]
+fn a_change_answers_the_versions_of_what_it_names() {
+    let (view, area) = view();
+    let answered = |change: Change| {
+        let changes = change::changes(change, &|_| None).unwrap();
+        let values = Values::at(&view, spot(area, 1, 1), view.foreign());
+        let names = change::seen(values, &changes, Vec::new()).into_keys();
+        names.collect::<Vec<_>>().join(" ")
+    };
+    let change = || Change::of("plots", "1;1");
+    assert_eq!(answered(change()), "");
+    assert_eq!(answered(change().no_alias().no_home()), "alias home");
+    assert_eq!(answered(change().no_flag("pvp")), "flags flags.pvp");
+    assert_eq!(
+        answered(change().add(Who::Everybody)),
+        "added denied trusted"
+    );
+    let given = change().owner(Uuid::from_u128(BEN));
+    assert_eq!(answered(given), "added denied owners trusted");
+}
+
+#[test]
+fn flags_of_other_plugins_have_versions_before_and_after_their_plugin() {
+    let (mut view, area) = view();
+    let name = "flags.shop-tax";
+    edit(&mut view, area, (1, 1), |plot| {
+        plot.edit_more(|more| more.set_foreign("shop-tax", Some("7")))
+            .unwrap();
+    });
+    let version = |view: &View| {
+        let field = change::field(name).unwrap();
+        Values::at(view, spot(area, 1, 1), view.foreign()).version(&field)
+    };
+    let before = version(&view);
+    assert_ne!(before, Version::none());
+    assert!(conflict(&view, spot(area, 1, 1), &[(name, before.clone())]).is_none());
+    let tax = |is_hidden| Foreign {
+        name: "shop-tax".into(),
+        kind: FlagKind::Whole,
+        default: Some("1".into()),
+        help: "".into(),
+        is_hidden,
+    };
+    assert_eq!(view.foreign_mut().add("shop", [tax(false)]), []);
+    assert_eq!(version(&view), before);
+    assert_eq!(
+        list::one(&view, &which("1;1")).unwrap().version(name),
+        before
+    );
+    // A hidden one has a version for whoever knows its name.
+    view.foreign_mut().add("shop", [tax(true)]);
+    assert_eq!(version(&view), before);
+    assert_eq!(
+        list::one(&view, &which("1;1")).unwrap().version(name),
+        Version::none()
+    );
+}
+
+#[test]
+fn versions_say_what_is_on_the_disk() {
+    let (mut view, area) = view();
+    let in_file = view.clone();
+    let versions = |view: &View| list::one(view, &which("4;4")).unwrap().versions;
+    let first = versions(&view);
+    edit(&mut view, area, (4, 4), |plot| {
+        plot.set_alias(Some("inn")).unwrap();
+    });
+    let second = versions(&view);
+    let ask = |view: &View, file: &View, versions: &Versions, problem: Option<&str>| {
+        let written = Written {
+            view: file.clone().into(),
+            problem: problem.map(Into::into),
+        };
+        let seen = Seen {
+            area: "plots".to_owned(),
+            plot: "4;4".to_owned(),
+            versions: versions.clone(),
+        };
+        let kept = saved::are_saved(view, &written, &[seen]).unwrap();
+        (kept.plots[0].clone(), kept.all, kept.text)
+    };
+    let full = || Some("the disk is full".to_owned());
+    assert_eq!(
+        ask(&view, &in_file, &second, None),
+        (Stored::Waiting, false, None)
+    );
+    let failed = ask(&view, &in_file, &second, full().as_deref());
+    assert_eq!(failed, (Stored::Failed, false, full()));
+    assert_eq!(ask(&view, &in_file, &first, None).0, Stored::Different);
+    assert_eq!(
+        ask(&view, &view, &second, None),
+        (Stored::Saved, true, None)
+    );
+    // What this change has not touched is on the disk all the time.
+    let owners = Versions::from([("owners".to_owned(), first["owners"].clone())]);
+    assert_eq!(
+        ask(&view, &in_file, &owners, full().as_deref()).0,
+        Stored::Saved
+    );
+    // After a crash the file counts, and the change is lost.
+    assert_eq!(ask(&in_file, &in_file, &second, None).0, Stored::Different);
+
+    let seen = |area: &str, name: &str| Seen {
+        area: area.to_owned(),
+        plot: "4;4".to_owned(),
+        versions: Versions::from([(name.to_owned(), Version::none())]),
+    };
+    let ask = |all: &[Seen]| saved::are_saved(&view, &Written::default(), all);
+    // The plugin of this flag may come later, and nobody has set it.
+    let kept = ask(&[seen("plots", "flags.town-tax")]).unwrap();
+    assert_eq!(kept.plots, [Stored::Saved]);
+    let wrong = ask(&[seen("plots", "alias"), seen("plots", "colour")]);
+    assert!(mistake(wrong).contains("plots[1].versions.colour"));
+    assert_eq!(reason(ask(&[seen("away", "alias")])), Reason::NotFound);
+    let many: Vec<_> = (0..1001).map(|_| seen("plots", "alias")).collect();
+    assert_eq!(reason(ask(&many)), Reason::Limit);
+    assert_eq!(ask(&[]).unwrap().plots, []);
 }

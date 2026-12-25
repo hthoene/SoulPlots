@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use soulkit_api::sdk::{Ctx, Uuid};
-use soulkit_api::{Fault, Function, record};
+use soulkit_api::{Fault, Function, Stored, Version, Versions, record};
 
 use crate::SOULPLOTS;
 use crate::plot::{Home, Who};
@@ -32,6 +32,12 @@ record! {
         home: Option<Option<Home>>,
         /// Who owns all parts of it from now on.
         owner: Option<Uuid>,
+        /// What the caller has seen: versions of values of this plot, by their names, as `plot.get` gives
+        /// them; `none` for what was not there. If one is another by now, nothing changes, and the call
+        /// is refused with `conflict`. Values that are not named here are not compared.
+        expects: Versions = Versions::new(),
+        /// Whether the answer has the versions of what was changed.
+        versions: bool = false,
     }
 }
 
@@ -49,6 +55,8 @@ impl Change {
             alias: None,
             home: None,
             owner: None,
+            expects: Versions::new(),
+            versions: false,
         }
     }
 
@@ -132,6 +140,34 @@ impl Change {
         let owner = Some(player);
         Self { owner, ..self }
     }
+
+    /// Only if this value, `flags.pvp`, still has the version the caller has seen.
+    #[must_use]
+    pub fn expect(mut self, field: impl Into<String>, version: Version) -> Self {
+        self.expects.insert(field.into(), version);
+        self
+    }
+
+    /// With the new versions in the answer.
+    #[must_use]
+    pub fn with_versions(self) -> Self {
+        Self {
+            versions: true,
+            ..self
+        }
+    }
+}
+
+record! {
+    /// A plot as somebody has seen it.
+    pub struct Seen {
+        /// The name of the area.
+        area: String,
+        /// The id of the plot or of any part of it.
+        plot: String,
+        /// Versions of its values, by their names, `flags.pvp`.
+        versions: Versions,
+    }
 }
 
 record! {
@@ -141,13 +177,17 @@ record! {
         /// What is different now, by the keys of the event `soulplots:plot`: `owners`, `trusted`,
         /// `alias`, `flag.pvp` and so on. Empty if everything was so already.
         differs: Vec<String>,
+        /// If versions were asked for: the plot, with the versions of what the call names, as they are
+        /// after it.
+        plots: Option<Vec<Seen>>,
     }
 }
 
 impl Changed {
     /// These keys.
     pub const fn new(differs: Vec<String>) -> Self {
-        Self { differs }
+        let plots = None;
+        Self { differs, plots }
     }
 }
 
@@ -234,8 +274,47 @@ impl Claimed {
 pub const CHANGE: Function<Change, Changed> = Function::change(
     "plot.change",
     "Changes what a plot has besides its ground, all or nothing. Other plugins are asked about each \
-     thing that would be different, with `soulplots:ask`. It counts at once, and the file follows some \
-     seconds later.",
+     thing that would be different, with `soulplots:ask`. It counts at once, and the file follows half a \
+     second later. A refusal says in `field` which field is to blame, if it is one.",
+);
+
+/// How many plots one call of [`ARE_SAVED`] can be about.
+pub const MOST_SEEN: usize = 1000;
+
+record! {
+    /// Plots of which somebody wants to know whether they are on the disk.
+    pub struct Unsure {
+        /// Up to 1000, each with the versions that are meant, as `plot.change` has answered them. Empty
+        /// for the whole file alone.
+        plots: Vec<Seen>,
+    }
+}
+
+record! {
+    /// What is on the disk.
+    #[non_exhaustive]
+    pub struct Kept {
+        /// Whether all plots of all areas are on the disk as they are now.
+        all: bool,
+        /// Why the last attempt to write the file has failed. Missing: it has not.
+        text: Option<String>,
+        /// For each of the plots, in the same order, what has become of those versions.
+        plots: Vec<Stored> = Vec::new(),
+    }
+}
+
+impl Kept {
+    /// For a file that has everything, or not.
+    pub const fn new(all: bool, text: Option<String>, plots: Vec<Stored>) -> Self {
+        Self { all, text, plots }
+    }
+}
+
+/// Whether changes are on the disk; [`SAVED`](crate::SAVED) tells when it is worth asking.
+pub const ARE_SAVED: Function<Unsure, Kept> = Function::restricted(
+    "plots.saved",
+    "Whether values are on the disk, by their versions. It waits for nothing, and knows it after \
+     SoulPlots was loaded anew or the server has crashed as well.",
 );
 
 /// Claims a plot; [`claim`] calls it.

@@ -8,10 +8,11 @@
 //! | Deed | What it does |
 //! |---|---|
 //! | `open <player>` | a plot for a shop: the next free one, or `plot=1;2`; also `size=2,1`, `free` |
-//! | `change <plot>` | any change: `flag.pvp=true alias=market-1 trust=Kim remove=* owner=Kim home=1,64,1` |
+//! | `change <plot>` | any change: `flag.pvp=true alias=market-1 trust=Kim remove=* owner=Kim home=1,64,1`. With `seen.flags.pvp=<version>` only if the value is still that one |
 //! | `work <plot>` | `do=clear`, any work: `do=merge way=east`, `do=swap to=3;1`, `do=set component=floor blocks=stone`; the log says when it is over. The same `id=<uuid>` again begins nothing |
 //! | `order <id>` | tells how far an order is, also after a start of the server |
-//! | `show <plot>` | tells what a plot has |
+//! | `show <plot>` | tells what a plot has, with `versions` its versions |
+//! | `saved <plot>` | tells whether values with these versions are on the disk: `seen.flags.pvp=<version>` |
 //! | `stall <plot>` | tells what a sale there costs, what is sold and what the market has noted, which are flags of this plugin: `/plot flag set market-tax 7` for owners, and `change 1;2 flag.market-note=paid` for the last one, which nobody else sees |
 //! | `list` | tells which plots there are: `area=plots owner=Kim member=Kim count=5` |
 //! | `areas` | tells which areas there are |
@@ -39,9 +40,10 @@ use soulkit::uuid;
 use soulkit_server::sdk::{self, BlockPos, Ctx, info, prelude::*};
 use soulkit_server::{Act, Kit, act};
 use soulplots_api::{
-    ASK, Asked, At, CROSSED, Change, Claim, Component, Done, Fault, Flag, Goal, Home, LIST, List,
-    On, Outcome, PLOT, PLOTS_AT, Part, SOULPLOTS, Side, Size, WORKS, Who, Work, add_flags, areas,
-    change, claim, flag_at, flag_of, limit, plot, plot_at, plots, progress,
+    ARE_SAVED, ASK, Asked, At, CHANGE, CROSSED, Change, Claim, Component, Done, Fault, Flag, GET,
+    Goal, Home, LIST, List, On, Outcome, PLOT, PLOTS_AT, Part, SAVED, SOULPLOTS, Seen, Side, Size,
+    Stored, Unsure, Versions, WORKS, Which, Who, Work, Wrong, add_flags, areas, change, claim,
+    flag_at, flag_of, limit, plot, plot_at, plots, progress,
 };
 
 /// The area of the market, unless `area=` says something else.
@@ -71,6 +73,7 @@ enum Deed {
     Work,
     Order,
     Show,
+    Saved,
     Stall,
     List,
     Areas,
@@ -86,6 +89,7 @@ const DEEDS: Choice<Deed> = Choice(&[
     (&["work"], Deed::Work),
     (&["order"], Deed::Order),
     (&["show"], Deed::Show),
+    (&["saved"], Deed::Saved),
     (&["stall"], Deed::Stall),
     (&["list"], Deed::List),
     (&["areas"], Deed::Areas),
@@ -118,7 +122,17 @@ const COMMANDS: Commands<Market> = &[&[&Command::new(&["market"], "market.use", 
             Ok(said) => said,
             Err(Fault::Missing(why)) => format!("no SoulPlots: {why}"),
             Err(Fault::Refused(no)) => {
-                format!("SoulPlots refuses, {}: {}", no.reason.word(), no.text)
+                let conflicts = no.conflicts().into_iter().map(|conflict| {
+                    let by = conflict.by.map_or("nobody knows".to_owned(), |by| {
+                        format!("{} {}", by.kind.word(), by.id.unwrap_or_default())
+                    });
+                    let (field, version) = (conflict.field, conflict.version);
+                    let value = conflict.value;
+                    format!("; {field} is {value:?}, version {version}, by {by}")
+                });
+                let conflicts: String = conflicts.collect();
+                let (word, text) = (no.reason.word(), &no.text);
+                format!("SoulPlots refuses, {word}: {text}{conflicts}")
             }
             Err(fault) => format!("failed: {fault}"),
         };
@@ -156,6 +170,15 @@ impl<'a> Fields<'a> {
         self.get("world").unwrap_or(WORLD)
     }
 
+    /// The versions somebody has seen, `seen.flags.pvp=<version>`.
+    fn seen(&self) -> Result<Versions, Fault> {
+        let seen = self.0.iter().filter_map(|(field, version)| {
+            let field = field.strip_prefix("seen.")?;
+            Some(version.parse().map(|version| (field.to_owned(), version)))
+        });
+        Ok(seen.collect::<Result<_, Wrong>>()?)
+    }
+
     fn player(&self, name: &str) -> Result<Option<Uuid>, Fault> {
         self.get(name).map(player).transpose()
     }
@@ -165,8 +188,33 @@ fn run(ctx: &Ctx<'_>, deed: Deed, text: &str, fields: &Fields<'_>) -> Result<Str
     match deed {
         Deed::Open => open(ctx, player(text)?, fields),
         Deed::Change => {
-            let differs = change(ctx, one_change(text, fields)?)?;
-            Ok(format!("[{}] changed", differs.join(" ")))
+            let one = one_change(text, fields)?;
+            if one.expects.is_empty() {
+                let differs = change(ctx, one)?;
+                return Ok(format!("[{}] changed", differs.join(" ")));
+            }
+            let changed = SOULPLOTS.call(ctx, &CHANGE, one.with_versions())?;
+            let now = changed.plots.unwrap_or_default().pop();
+            let now = now.map_or(String::new(), |now| versions(&now.versions));
+            Ok(format!(
+                "[{}] changed, now {now}",
+                changed.differs.join(" ")
+            ))
+        }
+        Deed::Saved => {
+            let seen = Seen {
+                area: fields.area().to_owned(),
+                plot: text.to_owned(),
+                versions: fields.seen()?,
+            };
+            let kept = SOULPLOTS.call(ctx, &ARE_SAVED, Unsure { plots: vec![seen] })?;
+            let states: Vec<_> = kept.plots.iter().map(Stored::word).collect();
+            let (states, why) = (states.join(", "), kept.text.unwrap_or_default());
+            Ok(format!("{states}, everything: {}. {why}", kept.all))
+        }
+        Deed::Show if fields.get("versions").is_some() => {
+            let which = Which::of(fields.area(), text).with_versions();
+            Ok(versions(&SOULPLOTS.call(ctx, &GET, which)?.versions))
         }
         Deed::Work => {
             let work = one_work(text, fields)?;
@@ -270,7 +318,8 @@ fn open(ctx: &Ctx<'_>, player: Uuid, fields: &Fields<'_>) -> Result<String, Faul
 
 /// A change out of typed fields.
 fn one_change(plot: &str, fields: &Fields<'_>) -> Result<Change, Fault> {
-    let begin = Change::of(fields.area(), plot);
+    let mut begin = Change::of(fields.area(), plot);
+    begin.expects = fields.seen()?;
     let mut fields = fields.0.iter();
     fields.try_fold(begin, |change, &(field, value)| {
         let who = || {
@@ -290,6 +339,7 @@ fn one_change(plot: &str, fields: &Fields<'_>) -> Result<Change, Fault> {
         }
         Ok(match field {
             "area" | "world" => change,
+            seen if seen.starts_with("seen.") => change,
             "alias" if value.is_empty() => change.no_alias(),
             "alias" => change.alias(value),
             "home" if value.is_empty() => change.no_home(),
@@ -461,6 +511,13 @@ fn block(text: &str) -> Result<BlockPos, Fault> {
     }
 }
 
+fn versions(versions: &Versions) -> String {
+    let each = versions
+        .iter()
+        .map(|(field, version)| format!("{field}={version}"));
+    each.collect::<Vec<_>>().join(" ")
+}
+
 fn names(people: &[Who]) -> String {
     let names: Vec<_> = people.iter().map(ToString::to_string).collect();
     format!("[{}]", names.join(" "))
@@ -509,6 +566,11 @@ impl Plugin for MarketPlugin {
                 "market hears: {} {plot} [{differs}], by {by}",
                 told.change.word()
             );
+            Ok(())
+        })?;
+        SAVED.listen(load, |_, _, told| {
+            let why = told.text.as_deref().unwrap_or_default();
+            info!("market hears: the plots are saved: {} {why}", told.saved);
             Ok(())
         })?;
         CROSSED.listen(load, |_, _, step| {

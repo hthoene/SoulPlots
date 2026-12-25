@@ -7,6 +7,7 @@ use soulkit::testing::Somebody;
 use soulplots_core::flag::{Foreign, Kind};
 use soulplots_core::grid::{PlotId, Side};
 use soulplots_core::plot::{Home, Role};
+use soulplots_core::view::View;
 use soulplots_core::work::{Component, Order, Ordered};
 
 use super::*;
@@ -217,7 +218,7 @@ fn a_change_is_made_as_a_whole_and_says_what_is_different() {
     town.describe([flag("tax", false), flag("shop-data", true)]);
     let set = |changes: &Changes| {
         let server = server(&town);
-        let changed = change(&server, &by(None), spot(&town, 1, 1), changes);
+        let changed = change(&server, &by(None), spot(&town, 1, 1), changes, &|_| true);
         (changed.map_err(|why| why.word), server.plugins.heard())
     };
     let text = |name: &str, text: &str| (name.to_owned(), Some(text.to_owned()));
@@ -281,6 +282,55 @@ fn a_change_is_made_as_a_whole_and_says_what_is_different() {
     };
     assert_eq!(set(&far).0, Err(Word::Unfit));
     assert_eq!(town.show(1, 1).unwrap(), plot);
+}
+
+#[test]
+fn nothing_changes_that_was_not_seen_and_a_refusal_names_its_field() {
+    let town = Town::new();
+    town.plot(1, 1, ANNA);
+    town.plot(2, 1, ANNA);
+    town.change(2, 1, |plot| plot.set_alias(Some("inn")).unwrap());
+    let before = town.view();
+    let try_it = |changes: &Changes, refuses: &str, is_seen: &dyn Fn(&View) -> bool| {
+        let mut server = server(&town);
+        server.plugins.refuse = vec![refuses.to_owned()];
+        let changed = change(&server, &by(None), spot(&town, 1, 1), changes, is_seen);
+        let why = changed.unwrap_err();
+        (why.word, why.field, server.plugins.heard().len())
+    };
+    let flag = |name: &str, value: &str| Changes {
+        flags: vec![(name.to_owned(), Some(value.to_owned()))],
+        ..Changes::default()
+    };
+    let alias = |name: &str| Changes {
+        alias: Some(Some(name.to_owned())),
+        ..Changes::default()
+    };
+    // Somebody was faster before the call, or while others were asked.
+    let pvp = flag("pvp", "true");
+    assert_eq!(try_it(&pvp, "nobody", &|_| false), (Word::Changed, None, 0));
+    let looks = std::cell::Cell::new(0);
+    let once = |_: &View| looks.replace(looks.get() + 1) == 0;
+    assert_eq!(try_it(&pvp, "nobody", &once), (Word::Changed, None, 1));
+
+    let of = |people: Players, owner| Changes {
+        deny: people,
+        owner,
+        ..Changes::default()
+    };
+    for (changes, word, field) in [
+        (flag("nonsense", "1"), Word::NotFound, "flags.nonsense"),
+        (flag("pvp", "perhaps"), Word::Unreadable, "flags.pvp"),
+        (pvp, Word::RefusedByPlugin, "flags.pvp"),
+        (alias("a b"), Word::Unreadable, "alias"),
+        (alias("inn"), Word::Exists, "alias"),
+        (of(known(&[BEN]), None), Word::RefusedByPlugin, "deny"),
+        (of(known(&[]), Some(BEN)), Word::RefusedByPlugin, "owner"),
+    ] {
+        let (is, named, _) = try_it(&changes, "what=", &|_| true);
+        assert_eq!((is, named.as_deref()), (word, Some(field)));
+    }
+    assert!(town.view().has_same_plots(&before));
 }
 
 #[test]

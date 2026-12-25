@@ -6,7 +6,7 @@ use soulkit::pos::BlockPos;
 use soulplots_core::flag::Value;
 use soulplots_core::outside;
 use soulplots_core::plot::{AnyFlag, Home, Plot, Role};
-use soulplots_core::set::Place;
+use soulplots_core::set::{ChangeError, Place};
 use soulplots_core::view::{Area, View};
 
 use super::by::{By, Rights, Sent};
@@ -47,31 +47,43 @@ pub struct Changed {
     pub differs: Vec<String>,
     /// Who is denied now and has to be brought out.
     pub trips: Vec<Trip>,
+    /// The plot as it was right after the change.
+    pub plot: Plot,
 }
 
 /// Changes a plot with an owner. Other plugins are asked first about each thing that would be
 /// different, as they are for the commands.
+///
+/// `is_seen` says whether everything is as the plugin has seen it. It is asked before anything else,
+/// and once more in the state that is changed. If it says no, nothing changes.
 pub fn change(
     caller: Asker<'_>,
     by: &By,
     spot: Spot,
     changes: &Changes,
+    is_seen: &dyn Fn(&View) -> bool,
 ) -> Result<Changed, Refusal> {
     let rights = Rights::All;
     let sent = &Sent { caller, by, rights };
     let seen = caller.own();
+    let look = |view: &View| {
+        let has_changed = || Message::new("access.changed");
+        is_seen(view).then_some(()).ok_or_else(has_changed)
+    };
+    look(&seen.view)?;
+    let of_plot = |text| Refusal::of("plot", text);
     let spot = access::spot(sent, Some(spot))?;
     let area = access::area(&seen.view, spot)?;
     let right = Right::of_plugin();
-    let (_, plot) = right.check(area, spot.id)?;
+    let (_, plot) = right.check(area, spot.id).map_err(of_plot)?;
     let flags = flags(sent, changes)?;
     if let Some(Some(name)) = &changes.alias
         && plot.alias() != Some(name)
     {
-        setting::check_name(sent, name)?;
+        setting::check_name(sent, name).map_err(|text| Refusal::of("alias", text))?;
     }
     if let Some(Some(home)) = &changes.home {
-        is_inside(area, spot, home)?;
+        is_inside(area, spot, home).map_err(|text| Refusal::of("home", text))?;
     }
     let values = Values::of(sent);
     // What of it is asked about, tried out on a copy.
@@ -80,25 +92,37 @@ pub fn change(
         let is_new = flag.of_plot(&tried, &values.reading()) != *value;
         // Nobody knows of those a plugin only keeps for itself.
         if is_new && !flag.is_internal() {
-            flag::tell(sent, spot, flag, value.as_ref())?;
+            let told = flag::tell(sent, spot, flag, value.as_ref());
+            told.map_err(|text| of_flag(flag.name(), text))?;
         }
     }
     let new_owner = changes.owner.filter(|owner| !is_all_of(plot, *owner));
     if let Some(owner) = new_owner {
         let owner = ("owner", outside::player(Some(owner)));
-        ask::others(sent, "owner", spot, &[owner])?;
+        let asked = ask::others(sent, "owner", spot, &[owner]);
+        asked.map_err(|text| Refusal::of("owner", text))?;
     }
     apply(&mut tried, &flags, changes, |what, everybody, players| {
         listing::tell(sent, what, spot, everybody, players)
     })?;
 
-    let (was, is) = seen.change(|view| {
+    let mut to_blame = None;
+    let done = seen.change(|view| {
+        look(view)?;
         let place = view.area_mut(spot.area).ok_or_else(access::no_area)?;
         let (number, plot) = right.check(place, spot.id)?;
         let was = plot.clone();
         let edit = |plot: &mut Plot| apply(plot, &flags, changes, |_, _, _| Ok(()));
-        let changed = place.plots.change(number, edit);
-        changed.map_err(|why| access::refused(&why, place))??;
+        let changed = place.plots.change(number, edit).map_err(|why| {
+            if let ChangeError::NameTaken(_) = why {
+                to_blame = Some("alias".into());
+            }
+            access::refused(&why, place)
+        });
+        changed?.map_err(|refusal| {
+            to_blame = refusal.field;
+            refusal.text
+        })?;
         if let Some(owner) = changes.owner.filter(|owner| !is_all_of(&was, *owner)) {
             // The sign on the ground follows.
             let given = view.give(spot.area, number, owner, by.player);
@@ -106,6 +130,10 @@ pub fn change(
         }
         let (_, is) = access::owned(access::area(view, spot)?, spot.id)?;
         Ok((was, is.clone()))
+    });
+    let (was, is) = done.map_err(|text| Refusal {
+        field: to_blame,
+        ..text.into()
     })?;
     let differs = outside::differences(&was, &is, seen.view.foreign());
     let trips = if differs.iter().any(|key| key == "denied") {
@@ -113,11 +141,15 @@ pub fn change(
     } else {
         Vec::new()
     };
-    Ok(Changed { differs, trips })
+    Ok(Changed {
+        differs,
+        trips,
+        plot: is,
+    })
 }
 
 /// The flags with their values, read. Those only SoulPlots itself sets are not there for others.
-fn flags(sent: &Sent<'_>, changes: &Changes) -> Result<Vec<(AnyFlag, Option<Value>)>, Message> {
+fn flags(sent: &Sent<'_>, changes: &Changes) -> Result<Vec<(AnyFlag, Option<Value>)>, Refusal> {
     let view: &View = &sent.caller.own().view;
     let read = |(name, text): &(String, Option<String>)| {
         let flag = AnyFlag::find(name, view.foreign());
@@ -130,7 +162,12 @@ fn flags(sent: &Sent<'_>, changes: &Changes) -> Result<Vec<(AnyFlag, Option<Valu
         let value = text.as_deref().map(|text| flag::read(sent, &flag, text));
         Ok((flag, value.transpose()?))
     };
+    let read = |one| read(one).map_err(|text| of_flag(&one.0, text));
     changes.flags.iter().map(read).collect()
+}
+
+fn of_flag(name: &str, text: Message) -> Refusal {
+    Refusal::of(format!("flags.{name}"), text)
 }
 
 /// Changes the plot. The new owner comes first, so that the old one can be in a list. `tell` hears what happens in the lists: what it is, whether `*`
@@ -140,12 +177,12 @@ fn apply(
     flags: &[(AnyFlag, Option<Value>)],
     changes: &Changes,
     mut tell: impl FnMut(&str, bool, Vec<u128>) -> Result<(), Message>,
-) -> Result<(), Message> {
+) -> Result<(), Refusal> {
     if let Some(owner) = changes.owner.filter(|owner| !is_all_of(plot, *owner)) {
         plot.set_owner(owner);
     }
     for (flag, value) in flags {
-        flag::put(plot, flag, value.clone())?;
+        flag::put(plot, flag, value.clone()).map_err(|text| of_flag(flag.name(), text))?;
     }
     let everybody = changes.remove.everyone && plot.members.everybody().is_some();
     if everybody {
@@ -153,17 +190,24 @@ fn apply(
     }
     let gone = changes.remove.known.iter().map(|player| player.id);
     let gone = gone.filter(|player| plot.members.remove(*player)).collect();
+    let mut tell = |what: &str, everybody, players| {
+        tell(what, everybody, players).map_err(|text| Refusal::of(what, text))
+    };
     tell("remove", everybody, gone)?;
     for (role, players) in [
         (Role::Trusted, &changes.trust),
         (Role::Added, &changes.add),
         (Role::Denied, &changes.deny),
     ] {
-        let sorted = listing::sort(role, players, plot)?;
-        tell(listing::what(role), sorted.everybody, sorted.ids)?;
+        let what = listing::what(role);
+        let sorted = listing::sort(role, players, plot).map_err(|text| Refusal::of(what, text))?;
+        tell(what, sorted.everybody, sorted.ids)?;
     }
     match &changes.alias {
-        Some(Some(name)) => setting::name_plot(plot, name)?,
+        Some(Some(name)) => {
+            let named = setting::name_plot(plot, name);
+            named.map_err(|text| Refusal::of("alias", text))?;
+        }
         // Taking a name away does not fail.
         Some(None) => _ = plot.set_alias(None),
         None => {}
