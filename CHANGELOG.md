@@ -9,6 +9,7 @@ For authors of plugins. What other plugins use already stays as it is.
 - **Events with fields:** `soulplots:ask-fields`, `soulplots:plot-fields`, `soulplots:cluster-fields`, `soulplots:ground-fields` and `soulplots:crossed-fields` say the same as the events without `-fields`, which have lines of text. Plugins in Java hear only these: the library they use passes on no events with lines.
 - The crate `soulplots-api` has the event about clusters, too.
 - `examples/market/java` is a plugin in Java that hears the events, keeps a plot as it is, changes and clears one. The interface `soulplots` has version 1.1.
+- Trips to plots go through SoulKit's `Travel`, which came from here. What is new: whoever dies on the way does not arrive any more, a chunk that does not come ends a trip after 20 seconds with "You could not be taken there.", and all chunks a trip needs stay loaded until the player is there.
 
 ## 0.1.0
 
