@@ -1,7 +1,7 @@
 //! Backups of plots: making, listing and bringing them back.
 
 use soulkit::command::{Failure, Outcome};
-use soulkit::message::Message;
+use soulkit::message::{Message, Tone};
 use soulplots_core::backup::{Backup, Why};
 
 use crate::access::{self, Right, Spot};
@@ -51,7 +51,7 @@ fn about(caller: Asker<'_>, backup: &Backup) -> Message {
         Why::Arrived => "backup.why.arrived",
     });
     let about = Message::new("backup.about");
-    about.arg(look::value(made)).arg(why).arg(by)
+    about.arg(look::value(made)).arg(why.tone(Tone::Quiet)).arg(by)
 }
 
 /// All backups of a plot, each to click on.
@@ -76,14 +76,10 @@ fn listing(caller: Asker<'_>, plot: Option<Spot>) -> Result<Outcome<SoulPlots>, 
                 Message::new("backup.load.help"),
             );
             let kib = backup.bytes.div_ceil(1024);
-            let line = Message::new("backup.line")
-                .arg(load)
-                .arg(about(caller, backup));
-            let mut line = line.arg(look::value(kib.to_string()));
-            if backup.gone_ms.is_some() {
-                line = Message::join([line, Message::text(" "), Message::new("backup.gone")]);
-            }
-            lines.push(line);
+            let size = Message::new("backup.size").arg(kib);
+            let gone = backup.gone_ms.map(|_| Message::new("backup.gone"));
+            let parts = [load, about(caller, backup), size].into_iter().chain(gone);
+            lines.push(Message::dotted(parts));
         }
         Ok(lines.into())
     }))

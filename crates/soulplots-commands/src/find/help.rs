@@ -183,13 +183,12 @@ fn overview(caller: Asker<'_>) -> Vec<Message> {
             let name = subject.names[0];
             let open = Message::new("find.help.open");
             let shown = look::runs(look::value(name), format!("/plot help {name}"), open);
-            let line = Message::new("find.help.line").arg(shown);
-            lines.push(line.arg(Message::new(subject.about)));
+            lines.push(Message::dotted([shown, Message::new(subject.about)]));
         }
     }
     let open = Message::new("find.help.open");
     let shown = look::runs(look::value(EVERYTHING), "/plot help all", open);
-    lines.push(Message::new("find.help.line").arg(shown).arg(Message::new("find.help.all")));
+    lines.push(Message::dotted([shown, Message::new("find.help.all")]));
     lines
 }
 

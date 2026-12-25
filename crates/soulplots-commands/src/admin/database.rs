@@ -49,7 +49,7 @@ fn run(what: What, caller: Asker<'_>) -> Answer<SoulPlots> {
         Failure::from(Message::new("admin.database.failed").arg(error.to_string()))
     };
     let written = |key: &'static str, name: String| {
-        look::done(Message::new(key).arg(look::value(name))).into()
+        Message::new(key).arg(look::value(name)).into()
     };
     match what {
         What::Export => Ok(written("admin.database.exported", server.export().map_err(failed)?)),
@@ -59,7 +59,7 @@ fn run(what: What, caller: Asker<'_>) -> Answer<SoulPlots> {
             let (plots, copies) = (look::value(checked.plots), look::value(checked.copies));
             if checked.wrong.is_empty() {
                 let line = Message::new("admin.database.right").arg(plots).arg(copies);
-                return Ok(look::done(line).into());
+                return Ok(line.into());
             }
             let count = look::value(checked.wrong.len() + checked.more);
             let line = Message::new("admin.database.wrong").arg(count).arg(plots);

@@ -32,14 +32,9 @@ pub const COMMAND: Command = Command::new(
                 format!("/plot area info {}", area.name),
                 Message::new("setup.info.help"),
             );
-            let key = if area.is_open {
-                "setup.list.area"
-            } else {
-                "setup.list.closed"
-            };
-            Message::new(key)
-                .arg(name)
-                .arg(look::value(area.plots.len()))
+            let closed = (!area.is_open).then(|| Message::new("setup.list.closed"));
+            let plots = Message::new("setup.list.area").arg(area.plots.len());
+            Message::dotted([name].into_iter().chain(closed).chain([plots]))
         })?;
         Ok(lines.into())
     },

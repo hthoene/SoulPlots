@@ -29,7 +29,7 @@ pub const COMMAND: Command = Command::new(
         let file = Export::Schematic(spot, name);
         Ok(Outcome::Own(Exports::one(line, file, |file| {
             let line = Message::new("file.save.done");
-            vec![look::done(line.arg(id).arg(look::value(file)))]
+            vec![line.arg(id).arg(look::value(file))]
         })))
     },
 )

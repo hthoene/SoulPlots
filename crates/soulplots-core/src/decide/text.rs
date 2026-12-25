@@ -38,6 +38,7 @@ impl Why {
         let text = match pass {
             Some(pass) => {
                 let missing = Message::new("refused.permission").arg(value(pass.node()));
+                let missing = missing.tone(Tone::Quiet);
                 Message::join([why, Message::text(" "), missing])
             }
             None => why,

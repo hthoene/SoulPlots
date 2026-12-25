@@ -144,7 +144,7 @@ fn change_as(
             .arg(id),
         None => Message::new("flag.gone").arg(name).arg(id),
     };
-    Ok(look::done(line).into())
+    Ok(line.into())
 }
 
 #[cfg(test)]

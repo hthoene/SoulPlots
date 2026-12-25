@@ -5,7 +5,7 @@ use soulkit::message::Message;
 use soulplots_core::plot::Plot;
 
 use crate::access::{self, Spot};
-use crate::{Asker, Command, SoulPlots, begin, look};
+use crate::{Asker, Command, SoulPlots, begin};
 
 soulkit::area! {
     Command: alias, desc, sethome, done, resume, toggle, chat, wea
@@ -25,7 +25,7 @@ fn change(
     let right = access::manage(caller, spot, admin)?;
     caller.own().change_plot(spot, right, edit)?;
     let id = begin::name(caller, spot);
-    Ok(look::done(Message::new(done).arg(id)).into())
+    Ok(Message::new(done).arg(id).into())
 }
 
 #[cfg(test)]

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use soulkit::command::Sender;
-use soulkit::message::{Message, Tone};
+use soulkit::message::Message;
 use soulplots_core::grid::Plan;
 use soulplots_core::view::{View, WorkNo};
 use soulplots_core::work::{Order, Work};
@@ -75,7 +75,7 @@ impl Works {
         };
         if !view.works().iter().any(is_left) {
             let line = Message::new("work.roads").arg(done.at.area.to_string());
-            self.say(done, line.tone(Tone::Done));
+            self.say(done, line);
         }
     }
 

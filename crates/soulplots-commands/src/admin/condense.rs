@@ -123,13 +123,13 @@ fn start(caller: Asker<'_>, area: AreaNo, radius: u32) -> Result<Outcome<SoulPlo
         Ok(view.area(area).map(|area| area.name.to_string()))
     })?;
     let line = Message::new("admin.condense.begun").arg(look::value(name.unwrap_or_default()));
-    Ok(look::done(line).into())
+    Ok(line.into())
 }
 
 fn stop(caller: Asker<'_>, area: AreaNo) -> Result<Outcome<SoulPlots>, Failure> {
     let left = caller.own().change(|view| Ok(view.leave_condensing(area)))?;
     let left = left.ok_or_else(|| Message::new("admin.condense.not-running"))?;
-    Ok(look::done(progress("admin.condense.stopped", &left)).into())
+    Ok(progress("admin.condense.stopped", &left).into())
 }
 
 #[cfg(test)]

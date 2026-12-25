@@ -133,11 +133,10 @@ fn begin(call: &Call<'_, SoulPlots>, words: &[&str]) -> Answer<SoulPlots> {
     draft::change(seen, player, |draft| draft.corners = Some(corners.clone()));
     let mut lines = vec![
         Message::new("setup.create.corners")
-            .arg(look::value(name))
-            .arg(click("pos1")),
+            .arg(look::value(name)),
     ];
     if seen.server.selection(player).is_some() {
-        lines.push(Message::new("setup.create.selection").arg(click("selection")));
+        lines.push(Message::new("setup.create.selection"));
     }
     Ok(lines.into())
 }
@@ -147,7 +146,7 @@ fn set(settings: &AreaSettings, word: &str) -> Result<AreaSettings, Message> {
     let (key, value) = word.split_once('=').unwrap_or((word, ""));
     let known = KEYS.iter().find(|(own, _)| own.eq_ignore_ascii_case(key));
     let Some((name, keys)) = known else {
-        let all = look::list(KEYS.map(|(key, _)| Message::text(key)));
+        let all = Message::listed(KEYS.map(|(key, _)| Message::text(key)));
         let what = Message::new("setup.create.unknown").arg(look::value(key));
         return Err(what.arg(all));
     };
@@ -165,12 +164,6 @@ fn set(settings: &AreaSettings, word: &str) -> Result<AreaSettings, Message> {
     keys.iter().try_fold(settings.clone(), |settings, key| {
         settings.with(key, value).map_err(wrong)
     })
-}
-
-fn click(corner: &str) -> Message {
-    let command = format!("/plot area create {corner}");
-    let explained = Message::new("setup.create.click");
-    look::runs(look::value(command.clone()), command, explained)
 }
 
 /// The area whose corners are to be chosen, and where the player stands in its world.
@@ -200,14 +193,13 @@ fn first(call: &Call<'_, SoulPlots>) -> Answer<SoulPlots> {
     });
     Ok(Message::new("setup.create.first")
         .arg(look::value(make::place([at.x, at.z])))
-        .arg(click("pos2"))
         .into())
 }
 
 fn second(call: &Call<'_, SoulPlots>) -> Answer<SoulPlots> {
     let (corners, at) = standing(call)?;
     let first = corners.first;
-    let first = first.ok_or_else(|| Message::new("setup.create.no-first").arg(click("pos1")))?;
+    let first = first.ok_or_else(|| Message::new("setup.create.no-first"))?;
     between(call, corners, [first, at])
 }
 

@@ -73,7 +73,7 @@ pub const COMMAND: Command = Command::new(
                 .arg(which.shown())
                 .arg(look::value(limits.min.to_string()))
                 .arg(look::value(limits.max.to_string()));
-            let mut lines = vec![look::done(line)];
+            let mut lines = vec![line];
             if lost_home {
                 lines.push(look::error(Message::new("cluster.resize.home")));
             }

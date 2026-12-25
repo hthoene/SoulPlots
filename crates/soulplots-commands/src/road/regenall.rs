@@ -49,7 +49,7 @@ pub const COMMAND: Command = Command::new(
                 .collect();
             make(caller, input.area, &parts, input.height.unwrap_or(0))?;
             let line = Message::new("roads.regenall.begun").arg(name);
-            Ok(look::done(line.arg(look::value(parts.len()))).into())
+            Ok(line.arg(look::value(parts.len())).into())
         }))
     },
 )

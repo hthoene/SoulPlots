@@ -65,7 +65,7 @@ fn run(caller: Asker<'_>, what: What, player: &KnownPlayer) -> Result<Vec<Messag
             return Err(unread());
         }
         let line = Message::new("claim.grant.added").arg(player.shown());
-        lines.push(look::done(line));
+        lines.push(line);
     }
     let profile = server.any_profile(player.id).ok_or_else(unread)?;
     let line = if begin::who(caller) == Some(player.id) {

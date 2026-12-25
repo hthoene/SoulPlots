@@ -40,13 +40,7 @@ pub const COMMAND: Command = Command::new(
             Export::Roads(spot),
             move |_| {
                 let line = Message::new("roads.create.done").arg(look::value(&*name));
-                let again = format!("/plot regenallroads {name}");
-                let again = look::writes(
-                    look::value(&*again),
-                    again.clone(),
-                    Message::new("roads.regenall.help"),
-                );
-                vec![look::done(line.arg(again))]
+                vec![line]
             },
         )))
     },

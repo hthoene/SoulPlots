@@ -6,7 +6,7 @@ use soulkit::message::Message;
 
 use super::{rating, score};
 use crate::access::{self, Spot};
-use crate::{SoulPlots, begin, look};
+use crate::{SoulPlots, begin};
 
 /// What can stand behind the command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,5 +38,5 @@ pub fn run(
     }
     access::area(&call.own().view, spot)?;
     rating::give(caller, spot, player, &[score::LIKES[which]])?;
-    Ok(look::done(Message::new(done).arg(begin::name(caller, spot))).into())
+    Ok(Message::new(done).arg(begin::name(caller, spot)).into())
 }

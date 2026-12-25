@@ -48,7 +48,7 @@ pub const COMMAND: Command = Command::new(
             let begun = view.make_ground(here.area, by);
             begun.map(drop).map_err(|why| make::refused(&why))
         })?;
-        Ok(look::done(Message::new("setup.regen.begun").arg(name)).into())
+        Ok(Message::new("setup.regen.begun").arg(name).into())
     },
 )
 .within(&PLOT)

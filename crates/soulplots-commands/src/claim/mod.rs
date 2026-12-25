@@ -40,7 +40,7 @@ fn taken_there(
 ) -> Result<Outcome<SoulPlots>, Failure> {
     let view = &caller.own().view;
     let id = look::value(look::typed(view, spot));
-    let line = look::done(Message::new("claim.done").arg(id));
+    let line = Message::new("claim.done").arg(id);
     let Some(cause) = cause else {
         return Ok(pay::with(line.into(), more));
     };

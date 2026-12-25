@@ -152,7 +152,7 @@ impl Comparing {
             }
             Message::new("import.ground.alike").tone(Tone::Quiet)
         } else {
-            Message::new("import.ground.other").arg(format!("/plot import agree {name}"))
+            Message::new("import.ground.other").arg(name)
         };
         self.works.log(settings::Areas::problem(name, None, what));
     }

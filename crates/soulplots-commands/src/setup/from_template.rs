@@ -46,7 +46,7 @@ fn import(
     let Some(settings) = settings else {
         let all = templates.all().unwrap_or_default();
         let line = Message::new("setup.template.none").arg(look::value(template));
-        return Err(line.arg(look::list(all.into_iter().map(look::value))).into());
+        return Err(line.arg(Message::listed(all.into_iter().map(look::value))).into());
     };
     let area = match area.rsplit_once(':') {
         Some((world, id)) if settings.is_partial() => {

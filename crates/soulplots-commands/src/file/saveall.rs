@@ -58,7 +58,7 @@ pub const COMMAND: Command = Command::new(
                     .map(|why| look::error(Message::new("file.not-written").arg(why)))
                     .collect();
                 let line = Message::new("file.saveall.done").arg(look::value(done));
-                lines.push(look::done(line));
+                lines.push(line);
                 lines
             }),
         })))

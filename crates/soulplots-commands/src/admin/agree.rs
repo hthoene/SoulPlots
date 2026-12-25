@@ -31,7 +31,7 @@ pub const COMMAND: Command = Command::new(&["import agree"], "soulplots.admin", 
                 let begun = view.note_ground(input.area, begin::who(caller));
                 begun.map_err(|why| make::refused(&why))
             })?;
-            return Ok(look::done(Message::new("admin.agree.noted").arg(name)).into());
+            return Ok(Message::new("admin.agree.noted").arg(name).into());
         }
         let own = seen.server.folder();
         let noted = Staged::of(&own).check_off(&area.name);
@@ -43,7 +43,7 @@ pub const COMMAND: Command = Command::new(&["import agree"], "soulplots.admin", 
             area.is_unsure = false;
             Ok(())
         })?;
-        Ok(look::done(Message::new("admin.agree.done").arg(name)).into())
+        Ok(Message::new("admin.agree.done").arg(name).into())
     }))
 })
 .within(&PLOT)

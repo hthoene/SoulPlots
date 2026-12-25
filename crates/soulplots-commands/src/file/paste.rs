@@ -33,7 +33,7 @@ pub const COMMAND: Command = Command::new(
         Ok(Outcome::later(move |caller: Asker<'_>| {
             let (_, found) = paste(caller, spot, right, &input.name, None)?;
             let line = Message::new("file.paste.begun").arg(look::value(found.name.text()));
-            let mut lines = vec![look::done(line.arg(begin::name(caller, spot)))];
+            let mut lines = vec![line.arg(begin::name(caller, spot))];
             let losses = found.losses;
             if losses.unknown > 0 {
                 let unknown = Message::new("file.paste.unknown");

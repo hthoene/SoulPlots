@@ -13,11 +13,6 @@ pub fn value(value: impl Into<Message>) -> Message {
     value.into().tone(Tone::Value)
 }
 
-/// Something a command has changed.
-pub fn done(line: Message) -> Message {
-    line.tone(Tone::Done)
-}
-
 /// Something that did not work although the rest did.
 pub fn error(line: Message) -> Message {
     line.tone(Tone::Error)
@@ -32,30 +27,20 @@ pub fn typed(view: &View, spot: Spot) -> String {
     }
 }
 
-/// Runs a command at a click and says what that does.
+/// Runs a command that only shows something or takes one there, at a click, and says what it does.
 pub fn runs(part: Message, command: impl Into<String>, explained: Message) -> Message {
-    part.click(Click::Run(command.into())).hover(explained)
+    let part = part.tone(Tone::Accent).click(Click::Run(command.into()));
+    part.hover(explained)
 }
 
-/// Writes a command at a click and says what it does.
+/// Writes a command into the chat field at a click and says what it does.
 pub fn writes(part: Message, command: impl Into<String>, explained: Message) -> Message {
-    part.click(Click::Suggest(command.into())).hover(explained)
+    let part = part.tone(Tone::Accent).click(Click::Suggest(command.into()));
+    part.hover(explained)
 }
 
 /// The name of a player who need not be in the game. Does not wait.
 pub fn player(caller: Asker<'_>, id: u128) -> Message {
     let name = caller.player_name(id);
     KnownPlayer { id, name }.shown()
-}
-
-/// Names and values in a row, with commas between them.
-pub fn list(parts: impl IntoIterator<Item = Message>) -> Message {
-    let mut all = Vec::new();
-    for part in parts {
-        if !all.is_empty() {
-            all.push(Message::text(", "));
-        }
-        all.push(value(part));
-    }
-    Message::join(all)
 }

@@ -174,7 +174,7 @@ fn filters(caller: Asker<'_>) -> Vec<Message> {
         }
     });
     vec![
-        Message::new("find.list.filters").arg(look::list(names)),
+        Message::new("find.list.filters").arg(Message::listed(names)),
         Message::new("find.list.others"),
     ]
 }
@@ -352,16 +352,12 @@ fn show(
             Message::new("find.list.visit"),
         );
         let Some(plot) = plot else {
-            return Message::new("find.list.free").arg(shown);
+            return Message::dotted([shown, Message::new("find.list.free")]);
         };
+        let name = plot.alias().map(|name| look::value(Message::colored(name)));
         let owners = look::value(info::owners(caller, plot));
-        match plot.alias() {
-            Some(name) => Message::new("find.list.named")
-                .arg(shown)
-                .arg(look::value(Message::colored(name)))
-                .arg(owners),
-            None => Message::new("find.list.plot").arg(shown).arg(owners),
-        }
+        let owners = Message::new("find.info.owner").arg(owners);
+        Message::dotted([shown].into_iter().chain(name).chain([owners]))
     })?;
     Ok(lines.into())
 }

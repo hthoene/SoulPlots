@@ -8,7 +8,7 @@ use soulplots_core::view::{Area, Cluster};
 
 use super::found::{self, Rank, Right};
 use crate::setting::NO_HOME;
-use crate::{Command, PLOT, SoulPlots, Stand, access, look};
+use crate::{Command, PLOT, SoulPlots, Stand, access};
 
 arguments! {
     struct Input for SoulPlots {
@@ -44,7 +44,7 @@ pub const COMMAND: Command = Command::new(
             Ok(())
         })?;
         let line = Message::new(done).arg(which.shown());
-        Ok(look::done(line).into())
+        Ok(line.into())
     },
 )
 .within(&PLOT)

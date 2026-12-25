@@ -19,7 +19,7 @@ pub const COMMAND: Command = Command::new(
         Ok(if left == 0 {
             Message::new("roads.stop.none").into()
         } else {
-            look::done(Message::new("roads.stop.done").arg(look::value(left))).into()
+            Message::new("roads.stop.done").arg(look::value(left)).into()
         })
     },
 )

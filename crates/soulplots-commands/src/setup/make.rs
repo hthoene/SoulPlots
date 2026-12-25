@@ -167,7 +167,7 @@ pub fn made(caller: Asker<'_>, name: &str, settings: &AreaSettings) -> Answer<So
     }
     let shown = look::value(name);
     if !settings.is_partial() {
-        let line = look::done(Message::new("setup.made").arg(shown.clone()));
+        let line = Message::new("setup.made").arg(shown.clone());
         let trip = by.map(|player| Trip {
             player,
             to: Goal::Spawn { world: name.into() },
@@ -186,7 +186,7 @@ pub fn made(caller: Asker<'_>, name: &str, settings: &AreaSettings) -> Answer<So
         })?;
         "setup.made-ground"
     };
-    Ok(look::done(Message::new(key).arg(click(name))).into())
+    Ok(Message::new(key).arg(click(name)).into())
 }
 
 /// Why the ground of a whole area cannot be made.

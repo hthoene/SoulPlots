@@ -67,14 +67,14 @@ pub const COMMAND: Command = Command::new(
     |given, call| {
         let (input, caller) = (Input::read(given)?, call.caller());
         let Some(biome) = input.biome else {
-            let names = look::list(names(caller).into_iter().map(Message::text));
+            let names = Message::listed(names(caller).into_iter().map(Message::text));
             return Ok(Message::new("ground.setbiome.all").arg(names).into());
         };
         let spot = access::spot(caller, input.plot)?;
         let right = access::manage(caller, spot, "soulplots.admin.command.setbiome")?;
         set_biome(caller, spot, right, &biome, None)?;
         let line = Message::new("ground.setbiome.begun").arg(begin::name(caller, spot));
-        Ok(look::done(line.arg(look::value(biome))).into())
+        Ok(line.arg(look::value(biome)).into())
     },
 )
 .within(&PLOT)

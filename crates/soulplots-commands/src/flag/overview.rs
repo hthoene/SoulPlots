@@ -24,7 +24,7 @@ pub const COMMAND: Command =
             command("remove", "flag.remove.help"),
         ];
         Ok(Message::new("flag.overview.commands")
-            .arg(look::list(commands))
+            .arg(Message::listed(commands))
             .into())
     })
     .within(&PLOT)

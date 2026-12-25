@@ -3,7 +3,7 @@
 use soulkit::arguments;
 use soulkit::command::kind::Choice;
 use soulkit::command::{Before, Optional, Outcome};
-use soulkit::message::{Click, Message};
+use soulkit::message::{Click, Message, Tone};
 use soulplots_core::flag;
 
 use super::{Export, Exports};
@@ -61,10 +61,11 @@ pub const COMMAND: Command =
                 line.arg(id).arg(look::value(file))
             } else {
                 let address = format!("{address}{file}");
-                let link = look::value(&*address).click(Click::Copy(address.clone()));
+                let link = Message::text(&*address).tone(Tone::Accent);
+                let link = link.click(Click::Copy(address));
                 Message::new("file.download.done").arg(id).arg(link)
             };
-            vec![look::done(line)]
+            vec![line]
         })))
     })
     .within(&PLOT)

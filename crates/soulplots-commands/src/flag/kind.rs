@@ -2,7 +2,7 @@
 
 use soulkit::command::kind::{Kind as Argument, Rest};
 use soulkit::command::{Caller, Fault, Offers};
-use soulkit::message::Message;
+use soulkit::message::{Message, Tone};
 use soulplots_core::flag::{Flag, Kind};
 use soulplots_core::plot::AnyFlag;
 use soulplots_core::view::View;
@@ -68,8 +68,8 @@ fn unknown(text: &str, view: &View) -> Message {
     }
     names.sort_unstable();
     names.truncate(SIMILAR);
-    let names = look::list(names.into_iter().map(|(_, name)| Message::text(name)));
-    let similar = Message::new("flag.similar").arg(names);
+    let names = Message::listed(names.into_iter().map(|(_, name)| Message::typed(name)));
+    let similar = Message::new("flag.similar").arg(names).tone(Tone::Quiet);
     Message::join([unknown, Message::text(" "), similar])
 }
 
@@ -167,7 +167,7 @@ pub fn explain(kind: Kind) -> Message {
         Kind::Decimal => "flag.values.decimal",
         Kind::Choice(choices) => {
             let names = choices.iter().map(|names| Message::text(names[0]));
-            return Message::new("flag.values.choice").arg(look::list(names));
+            return Message::new("flag.values.choice").arg(Message::listed(names));
         }
         Kind::Text => "flag.values.text",
         Kind::TwoTexts => "flag.values.two-texts",

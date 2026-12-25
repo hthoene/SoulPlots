@@ -33,11 +33,6 @@ pub const COMMAND: Command = Command::new(
             }),
             AnyFlag::Foreign(_) => None,
         };
-        let set = look::writes(
-            look::value(format!("/plot flag set {}", flag.name())),
-            format!("/plot flag set {} ", flag.name()),
-            Message::new("flag.set.help"),
-        );
         let mut lines = vec![
             Message::new("flag.info.title").arg(look::value(flag.name())).heading(),
             about::text(flag),
@@ -49,7 +44,7 @@ pub const COMMAND: Command = Command::new(
         if let Ok(spot) = access::spot(call.caller(), input.plot) {
             lines.push(Message::new("flag.info.here").arg(here(call.caller(), spot, flag)?));
         }
-        lines.push(Message::new("flag.info.set").arg(set));
+        lines.push(Message::new("flag.info.set").arg(flag.name()));
         Ok(lines.into())
     },
 )

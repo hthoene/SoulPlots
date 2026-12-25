@@ -10,7 +10,7 @@ use soulplots_core::work::Ordered;
 
 use crate::access::{self, Right, Spot};
 use crate::kind::{Goal, OneGoal, OnePlot};
-use crate::{Asker, Command, PLOT, SoulPlots, ask, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, ask, begin};
 
 arguments! {
     struct Input for SoulPlots {
@@ -26,7 +26,7 @@ pub const COMMAND: Command = Command::new(&["move"], "soulplots.move", |given, c
     let right = access::manage(caller, from, "soulplots.admin.command.move")?;
     relocate(caller, right, [from, goal], None)?;
     let line = Message::new("ground.move.begun").arg(begin::name(caller, from));
-    Ok(look::done(line.arg(begin::name(caller, goal))).into())
+    Ok(line.arg(begin::name(caller, goal)).into())
 })
 .within(&PLOT)
 .takes(Input::PARAMS)

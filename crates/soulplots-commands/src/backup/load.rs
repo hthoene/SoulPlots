@@ -94,5 +94,5 @@ fn load(
     } else {
         "backup.load.begun"
     };
-    Ok(look::done(Message::new(key).arg(id)).into())
+    Ok(Message::new(key).arg(id).into())
 }

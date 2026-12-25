@@ -467,16 +467,9 @@ impl Expiry {
             let name = who::name(id);
             KnownPlayer { id, name }.shown()
         });
-        let mut all = Vec::new();
-        for name in names {
-            if !all.is_empty() {
-                all.push(Message::text(", "));
-            }
-            all.push(name);
-        }
         let what = Message::new("admin.expiry.deleted")
             .arg(format!("{};{}", area.unwrap_or_default(), due.id))
-            .arg(Message::join(all));
+            .arg(Message::listed(names));
         self.0.areas.files().say(what);
     }
 

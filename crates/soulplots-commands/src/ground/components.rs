@@ -110,7 +110,7 @@ pub const COMMAND: Command = Command::new(
             },
             move |caller, (), more| {
                 let line = Message::new("ground.set.begun").arg(look::value(component.name()));
-                let line = look::done(line.arg(begin::name(caller, spot)));
+                let line = line.arg(begin::name(caller, spot));
                 Ok(pay::with(line.into(), more))
             },
         )

@@ -65,7 +65,7 @@ pub const COMMAND: Command = Command::new(
                 begun.map_err(|why| make::refused(&why))
             })?;
             let line = Message::new("setup.single.made").arg(make::click(&name));
-            Ok(look::done(line).into())
+            Ok(line.into())
         }))
     },
 )

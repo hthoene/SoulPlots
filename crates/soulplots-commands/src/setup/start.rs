@@ -299,9 +299,14 @@ fn show(caller: Asker<'_>, setup: &Setup) -> Vec<Message> {
         Step::World if setup.settings.is_partial() => ("setup.ask.world", None),
         Step::World => ("setup.ask.new-world", None),
     };
+    // The last answer can make a world at once, and stopping forgets all others.
     let click = |word: &str, about: &'static str| {
-        let shown = look::value(word);
-        look::runs(shown, format!("/plot setup {word}"), Message::new(about))
+        let (command, about) = (format!("/plot setup {word}"), Message::new(about));
+        if setup.open() == Step::World || word == "cancel" {
+            look::writes(word.into(), command, about)
+        } else {
+            look::runs(word.into(), command, about)
+        }
     };
     let title = Message::new("setup.step")
         .arg(look::value(setup.step + 1))
@@ -314,7 +319,7 @@ fn show(caller: Asker<'_>, setup: &Setup) -> Vec<Message> {
     let is_one_of = !matches!(setup.open(), Step::Value(..)) || choices.len() > 1;
     if is_one_of && !choices.is_empty() {
         let choices = choices.iter().map(|word| click(word, "setup.choose"));
-        lines.push(Message::new("setup.choices").arg(look::list(choices)));
+        lines.push(Message::new("setup.choices").arg(Message::listed(choices)));
     }
     let mut words = Vec::new();
     if setup.open() != Step::World && !setup.lacks_place() {
@@ -324,15 +329,9 @@ fn show(caller: Asker<'_>, setup: &Setup) -> Vec<Message> {
         words.push(click("back", "setup.back"));
     }
     words.push(click("cancel", "setup.cancel"));
-    let answer = look::writes(
-        Message::new("setup.answer"),
-        "/plot setup ",
-        Message::new("setup.type"),
-    );
     lines.push(
         Message::new("setup.how")
-            .arg(look::value(answer))
-            .arg(look::list(words)),
+            .arg(Message::listed(words)),
     );
     lines
 }

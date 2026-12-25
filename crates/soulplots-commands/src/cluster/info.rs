@@ -30,7 +30,7 @@ pub const COMMAND: Command = Command::new(
             let owned = lots.filter(|lot| limits.has(lot.id())).count();
             let people = |key: &'static str, players: &[u128]| {
                 let names = players.iter().map(|&player| look::player(caller, player));
-                (!players.is_empty()).then(|| Message::new(key).arg(look::list(names)))
+                (!players.is_empty()).then(|| Message::new(key).arg(Message::listed(names)))
             };
             let title = Message::new("cluster.info.title").arg(which.shown());
             let mut lines = vec![

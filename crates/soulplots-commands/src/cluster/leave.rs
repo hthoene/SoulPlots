@@ -8,7 +8,7 @@ use soulplots_core::outside;
 use super::found::{self, OneCluster, Right};
 use crate::access::Spot;
 use crate::kind::OnePlot;
-use crate::{Command, PLOT, SoulPlots, look};
+use crate::{Command, PLOT, SoulPlots};
 
 arguments! {
     struct Input for SoulPlots {
@@ -37,7 +37,7 @@ pub const COMMAND: Command = Command::new(
             Ok(())
         })?;
         let line = Message::new("cluster.leave.done").arg(which.shown());
-        Ok(look::done(line).into())
+        Ok(line.into())
     },
 )
 .within(&PLOT)

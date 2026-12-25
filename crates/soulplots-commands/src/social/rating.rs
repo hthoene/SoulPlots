@@ -75,7 +75,7 @@ pub fn purge(caller: Asker<'_>, spot: Spot) -> Answer<SoulPlots> {
         changed.map_err(|why| access::refused(&why, area))
     })?;
     let id = look::value(look::typed(&caller.own().view, spot));
-    Ok(look::done(Message::new("social.rate.purged").arg(id)).into())
+    Ok(Message::new("social.rate.purged").arg(id).into())
 }
 
 /// Leads to a plot the player has not rated yet, the best ones first. Whoever stands on one of them

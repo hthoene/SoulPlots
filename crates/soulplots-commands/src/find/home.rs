@@ -54,11 +54,7 @@ pub const COMMAND: Command = Command::new(&["home", "h"], "soulplots.home", |giv
     let plots = own::plots_of(call.own(), player, input.area);
     let none = || match input.area {
         Some(_) => Message::new("find.home.none-there"),
-        None => Message::new("find.home.none").arg(look::runs(
-            look::value("/plot auto"),
-            "/plot auto",
-            Message::new("find.home.get-one"),
-        )),
+        None => Message::new("find.home.none"),
     };
     let Some(text) = &input.plot else {
         return own::visit(caller, player, own::pick(&plots, None, none)?);

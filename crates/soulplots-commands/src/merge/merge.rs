@@ -335,7 +335,7 @@ impl Merge {
             move |caller| caller.own().change(|view| self.make(view)),
             move |caller, (_, lots), more| {
                 let line = Message::new("merge.done").arg(begin::name(caller, spot));
-                let line = look::done(line.arg(look::value(lots)));
+                let line = line.arg(look::value(lots));
                 Ok(pay::with(line.into(), more))
             },
         )

@@ -53,7 +53,7 @@ pub fn one(
         } else if plot.is_of_server() {
             Message::new("claim.of-server").arg(id)
         } else {
-            let owners = look::list(plot.owners().map(|owner| look::player(caller, owner)));
+            let owners = Message::listed(plot.owners().map(|owner| look::player(caller, owner)));
             Message::new("claim.taken").arg(id).arg(owners)
         });
     }

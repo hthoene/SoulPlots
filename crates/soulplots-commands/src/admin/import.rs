@@ -87,7 +87,7 @@ pub(super) fn take(
     let is_refused = plan.meets_plots() && !force;
     if is_refused && !only_shows {
         let taken = plan.areas.iter().filter(|area| area.before > 0);
-        let taken = look::list(taken.map(|area| Message::text(&area.name)));
+        let taken = Message::listed(taken.map(|area| Message::text(&area.name)));
         return Err(Message::new("admin.import.exists").arg(taken));
     }
     if !only_shows && !plan.is_empty() {
@@ -111,7 +111,7 @@ pub(super) fn take(
             lines.push(look::error(Message::new("admin.import.needs-force")));
         }
     } else {
-        lines.push(look::done(Message::new("admin.import.at-start")));
+        lines.push(Message::new("admin.import.at-start"));
         let quiet = |key| Message::new(key).tone(Tone::Quiet);
         let has_world = |area: &&NewArea| area.settings.as_ref().is_some_and(|new| !new.is_partial());
         if let Some(area) = plan.areas.iter().find(has_world) {
@@ -156,7 +156,7 @@ fn about(plan: &Plan) -> Vec<Message> {
     if !plan.settings.is_empty() {
         let values = plan.settings.iter();
         let values = values.map(|(key, value)| Message::text(format!("{key} = {value}")));
-        lines.push(Message::new("admin.import.settings").arg(look::list(values)));
+        lines.push(Message::new("admin.import.settings").arg(Message::listed(values)));
     }
     lines
 }
@@ -197,7 +197,7 @@ fn samples(caller: Asker<'_>, plan: &Plan) -> Vec<Message> {
             if names.is_empty() {
                 names.push(Message::new("access.none"));
             }
-            look::list(names)
+            Message::listed(names)
         };
         let id = format!("{};{}", area.name, plot.id());
         let line = Message::new("admin.import.sample").arg(look::value(id));
@@ -230,7 +230,7 @@ fn of_plots(lost: &Lost) -> Loss {
         } else {
             "admin.import.in-plots"
         };
-        let line = Message::new(key).arg(lost.area.as_str()).arg(lost.what.clone());
+        let line = Message::new(key).arg(lost.area.as_str()).arg(lost.what.clone().tone(Tone::Quiet));
         if names.is_empty() {
             line
         } else {
@@ -243,7 +243,7 @@ fn of_plots(lost: &Lost) -> Loss {
 /// The first of what is lost.
 fn shortened(lost: &[Loss]) -> Vec<Message> {
     if lost.is_empty() {
-        return vec![look::done(Message::new("admin.import.complete"))];
+        return vec![Message::new("admin.import.complete")];
     }
     let mut lines = vec![look::error(Message::new("admin.import.lost").arg(lost.len()))];
     let shown = lost.iter().take(LINES);

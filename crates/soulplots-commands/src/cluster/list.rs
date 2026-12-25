@@ -50,11 +50,12 @@ pub const COMMAND: Command = Command::new(
                 // By a plot in it, since others can have the same name in other areas.
                 let command = format!("/plot {};{first} cluster info", area.name);
                 let name = look::runs(name, command, Message::new("cluster.info.help"));
-                Message::new("cluster.list.line")
-                    .arg(name)
-                    .arg(look::value(first.to_string()))
-                    .arg(look::value(cluster.limits.max.to_string()))
-                    .arg(look::value(look::player(caller, cluster.owner)))
+                let plots = Message::new("cluster.list.from-to")
+                    .arg(first.to_string())
+                    .arg(cluster.limits.max.to_string());
+                let owner = look::player(caller, cluster.owner);
+                let owner = Message::new("cluster.info.owner").arg(owner);
+                Message::dotted([name, plots, owner])
             })?;
             Ok(lines.into())
         }))

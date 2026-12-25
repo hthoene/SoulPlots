@@ -42,7 +42,7 @@ pub const COMMAND: Command = Command::new(&["leave"], "soulplots.leave", |given,
         left.map_err(|why| access::refused(&why, area))
     })?;
     let id = look::value(look::typed(&seen.view, spot));
-    Ok(look::done(Message::new("member.leave.done").arg(id)).into())
+    Ok(Message::new("member.leave.done").arg(id).into())
 })
 .within(&PLOT)
 .takes(Input::PARAMS)

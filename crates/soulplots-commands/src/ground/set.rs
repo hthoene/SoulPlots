@@ -67,7 +67,7 @@ pub const COMMAND: Command = Command::new(&["set", "s"], "soulplots.set", |given
     access::needs(caller, &format!("soulplots.set.{component}"))?;
     set(caller, spot, right, (component, &input.blocks), None)?;
     let line = Message::new("ground.set.begun").arg(look::value(component.name()));
-    Ok(look::done(line.arg(begin::name(caller, spot))).into())
+    Ok(line.arg(begin::name(caller, spot)).into())
 })
 .within(&PLOT)
 .takes(Input::PARAMS)

@@ -159,7 +159,7 @@ pub fn area_names(caller: &dyn Caller<SoulPlots>) -> Message {
     if names.is_empty() {
         return Message::new("access.none");
     }
-    look::list(names)
+    Message::listed(names)
 }
 
 /// The blocks and tags that begin like the last entry of the list; tags have

@@ -30,9 +30,9 @@
   "soulplots.cluster.leave.done": "You do not belong to the cluster %s any more.",
   "soulplots.cluster.leave.help": "Takes you off somebody else's cluster. Plots you have there stay yours.",
   "soulplots.cluster.leave.no-member": "You do not belong to the cluster %s.",
-  "soulplots.cluster.leave.owner": "This cluster is yours. You can give it up with /plot cluster delete.",
+  "soulplots.cluster.leave.owner": "This cluster is yours. You can give it up with `/plot cluster delete`.",
+  "soulplots.cluster.list.from-to": "%s to %s",
   "soulplots.cluster.list.help": "Shows the clusters of the area you are in, or of the one named.",
-  "soulplots.cluster.list.line": "%s: %s to %s, of %s",
   "soulplots.cluster.list.none": "There are no clusters.",
   "soulplots.cluster.list.title": "Clusters: %s",
   "soulplots.cluster.name.length": "The name of a cluster has 1 to 49 characters.",
@@ -51,12 +51,12 @@
   "soulplots.cluster.resize.home": "The place where one arrived lies outside now, so it is the middle again.",
   "soulplots.cluster.sethome.done": "One arrives at the cluster %s where you stand now.",
   "soulplots.cluster.sethome.help": "Has everybody arrive at the cluster where you stand now. With none they arrive at the plot in its middle.",
-  "soulplots.cluster.sethome.outside": "Please stand in the cluster, at the place where one shall arrive.",
+  "soulplots.cluster.sethome.outside": "You are not in the cluster. Stand at the place in it where one shall arrive.",
   "soulplots.cluster.sethome.removed": "One arrives at the cluster %s at the plot in its middle again.",
   "soulplots.cluster.too-many": "You have %s clusters, and cannot have more.",
   "soulplots.cluster.tp.arrived": "You are at the cluster %s.",
   "soulplots.cluster.tp.help": "Brings you to a cluster.",
   "soulplots.cluster.two-areas": "Both plots have to lie in the same area as the cluster.",
   "soulplots.cluster.unknown": "There is no cluster %s.",
-  "soulplots.cluster.which": "Which cluster do you mean? Name it, or a plot in it: /plot plotworld;1;1 cluster info"
+  "soulplots.cluster.which": "Which cluster do you mean? Name it, or a plot in it: `/plot plotworld;1;1 cluster info`"
 }

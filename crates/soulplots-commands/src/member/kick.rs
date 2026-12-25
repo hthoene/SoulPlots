@@ -50,11 +50,11 @@ pub const COMMAND: Command = Command::new(&["kick", "k"], "soulplots.kick", |giv
         }
         let mut lines = Vec::new();
         if !gone.is_empty() {
-            let line = Message::new("member.kick.done").arg(look::list(gone)).arg(id);
-            lines.push(look::done(line));
+            let line = Message::new("member.kick.done").arg(Message::listed(gone)).arg(id);
+            lines.push(line);
         }
         if !stay.is_empty() {
-            let line = Message::new("member.kick.stays").arg(look::list(stay));
+            let line = Message::new("member.kick.stays").arg(Message::listed(stay));
             lines.push(look::error(line));
         }
         if lines.is_empty() {

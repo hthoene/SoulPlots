@@ -69,7 +69,7 @@ pub const COMMAND: Command = Command::new(&["buy"], "soulplots.buy", |given, cal
                 .arg(look::value(price));
             let mut online = caller.players().into_iter();
             let is_there = online.any(|online| online.id == offer.seller);
-            let mut lines = vec![look::done(Message::new("claim.done").arg(id))];
+            let mut lines = vec![Message::new("claim.done").arg(id)];
             lines.extend(more);
             Ok(Outcome::Own(Effect::Tell {
                 lines,

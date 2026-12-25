@@ -56,7 +56,7 @@ pub const COMMAND: Command = Command::new(
             seen.change(make)?;
             let line = Message::new("cluster.create.done").arg(look::value(&*input.name));
             let count = look::value(limits.count().to_string());
-            Ok(look::done(line.arg(count)).into())
+            Ok(line.arg(count).into())
         }))
     },
 )

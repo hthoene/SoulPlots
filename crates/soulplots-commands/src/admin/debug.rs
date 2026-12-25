@@ -42,7 +42,7 @@ fn report(caller: Asker<'_>) -> Vec<Message> {
     lines.push(if handlers.len() == 0 {
         Message::new("admin.debug.asleep")
     } else {
-        Message::new("admin.debug.awake").arg(look::list(handlers))
+        Message::new("admin.debug.awake").arg(Message::listed(handlers))
     });
     lines.push(match seen.server.due() {
         None => Message::new("admin.debug.no-expiry"),

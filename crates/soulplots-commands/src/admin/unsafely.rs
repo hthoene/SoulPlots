@@ -2,18 +2,18 @@
 
 use soulkit::message::Message;
 
-use crate::{Command, PLOT, look};
+use crate::{Command, PLOT};
 
 pub const COMMAND: Command = Command::new(
     &["debugallowunsafe"],
     "soulplots.debugallowunsafe",
     |_, call| {
         let is_on = call.own().server.toggle_unsafe(call.player()?);
-        Ok(look::done(Message::new(if is_on {
+        Ok(Message::new(if is_on {
             "admin.unsafely.on"
         } else {
             "admin.unsafely.off"
-        }))
+        })
         .into())
     },
 )

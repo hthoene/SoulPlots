@@ -43,7 +43,7 @@ pub const COMMAND: Command = Command::new(
                 asked?;
                 unlink(caller, spot, right, creates_roads, None)?;
                 let line = Message::new("merge.unlink.done").arg(begin::name(caller, spot));
-                Ok(look::done(line).into())
+                Ok(line.into())
             }
         }
     },

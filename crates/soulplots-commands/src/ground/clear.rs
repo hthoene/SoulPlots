@@ -11,7 +11,7 @@ use soulplots_core::work::Ordered;
 use crate::access::{self, Right, Spot};
 use crate::arrive::Trip;
 use crate::kind::OnePlot;
-use crate::{Asker, Command, PLOT, SoulPlots, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, begin};
 
 arguments! {
     struct Input for SoulPlots {
@@ -29,7 +29,7 @@ pub const COMMAND: Command =
         let sure = Message::new("ground.clear.sure").arg(id.clone());
         begin::sure(caller, &call.agreement(), spot, sure)?;
         let (_, trips) = clear(caller, spot, right, None)?;
-        let line = look::done(Message::new("ground.clear.begun").arg(id));
+        let line = Message::new("ground.clear.begun").arg(id);
         Ok(begin::answer(line, trips))
     })
     .within(&PLOT)

@@ -33,7 +33,7 @@ pub const COMMAND: Command = Command::new(&["template export"], "soulplots.admin
         let name = name.map_err(|problem| Problem::message(&problem))?;
         let line = Message::new("setup.template.exported");
         let line = line.arg(look::value(&*area.name)).arg(look::value(name));
-        Ok(look::done(line).into())
+        Ok(line.into())
     }))
 })
 .within(&PLOT)

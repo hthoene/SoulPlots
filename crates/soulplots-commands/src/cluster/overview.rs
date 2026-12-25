@@ -36,7 +36,7 @@ pub const COMMAND: Command = Command::new(
             }
         });
         Ok(Message::new("cluster.overview.commands")
-            .arg(look::list(commands))
+            .arg(Message::listed(commands))
             .into())
     },
 )

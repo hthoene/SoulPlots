@@ -143,13 +143,13 @@ impl Kind<SoulPlots> for OneCondition {
         let keys = KEYS.iter().map(|(key, about)| {
             look::writes(Message::text(*key), format!("/plot purge {key}:"), Message::new(*about))
         });
-        Message::new("admin.kind.condition").arg(look::list(keys))
+        Message::new("admin.kind.condition").arg(Message::listed(keys))
     }
 }
 
 fn unknown_key() -> Message {
     let keys = KEYS.iter().map(|(key, _)| Message::text(*key));
-    Message::new("admin.purge.no-key").arg(look::list(keys))
+    Message::new("admin.purge.no-key").arg(Message::listed(keys))
 }
 
 arguments! {
@@ -330,7 +330,7 @@ impl Found {
         };
         let count = self.plots.len();
         let named = self.plots.iter().take(NAMED);
-        let named = look::list(named.map(|one| Message::text(look::typed(view, one.spot))));
+        let named = Message::listed(named.map(|one| Message::text(look::typed(view, one.spot))));
         let mut lines = vec![Message::new(what).arg(look::value(count)).arg(named)];
         if count > NAMED {
             lines.push(Message::new("admin.purge.more").arg(look::value(count - NAMED)));
@@ -398,7 +398,7 @@ fn purge(plots: &[One], clears: bool, caller: Asker<'_>) -> Answer<SoulPlots> {
     } else {
         "admin.purge.done"
     };
-    let line = look::done(Message::new(key).arg(look::value(plots.len())));
+    let line = Message::new(key).arg(look::value(plots.len()));
     Ok(begin::answer(line, trips))
 }
 

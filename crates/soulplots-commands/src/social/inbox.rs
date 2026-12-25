@@ -183,5 +183,5 @@ fn delete(
         changed.map_err(|why| access::refused(&why, area))
     })?;
     let line = Message::new("social.inbox.deleted").arg(look::value(count));
-    Ok(look::done(line).into())
+    Ok(line.into())
 }

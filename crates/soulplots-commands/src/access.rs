@@ -4,7 +4,7 @@
 //! is checked again when the change is made, because names may have to be looked up in between.
 
 use soulkit::command::{Failure, Sender};
-use soulkit::message::Message;
+use soulkit::message::{Message, Tone};
 use soulplots_core::grid::PlotId;
 use soulplots_core::plot::{Lot, Plot};
 use soulplots_core::set::{ChangeError, Place, PlotNo};
@@ -129,7 +129,9 @@ pub fn needs(caller: Asker<'_>, node: &str) -> Result<(), Message> {
 
 /// Names a permission somebody lacks.
 pub fn missing(node: &str) -> Message {
-    Message::new("access.missing").arg(look::value(node))
+    Message::new("access.missing")
+        .arg(look::value(node))
+        .tone(Tone::Quiet)
 }
 
 /// The highest number behind a permission that the sender has, such as 5 of `soulplots.plot.5`;

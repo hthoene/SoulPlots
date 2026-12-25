@@ -11,9 +11,9 @@ pub const COMMAND: Command = Command::new(&["plugin", "version"], "soulplots.use
     let about = call.about();
     let version = Message::new("find.plugin.version")
         .arg(value(about.version))
-        .arg(about.format)
+        .arg(value(about.format.to_string()))
         .arg(value(about.server));
-    let link = value(LINK.to_owned()).click(Click::Copy(LINK.to_owned()));
+    let link = Message::text(LINK).tone(Tone::Accent).click(Click::Copy(LINK.to_owned()));
     Ok(vec![
         version,
         Message::new("find.plugin.about"),

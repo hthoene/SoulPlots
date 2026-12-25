@@ -3,7 +3,7 @@
 use soulkit::arguments;
 use soulkit::command::kind::{Choice, Whole};
 use soulkit::command::{Before, Failure, Optional, Outcome, Required};
-use soulkit::message::{Click, Message};
+use soulkit::message::{Click, Message, Tone};
 use soulplots_core::analysis::{LEAST_RATED, Metric, Values, calibrate};
 use soulplots_core::plot::More;
 use soulplots_core::settings::{Calibration, Expiry, Settings};
@@ -120,7 +120,7 @@ fn find_weights(caller: Asker<'_>, percent: u32) -> Result<Outcome<SoulPlots>, F
             .arg(look::value(percent));
         let copied = settings(&weights, threshold);
         let lines = copied.lines().map(|line| {
-            let line = look::value(line.to_owned());
+            let line = Message::text(line).tone(Tone::Accent);
             line.click(Click::Copy(copied.clone()))
         });
         [title].into_iter().chain(lines).collect()
