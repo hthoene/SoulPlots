@@ -12,9 +12,8 @@ use std::thread;
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
 use soulkit::records::Rest;
-use soulkit::uuid;
 
-use super::belongs;
+use super::belongs::{self, Whose};
 use super::disk::{Disk, Shape, VERSION, notice};
 use super::fault::Fault;
 use super::line::{BadLine, read as read_line};
@@ -68,7 +67,7 @@ struct Content {
     rests: HashMap<String, Rest>,
     shapes: BTreeMap<String, String>,
     /// The worlds areas lie in.
-    identities: BTreeMap<String, (u128, bool)>,
+    identities: BTreeMap<String, Whose>,
     others: BTreeMap<(String, String), Box<str>>,
     things: usize,
     lacks_end: bool,
@@ -166,13 +165,11 @@ pub(super) fn read(
     for number in numbers.values() {
         if let Some(area) = view.area_mut(*number) {
             let known = content.identities.remove(&*area.name);
-            area.identity = known.map(|(world, _)| world);
-            area.is_told = known.is_some_and(|(_, is_told)| is_told);
+            known.unwrap_or_default().tell(area);
         }
     }
-    for (area, (world, is_told)) in content.identities {
-        let written = belongs::written(&uuid::write(world), is_told);
-        others.insert((kind::IDENTITIES.to_owned(), area), written.into());
+    for (area, whose) in content.identities {
+        others.insert((kind::IDENTITIES.to_owned(), area), whose.write().into());
     }
     for (number, work) in content.works {
         // Those of areas that are not there wait like their plots.
@@ -384,9 +381,9 @@ fn content(
             kind::AREAS if Shape::read(json).is_some() => {
                 content.shapes.insert(name.into_owned(), json.to_owned());
             }
-            kind::IDENTITIES => match belongs::read(json) {
-                Some(world) => {
-                    content.identities.insert(name.into_owned(), world);
+            kind::IDENTITIES => match Whose::read(json) {
+                Some(whose) => {
+                    content.identities.insert(name.into_owned(), whose);
                 }
                 None => fail(Fault::Form(json.to_owned())),
             },

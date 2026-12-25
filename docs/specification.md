@@ -1072,6 +1072,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 - Daily copies, the last seven are kept (difference, section 25).
 - Data of areas whose world is not loaded stays untouched.
 - **Plots go by the name of a world,** as in the original. Beside them stands the identity (UUID) of the world they belong to. If a world with another one is loaded under the name, it keeps the plots, its identity is noted, and the console says so once for an area. With `new_world_starts_empty` (16.4) it begins without plots instead; those of the old one are put aside with clusters, works and backups, and are back when that world is. `/plot takeback` brings them back in any case: what was put aside last, for all areas of the world that were exchanged at that moment, in exchange for what they have now. Nothing is deleted, and switching the setting changes nothing for the world that is there (addition, section 25).
+- **What SoulWorlds does on purpose is followed whatever that setting says** (addition): the plots of a deleted world go aside, those of a restored one come back, also under another name, a copy gets the same areas, plots and clusters, and a world that takes the place of another one has its own. The world of an area that was deleted this way is not made anew at the start. SoulPlots refuses new ground while plots in the world have owners, and new ground, copying and exchanging while a work runs there.
 - `/plot database export` writes everything into one readable file, so nobody is locked in.
 
 ### 21.2 What is taken over
