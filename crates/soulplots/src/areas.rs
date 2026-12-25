@@ -10,7 +10,7 @@ use soulplots_commands::{Changer, Renewed};
 use soulplots_core::flag::Foreign;
 use soulplots_core::settings::AreaSettings;
 use soulplots_core::store::{Closed, Exchanged};
-use soulplots_core::view::{AreaNo, View};
+use soulplots_core::view::{AreaNo, Identified, View};
 
 use crate::changers::Changers;
 use crate::contract::Events;
@@ -211,8 +211,8 @@ impl Areas {
         self.files.add(&*self.handlers, name, settings)
     }
 
-    /// The areas of this world count from now on. Those with the plots of another world are closed
-    /// for the moment it takes to put these aside.
+    /// The areas of this world count from now on. If it starts empty, those with the
+    /// plots of another world are closed for the moment it takes to put these aside.
     pub fn loaded(&self, world: WorldHandle) {
         if let Some(identity) = self.count(world) {
             let areas = self.clone();
@@ -255,22 +255,27 @@ impl Areas {
         areas.find_map(|&area| view.area(area)?.replaced_by)
     }
 
-    /// The areas of this world count from now on. Answers with its identity if some of them have
-    /// the plots of another one.
+    /// The areas of this world count from now on. Answers with its identity if the plots of another
+    /// one have to be put aside.
     fn count(&self, world: WorldHandle) -> Option<u128> {
         let view = self.files.plots();
         let is_it =
             |name: &&Arc<str>| World::find(name).is_ok_and(|found| key(found.0) == key(world));
         let name = view.areas().map(|(_, area)| &area.world).find(is_it)?;
         let identity = worlds::identity(World(world));
-        let is_other: std::result::Result<bool, Closed> = self.change(|view| {
+        let found: std::result::Result<Identified, Closed> = self.change(|view| {
             view.load(key(world), name);
-            Ok(identity.is_some_and(|identity| view.identify(key(world), identity)))
+            let found = identity.map(|identity| view.identify(key(world), identity));
+            Ok(found.unwrap_or_default())
         });
+        let found = found.unwrap_or_default();
+        if !found.kept.is_empty() {
+            self.files.tell_kept(name, &found.kept);
+        }
         if let Some((_, roads)) = self.keepers.get() {
             roads.follow();
         }
-        identity.filter(|_| is_other.is_ok_and(|is_other| is_other))
+        identity.filter(|_| found.is_other)
     }
 
     /// The world is not loaded any more, its areas stay.

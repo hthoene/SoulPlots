@@ -14,7 +14,7 @@ use crate::flag::Reading;
 use crate::grid::{Grid, Limits, PlotId, Side};
 use crate::plot::{Home, Plot};
 use crate::set::PlotNo;
-use crate::view::{Rules, View, WorkNo, WorldKey};
+use crate::view::{Identified, Rules, View, WorkNo, WorldKey};
 use crate::work::{Ended, Left, Ordered};
 
 const DAY: i64 = 86_400_000;
@@ -812,12 +812,20 @@ fn an_admin_gets_copies_files_to_read_and_a_comparison() {
     }
 }
 
-/// The world `a` is there with this identity. Answers whether its plots are those of another one.
+/// The world `a` is there with this identity and starts empty if it is another one. Answers
+/// whether its plots have to be put aside.
 fn arrives(trial: &Trial, identity: u128) -> bool {
+    comes(trial, identity, true).is_other
+}
+
+fn comes(trial: &Trial, identity: u128, starts_empty: bool) -> Identified {
     let key = WORLD;
     let arrived: Result<_, Closed> = trial.store.change(&(), |view| {
         view.unload(key.index);
         view.load(key, "a");
+        let number = view.find("a").unwrap().0;
+        let rules = &mut view.area_mut(number).unwrap().rules;
+        Arc::make_mut(rules).new_world_starts_empty = starts_empty;
         Ok(view.identify(key, identity))
     });
     arrived.unwrap()
@@ -936,6 +944,53 @@ fn a_new_world_under_an_old_name_has_plots_of_its_own() {
         (owners(&trial), trial.store.get().works().iter().count()),
         (vec![8], 1)
     );
+}
+
+#[test]
+fn plots_stay_with_the_name_unless_a_world_starts_empty() {
+    let folder = folder("store-worlds-kept");
+    let reading = Reading {
+        now_ms: DAY,
+        ..Reading::default()
+    };
+    let trial = open(&folder);
+    let quiet = Identified::default();
+    assert_eq!(comes(&trial, 1, false), quiet);
+    assert_eq!(comes(&trial, 2, false), quiet, "nothing to keep");
+    trial.claim("a", id(1, 1), 7).unwrap();
+    let kept = Identified {
+        kept: vec!["a".into()],
+        ..Identified::default()
+    };
+    assert_eq!(comes(&trial, 3, false), kept);
+    trial.save(DAY);
+
+    // A map that is copied afresh for each start.
+    for world in [3, 4, 5] {
+        let trial = open(&folder);
+        assert!(trial.loaded.is_empty(), "{:?}", trial.loaded);
+        assert_eq!(comes(&trial, world, false), quiet);
+        assert_eq!(owners(&trial), [7]);
+        trial.save(DAY);
+    }
+
+    // The setting changes nothing about the world that is there.
+    let trial = open(&folder);
+    assert_eq!(comes(&trial, 5, true), quiet);
+    assert!(comes(&trial, 6, true).is_other);
+    // Not exchanged yet when the setting is switched off.
+    assert_eq!(comes(&trial, 6, false), quiet);
+    assert_eq!(owners(&trial), [7]);
+    assert!(comes(&trial, 8, true).is_other);
+    trial.store.exchange(&(), 8, &reading).unwrap();
+    assert_eq!(owners(&trial), []);
+    trial.claim("a", id(1, 1), 9).unwrap();
+    // Nothing comes back by itself, and nothing is lost.
+    assert_eq!(comes(&trial, 6, false), kept);
+    assert_eq!(owners(&trial), [9]);
+    let (number, _) = trial.store.get().find("a").unwrap();
+    trial.store.take_back(&(), number, &reading).unwrap();
+    assert_eq!(owners(&trial), [7]);
 }
 
 #[test]

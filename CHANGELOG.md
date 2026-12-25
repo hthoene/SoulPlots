@@ -4,9 +4,9 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 
 ## Unreleased
 
-- **Plots belong to a world, not to its name.** After deleting a world and making one with the same name, the new one had the plots of the old one: claimed plots nobody had built on. Now it begins without any, and the plots of the old one are put aside, with their backups, clusters and works. Once the old world is back, so are they. Nothing is deleted. The console says what was put aside.
-- **`/plot takeback <area>`** brings plots back that were put aside although it is the same world, such as after a move in which the world has lost its identity. It needs the permission `soulplots.admin.command.takeback`.
-- Nothing has to be converted: the plots so far belong to the worlds that are there at the first start. After it, version 0.1.0 can still read `plots.log`; it takes plots that were put aside for those of areas it does not know, and keeps them.
+- **A new world under an old name can begin without plots.** With `new_world_starts_empty = true`, for one area or in `[area-defaults]` for all, another world that is loaded under a known name no longer has the plots of the old one, such as after deleting a world and making it anew. They are put aside with their backups, clusters and works, and are back once the old world is. Nothing is deleted. By default plots stay with the name of the world, as before; the console says once that it is another world.
+- **`/plot takeback <area>`** brings back plots that were put aside, such as when it was the same world after all. It needs the permission `soulplots.admin.command.takeback`.
+- Nothing has to be converted. Version 0.1.0 can still read `plots.log`; it takes plots that were put aside for those of areas it does not know, and keeps them.
 
 For authors of plugins. What other plugins use already stays as it is.
 

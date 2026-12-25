@@ -288,8 +288,8 @@ impl Disk {
                 self.others.remove(&key);
                 continue;
             }
-            if let Some(identity) = area.identity {
-                self.others.insert(key, identity_of(identity).into());
+            if let Some(identity) = identity_of(area) {
+                self.others.insert(key, identity.into());
                 self.rewriting = None;
             }
             for (_, plot) in area.plots.iter() {
@@ -354,9 +354,11 @@ impl Disk {
             }
         }
         for (number, area) in new.areas() {
-            let was = old.area(number).and_then(|old| old.identity);
-            if let Some(identity) = area.identity.filter(|is| was != Some(*is)) {
-                line.put(kind::IDENTITIES, &area.name, Some(&identity_of(identity)));
+            let whose = |area: &Area| (area.identity, area.is_told);
+            if old.area(number).map(whose) != Some(whose(area))
+                && let Some(identity) = identity_of(area)
+            {
+                line.put(kind::IDENTITIES, &area.name, Some(&identity));
             }
             let old = old.area(number).map(|area| &area.clusters);
             if old.is_some_and(|old| Arc::ptr_eq(old, &area.clusters)) {
@@ -481,7 +483,7 @@ impl Disk {
         });
         let identities = view.areas().filter_map(|(_, area)| {
             let mut line = Line::default();
-            let identity = identity_of(area.identity?);
+            let identity = identity_of(area)?;
             line.put(kind::IDENTITIES, &area.name, Some(&identity));
             Some(line)
         });
@@ -685,8 +687,9 @@ fn put_ended(line: &mut Line, number: WorkNo, ended: &Ended) -> io::Result<()> {
     Ok(())
 }
 
-fn identity_of(world: u128) -> String {
-    written(&uuid::write(world))
+/// Whose the plots of an area are, as it stands in the file.
+fn identity_of(area: &Area) -> Option<String> {
+    Some(written(&uuid::write(area.identity?), area.is_told))
 }
 
 /// The first line of a file.

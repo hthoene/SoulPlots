@@ -267,6 +267,13 @@ impl Files {
         done.is_ok()
     }
 
+    /// Says that a world is another one than before and that its areas keep their plots.
+    pub fn tell_kept(&self, world: &str, areas: &[Arc<str>]) {
+        let what = Message::new("store.keeps-plots").arg(areas.join(", "));
+        self.shared
+            .log(&[Problem::of(world, what.tone(Tone::Quiet))]);
+    }
+
     /// See [`Store::take_back`].
     pub fn take_back(
         &self,

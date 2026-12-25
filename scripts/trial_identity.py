@@ -1,5 +1,5 @@
-"""Plots belong to the identity of a world, not to its name: a new world under an old name begins
-without any, and the old one finds its own again. Part of `server.py test`, on a server of its own."""
+"""Plots go by the name of a world. With `new_world_starts_empty` a new world under an old name
+begins without any, and the old one finds its own again. Part of `server.py test`, on a server of its own."""
 
 import json
 import shutil
@@ -8,7 +8,9 @@ import time
 NAME, OWN = "mine", "mine:yard"
 MAIN = "world:yard"
 OWNER = "00000000-0000-0000-0000-00000000000"
-OTHER = "This is another world than before"
+OTHER = "This is another world than before with the same name. The plots of the old one"
+KEEPS = f"{NAME}: This is another world than before with the same name. It keeps the plots of {OWN}"
+STARTS_EMPTY = "new_world_starts_empty = {}"
 SECTION = """[worlds."{}"]
 plot = {{ size = 40, height = 62 }}
 road = {{ width = 4, height = 62 }}
@@ -75,8 +77,29 @@ def test_identity(new_server, report):
         """What the console names."""
         return [line for line in server.lines if f"{area}: {OTHER}" in line]
 
+    def kept():
+        """How often the console has said that the plots stay."""
+        return sum(KEEPS in line for line in server.lines)
+
+    def starts_empty(is_on):
+        config = home / "config.toml"
+        text = config.read_text()
+        old, new = STARTS_EMPTY.format(str(not is_on).lower()), STARTS_EMPTY.format(str(is_on).lower())
+        config.write_text(text.replace(old, new) if old in text else f"{text}\n[area-defaults]\n{new}\n")
+        server.ask("plot reload", "up to date", 20)
+
     comes(False)
     has(OWN, "1")
+
+    # As shipped, plots stay with the name; the console says so once, not for each world.
+    for number in range(2):
+        goes(f"shipped-{number}")
+        comes(False)
+        has(OWN, "1")
+        check(kept() == 1, "the console says once that the plots stay")
+    check(not aside(OWN), "nothing is put aside")
+
+    starts_empty(True)
     goes("first")
     comes(True)
     has(OWN)
@@ -90,14 +113,21 @@ def test_identity(new_server, report):
     comes(True)
     has(OWN, "1")
 
-    # Without its identity, as some ways of copying leave it, and after a start.
+    # Without its identity, as some ways of copying leave it.
     goes()
     for file in IDENTITY:
         (folder / file).unlink(missing_ok=True)
     comes(True)
     has(OWN)
+
+    # Switched off again: nothing comes back by itself, and nothing is lost.
+    starts_empty(False)
+    goes("shipped-2")
+    comes(False)
+    has(OWN)
     server.ask(f"plot takeback {OWN}", f"{OWN} has the plots of .* again", 20)
     has(OWN, "1")
+    starts_empty(True)
     server.stop()
 
     # The first world of the server is there before the plots are read.

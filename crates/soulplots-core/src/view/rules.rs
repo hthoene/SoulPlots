@@ -10,6 +10,10 @@ use crate::flag::Defaults;
 use crate::money::Prices;
 
 /// The rules of an area. The defaults are the original's.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each one is a setting of its own"
+)]
 #[derive(Clone, Debug)]
 pub struct Rules {
     /// The setting `flags`: what holds at plots that say nothing themselves.
@@ -47,6 +51,8 @@ pub struct Rules {
     pub prices: Option<Arc<Prices>>,
     /// `plot.auto_merge`: a claimed plot is joined with those of its owner beside it.
     pub joins_claimed: bool,
+    /// `new_world_starts_empty`: another world under the name of the old one does not get its plots.
+    pub new_world_starts_empty: bool,
     /// The settings below `schematic`.
     pub schematic: Arc<OnClaim>,
 }
@@ -117,6 +123,7 @@ impl Default for Rules {
             guest_home: Arrival::Side,
             prices: None,
             joins_claimed: false,
+            new_world_starts_empty: false,
             schematic: Arc::default(),
         }
     }

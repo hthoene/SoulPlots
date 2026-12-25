@@ -1,6 +1,6 @@
 //! Which world the plots of an area belong to. An area has the name of its world, and a new world
-//! can have the name of an old one: then everything of the old one is put aside, and what is there
-//! of the new one comes back if it was put aside before.
+//! can have the name of an old one: then it keeps the plots or, if it is to start empty, everything
+//! of the old one is put aside, and its own comes back if it was put aside before.
 //!
 //! What is put aside stays in the file as that of an area nobody has, called
 //! `plotworld@20261225-201500-<uuid>`: plots, clusters and works, with its identity. All of an
@@ -181,6 +181,7 @@ impl<'a> Swap<'a> {
                 continue;
             };
             own.identity = Some(world);
+            own.is_told = false;
             own.is_open |= own.replaced_by.take().is_some();
             // Whether there is ground for it nobody has looked yet.
             own.is_unsure |= own.is_single();
@@ -253,7 +254,7 @@ impl<'a> Swap<'a> {
             return Ok(None);
         }
         move_files(&self.disk.folder, area, &aside)?;
-        self.put(kind::IDENTITIES, aside.clone(), written(&whose));
+        self.put(kind::IDENTITIES, aside.clone(), written(&whose, false));
         for (_, plot) in old.plots.iter() {
             let key = name(&old, plot.id());
             let content = self.disk.content(&key, plot)?;
@@ -406,14 +407,20 @@ fn newest(others: &Others, area: &str, world: Option<u128>) -> Option<String> {
     all.max_by_key(|name| time_of(name)).map(str::to_owned)
 }
 
+/// Behind the UUID if [`Area::is_told`](crate::view::Area::is_told).
+const TOLD: &str = " told";
+
 /// A UUID as it stands in the file.
-pub(super) fn written(uuid: &str) -> String {
-    format!("\"{uuid}\"")
+pub(super) fn written(uuid: &str, is_told: bool) -> String {
+    let told = if is_told { TOLD } else { "" };
+    format!("\"{uuid}{told}\"")
 }
 
 /// Reads what [`written`] has made.
-pub(super) fn read(json: &str) -> Option<u128> {
-    uuid::read(json.strip_prefix('"')?.strip_suffix('"')?)
+pub(super) fn read(json: &str) -> Option<(u128, bool)> {
+    let text = json.strip_prefix('"')?.strip_suffix('"')?;
+    let uuid = text.strip_suffix(TOLD);
+    Some((uuid::read(uuid.unwrap_or(text))?, uuid.is_some()))
 }
 
 /// Where the backups of an area lie, and the ground of a single plot from before.

@@ -1609,6 +1609,7 @@ What shapes the ground (plot, wall, road, and the heights of generation) cannot 
 | `natural_mob_spawning` | `false` | Whether animals and monsters appear by themselves. |
 | `mob_spawner_spawning` | `false` | Whether spawners make beings. |
 | `misc_spawn_unowned` | `false` | Whether item frames, armour stands and the like can be put up on plots nobody owns. |
+| `new_world_starts_empty` | `false` | Whether another world that is loaded under a known name begins without plots, such as one that was deleted and made anew. Those of the old one are put aside then, and are back once it is; /plot takeback brings them back, too. Otherwise plots go by the name of the world. |
 | `flags` | `{}` | Flags for all plots that do not say otherwise, such as { pvp = true, use = "stone_button" }. |
 
 ### `[area-defaults.generator]`
@@ -1758,6 +1759,7 @@ What shapes the ground (plot, wall, road, and the heights of generation) cannot 
 | `natural_mob_spawning` | `false` | Whether animals and monsters appear by themselves. |
 | `mob_spawner_spawning` | `false` | Whether spawners make beings. |
 | `misc_spawn_unowned` | `false` | Whether item frames, armour stands and the like can be put up on plots nobody owns. |
+| `new_world_starts_empty` | `false` | Whether another world that is loaded under a known name begins without plots, such as one that was deleted and made anew. Those of the old one are put aside then, and are back once it is; /plot takeback brings them back, too. Otherwise plots go by the name of the world. |
 | `flags` | `{}` | Flags for all plots that do not say otherwise, such as { pvp = true, use = "stone_button" }. |
 
 ### `[generator]`
