@@ -152,15 +152,18 @@ pub fn explain(error: &FormatError) -> Message {
             Message::new("file.gone")
         }
         FormatError::Io(error) => Message::new("file.io").arg(error.to_string()),
-        FormatError::Unread(_) | FormatError::TooOld(_) | FormatError::NotUpgraded => {
-            Message::new("file.old")
-        }
+        FormatError::Unread(_)
+        | FormatError::TooOld(_)
+        | FormatError::NotUpgraded
+        | FormatError::UpgradeDenied
+        | FormatError::UpgradeRefused(_) => Message::new("file.old"),
         FormatError::TooLarge { .. }
         | FormatError::TooManyStates { .. }
         | FormatError::TooManyBlockEntities { .. }
         | FormatError::MemoryFull
         | FormatError::DiskFull
         | FormatError::NoRoom
+        | FormatError::UpgradeTooLarge
         | FormatError::NoContent(
             Missing::MemoryFull
             | Missing::FileFull

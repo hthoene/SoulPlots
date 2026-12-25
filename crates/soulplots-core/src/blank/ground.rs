@@ -705,8 +705,9 @@ pub(crate) mod tests {
             let info = StateInfo {
                 text: name.clone(),
                 facts: facts.map(|fact| fact.1).collect(),
-                map_color: 0,
+                map_color: None,
                 light: 0,
+                opacity: 0,
             };
             states.add_block(&name, state, state, vec![info]).unwrap();
         }

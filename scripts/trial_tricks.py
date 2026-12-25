@@ -49,7 +49,7 @@ FLAGS = {
     ("creeper-explosion", "deny"): ("explosion", "false"),
     ("enderdragon-block-damage", "deny"): ("explosion", "false"),
     # Set in Ben's plots only, or the same without a flag.
-    **{(name, "deny"): None for name in ("pvp", "enderman-grief", "wither-damage", "other-explosion", "frosted-ice-form",
+    **{(name, "deny"): None for name in ("pvp", "interact", "enderman-grief", "wither-damage", "other-explosion", "frosted-ice-form",
                                          "snowman-trails", "copper-fade")},
     ("pvp", "allow"): ("pvp", "true"),
     ("invincible", "allow"): ("invincible", "true"),
@@ -98,6 +98,8 @@ DIFFERENT = {
     "Anna's TNT pushes a cow": (False, "nothing explodes over an edge"),
     **{f"{what} at a lever{flag}": (False, "nothing explodes over an edge") for what, flag in (
         ("Anna's wind", ""), ("Ben's wind", " wind_charge_burst allow"), ("Ben's wind", " use allow"), ("a breeze", ""), ("the gust of Ben's mace", ""))},
+    **{f"{what} at a candle {flag}": (False, "nothing explodes over an edge") for what, flag in (
+        ("Anna's wind", "use deny"), ("Ben's wind", "wind_charge_burst allow, interact deny"), ("a breeze", "use deny"))},
     "a copper golem carries a diamond out": (False, "as a hopper, section 6"),
     "a melon grows over the border": (False, "needs no setting here"),
     "a dragon egg jumps in": (False, "needs no setting here"),

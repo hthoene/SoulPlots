@@ -669,7 +669,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **2** | Taking over the generator of an existing world: today only a setting per world, `generation.switch`, does it | PL14 | no: worlds straight from Paper need nothing, others one command to click, no restart (section 9) |
 | **3** | **New: a number for a payment.** A withdrawal can name an id; asking later tells whether it was carried out | PL11 | no: after a crash, money and plot may differ by the last second (7.6) |
 | **4** | Beings that entered another block, in one batch | PL9, PL16 | no: caps are counted again now and then; mobs that got out stay unnoticed |
-| **5** | *Proposed to Soulshale, `soulshale.trim` 1.2:* deleting chosen chunks of a plugin's world. Below it `trim::remove_chosen`, `run_create` and `remove` answer `UNSUPPORTED` in worlds with a plugin's generator, also our own, and `trim::generator` names none for a world made since the start; `regions`, `scan_region` and `places` work there. With 1.2 the plugin whose generator it is may do it. `remove` would be no help: by its rules it deletes claimed plots of plain blocks | PL23 | `/plot trim` only: it is built and says so on an older server |
+| **5** | *Closed after beta.39* with `soulshale.trim` 1.2: `trim::remove_chosen` deletes chosen chunks of a world whose generator the plugin registered. `remove` is no help: by its rules it deletes claimed plots of plain blocks | PL23 | no: `/plot trim` uses it, and says so on an older server |
 | **6** | Marking a chunk as not to be saved: still no call for it | PL23 | `auto-trim` only |
 | **7** | Populators only for chosen worlds | later | augmented worlds would slow down all others |
 | **8** | A generator that is described instead of called, a grid of ready columns the server repeats; possible for WASM, too | WASM | the WASM package only: native meets T6 with arrays **[PL2]** |
@@ -765,7 +765,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL20** Single plots from a selection, *done* | M3, right after; SoulEdit's selection (E1) |
 | **PL21** Managing clusters, *done* | M3 |
 | **PL22** `condense`, limits per chunk, analysis of plots, `download world`, import of backups and templates, *done*; `uuidconvert` is left out | M3; each on its own |
-| **PL23** `trim`, *built*; `auto-trim` | gap 5 for `trim` to do anything, gap 6 for `auto-trim` |
+| **PL23** `trim`, *done*; `auto-trim` | gap 6 for `auto-trim` |
 | **PL24** Augmented worlds, terrain `road` and `ore` | Vanilla's ground apart from the world, gap 7 |
 | **PL25** Functions and flags for other plugins: section 16, packages SP1 to SP6, all built, *done* | nothing, in beta.39; telling a chest from a door when another plugin asks: `soulshale.services` 1.3 |
 | **PL26** WASM package | gap 8 |
