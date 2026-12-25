@@ -27,6 +27,7 @@ use crate::contract::{self, Events};
 use crate::expiry::Expiry;
 use crate::exports::Archive;
 use crate::files::Files;
+use crate::followed::{self, Queue};
 use crate::foreign::{self, Orders};
 use crate::generator::Grounds;
 use crate::library::Library;
@@ -62,6 +63,8 @@ pub struct SoulPlots {
     pub(crate) server: Arc<Around>,
     /// What other plugins have ordered.
     pub(crate) orders: Orders,
+    /// What SoulWorlds has done to worlds.
+    pub(crate) followed: Arc<Queue>,
 }
 
 impl ConcurrentPlugin for SoulPlots {
@@ -90,6 +93,7 @@ impl ConcurrentPlugin for SoulPlots {
         let borders = Borders::default();
         Borders::follow(load)?;
         menu::follow(load)?;
+        followed::listen(load)?;
         let (files, problems) =
             Files::open(folder, settings, problems, state, Tell::while_heard(SAVED)?);
         let settings = files.settings();
@@ -198,6 +202,7 @@ impl ConcurrentPlugin for SoulPlots {
             till,
             server,
             orders,
+            followed: Arc::default(),
         })
     }
 

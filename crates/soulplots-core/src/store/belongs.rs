@@ -23,8 +23,9 @@ use super::line::Line;
 use super::{FILE, Store, kind, load};
 use crate::backup::folder_name;
 use crate::flag::Reading;
+use crate::original::Originals;
 use crate::set::Plots;
-use crate::view::{AreaNo, Cluster, View, WorkNo};
+use crate::view::{Area, AreaNo, Cluster, View, WorkNo};
 use crate::work::Work;
 
 /// What has happened to an area.
@@ -39,6 +40,19 @@ pub struct Exchanged {
 }
 
 type Others = BTreeMap<(String, String), Box<str>>;
+
+/// What an area gets.
+struct Next {
+    area: AreaNo,
+    /// What it has goes aside as that of this world. `None`: it has nothing.
+    leaves: Option<u128>,
+    /// The name under which its new plots were put aside.
+    back: Option<String>,
+    /// Those stay there, too.
+    is_copy: bool,
+    /// The world it belongs to from now on. `None`: that one was deleted.
+    world: Option<u128>,
+}
 
 impl Store {
     /// Gives the areas that wait for it the plots of the world with this identity, which is loaded
@@ -55,9 +69,86 @@ impl Store {
             .areas()
             .filter(|(_, area)| area.replaced_by == Some(world));
         let all: Vec<_> = waiting
-            .map(|(number, area)| (number, newest(&disk.others, &area.name, Some(world))))
+            .map(|(number, area)| Next {
+                area: number,
+                leaves: Some(area.identity.unwrap_or(world)),
+                back: newest(&disk.others, &area.name, Some(world)),
+                is_copy: false,
+                world: Some(world),
+            })
             .collect();
-        self.swap(&mut disk, follow, &all, world, reading)
+        self.swap(&mut disk, follow, &all, reading)
+    }
+
+    /// The world `gone` was deleted on purpose, or the world `next` was put in its place: what is
+    /// still its own in the areas of this world goes aside, also if another world has kept it by the
+    /// name meanwhile, and `next` gets what was put aside for it, perhaps under the `former` name of
+    /// its world. Nothing happens if that is so already. Touches files.
+    pub fn part(
+        &self,
+        follow: &impl Follow<View>,
+        world: &str,
+        gone: u128,
+        next: Option<(u128, &str)>,
+        reading: &Reading<'_>,
+    ) -> io::Result<Vec<Exchanged>> {
+        let mut disk = self.ready(reading.now_ms)?;
+        let view = self.get();
+        let own = view.areas().filter(|(_, area)| {
+            area.is_in(world) && (area.identity == Some(gone) || area.before == Some(gone))
+        });
+        let all: Vec<_> = own
+            .map(|(number, area)| {
+                let holds = area.identity.filter(|holds| *holds != gone);
+                let back = next.and_then(|(next, former)| {
+                    let former = area.name_in(former);
+                    let others = &disk.others;
+                    newest(others, &area.name, Some(next))
+                        .or_else(|| newest(others, &former, Some(next)))
+                });
+                Next {
+                    area: number,
+                    leaves: Some(gone),
+                    back,
+                    is_copy: false,
+                    world: area
+                        .replaced_by
+                        .or(holds)
+                        .or_else(|| next.map(|(next, _)| next)),
+                }
+            })
+            .collect();
+        self.swap(&mut disk, follow, &all, reading)
+    }
+
+    /// Gives the areas of a world that have no plots those the areas of the `former` one had when it
+    /// was put aside with the identity `whose`. A copy leaves them there as well. Touches files.
+    pub fn bring_back(
+        &self,
+        follow: &impl Follow<View>,
+        world: &str,
+        (former, whose): (&str, u128),
+        is_copy: bool,
+        reading: &Reading<'_>,
+    ) -> io::Result<Vec<Exchanged>> {
+        let mut disk = self.ready(reading.now_ms)?;
+        let view = self.get();
+        let free = view
+            .areas()
+            .filter(|(_, area)| area.is_in(world) && area.is_open && !area.has_any());
+        let all: Vec<_> = free
+            .filter_map(|(number, area)| {
+                let back = newest(&disk.others, &area.name_in(former), Some(whose))?;
+                Some(Next {
+                    area: number,
+                    leaves: None,
+                    back: Some(back),
+                    is_copy,
+                    world: area.identity.or((!is_copy).then_some(whose)),
+                })
+            })
+            .collect();
+        self.swap(&mut disk, follow, &all, reading)
     }
 
     /// Gives an area, and those of its world that were put aside together with it, what was put
@@ -85,9 +176,15 @@ impl Store {
         all.retain(|(_, name)| Some(time_of(name)) == last.as_deref());
         let all: Vec<_> = all
             .into_iter()
-            .map(|(number, name)| (number, Some(name)))
+            .map(|(area, name)| Next {
+                area,
+                leaves: Some(world),
+                back: Some(name),
+                is_copy: false,
+                world: Some(world),
+            })
             .collect();
-        self.swap(&mut disk, follow, &all, world, reading)
+        self.swap(&mut disk, follow, &all, reading)
     }
 
     /// The disk with everything written.
@@ -109,13 +206,15 @@ impl Store {
         &self,
         disk: &mut Disk,
         follow: &impl Follow<View>,
-        all: &[(AreaNo, Option<String>)],
-        world: u128,
+        all: &[Next],
         reading: &Reading<'_>,
     ) -> io::Result<Vec<Exchanged>> {
+        if all.is_empty() {
+            return Ok(Vec::new());
+        }
         let done = self.state.change(follow, |now| {
             let before = (disk.others.clone(), disk.rests.clone());
-            let swapped = Swap::new(disk, now.clone(), reading).all(all, world);
+            let swapped = Swap::new(disk, now.clone(), reading).all(all);
             if swapped.is_err() {
                 (disk.others, disk.rests) = before;
             }
@@ -160,27 +259,28 @@ impl<'a> Swap<'a> {
         }
     }
 
-    fn all(
-        mut self,
-        all: &[(AreaNo, Option<String>)],
-        world: u128,
-    ) -> io::Result<(View, Vec<Exchanged>)> {
+    fn all(mut self, all: &[Next]) -> io::Result<(View, Vec<Exchanged>)> {
         let time = self.free_time(all);
         let mut done = Vec::new();
-        for (number, back) in all {
-            let Some(area) = self.view.area(*number) else {
+        for next in all {
+            let Some(area) = self.view.area(next.area) else {
                 continue;
             };
             let area = Arc::clone(&area.name);
             tidy(self.disk, &area)?;
-            let aside = self.put_aside(*number, &area, &time, world)?;
-            if let Some(back) = back {
-                self.bring(*number, &area, back)?;
+            let aside = match next.leaves {
+                Some(whose) => self.put_aside(next.area, &area, &time, whose)?,
+                None => None,
+            };
+            if let Some(back) = &next.back {
+                self.bring(next.area, &area, back, next.is_copy)?;
             }
-            let Some(own) = self.view.area_mut(*number) else {
+            let Some(own) = self.view.area_mut(next.area) else {
                 continue;
             };
-            own.identity = Some(world);
+            own.identity = next.world;
+            own.is_gone = next.world.is_none() && next.leaves.is_some();
+            own.before = None;
             own.is_told = false;
             own.is_open |= own.replaced_by.take().is_some();
             // Whether there is ground for it nobody has looked yet.
@@ -188,7 +288,7 @@ impl<'a> Swap<'a> {
             done.push(Exchanged {
                 area,
                 aside,
-                back: back.clone(),
+                back: next.back.clone(),
             });
         }
         self.restore_works();
@@ -202,11 +302,11 @@ impl<'a> Swap<'a> {
     }
 
     /// A time nothing of these areas was put aside at.
-    fn free_time(&self, all: &[(AreaNo, Option<String>)]) -> String {
+    fn free_time(&self, all: &[Next]) -> String {
         let mut now = UNIX_EPOCH + Duration::from_millis(self.reading.now_ms.max(0).unsigned_abs());
         loop {
             let time = files::time_name(now);
-            let mut areas = all.iter().filter_map(|(number, _)| self.view.area(*number));
+            let mut areas = all.iter().filter_map(|next| self.view.area(next.area));
             if !areas.any(|area| of_area(&self.disk.others, &area.name).any(|n| time_of(n) == time))
             {
                 return time;
@@ -230,6 +330,16 @@ impl<'a> Swap<'a> {
         Some(content)
     }
 
+    fn fetch(&mut self, kind: &'static str, name: &str, is_copy: bool) -> Box<str> {
+        let content = if is_copy {
+            let key = (kind.to_owned(), name.to_owned());
+            self.disk.others.get(&key).cloned()
+        } else {
+            self.take(kind, name)
+        };
+        content.unwrap_or_default()
+    }
+
     /// Everything an area has gets another name. `None`: it has nothing.
     fn put_aside(
         &mut self,
@@ -241,8 +351,7 @@ impl<'a> Swap<'a> {
         let Some(old) = self.view.area(number).cloned() else {
             return Ok(None);
         };
-        let whose = uuid::write(old.identity.unwrap_or(world));
-        let aside = format!("{area}@{time}-{whose}");
+        let aside = format!("{area}@{time}-{}", uuid::write(world));
         let is_here = |work: &Work| work.places().any(|place| place.area == *area);
         let works = self.view.works().iter().filter(|(_, work)| is_here(work));
         let works: Vec<_> = works.map(|(work, _)| work).collect();
@@ -254,7 +363,7 @@ impl<'a> Swap<'a> {
             return Ok(None);
         }
         move_files(&self.disk.folder, area, &aside)?;
-        self.put(kind::IDENTITIES, aside.clone(), written(&whose, false));
+        self.put(kind::IDENTITIES, aside.clone(), Whose::is(world).write());
         for (_, plot) in old.plots.iter() {
             let key = name(&old, plot.id());
             let content = self.disk.content(&key, plot)?;
@@ -279,8 +388,16 @@ impl<'a> Swap<'a> {
     }
 
     /// What was put aside belongs to the area again, which has nothing.
-    fn bring(&mut self, number: AreaNo, area: &Arc<str>, aside: &str) -> io::Result<()> {
-        self.take(kind::IDENTITIES, aside);
+    fn bring(
+        &mut self,
+        number: AreaNo,
+        area: &Arc<str>,
+        aside: &str,
+        is_copy: bool,
+    ) -> io::Result<()> {
+        if !is_copy {
+            self.take(kind::IDENTITIES, aside);
+        }
         let start = format!("{aside};");
         let of_kind = |others: &Others, kind: &str| -> Vec<String> {
             let names = others.keys().filter(|(other, _)| other == kind);
@@ -289,7 +406,7 @@ impl<'a> Swap<'a> {
         };
         let mut plots = Vec::new();
         for key in of_kind(&self.disk.others, kind::PLOTS) {
-            let content = self.take(kind::PLOTS, &key).unwrap_or_default();
+            let content = self.fetch(kind::PLOTS, &key, is_copy);
             let read = load::plot(&key, &content, self.reading);
             let (plot, rest) = read.map_err(|fault| {
                 let what = format!("{key}: {}", fault.message().render(&|_| None));
@@ -300,7 +417,7 @@ impl<'a> Swap<'a> {
         plots.sort_by_key(|(plot, ..)| (plot.claimed_ms, plot.id()));
         let mut clusters = Vec::new();
         for key in of_kind(&self.disk.others, kind::CLUSTERS) {
-            let content = self.take(kind::CLUSTERS, &key).unwrap_or_default();
+            let content = self.fetch(kind::CLUSTERS, &key, is_copy);
             let own = key.strip_prefix(&start).unwrap_or_default();
             let cluster = Cluster::read(own, &content);
             clusters.push(cluster.map_err(|why| io::Error::new(ErrorKind::InvalidData, why))?);
@@ -327,6 +444,10 @@ impl<'a> Swap<'a> {
             self.put(kind::PLOTS, key, content.into());
         }
         self.disk.rests.extend(rests);
+        if is_copy {
+            // Its backups and works stay with the other one.
+            return Originals::of(&self.disk.folder).copy(aside, area);
+        }
         self.rename_works(aside, area)?;
         self.back.push((aside.to_owned(), Arc::clone(area)));
         Ok(())
@@ -407,27 +528,83 @@ fn newest(others: &Others, area: &str, world: Option<u128>) -> Option<String> {
     all.max_by_key(|name| time_of(name)).map(str::to_owned)
 }
 
-/// Behind the UUID if [`Area::is_told`](crate::view::Area::is_told).
-const TOLD: &str = " told";
-
-/// A UUID as it stands in the file.
-pub(super) fn written(uuid: &str, is_told: bool) -> String {
-    let told = if is_told { TOLD } else { "" };
-    format!("\"{uuid}{told}\"")
+/// Whose the plots of an area are, as it stands in the file: the UUID of the world, then ` told` if
+/// [`Area::is_told`] and ` was <uuid>` for [`Area::before`]; `gone` if [`Area::is_gone`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Whose {
+    world: Option<u128>,
+    before: Option<u128>,
+    is_told: bool,
+    is_gone: bool,
 }
 
-/// Reads what [`written`] has made.
-pub(super) fn read(json: &str) -> Option<(u128, bool)> {
-    let text = json.strip_prefix('"')?.strip_suffix('"')?;
-    let uuid = text.strip_suffix(TOLD);
-    Some((uuid::read(uuid.unwrap_or(text))?, uuid.is_some()))
+impl Whose {
+    fn is(world: u128) -> Self {
+        Self {
+            world: Some(world),
+            ..Self::default()
+        }
+    }
+
+    /// `None`: nobody knows.
+    pub(super) fn of(area: &Area) -> Option<Self> {
+        let whose = Self {
+            world: area.identity,
+            before: area.before,
+            is_told: area.is_told,
+            is_gone: area.is_gone,
+        };
+        (area.identity.is_some() || area.is_gone).then_some(whose)
+    }
+
+    pub(super) const fn tell(self, area: &mut Area) {
+        area.identity = self.world;
+        area.before = self.before;
+        area.is_told = self.is_told;
+        area.is_gone = self.is_gone;
+    }
+
+    pub(super) fn write(self) -> String {
+        let Some(world) = self.world else {
+            return "\"gone\"".to_owned();
+        };
+        let told = if self.is_told { " told" } else { "" };
+        let before = self
+            .before
+            .map(|world| format!(" was {}", uuid::write(world)));
+        format!(
+            "\"{}{told}{}\"",
+            uuid::write(world),
+            before.unwrap_or_default()
+        )
+    }
+
+    pub(super) fn read(json: &str) -> Option<Self> {
+        let text = json.strip_prefix('"')?.strip_suffix('"')?;
+        if text == "gone" {
+            return Some(Self {
+                is_gone: true,
+                ..Self::default()
+            });
+        }
+        let (text, before) = match text.split_once(" was ") {
+            Some((text, before)) => (text, Some(uuid::read(before)?)),
+            None => (text, None),
+        };
+        let world = text.strip_suffix(" told");
+        Some(Self {
+            before,
+            is_told: world.is_some(),
+            ..Self::is(uuid::read(world.unwrap_or(text))?)
+        })
+    }
 }
 
 /// Where the backups of an area lie, and the ground of a single plot from before.
 fn places(folder: &Path, area: &str) -> [PathBuf; 2] {
     [
         folder.join(crate::backup::FOLDER).join(folder_name(area)),
-        crate::original::Originals::of(folder).path(area),
+        Originals::of(folder).path(area),
     ]
 }
 
