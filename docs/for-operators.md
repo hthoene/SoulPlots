@@ -307,7 +307,7 @@ Clearing, joining, moving and the like can fail, for example because the disk is
 - **Many plots at once:** `/plot purge owner:Kim`, with `clear:true` also their ground. It names them and asks before.
 - **A world that has become too large:** `/plot condense plotworld info 20` says how many plots lie outside of a radius of 20 plots around 0;0, `start` instead of `info` moves them to free places inside. Tell your players: a plot has another id afterwards.
 - **Making its files smaller:** `/plot trim plotworld` removes all chunks no claimed plot needs, after a question. They are made again when somebody comes. **What was built on free plots and roads there is gone for good,** also what beings and chests held, and SoulPlots makes no backup of it: make one of the world before.
-  - It needs a Soulshale newer than beta.39; on others it says so and changes nothing. At least 1 GiB of the disk has to be free.
+  - It needs a Soulshale that lets plugins remove chunks from worlds of their own (`soulshale.trim` 1.2). On any other it says so and changes nothing. At least 1 GiB of the disk has to be free.
   - Chunks a claimed plot touches stay whole, also with the free ground in them, and so do loaded ones; the last message counts those. `/plot trim plotworld regenerate` makes that ground anew as well.
   - It goes on beside the game and slows down while ticks are slow; the command typed again shows how far it is. To end it, restart the server: what is removed stays removed, and the command goes on with the rest. The same after a crash.
   - After `condense` it is worth the most: the places the plots have left are then free.

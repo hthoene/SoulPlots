@@ -82,7 +82,7 @@ Flags SoulPlots does not know, such as those other plugins have added, are kept 
 | `debug` | also shows works and what is awake |
 | `database` | `export`, `backup` and `check` instead of `sqlite` and `mysql` |
 | `template` | the same, but a template is a folder, and those of PlotSquared cannot be read |
-| `trim` | asks before, goes on beside the game, and only for worlds that consist of plots. It needs a Soulshale newer than beta.39 and says so on others |
+| `trim` | asks before, goes on beside the game, and only for worlds that consist of plots. It needs `soulshale.trim` 1.2 and says so on a Soulshale without it |
 | `target` | [not there yet](#not-there-yet) |
 | `save`, `load`, scripts of `debugexec`, `debugpaste`, `uuidconvert` and other tools of its developers | [left out](#left-out-for-good) |
 

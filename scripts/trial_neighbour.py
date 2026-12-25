@@ -86,6 +86,8 @@ class Neighbour(Visits):
         self.stands(greg, 0, 10)
         found = self.ask("read Greg %soulplots_currentplot_xy%|%soulplots_currentplot_owner%")
         self.check(found == "|", f"there is no plot on a road: {found}")
+        found = self.ask("read nobody %soulplots_server_plot_count%|%soulplots_currentplot_xy%")
+        self.check(found == "2|", f"placeholders without a player are answered: {found}")
         self.stands(olga, 10, 10)
         read = lambda: self.ask("read Olga %soulplots_currentplot_biome%")
         self.until("the biome is known a moment later", lambda: "plains" in read().lower())

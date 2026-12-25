@@ -3,7 +3,7 @@
 //! `heard <name>: <lines joined by |>`, and has a command whose answers begin with `neighbour: `:
 //!
 //! - `/neighbour may <player|nobody> <place|break|interact|enter> <x> <y> <z>` answers `true`
-//! - `/neighbour read <player> <text>` answers the text with its placeholders replaced
+//! - `/neighbour read <player|nobody> <text>` answers the text with its placeholders replaced
 //! - `/neighbour refuse <text>` refuses from now on whatever SoulPlots asks with this in it;
 //!   without a text, nothing
 //! - `/neighbour grant <player> <permission>`; it ends when the player leaves

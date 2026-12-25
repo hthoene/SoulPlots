@@ -929,7 +929,7 @@ The original can let players claim whole worlds: `enabled-components.worlds`, of
 - **Only whole worlds of plots** whose ground comes from SoulPlots with the settings of this area can be trimmed. Areas inside of a world, single plots and worlds with several areas are refused: the ground around them could not be made again.
 - **It goes region by region beside the tick,** and pauses while ticks are slow. Nobody can claim a plot in the region that is worked on; this takes moments. One world at a time; typing the command again shows how far it is. It ends with a restart and is then typed again **[A]**: what is removed already stays removed, and after a crash each chunk is there or gone as a whole.
 - **At least 1 GiB of the disk has to be free** **[A]**: a region is written down before its chunks are removed. Otherwise it stops and says so.
-- **Where Soulshale cannot do it,** up to beta.39, the command says so and changes nothing.
+- **Where Soulshale cannot do it,** below `soulshale.trim` 1.2, the command says so and changes nothing.
 - `chunk-processor.auto-trim` (chunks without claims are not saved) waits for Soulshale: a call that keeps a chunk from being saved. It is worth having: it keeps files of plot worlds small from the start.
 
 ### 17.5 Limits per chunk
@@ -1247,10 +1247,10 @@ Both protect, with different rules: SoulGuard asks regions with priorities, pare
 
 ### 23.4 The WASM build
 
-Soulshale does not let WASM plugins generate worlds or offer services of their own. So the WASM build of SoulPlots
+Soulshale does not let WASM plugins generate worlds. So the WASM build of SoulPlots
 
-- **can:** partial areas with terrain `none` or `all` in ordinary worlds (the ground is written as an edit, not generated), single plots; protection, commands, flags, members, everything that needs no generator.
-- **cannot:** plot worlds. `/plot setup` says so and names the native package; a world that needs our generator does not start. No service for other plugins (22.4), no work on several threads, so large clearing takes longer.
+- **can:** partial areas with terrain `none` or `all` in ordinary worlds (the ground is written as an edit, not generated), single plots; protection, commands, flags, members, everything that needs no generator; answers, placeholders, events and functions for other plugins (22), once the operator has granted `services.provide`.
+- **cannot:** plot worlds. `/plot setup` says so and names the native package; a world that needs our generator does not start. No work on several threads, so large clearing takes longer.
 
 A plugin for plots without plot worlds is of little use. **Decided** (decision 2): keep the code free of anything that hinders WASM, but publish a WASM package only when Soulshale lets WASM plugins describe such a world.
 

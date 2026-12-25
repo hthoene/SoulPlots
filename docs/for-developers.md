@@ -261,7 +261,7 @@ SoulPlots' WASM build answers `services::may`, `may_area` and placeholders only 
 soulplots = ["services.provide", "commands.watch"]
 ```
 
-Without it plots are protected as before, but nobody who asks gets an answer, SoulEdit included. Placeholders without a player are not answered by this build.
+Without it plots are protected as before, but nobody who asks gets an answer, SoulEdit included.
 
 **A handler of `soulplots:ask` cannot call functions of this build.** They answer `BUSY`, since Soulshale lets nobody into a sandbox that is running already. The native build answers those that change nothing.
 
