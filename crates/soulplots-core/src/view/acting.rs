@@ -26,6 +26,8 @@ pub struct Acting {
     pub roads: Litter,
     /// `enabled-components.chunk-processor`: what a chunk of an area may hold; `None`: anything.
     pub chunks: Option<PerChunk>,
+    /// `chunk-processor.auto-trim`: chunks no claimed plot needs are not saved while nobody changes them.
+    pub skips_untouched: bool,
 }
 
 /// What a chunk of an area may hold, and whether its blocks react to changes beside them.
@@ -112,6 +114,7 @@ impl Default for Acting {
             keeps_mobs: true,
             roads: Litter::default(),
             chunks: None,
+            skips_untouched: false,
         }
     }
 }

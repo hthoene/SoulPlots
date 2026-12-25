@@ -23,6 +23,7 @@ use soulplots_core::view::{Here, View};
 use crate::needs::Need;
 use crate::plugin::SoulPlots;
 use crate::rights::key;
+use crate::untouched;
 
 /// What a handler is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +58,8 @@ pub enum Topic {
     Portal,
     /// What explodes in another plot than it was lit in.
     Burst,
+    /// Chunks nobody needs and nobody has changed.
+    Untouched,
 }
 
 /// Subscribes to all of them. They rest until something needs them. One that rests is called all the
@@ -76,11 +79,12 @@ pub fn add_all(handlers: &mut Handlers<'_>) -> Result<()> {
     caps::register(handlers)?;
     chunks::register(handlers)?;
     mobs::register(handlers)?;
-    throwing::register(handlers)
+    throwing::register(handlers)?;
+    untouched::register(handlers)
 }
 
 /// Where the topics register their handlers.
-type Handlers<'a> = soulkit_protect_server::Handlers<'a, SoulPlots, Need>;
+pub type Handlers<'a> = soulkit_protect_server::Handlers<'a, SoulPlots, Need>;
 
 impl Topic {
     /// Whether handlers for this have something to do.
@@ -100,6 +104,7 @@ impl Topic {
                 Self::KeepInventory => has(flag::KEEP_INVENTORY),
                 Self::Caps => Caps::is_set(&needs.flags),
                 Self::Chunks => view.acting.chunks.is_some(),
+                Self::Untouched => view.acting.skips_untouched,
                 Self::Paths => view.acting.keeps_mobs,
                 Self::Burst => has(flag::EXPLOSION) || has(flag::PVE),
                 Self::Throw | Self::ClickPlayer | Self::HitInteraction | Self::Portal => true,

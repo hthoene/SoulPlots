@@ -16,6 +16,7 @@ use crate::files::{Described, Files};
 use crate::needs::Handlers;
 use crate::rights::key;
 use crate::roads::Roads;
+use crate::untouched::Untouched;
 use crate::visit::Visits;
 use crate::works::Works;
 
@@ -70,6 +71,11 @@ impl Areas {
     /// What tells other plugins of plots.
     pub fn events(&self) -> Events {
         self.handlers.events()
+    }
+
+    /// The chunks that are not saved.
+    pub fn untouched(&self) -> &Untouched {
+        self.handlers.untouched()
     }
 
     /// Something else holds for this player.

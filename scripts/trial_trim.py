@@ -83,10 +83,8 @@ class Trial:
         return [line.split("]: ", 1)[-1] for line in (stand, chest)]
 
     def stores(self):
-        """The stores of chunks that are being removed. A server killed while it makes one leaves a folder
-        with nothing but an unfinished file, which it shows to nobody."""
-        found = os.walk(self.server.folder / "trim")
-        return [folder for folder, _, files in found if any(not name.endswith(".tmp") for name in files)]
+        """The stores of chunks that are being removed, also those a crash has left unfinished."""
+        return [folder for folder, _, files in os.walk(self.server.folder / "trim") if files]
 
     def end(self):
         self.server.stop()
