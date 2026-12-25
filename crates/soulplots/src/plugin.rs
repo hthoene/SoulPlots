@@ -139,10 +139,13 @@ impl ConcurrentPlugin for SoulPlots {
         let kit = Arc::new(kit.familiar(familiar).asks(events.ask()));
         let wait = settings.messages.repeat_after_ms;
         kit.texts().repeat_after(Duration::from_millis(wait.into()));
+        let journeys = soulkit_server::Travel::new();
+        journeys.load(load)?;
         travel.get_or_init(|| Travel {
             kept: Arc::clone(&rights.kept),
             texts: Arc::clone(kit.texts()),
             handlers: areas.handlers(),
+            journeys,
         });
         let visits = Visits {
             rights: rights.clone(),
@@ -245,7 +248,9 @@ fn commands(
         move |effect, ask| match effect {
             Effect::Travel { lines, trips } => {
                 if let Some(travel) = travel.get() {
-                    trips.into_iter().try_for_each(|trip| travel.go(trip))?;
+                    for trip in trips {
+                        travel.go(trip);
+                    }
                 }
                 Ok(lines)
             }

@@ -118,7 +118,7 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 | `generator` | the blank ground as Soulshale's generator |
 | `works` | queue of works, locks, progress, going on after a start |
 | `visit` | players who come and go, on top of the shared `movement`: `felt` (music, border), `said` (titles, greetings, notices), `ways` (bringing out, back and home), `chat` (plot chat, blocked commands), `push` (`forcefield`) |
-| `travel` | trips of commands, with waiting and without holding up the tick for a chunk |
+| `travel` | trips of commands as journeys of `soulkit_server::travel`, and what the player is told |
 | `contract` | placeholders and events; the answers to `may` are in `rights` |
 | `input` | commands, menus, suggestions |
 

@@ -10,6 +10,12 @@ For authors of plugins. What other plugins use already stays as it is.
 - The crate `soulplots-api` has the event about clusters, too.
 - `examples/market/java` is a plugin in Java that hears the events, keeps a plot as it is, changes and clears one. The interface `soulplots` has version 1.1.
 
+Trips to plots, such as `/plot home` and `/plot visit`, go through SoulKit's `Travel` now. For players this changes:
+
+- Whoever dies on the way stays where they come back to life.
+- If the ground at the plot does not load within 20 seconds, the trip ends with "You could not be taken there." Before, it went on without an end.
+- Fire coral and firefly bushes no longer count as fire, so one arrives at a home among them instead of above.
+
 ## 0.1.0
 
 The first version: plots for Soulshale 0.1.0-beta.39 or newer, with the commands, flags and settings PlotSquared's users know. [Installation and first steps](README.md), [reference](docs/reference.md), [changing over from PlotSquared](docs/from-plotsquared.md), [for server operators](docs/for-operators.md).

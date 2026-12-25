@@ -67,10 +67,7 @@ impl<'a> Call<'a> {
             return;
         };
         for trip in trips {
-            // The plot is changed all the same.
-            if let Err(problem) = travel.go(trip) {
-                error!("a player stays on a plot they should leave: {problem}");
-            }
+            travel.go(trip);
         }
     }
 
