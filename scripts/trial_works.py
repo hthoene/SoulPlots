@@ -364,8 +364,15 @@ class Works:
         self.types(olga, "setowner Greg", "1;1 belongs to Greg now")
         self.server.ask(f"plot {WORLD};1;1 info owner", "Owner: Greg")
         self.idle(WORLD, "1;1")
-        text = self.ask(f"data get block 3 {TOP} 2 front_text.messages", "block data|no block entity")
-        self.check("Greg" in text and "Olga" not in text, f"the sign says whose it is now: {text}")
+        # The sign is written after the answer to the command.
+        end = time.time() + 20
+        while True:
+            text = self.ask(f"data get block 3 {TOP} 2 front_text.messages", "block data|no block entity")
+            is_new = "Greg" in text and "Olga" not in text
+            if is_new or time.time() > end:
+                break
+            time.sleep(0.2)
+        self.check(is_new, f"the sign says whose it is now: {text}")
         self.types(olga, "setowner none", "Nobody owns plot .*1;1 any more")
         self.until("its wall is that of a free plot", f"if block 3 {TOP} 20 stone_slab")
 

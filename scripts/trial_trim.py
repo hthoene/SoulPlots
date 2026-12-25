@@ -1,6 +1,7 @@
 """Removing the chunks no plot needs on a real server, also when it is killed in between."""
 
 import json
+import os
 import re
 import time
 
@@ -82,8 +83,10 @@ class Trial:
         return [line.split("]: ", 1)[-1] for line in (stand, chest)]
 
     def stores(self):
-        """The stores of chunks that are being removed."""
-        return [run for run in self.server.folder.glob("trim/*/*") if run.is_dir()]
+        """The stores of chunks that are being removed. A server killed while it makes one leaves a folder
+        with nothing but an unfinished file, which it shows to nobody."""
+        found = os.walk(self.server.folder / "trim")
+        return [folder for folder, _, files in found if any(not name.endswith(".tmp") for name in files)]
 
     def end(self):
         self.server.stop()

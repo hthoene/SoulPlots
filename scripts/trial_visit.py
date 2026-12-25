@@ -342,9 +342,12 @@ class Homes(Visits):
         self.revives(greg)
         self.until("comes back to life there", is_home)
         self.stands(greg, 0, 0)
-        told = self.answer(greg, "/plot home")
-        # On a busy machine the second is over before anybody looks.
-        waits = told[:1] == ["Stand still for 1 seconds."] and (len(told) > 1 or not is_home())
+        start = len(greg.heard)
+        greg.do("/plot home")
+        self.wait("Greg is told to wait", lambda: greg.told(start))
+        # Looked at right away: on a busy machine the second is soon over.
+        is_there, told = is_home(), greg.told(start)
+        waits = told[:1] == ["Stand still for 1 seconds."] and (len(told) > 1 or not is_there)
         self.check(waits, f"waits for a command: {told}")
         self.until(f"and gets there: {greg.heard[-12:]}", is_home)
         self.stands(greg, 0, 0)
