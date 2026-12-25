@@ -36,7 +36,7 @@ impl Kind<SoulPlots> for OneDisc {
         let name = name.strip_prefix(DISC).unwrap_or(name);
         let mut discs = caller.own().server.discs().into_iter();
         let found = discs.find(|disc| short(disc) == name);
-        let unknown = || Message::new("flag.music.unknown").arg(look::value(text));
+        let unknown = || Message::new("flag.music.unknown").arg(text);
         found.map(Some).ok_or_else(|| Fault::all(text, unknown()))
     }
 

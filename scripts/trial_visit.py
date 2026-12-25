@@ -139,7 +139,7 @@ class Visits:
     def shut(self, dora):
         """Nobody gets into a plot that denies them, whichever way they try."""
         heard = self.walks(dora, west(SHUT) - 2, 5)
-        self.check(self.x(dora) < west(SHUT) + 1 and f"chat [Plots] {DENIED}" in heard, f"Dora walks up to the plot: {self.x(dora)}")
+        self.check(self.x(dora) < west(SHUT) + 1 and f"chat SoulPlots » {DENIED}" in heard, f"Dora walks up to the plot: {self.x(dora)}")
         told = self.said(dora, lambda: self.tp(dora, 13))
         self.check(self.x(dora) < 4 and told == [DENIED], f"no teleport leads in: {told}")
         self.server.ask("gamemode spectator Dora", "game mode|Game Mode")
@@ -175,7 +175,7 @@ class Visits:
         inside = west(TRAP) + 18
         heard = self.walks(greg, inside, 5)
         why = "The flag deny-exit does not allow that here. You would need the permission soulplots.admin.exit.denied."
-        self.check(self.x(greg) < west(TRAP) + 21 and f"chat [Plots] {why}" in heard, f"Greg cannot leave: {self.x(greg)}, {heard}")
+        self.check(self.x(greg) < west(TRAP) + 21 and f"chat SoulPlots » {why}" in heard, f"Greg cannot leave: {self.x(greg)}, {heard}")
         self.tp(greg, -40)
         self.check(self.x(greg) < 0, "a teleport gets out")
 
@@ -183,17 +183,17 @@ class Visits:
         said = lambda heard: [text for text in heard if text.split()[0] in ("chat", "title", "subtitle")]
         start = len(olga.heard)
         heard = said(self.walks(greg, west(HALL) - 1, 5))
-        wanted = {"chat [hall] Hello!", "title Plot hall", "subtitle Owner: Olga"}
+        wanted = {"chat hall · Hello!", "title Plot hall", "subtitle Owner: Olga"}
         self.check(set(heard) == wanted and len(heard) == 3, f"Greg is greeted once: {heard}")
         self.check(olga.told(start) == ["Greg enters your plot hall."], f"Olga learns of it: {olga.told(start)}")
         self.check(said(self.walks(greg, west(HALL) + 4, 5)) == [], "nothing more inside")
         start = len(olga.heard)
         heard = said(self.walks(greg, west(HALL) + 19, 5))
-        self.check(heard == ["chat [hall] Bye!"], f"and a farewell: {heard}")
+        self.check(heard == ["chat hall · Bye!"], f"and a farewell: {heard}")
         self.check(olga.told(start) == ["Greg leaves your plot hall."], f"Olga learns of that, too: {olga.told(start)}")
         greg.do("/plot toggle titles")
         heard = said(self.walks(greg, west(HALL) - 1, 3))
-        self.check(heard == ["chat [hall] Hello!"], f"no title for whoever wants none: {heard}")
+        self.check(heard == ["chat hall · Hello!"], f"no title for whoever wants none: {heard}")
         greg.do("/plot toggle titles")
         heard = said(self.walks(greg, west(GUARDED) - 1, 3))
         self.check(set(heard) >= {"title Keep", "subtitle out"}, f"a plot can have its own title: {heard}")
@@ -253,7 +253,7 @@ class Visits:
         starts = [len(player.heard) for player in (olga, alan)]
         self.said(olga, lambda: greg.do("say Hi there"))
         heard = [player.heard[start:] for player, start in zip((olga, alan), starts)]
-        self.check("chat [Plot hall] Greg: Hi there" in heard[0], f"Olga hears Greg in the same plot: {heard[0]}")
+        self.check("chat Plot hall · Greg: Hi there" in heard[0], f"Olga hears Greg in the same plot: {heard[0]}")
         self.check(not any("Hi there" in text for text in heard[1]), "and Alan far away does not")
         start = len(alan.heard)
         self.stands(greg, -30)
@@ -268,7 +268,7 @@ class Visits:
         start = len(greg.heard)
         olga.do("/plot deny Greg")
         self.until("Greg is brought out at once", lambda: self.is_north(greg))
-        self.until("and leaves as others do", lambda: "[hall] Bye!" in greg.told(start))
+        self.until("and leaves as others do", lambda: "hall · Bye!" in greg.told(start))
         olga.do("/plot remove Greg")
         self.stands(greg, west(HALL) + 8)
         greg.leave()
@@ -309,7 +309,7 @@ class Homes(Visits):
         self.stands(greg, 0, 0)
         start = len(greg.heard)
         greg.do("/plot home")
-        self.wait("Greg is asked to stand still", lambda: "Please stand still for 1 seconds." in greg.told(start))
+        self.wait("Greg is asked to stand still", lambda: "Stand still for 1 seconds." in greg.told(start))
         greg.do("walk 0.25 0 8")
         end = time.time() + 5
         while time.time() < end:
@@ -332,7 +332,7 @@ class Homes(Visits):
         self.stands(greg, 0, 0)
         told = self.answer(greg, "/plot home")
         # On a busy machine the second is over before anybody looks.
-        waits = told[:1] == ["Please stand still for 1 seconds."] and (len(told) > 1 or not is_home())
+        waits = told[:1] == ["Stand still for 1 seconds."] and (len(told) > 1 or not is_home())
         self.check(waits, f"waits for a command: {told}")
         self.until(f"and gets there: {greg.heard[-12:]}", is_home)
         self.stands(greg, 0, 0)

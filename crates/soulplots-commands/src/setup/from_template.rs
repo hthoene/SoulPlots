@@ -10,7 +10,7 @@ use soulplots_core::schematic::Name;
 
 use super::make;
 use super::template::{schematics, templates};
-use crate::{Asker, Command, PLOT, SoulPlots, look};
+use crate::{Asker, Command, PLOT, SoulPlots};
 
 arguments! {
     struct Input for SoulPlots {
@@ -45,8 +45,8 @@ fn import(
     })?;
     let Some(settings) = settings else {
         let all = templates.all().unwrap_or_default();
-        let line = Message::new("setup.template.none").arg(look::value(template));
-        return Err(line.arg(look::list(all.into_iter().map(look::value))).into());
+        let line = Message::new("setup.template.none").arg(template);
+        return Err(line.arg(Message::listed(all.into_iter().map(Message::from))).into());
     };
     let area = match area.rsplit_once(':') {
         Some((world, id)) if settings.is_partial() => {
@@ -61,7 +61,7 @@ fn import(
             } else {
                 "setup.template.whole"
             };
-            return Err(Message::new(key).arg(look::value(template)).into());
+            return Err(Message::new(key).arg(template).into());
         }
     };
     make::check(caller, &area, &settings)?;

@@ -2,7 +2,7 @@
 
 use soulkit::message::Message;
 
-use crate::{Command, PLOT, look};
+use crate::{Command, PLOT};
 
 pub const COMMAND: Command = Command::new(
     &["regenallroads stop", "rgar stop"],
@@ -19,7 +19,7 @@ pub const COMMAND: Command = Command::new(
         Ok(if left == 0 {
             Message::new("roads.stop.none").into()
         } else {
-            look::done(Message::new("roads.stop.done").arg(look::value(left))).into()
+            Message::new("roads.stop.done").arg(left).into()
         })
     },
 )

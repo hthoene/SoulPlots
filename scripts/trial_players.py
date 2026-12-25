@@ -32,7 +32,7 @@ FILES = {"worlds.toml": "[worlds.world]\nplot.size = 20\n", "plots.log": json.du
 # What the servers for the commands say before their own.
 ADMINS = "op-permissions = true\nmessages.repeat-after-ms = 0\nenabled-components.economy = true\n"
 
-PREFIX = "[Plots] "
+PREFIX = "SoulPlots » "
 ROAD = "This is a road."
 OTHER = "This is somebody else's plot."
 NODES = {"use": "interact", "place": "build", "break": "destroy"}
@@ -74,9 +74,9 @@ class Player:
         return self.told(start)
 
     def told(self, start):
-        """What the player has read since `start`, without the name in front."""
+        """What the player has read since `start`, without the name or the spaces in front."""
         lines = [l[5:] for l in self.heard[start:] if l.startswith("chat ") and "chat.type.admin" not in l]
-        return [line.removeprefix(PREFIX) for line in lines]
+        return [line.removeprefix(PREFIX).removeprefix("  ") for line in lines]
 
     def go(self, x, z):
         start = len(self.heard)

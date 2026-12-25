@@ -10,7 +10,7 @@ fn a_world_comes_from_answers_and_defaults() {
     let town = Town::new();
     let typed = |line: &str| lines(line, &town.anna());
     let asked = typed("/plot setup");
-    assert_eq!(asked[0], "Setting up an area: question 1 of 19");
+    assert_eq!(asked[0], "Setting up an area · question 1 of 19");
     assert!(asked[2].ends_with("normal, partial"), "{asked:?}");
     let asked = typed("/plot setup 0");
     assert!(asked[1].starts_with("How many blocks long"), "{asked:?}");
@@ -19,11 +19,11 @@ fn a_world_comes_from_answers_and_defaults() {
     typed("/plot setup huge");
     assert_eq!(
         typed("/plot setup 30")[0],
-        "Setting up an area: question 3 of 19"
+        "Setting up an area · question 3 of 19"
     );
     assert_eq!(typed("/plot setup back")[2], "As it is now: 30");
     let asked = typed("/plot setup defaults");
-    assert_eq!(asked[0], "Setting up an area: question 19 of 19");
+    assert_eq!(asked[0], "Setting up an area · question 19 of 19");
     assert!(typed("/plot setup world")[0].starts_with("There is a world world"));
     assert!(typed("/plot setup a:b")[0].starts_with("A name consists"));
     let trips = trips("/plot setup fields", &town.anna());
@@ -52,7 +52,7 @@ fn a_height_that_does_not_fit_is_asked_again() {
         told[0],
         "plot.height: Must be a whole number from -63 to 319."
     );
-    assert_eq!(told[1], "Setting up an area: question 3 of 19");
+    assert_eq!(told[1], "Setting up an area · question 3 of 19");
     assert_eq!(town.written(), "");
 }
 
@@ -62,7 +62,7 @@ fn an_area_inside_a_world_is_asked_for_its_place_and_confirmed() {
     town.clear_world();
     let typed = |line: &str| lines(line, &town.anna());
     typed("/plot setup partial");
-    assert!(typed("/plot setup defaults")[0].starts_with("Please say first"));
+    assert!(typed("/plot setup defaults")[0].starts_with("Nobody has said yet"));
     for answer in ["town", "-1;0", "2;1"] {
         typed(&format!("/plot setup {answer}"));
     }
@@ -96,7 +96,7 @@ fn one_line_and_two_corners_make_an_area() {
     let town = Town::new();
     town.clear_world();
     let typed = |line: &str| lines(line, &town.anna());
-    assert!(typed("/plot area create pos1")[0].starts_with("Please say first which area"));
+    assert!(typed("/plot area create pos1")[0].starts_with("No area has been named yet."));
     assert!(typed("/plot area create world:a colour=red")[0].starts_with("There is no colour"));
     assert_eq!(
         typed("/plot world create world:a size=0"),
@@ -138,7 +138,7 @@ fn one_line_and_two_corners_make_an_area() {
         let plot = soulplots_core::plot::Plot::new(PlotId::new(1, 1), ANNA, 0);
         area.plots.insert(plot).unwrap();
     });
-    assert!(typed("/plot clear")[0].starts_with("The ground of this area is the world's own"));
+    assert!(typed("/plot clear")[0].starts_with("The ground of this area cannot be put back."));
     assert!(typed("/plot area regen")[0].starts_with("The ground of this area"));
     assert_eq!(
         typed("/plot delete"),
@@ -182,7 +182,7 @@ fn areas_are_listed_and_described() {
     confirmed("/plot area create pos2", &town.anna());
     assert_eq!(
         typed("/plot area regen"),
-        ["Work is still running in this area. Please wait until it is done."]
+        ["Work is still running in this area. Wait until it is done."]
     );
     town.done();
     let (number, _) = town.view().find("world:a").unwrap();
@@ -194,8 +194,8 @@ fn areas_are_listed_and_described() {
         typed("/plot area list"),
         [
             "Areas: 2",
-            "world – plots with an owner: 0",
-            "world:a – plots with an owner: 1"
+            "world · plots with an owner: 0",
+            "world:a · plots with an owner: 1"
         ]
     );
     assert_eq!(
@@ -235,7 +235,7 @@ fn a_selection_becomes_a_plot_with_the_ground_that_is_there() {
     let town = Town::new();
     town.clear_world();
     let typed = |line: &str| lines(line, &town.anna());
-    assert!(typed("/plot area single shop")[0].starts_with("Please select a box"));
+    assert!(typed("/plot area single shop")[0].starts_with("Nothing is selected."));
     town.select("other sphere");
     assert!(typed("/plot area single shop")[0].starts_with("Only a box can become a plot"));
     town.select("cuboid minecraft:overworld 0,64,0 1000,64,0");

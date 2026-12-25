@@ -70,7 +70,7 @@ pub fn go(
     Ok(Trip {
         player,
         to,
-        line: Message::new("find.arrived").arg(look::value(look::typed(&seen.view, spot))),
+        line: Message::new("find.arrived").arg(look::typed(&seen.view, spot)),
         delay: if waits { delay } else { 0 },
     })
 }
@@ -83,7 +83,7 @@ pub fn at_own(view: &View, settings: &Settings, player: u128) -> Option<(Spot, T
     let trip = Trip {
         player,
         to: home(view.area(spot.area)?, spot.id, player),
-        line: Message::new("find.arrived").arg(look::value(look::typed(view, spot))),
+        line: Message::new("find.arrived").arg(look::typed(view, spot)),
         delay: 0,
     };
     Some((spot, trip))

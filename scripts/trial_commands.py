@@ -18,7 +18,7 @@ PAYING = {
     "worlds.toml": f'{AREA} = {{ claim = "100 * {{plots}}", merge = 30, sell = 40 }}\nplot.auto_merge = true\n',
     "payments.log": json.dumps(OPEN) + "\n",
 }
-NOBODY = "Nobody can pay here right now, because no plugin on this server knows anything about money. .*"
+NOBODY = "Nobody can pay here right now. No plugin on this server knows anything about money. .*"
 NOT_YOURS = "Plot 1;1 is not yours. You would need the permission soulplots.admin.command.{}."
 
 
@@ -79,8 +79,8 @@ class Commands:
         self.types(greg, "visit Nobody123", "Nobody123 has no plot.")
         self.types(tina, "1;1 info trusted", "Trusted: Tina")
         self.types(tina, "info biome 1;1", "Biome: minecraft:plains")
-        self.types(tina, "info biome 900;-900", "Plot 900;-900 has no owner.", "It becomes yours with /plot claim.")
-        self.types(olga, "list mine", r"-+ Plots: mine \(2\) -+", "1;1 of Olga", "1;2 of Olga")
+        self.types(tina, "info biome 900;-900", "Plot 900;-900 has no owner.", "It becomes yours with /plot 900;-900 claim.")
+        self.types(olga, "list mine", "Plots: mine, 2 found", "1;1 · owner: Olga", "1;2 · owner: Olga")
 
     def claiming(self, olga, greg):
         self.go(greg, 38, 13)
@@ -111,7 +111,7 @@ class Commands:
         self.go(greg, 18, 18)
         start = len(greg.heard)
         self.types(olga, "deny Greg", "Denied: Greg on plot 1;1")
-        greg.wait_for("chat [Plots] You are denied on plot 1;1 now.", start)
+        greg.wait_for("chat SoulPlots » You are denied on plot 1;1 now.", start)
         self.is_at(greg, 13, 2)
         self.types(greg, "visit 1;1", "You are denied on plot 1;1.")
         self.types(greg, "1;1 leave", "You are neither added nor trusted here.")
@@ -220,11 +220,11 @@ class Paying(Commands):
         self.types(anna, "1;1 flag set price 500", "Flag price is 500 on plot 1;1 now.")
         start = len(olga.heard)
         self.types(greg, "1;1 buy", "Plot 1;1 is yours now.", r"You have paid \$500.")
-        olga.wait_for("chat [Plots] Greg has bought your plot 1;1 for $500.", start)
+        olga.wait_for("chat SoulPlots » Greg has bought your plot 1;1 for $500.", start)
         start = len(greg.heard)
         self.types(greg, "3;1 claim", "Plot 3;1 is yours now.", r"You have paid \$300.", "Plot 3;1 consists of 2 plots now.", r"You have paid \$30.", "You are at plot 3;1.")
         # Both plots are joined, and this is said when it is done.
-        greg.wait_for("chat [Plots] The road between the plots is gone.", start)
+        greg.wait_for("chat SoulPlots » The road between the plots is gone.", start)
         self.types(anna, "grant add Greg", ".*", ".*: 1")
         self.types(greg, "4;5 claim", r"This costs \$400, and you have \$70.")
         self.types(greg, "grant check", ".*: 1")
@@ -238,7 +238,7 @@ class Paying(Commands):
         for line, answer in (
             ("/plot 1;2 rate", "screen"),
             ("pick 5", "screen"),
-            ("pick 7", "chat [Plots] You have rated plot 1;2: 5, 7"),
+            ("pick 7", "chat SoulPlots » You have rated plot 1;2: 5, 7"),
         ):
             start = len(greg.heard)
             greg.do(line)

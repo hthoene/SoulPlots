@@ -35,7 +35,7 @@ mod tests {
         for wrong in ["0", "11", "5,5", "good"] {
             let said = lines(&format!("/plot rate {wrong}"), &town.anna());
             assert!(
-                said[0].starts_with("Possible are numbers from 1 to 10"),
+                said[0].contains("Possible are numbers from 1 to 10"),
                 "{said:?}"
             );
         }

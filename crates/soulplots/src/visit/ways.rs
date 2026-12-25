@@ -35,7 +35,7 @@ impl Visits {
         let Some((area, plot)) = area.and_then(|area| Some((area, area.plots.get(plot)?))) else {
             return;
         };
-        let id = Message::text(plot.id().to_string()).tone(Tone::Value);
+        let id = plot.id().to_string();
         self.take(Trip {
             player,
             to: arrive::outside(area, plot.id()),

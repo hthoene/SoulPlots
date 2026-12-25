@@ -11,7 +11,7 @@ use soulplots_core::plot::Plot;
 
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
-use crate::{Asker, Command, Effect, PLOT, SoulPlots, ask, begin, look};
+use crate::{Asker, Command, Effect, PLOT, SoulPlots, ask, begin};
 
 /// Asked for even where the plot is one's own, as in the original.
 const NODE: &str = "soulplots.admin.command.setowner";
@@ -82,7 +82,7 @@ fn nobody(caller: Asker<'_>, agreement: &Agreement, spot: Spot) -> Answer<SoulPl
     begin::work(caller, spot, right, ("owner", &[owner]), |view, plot, by| {
         view.release(spot.area, plot, by)
     })?;
-    Ok(look::done(Message::new("claim.setowner.none").arg(id)).into())
+    Ok(Message::new("claim.setowner.none").arg(id).into())
 }
 
 fn give(
@@ -117,7 +117,7 @@ fn give(
     let told = Message::new("claim.setowner.told").arg(id.clone());
     let line = Message::new("claim.setowner.done").arg(id).arg(name);
     Ok(Outcome::Own(Effect::Tell {
-        lines: vec![look::done(line)],
+        lines: vec![line],
         others: others.map(|id| (id, told)).into_iter().collect(),
     }))
 }

@@ -25,7 +25,6 @@ mod rights;
 mod roads;
 mod said;
 mod travel;
-mod trial;
 mod visit;
 mod works;
 

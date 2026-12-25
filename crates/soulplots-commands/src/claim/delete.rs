@@ -9,7 +9,7 @@ use soulplots_core::view::Area;
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
 use crate::pay::{self, Deal};
-use crate::{Asker, Command, PLOT, SoulPlots, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, begin};
 
 arguments! {
     struct Input for SoulPlots {
@@ -49,7 +49,7 @@ pub const COMMAND: Command = Command::new(
             },
             move |caller, more| {
                 let id = begin::name(caller, spot);
-                let line = look::done(Message::new(begun).arg(id));
+                let line = Message::new(begun).arg(id);
                 Ok(pay::with(begin::answer(line, trips), more))
             },
         )

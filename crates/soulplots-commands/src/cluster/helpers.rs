@@ -73,7 +73,7 @@ pub const COMMAND: Command = Command::new(
             let mut lines = Vec::new();
             if !sorted.done.is_empty() {
                 let line = Message::new(way.done).arg(people::names(&sorted.done));
-                lines.push(look::done(line.arg(which.shown())));
+                lines.push(line.arg(which.shown()));
             }
             if !sorted.left.is_empty() {
                 let line = Message::new(way.not).arg(people::names(&sorted.left));

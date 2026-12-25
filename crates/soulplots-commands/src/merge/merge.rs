@@ -291,7 +291,7 @@ fn consent(
         return Err(Message::join([away, Message::text(" "), needed]).into());
     };
     let asker = begin::who(caller).map_or_else(
-        || look::value(Message::new("merge.server")),
+        || Message::new("merge.server"),
         |player| look::player(caller, player),
     );
     let what = Message::new("merge.sure").arg(asker);
@@ -335,7 +335,7 @@ impl Merge {
             move |caller| caller.own().change(|view| self.make(view)),
             move |caller, (_, lots), more| {
                 let line = Message::new("merge.done").arg(begin::name(caller, spot));
-                let line = look::done(line.arg(look::value(lots)));
+                let line = line.arg(lots);
                 Ok(pay::with(line.into(), more))
             },
         )
@@ -413,8 +413,8 @@ impl Merge {
             Message::new("merge.no-number")
         } else {
             Message::new("merge.too-many")
-                .arg(look::value(then))
-                .arg(look::value(most))
+                .arg(then)
+                .arg(most)
         };
         let needed = access::missing(&format!("{NODE}.{then}"));
         Err(Message::join([why, Message::text(" "), needed]))

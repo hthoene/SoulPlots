@@ -10,7 +10,7 @@ use soulplots_core::work::shape_at;
 use super::{about, backups, right};
 use crate::access::{self, Right, Spot};
 use crate::kind::OnePlot;
-use crate::{Asker, Command, PLOT, SoulPlots, ask, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, ask, begin};
 
 /// Only what is not there any more.
 const MISSING: Choice<()> = Choice(&[(&["missing"], ())]);
@@ -49,11 +49,11 @@ fn load(
     let backup = number.checked_sub(1).and_then(|at| all.get(at));
     let backup = backup.ok_or_else(|| {
         let none = Message::new("backup.load.none");
-        none.arg(id.clone()).arg(look::value(number))
+        none.arg(id.clone()).arg(number)
     })?;
     let missing = if only_missing {
         let seed = backup.seed;
-        Some(seed.ok_or_else(|| Message::new("backup.load.not-arrived").arg(look::value(number)))?)
+        Some(seed.ok_or_else(|| Message::new("backup.load.not-arrived").arg(number))?)
     } else {
         None
     };
@@ -94,5 +94,5 @@ fn load(
     } else {
         "backup.load.begun"
     };
-    Ok(look::done(Message::new(key).arg(id)).into())
+    Ok(Message::new(key).arg(id).into())
 }

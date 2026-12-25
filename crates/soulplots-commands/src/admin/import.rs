@@ -38,7 +38,7 @@ pub const COMMAND: Command = Command::new(&["import"], "soulplots.admin", |given
         let own = caller.own().server.folder();
         let folder = input.folder.as_deref().unwrap_or(FOLDER);
         let Some(folder) = find(places(&own, folder)) else {
-            return Err(Message::new("admin.import.no-folder").arg(look::value(folder)).into());
+            return Err(Message::new("admin.import.no-folder").arg(folder).into());
         };
         let lines = take(caller, &folder, Old::open(&folder), input.only_shows, input.force);
         Ok(lines?.into())
@@ -87,7 +87,7 @@ pub(super) fn take(
     let is_refused = plan.meets_plots() && !force;
     if is_refused && !only_shows {
         let taken = plan.areas.iter().filter(|area| area.before > 0);
-        let taken = look::list(taken.map(|area| Message::text(&area.name)));
+        let taken = Message::listed(taken.map(|area| Message::text(&area.name)));
         return Err(Message::new("admin.import.exists").arg(taken));
     }
     if !only_shows && !plan.is_empty() {
@@ -95,7 +95,7 @@ pub(super) fn take(
         written.map_err(|problem| problem.message())?;
     }
 
-    let title = Message::new("admin.import.title").arg(look::value(from.display().to_string()));
+    let title = Message::new("admin.import.title").arg(from.display().to_string());
     let mut lines = vec![title.heading()];
     lines.extend(about(&plan));
     lines.extend(samples(caller, &plan));
@@ -111,14 +111,14 @@ pub(super) fn take(
             lines.push(look::error(Message::new("admin.import.needs-force")));
         }
     } else {
-        lines.push(look::done(Message::new("admin.import.at-start")));
+        lines.push(Message::new("admin.import.at-start"));
         let quiet = |key| Message::new(key).tone(Tone::Quiet);
         let has_world = |area: &&NewArea| area.settings.as_ref().is_some_and(|new| !new.is_partial());
         if let Some(area) = plan.areas.iter().find(has_world) {
             let world = area.world.to_ascii_lowercase();
             let command =
                 format!("/soulshale config set worlds.minecraft:{world}.generation.switch true");
-            lines.push(quiet("admin.import.generator").arg(look::value(command)));
+            lines.push(quiet("admin.import.generator").arg(command));
         }
         lines.push(quiet("admin.import.permissions"));
     }
@@ -133,10 +133,10 @@ fn about(plan: &Plan) -> Vec<Message> {
             (None, 0) => "admin.import.area",
             (None, _) => "admin.import.more-plots",
         };
-        let line = Message::new(key).arg(look::value(&*new.name));
-        let line = line.arg(look::value(new.plots));
+        let line = Message::new(key).arg(&*new.name);
+        let line = line.arg(new.plots);
         if new.before > 0 {
-            line.arg(look::value(new.before))
+            line.arg(new.before)
         } else {
             line
         }
@@ -150,13 +150,13 @@ fn about(plan: &Plan) -> Vec<Message> {
         ("admin.import.backups", plan.backups.len()),
     ] {
         if count > 0 {
-            lines.push(Message::new(key).arg(look::value(count)));
+            lines.push(Message::new(key).arg(count));
         }
     }
     if !plan.settings.is_empty() {
         let values = plan.settings.iter();
         let values = values.map(|(key, value)| Message::text(format!("{key} = {value}")));
-        lines.push(Message::new("admin.import.settings").arg(look::list(values)));
+        lines.push(Message::new("admin.import.settings").arg(Message::listed(values)));
     }
     lines
 }
@@ -197,10 +197,10 @@ fn samples(caller: Asker<'_>, plan: &Plan) -> Vec<Message> {
             if names.is_empty() {
                 names.push(Message::new("access.none"));
             }
-            look::list(names)
+            Message::listed(names)
         };
         let id = format!("{};{}", area.name, plot.id());
-        let line = Message::new("admin.import.sample").arg(look::value(id));
+        let line = Message::new("admin.import.sample").arg(id);
         [Role::Trusted, Role::Added, Role::Denied]
             .into_iter()
             .fold(line, |line, role| line.arg(of(role)))
@@ -230,7 +230,7 @@ fn of_plots(lost: &Lost) -> Loss {
         } else {
             "admin.import.in-plots"
         };
-        let line = Message::new(key).arg(lost.area.as_str()).arg(lost.what.clone());
+        let line = Message::new(key).arg(lost.area.as_str()).arg(lost.what.clone().tone(Tone::Quiet));
         if names.is_empty() {
             line
         } else {
@@ -243,7 +243,7 @@ fn of_plots(lost: &Lost) -> Loss {
 /// The first of what is lost.
 fn shortened(lost: &[Loss]) -> Vec<Message> {
     if lost.is_empty() {
-        return vec![look::done(Message::new("admin.import.complete"))];
+        return vec![Message::new("admin.import.complete")];
     }
     let mut lines = vec![look::error(Message::new("admin.import.lost").arg(lost.len()))];
     let shown = lost.iter().take(LINES);
@@ -264,7 +264,7 @@ fn report(caller: Asker<'_>, lines: &[Message], lost: &[Loss]) -> Option<Message
     let lost = lost.iter().map(|loss| loss.0[1].clone());
     let all: Vec<_> = lines.iter().cloned().chain([title]).chain(lost).collect();
     Some(match caller.own().server.write_report(&all) {
-        Ok(file) => Message::new("admin.import.report").arg(look::value(file)),
+        Ok(file) => Message::new("admin.import.report").arg(file),
         Err(why) => look::error(why),
     })
 }
@@ -327,7 +327,7 @@ worlds:
         let town = Town::new();
         let own = folder("import-agree");
         town.lies_in(&own);
-        assert!(lines("/plot import agree world", &town.console())[0].starts_with("world was compared"));
+        assert!(lines("/plot import agree world", &town.console())[0].contains("world was compared"));
         fs::write(own.join("unchecked-areas.txt"), "world\nother\n").unwrap();
         town.edit(|area| area.is_unsure = true);
         town.plot(1, 1, ANNA);

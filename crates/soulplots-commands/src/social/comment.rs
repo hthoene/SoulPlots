@@ -9,7 +9,7 @@ use soulplots_core::plot::{Comment, Inbox};
 use super::inboxes::{Deed, INBOX, needs};
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
-use crate::{Command, PLOT, SoulPlots, begin, look};
+use crate::{Command, PLOT, SoulPlots, begin};
 
 /// What the console is called.
 const CONSOLE: &str = "Console";
@@ -49,7 +49,7 @@ pub const COMMAND: Command =
             changed.map_err(|why| access::refused(&why, area))
         })?;
         let line = Message::new("social.comment.done").arg(begin::name(caller, spot));
-        Ok(look::done(line).into())
+        Ok(line.into())
     })
     .within(&PLOT)
     .takes(Input::PARAMS)

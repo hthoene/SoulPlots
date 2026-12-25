@@ -808,7 +808,7 @@ impl Works {
             } else {
                 Message::new("work.saved")
             };
-            self.tell(work, line.tone(Tone::Done));
+            self.tell(work, line);
         }
     }
 
@@ -956,7 +956,7 @@ impl Works {
         let key = match run.work.order {
             work::Order::Ground => {
                 let name = Message::new("work.ground").arg(run.work.at.area.to_string());
-                return self.tell(&run.work, name.tone(Tone::Done));
+                return self.tell(&run.work, name);
             }
             work::Order::Delete if is_wild => "work.freed",
             // There are no roads and walls that could change.
@@ -986,7 +986,7 @@ impl Works {
                 return;
             }
         };
-        self.tell(&run.work, Message::new(key).tone(Tone::Done));
+        self.tell(&run.work, Message::new(key));
     }
 
     fn lift(&self, work: &Arc<Work>) -> Result<()> {

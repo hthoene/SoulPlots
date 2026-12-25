@@ -8,7 +8,7 @@ use soulplots_core::view::AreaNo;
 
 use crate::kind::OneArea;
 use crate::setup::make;
-use crate::{Asker, Command, PLOT, SoulPlots, access, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, access, begin};
 
 arguments! {
     struct Input for SoulPlots {
@@ -21,7 +21,7 @@ pub const COMMAND: Command = Command::new(&["import agree"], "soulplots.admin", 
     Ok(Outcome::later(move |caller: Asker<'_>| {
         let seen = caller.own();
         let area = seen.view.area(input.area).ok_or_else(access::no_area)?;
-        let name = look::value(&*area.name);
+        let name = Message::from(&*area.name);
         if !area.is_unsure {
             return Err(Message::new("admin.agree.is-sure").arg(name).into());
         }
@@ -31,7 +31,7 @@ pub const COMMAND: Command = Command::new(&["import agree"], "soulplots.admin", 
                 let begun = view.note_ground(input.area, begin::who(caller));
                 begun.map_err(|why| make::refused(&why))
             })?;
-            return Ok(look::done(Message::new("admin.agree.noted").arg(name)).into());
+            return Ok(Message::new("admin.agree.noted").arg(name).into());
         }
         let own = seen.server.folder();
         let noted = Staged::of(&own).check_off(&area.name);
@@ -43,7 +43,7 @@ pub const COMMAND: Command = Command::new(&["import agree"], "soulplots.admin", 
             area.is_unsure = false;
             Ok(())
         })?;
-        Ok(look::done(Message::new("admin.agree.done").arg(name)).into())
+        Ok(Message::new("admin.agree.done").arg(name).into())
     }))
 })
 .within(&PLOT)

@@ -49,24 +49,24 @@ fn run(what: What, caller: Asker<'_>) -> Answer<SoulPlots> {
         Failure::from(Message::new("admin.database.failed").arg(error.to_string()))
     };
     let written = |key: &'static str, name: String| {
-        look::done(Message::new(key).arg(look::value(name))).into()
+        Message::new(key).arg(name).into()
     };
     match what {
         What::Export => Ok(written("admin.database.exported", server.export().map_err(failed)?)),
         What::Backup => Ok(written("admin.database.backed-up", server.back_up().map_err(failed)?)),
         What::Check => {
             let checked = server.check().map_err(failed)?;
-            let (plots, copies) = (look::value(checked.plots), look::value(checked.copies));
+            let (plots, copies) = (Message::from(checked.plots), Message::from(checked.copies));
             if checked.wrong.is_empty() {
                 let line = Message::new("admin.database.right").arg(plots).arg(copies);
-                return Ok(look::done(line).into());
+                return Ok(line.into());
             }
-            let count = look::value(checked.wrong.len() + checked.more);
+            let count = Message::from(checked.wrong.len() + checked.more);
             let line = Message::new("admin.database.wrong").arg(count).arg(plots);
             let mut lines = vec![look::error(line)];
             lines.extend(checked.wrong.iter().map(Problem::message));
             if checked.more > 0 {
-                lines.push(Message::new("store.more").arg(look::value(checked.more)));
+                lines.push(Message::new("store.more").arg(checked.more));
             }
             Ok(lines.into())
         }

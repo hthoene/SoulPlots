@@ -49,7 +49,7 @@ pub fn denied(
     plot: &Plot,
     named: &Players,
 ) -> Result<(Vec<Message>, Vec<Trip>), Message> {
-    let id = look::value(look::typed(&caller.own().view, spot));
+    let id = Message::from(look::typed(&caller.own().view, spot));
     let (mut stay, mut trips) = (Vec::new(), Vec::new());
     for player in caller.players() {
         if plot.standing(player.id) != Standing::Denied {

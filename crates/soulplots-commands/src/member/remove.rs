@@ -48,12 +48,12 @@ pub const COMMAND: Command = Command::new(
             })?;
             let mut lines = Vec::new();
             if !gone.is_empty() {
-                let id = look::value(look::typed(&seen.view, spot));
-                let line = Message::new("member.remove.done").arg(look::list(gone));
-                lines.push(look::done(line.arg(id)));
+                let id = Message::from(look::typed(&seen.view, spot));
+                let line = Message::new("member.remove.done").arg(Message::listed(gone));
+                lines.push(line.arg(id));
             }
             if !unknown.is_empty() {
-                let line = Message::new("member.remove.unknown").arg(look::list(unknown));
+                let line = Message::new("member.remove.unknown").arg(Message::listed(unknown));
                 lines.push(look::error(line));
             }
             Ok(lines.into())

@@ -1,13 +1,8 @@
-//! Permissions for `scripts/server.py test`, in packages built with `SOULPLOTS_TRIAL` set
-//! and in no others: the server of the tests has no plugin that gives them.
+//! A plugin that gives permissions, for `scripts/server.py test`: every player gets those of SoulPlots
+//! an admin would give to everybody. So the packages that are tried are those of a release.
 
 use soulkit_server::sdk::prelude::*;
-use soulkit_server::sdk::{Concurrent, raw};
-
-use crate::plugin::SoulPlots;
-
-/// Whether this package gives them.
-pub const IS_ON: bool = option_env!("SOULPLOTS_TRIAL").is_some();
+use soulkit_server::sdk::{Concurrent, ConcurrentPlugin, export_plugin, raw};
 
 /// What an admin would give to everybody, behind `soulplots.`.
 const EVERYBODY: [&str; 63] = [
@@ -76,14 +71,20 @@ const EVERYBODY: [&str; 63] = [
     "backup.save",
 ];
 
-/// Gives every player these permissions.
-pub fn let_players_play(load: &mut Load<SoulPlots, Concurrent>) -> Result<()> {
-    load.on::<event::PlayerJoin>().handle(|_, _, event| {
-        let player = event.player();
-        let grant = |node: &&str| {
-            raw::commands::grant(player, &format!("soulplots.{node}"), true, 0).map(drop)
-        };
-        EVERYBODY.iter().try_for_each(grant)
-    })?;
-    Ok(())
+/// The plugin.
+struct Rights;
+
+impl ConcurrentPlugin for Rights {
+    fn load(load: &mut Load<Self, Concurrent>) -> Result<Self> {
+        load.on::<event::PlayerJoin>().handle(|_, _, event| {
+            let player = event.player();
+            let grant = |node: &&str| {
+                raw::commands::grant(player, &format!("soulplots.{node}"), true, 0).map(drop)
+            };
+            EVERYBODY.iter().try_for_each(grant)
+        })?;
+        Ok(Self)
+    }
 }
+
+export_plugin!(concurrent Rights);

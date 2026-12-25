@@ -15,13 +15,13 @@
   "soulplots.import.database.encoding": "The database is written in UTF-16, which PlotSquared does not do. Nothing has changed",
   "soulplots.import.database.failed": "The database cannot be read: %s",
   "soulplots.import.database.journal": "There is a file %s beside it, so PlotSquared still runs or was killed. Start the old server once more, stop it, and try again. Nothing has changed",
-  "soulplots.import.database.mysql": "PlotSquared keeps its plots in MySQL. Let it write them into a file first, with /plot database there; the page about moving over says how. Nothing has changed",
+  "soulplots.import.database.mysql": "PlotSquared keeps its plots in MySQL. Let it write them into a file first, with `/plot database` there; the page about moving over says how. Nothing has changed",
   "soulplots.import.database.no-plots": "The database has no table \"%splot\". Is it the one of PlotSquared, and does prefix in config/storage.yml match?",
   "soulplots.import.database.other": "This is no SQLite database",
   "soulplots.import.database.was-mysql": "PlotSquared keeps its plots in MySQL. Those in %s are taken over; are they the newest?",
   "soulplots.import.done": "%s plots were taken over",
   "soulplots.import.ground.alike": "The old ground is the one of these settings, so works can put it back.",
-  "soulplots.import.ground.other": "Roads or walls of the old chunks look different from these settings. New chunks would not fit, and clearing, giving up, joining and unlinking plots is refused. Mend the settings and start again, or type %s if it is meant to be so.",
+  "soulplots.import.ground.other": "Roads or walls of the old chunks look different from these settings. New chunks would not fit, and clearing, giving up, joining and unlinking plots is refused. Mend the settings and start again, or type `/plot import agree %s` if it is meant to be so.",
   "soulplots.import.player-key": "\"%s\", which PlotSquared or another plugin keeps of players, is not taken over",
   "soulplots.import.plot.denied": "%s is trusted and denied; they are denied now",
   "soulplots.import.plot.flag": "the flag \"%s\" does not exist here. It is kept, without effect",
@@ -53,5 +53,5 @@
   "soulplots.import.setting.own": "stays as it is here; PlotSquared has %s",
   "soulplots.import.setting.paper": "concerns Paper or another plugin",
   "soulplots.import.setting.players": "names of players come from the server",
-  "soulplots.import.setting.threshold": "clears only plots with little work in them. SoulPlots measures that in its own way, so staff are asked about each plot. /plot debugexec analyze shows the numbers"
+  "soulplots.import.setting.threshold": "clears only plots with little work in them. SoulPlots measures that in its own way, so staff are asked about each plot. `/plot debugexec analyze` shows the numbers"
 }

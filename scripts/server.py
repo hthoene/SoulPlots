@@ -11,8 +11,7 @@ usage: server.py run [--wasm]                     starts it with its console; `s
                                                   idle, claims, works, import, single, beside, town
        server.py measure [--wasm] <command>...    tick time and peak memory after each command
 
-Builds the packages first; SKIP_BUILD=1 uses those in dist/. For `test` they have to be built with
-SOULPLOTS_TRIAL=1: such a package gives permissions away and is for nothing else. With
+Builds the packages first; SKIP_BUILD=1 uses those in dist/, such as the ones of a release. With
 SOULGUARD=<folder with its packages> SoulGuard is tried beside it, with SOULEDIT=<folder with its
 packages> players edit plots with SoulEdit. The server is the release of Soulshale the plugin needs, or
 the program SERVER names. LAYER names a folder with the WebAssembly layer to use instead of the one that
@@ -148,6 +147,9 @@ def free_port():
 class Server:
     """A running server; its console output is kept in console.log and in `lines`."""
 
+    # The examples that are on all servers.
+    everywhere = ()
+
     def __init__(self, wasm, console=False, trial="", files=None, beside=None, examples=(), under=(), has_plugin=True, properties=""):
         """Servers side by side are a `trial` each. `files` are those of the plugin by name, such as
         config.toml. `beside` are packages of other plugins with their files, native or WASM whatever the
@@ -181,7 +183,7 @@ class Server:
             # banned.
             grants = "".join(f'{package.stem} = ["commands.watch", "services.provide", "server.lists"]\n' for package in both if package.suffix == ".wasm")
             (sandbox / "permissions.toml").write_text(f"[grants]\n{grants}")
-        for example in examples:
+        for example in (*self.everywhere, *examples):
             library = EXAMPLES / f"lib{example}.so" if isinstance(example, str) else example
             name = library.stem.removeprefix("lib")
             folder = self.folder / "plugins" / name
@@ -464,14 +466,14 @@ def test_build(wasm):
     def ask(command, pattern):
         report("ok ", build, server.ask(command, pattern))
 
-    version = rf"SoulPlots {re.escape(VERSION)} \({build}\) on Soulshale \S+ for Minecraft \d"
+    version = rf"Version {re.escape(VERSION)}, {build}, on Soulshale \S+ for Minecraft \d"
     for name in ("plot", "soulplots", "plots", "p"):
         ask(f"{name} plugin", version)
     ask("plot version", "https://github.com/hthoene/SoulPlots")
     # A text of the library, and the marked line.
     ask("plot plugin nonsense", "plot plugin nonsense ← here")
     settings = next((server.folder / "plugins").rglob("config.toml")).read_text()
-    if "\nop-permissions = false\n" not in settings or '\ndone = "dark_aqua"\n' not in settings:
+    if "\nop-permissions = false\n" not in settings or '\nname = "#e6b04a"\n' not in settings:
         sys.exit(f"config.toml lacks its defaults:\n{settings}")
     if wasm:
         # Its worlds.toml is read, but only the native build can make worlds.
@@ -550,11 +552,13 @@ def main():
     if not os.environ.get("SKIP_BUILD"):
         both = mode in ("test", "tricks") and "--native" not in rest and not wasm
         only = [] if both else ["--wasm" if wasm else "--native"]
-        trial = {"SOULPLOTS_TRIAL": "1"} if mode == "test" else {}
-        subprocess.run([ROOT / "scripts/package.sh", *only], check=True, env={**os.environ, **trial})
+        subprocess.run([ROOT / "scripts/package.sh", *only], check=True)
+        subprocess.run(["cargo", "build", "--locked", "-p", ID, "--examples"], check=True, cwd=ROOT)
     if mode == "run":
         Server(wasm, console=True).process.wait()
     elif mode == "test":
+        # Players get what they may do from a plugin, as on other servers.
+        Server.everywhere = ("rights",)
         test(builds)
     elif mode == "tricks":
         start = lambda wasm, name, files, neighbour: Server(wasm, trial=name, files=files, examples=[neighbour])

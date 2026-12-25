@@ -33,14 +33,20 @@ impl Visits {
                     .arg(filled(player, text, &settings)),
             )
         };
-        let lines = [
+        // What an owner has written speaks for the plot, not for the plugin.
+        let written = [
             line("arrival.farewell", said.farewell),
             line("arrival.greeting", said.greeting),
+        ];
+        for line in written.into_iter().flatten() {
+            self.notify(player, &line, false, &settings);
+        }
+        let news = [
             self.comments(&view, to, player, &settings),
             self.expired(&view, to, player),
         ];
-        for line in lines.into_iter().flatten() {
-            self.notify(player, &line, &settings);
+        for line in news.into_iter().flatten() {
+            self.notify(player, &line, true, &settings);
         }
         if let Some(title) = said.title
             && self.rights.is_on(player, Personal::Titles)
@@ -75,8 +81,7 @@ impl Visits {
         let new = profile.unread(&area.name, plot);
         let line = Message::new("arrival.comments")
             .arg(name(plot))
-            .arg(value(new.to_string()))
-            .arg(value("/plot inbox owner"));
+            .arg(new.to_string());
         (new > 0 && nodes::may(player, COMMENTS)).then_some(line)
     }
 
@@ -94,8 +99,9 @@ impl Visits {
         };
         let choice = |key: &'static str, about: &'static str, command: &str| {
             let command = format!("/plot {};{} {command}", area.name, plot.id());
-            let part = Message::new(key).tone(Tone::Command);
-            part.click(Click::Run(command)).hover(Message::new(about))
+            let part = Message::new(key).tone(Tone::Accent);
+            part.click(Click::Suggest(command))
+                .hover(Message::new(about))
         };
         let line = Message::new(key)
             .arg(name(plot))
@@ -122,25 +128,27 @@ impl Visits {
         let Some(online) = players.get(player) else {
             return;
         };
-        let line = Message::new(key).arg(value(online.name())).arg(name(plot));
+        let line = Message::new(key).arg(online.name()).arg(name(plot));
         let owners = players.all().into_iter();
         for owner in owners.filter(|owner| plot.is_owner(*owner)) {
-            self.notify(owner, &line, settings);
+            self.notify(owner, &line, true, settings);
         }
     }
 
-    /// In the chat, or above the hotbar if the settings say so.
-    fn notify(&self, player: u128, line: &Message, settings: &Settings) {
+    /// In the chat, if it `is_ours` with our name in front, or above the hotbar if the settings say so.
+    fn notify(&self, player: u128, line: &Message, is_ours: bool, settings: &Settings) {
         let Some(texts) = self.texts() else {
             return;
         };
         let uuid = Uuid::from_u128(player);
-        let text = texts.text(line, Some(uuid));
+        let to = Player::new(uuid);
         // Fails only when the player has left.
         let _ = if settings.chat.notification_as_actionbar {
-            Player::new(uuid).action_bar(text)
+            to.action_bar(texts.text(line, Some(uuid)))
+        } else if is_ours {
+            to.send(texts.answer(line, Some(uuid)))
         } else {
-            Player::new(uuid).send(text)
+            to.send(texts.text(line, Some(uuid)))
         };
     }
 
@@ -182,14 +190,10 @@ fn plot_at(view: &View, at: At) -> Option<(&Area, &Plot)> {
     Some((area, area.plots.get(plot)?))
 }
 
-fn value(text: impl Into<String>) -> Message {
-    Message::text(text.into()).tone(Tone::Value)
-}
-
 /// The name of a plot, or its id.
 pub(super) fn name(plot: &Plot) -> Message {
     let id = || plot.id().to_string();
-    value(plot.alias().map_or_else(id, str::to_owned))
+    Message::from(plot.alias().map_or_else(id, str::to_owned))
 }
 
 /// A line below the title that names each owner once.
@@ -202,16 +206,9 @@ fn owners(plot: &Plot) -> Message {
     owners.dedup();
     let names = owners.into_iter().map(|id| {
         let name = who::name(id);
-        KnownPlayer { id, name }.shown().tone(Tone::Value)
+        KnownPlayer { id, name }.shown()
     });
-    let mut all = Vec::new();
-    for name in names {
-        if !all.is_empty() {
-            all.push(Message::text(", "));
-        }
-        all.push(name);
-    }
-    Message::new("arrival.title.owner").arg(Message::join(all))
+    Message::new("arrival.title.owner").arg(Message::listed(names))
 }
 
 /// What a player has written, with the placeholders of other plugins filled in unless the settings

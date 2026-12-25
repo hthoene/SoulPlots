@@ -544,7 +544,7 @@ impl Shared {
         if let Some(texts) = self.texts.get() {
             let settings = self.settings.read();
             texts.use_palette(settings.colors.palette());
-            texts.use_prefix(settings.messages.prefix());
+            texts.use_name(&settings.messages.prefix);
         }
     }
 

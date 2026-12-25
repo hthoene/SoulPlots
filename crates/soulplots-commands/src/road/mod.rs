@@ -75,7 +75,7 @@ mod tests {
         let told = lines("/plot crs", &town.anna());
         assert_eq!(
             told,
-            ["Please go to a plot that is not joined with others."]
+            ["This plot is joined with others. Go to one that is not."]
         );
     }
 

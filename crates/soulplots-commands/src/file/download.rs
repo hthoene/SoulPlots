@@ -3,13 +3,13 @@
 use soulkit::arguments;
 use soulkit::command::kind::Choice;
 use soulkit::command::{Before, Optional, Outcome};
-use soulkit::message::{Click, Message};
+use soulkit::message::{Click, Message, Tone};
 use soulplots_core::flag;
 
 use super::{Export, Exports};
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
-use crate::{Command, PLOT, SoulPlots, begin, look};
+use crate::{Command, PLOT, SoulPlots, begin};
 
 /// Also downloads the plots of others, and those that are not done.
 const OTHER: &str = "soulplots.admin.command.download";
@@ -58,13 +58,14 @@ pub const COMMAND: Command =
         Ok(Outcome::Own(Exports::one(line, file, move |file| {
             let line = if address.is_empty() {
                 let line = Message::new("file.download.file");
-                line.arg(id).arg(look::value(file))
+                line.arg(id).arg(file)
             } else {
                 let address = format!("{address}{file}");
-                let link = look::value(&*address).click(Click::Copy(address.clone()));
+                let link = Message::text(&*address).tone(Tone::Accent);
+                let link = link.click(Click::Copy(address));
                 Message::new("file.download.done").arg(id).arg(link)
             };
-            vec![look::done(line)]
+            vec![line]
         })))
     })
     .within(&PLOT)

@@ -39,8 +39,8 @@ fn taken_there(
     more: Vec<Message>,
 ) -> Result<Outcome<SoulPlots>, Failure> {
     let view = &caller.own().view;
-    let id = look::value(look::typed(view, spot));
-    let line = look::done(Message::new("claim.done").arg(id));
+    let id = Message::from(look::typed(view, spot));
+    let line = Message::new("claim.done").arg(id);
     let Some(cause) = cause else {
         return Ok(pay::with(line.into(), more));
     };
@@ -228,7 +228,7 @@ mod tests {
             lines("/plot auto 3,2", &town.anna()),
             ["You can claim at most 4 plots at once."]
         );
-        assert!(lines("/plot auto 0,2", &town.anna())[0].starts_with("Please type how many"));
+        assert!(lines("/plot auto 0,2", &town.anna())[0].starts_with("This is no size."));
         let no_mega = town.anna().without("soulplots.auto.mega");
         assert!(lines("/plot auto 1,2", &no_mega)[0].contains("soulplots.auto.mega"));
         assert!(lines("/plot auto 1,2", &town.ordinary(1))[0].contains("soulplots.merge.2"));
@@ -525,7 +525,7 @@ mod tests {
         for number in 3..=9 {
             anna = anna.without(&format!("soulplots.merge.{number}"));
         }
-        let why = "Together these would be 3 plots, and you cannot join more than 2. You would \
+        let why = "You cannot join more than 2 plots. Together these would be 3. You would \
                    need the permission soulplots.merge.3.";
         refused(&town, &anna, why);
 

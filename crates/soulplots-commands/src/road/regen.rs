@@ -11,7 +11,7 @@ use soulplots_core::work::roads_beside;
 
 use super::{MOST_HEIGHT, make, region};
 use crate::access::{self, Spot};
-use crate::{Asker, Command, PLOT, SoulPlots, look};
+use crate::{Asker, Command, PLOT, SoulPlots};
 
 /// Which roads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,7 +47,7 @@ pub const COMMAND: Command = Command::new(
             }
         };
         make(caller, area, &parts, input.height.unwrap_or(0))?;
-        Ok(look::done(Message::new("roads.regen.begun")).into())
+        Ok(Message::new("roads.regen.begun").into())
     },
 )
 .within(&PLOT)

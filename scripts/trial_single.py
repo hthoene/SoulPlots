@@ -90,7 +90,7 @@ class Single(Setup):
         self.ask("kill @e[type=item]", "Killed|No entity", WORLD)
 
     def makes(self, olga):
-        self.types(olga, "area single shop", "Please select a box with SoulEdit first")
+        self.types(olga, "area single shop", "Nothing is selected.")
         far = f"{LOW[0]},{FLAT + 9},{LOW[1]}"
         self.select(olga, far, f"5000,{FLAT},{HIGH[1]}")
         self.types(olga, "area single shop", "A single plot has at most 1000 along each side")

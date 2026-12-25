@@ -5,7 +5,7 @@ use soulkit::message::Message;
 use soulplots_core::plot::Plot;
 
 use crate::access::{self, Spot};
-use crate::{Asker, Command, SoulPlots, begin, look};
+use crate::{Asker, Command, SoulPlots, begin};
 
 soulkit::area! {
     Command: alias, desc, sethome, done, resume, toggle, chat, wea
@@ -25,7 +25,7 @@ fn change(
     let right = access::manage(caller, spot, admin)?;
     caller.own().change_plot(spot, right, edit)?;
     let id = begin::name(caller, spot);
-    Ok(look::done(Message::new(done).arg(id)).into())
+    Ok(Message::new(done).arg(id).into())
 }
 
 #[cfg(test)]
@@ -68,7 +68,7 @@ mod tests {
         let town = Town::new();
         town.plot(1, 1, ANNA);
         let refused = [
-            ("/plot alias", "Please type the name, too"),
+            ("/plot alias", "The name is missing."),
             ("/plot alias ben", "ben is the name of a player"),
             ("/plot alias cleo", "cleo is the name of a player"),
             ("/plot alias 17", "A plot cannot be called 17"),
@@ -153,7 +153,7 @@ mod tests {
 
         town.plot(2, 2, ANNA);
         assert!(
-            lines("/plot 2;2 sethome", &town.anna())[0].starts_with("Please stand on the plot")
+            lines("/plot 2;2 sethome", &town.anna())[0].starts_with("You are not on the plot.")
         );
     }
 

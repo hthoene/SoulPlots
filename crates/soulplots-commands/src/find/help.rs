@@ -144,7 +144,7 @@ pub const COMMAND: Command = Command::new(&["help", "?"], "soulplots.use", |give
     }
     let subject = SUBJECTS.iter().find(|subject| subject.names.contains(&&*name));
     if let Some(subject) = subject {
-        let title = Message::new("find.help.subject").arg(look::value(subject.names[0]));
+        let title = Message::new("find.help.subject").arg(subject.names[0]);
         let again = format!("/plot help {name}");
         let commands = subject.commands.iter().copied();
         return Ok(list(title, commands, input.page, &again, caller)?.into());
@@ -153,7 +153,7 @@ pub const COMMAND: Command = Command::new(&["help", "?"], "soulplots.use", |give
         command.names.contains(&&*name) && command.is_shown(|node| caller.may(node))
     };
     let command = all(COMMANDS).find(is_it).ok_or_else(|| {
-        let what = Message::new("find.help.unknown").arg(look::value(&*name));
+        let what = Message::new("find.help.unknown").arg(&*name);
         Fault::all(call.line(), what)
     })?;
     Ok(explain_to(command, caller).into())
@@ -182,14 +182,13 @@ fn overview(caller: Asker<'_>) -> Vec<Message> {
         if count > 0 {
             let name = subject.names[0];
             let open = Message::new("find.help.open");
-            let shown = look::runs(look::value(name), format!("/plot help {name}"), open);
-            let line = Message::new("find.help.line").arg(shown);
-            lines.push(line.arg(Message::new(subject.about)));
+            let shown = look::runs(name, format!("/plot help {name}"), open);
+            lines.push(Message::dotted([shown, Message::new(subject.about)]));
         }
     }
     let open = Message::new("find.help.open");
-    let shown = look::runs(look::value(EVERYTHING), "/plot help all", open);
-    lines.push(Message::new("find.help.line").arg(shown).arg(Message::new("find.help.all")));
+    let shown = look::runs(EVERYTHING, "/plot help all", open);
+    lines.push(Message::dotted([shown, Message::new("find.help.all")]));
     lines
 }
 

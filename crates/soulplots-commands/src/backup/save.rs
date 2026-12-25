@@ -7,7 +7,7 @@ use soulkit::message::Message;
 use super::OTHER;
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
-use crate::{Command, PLOT, SoulPlots, begin, look};
+use crate::{Command, PLOT, SoulPlots, begin};
 
 arguments! {
     struct Input for SoulPlots {
@@ -24,7 +24,7 @@ pub const COMMAND: Command =
             view.save_plot(spot.area, plot, by)
         })?;
         let line = Message::new("backup.save.begun").arg(begin::name(caller, spot));
-        Ok(look::done(line).into())
+        Ok(line.into())
     })
     .within(&PLOT)
     .takes(Input::PARAMS)

@@ -76,7 +76,7 @@ pub const COMMAND: Command = Command::new(
         let found = presets.find(&name);
         let found = found.filter(|(_, preset)| is_for(caller, preset));
         let (name, preset) = found.ok_or_else(|| {
-            Message::new("ground.components.unknown").arg(look::value(&*name))
+            Message::new("ground.components.unknown").arg(&*name)
         })?;
         super::set::is_there(area, preset.component)?;
         let tables = seen.server.tables();
@@ -84,7 +84,7 @@ pub const COMMAND: Command = Command::new(
         let seed = seen.server.now_ms().cast_unsigned();
         if parse_blocks(&preset.pattern, seed, &tables, None).is_err() {
             let what = Message::new("ground.components.broken");
-            return Err(what.arg(look::value(name)).into());
+            return Err(what.arg(name).into());
         }
         let deal = Deal {
             from: begin::who(caller),
@@ -109,8 +109,8 @@ pub const COMMAND: Command = Command::new(
                 })
             },
             move |caller, (), more| {
-                let line = Message::new("ground.set.begun").arg(look::value(component.name()));
-                let line = look::done(line.arg(begin::name(caller, spot)));
+                let line = Message::new("ground.set.begun").arg(component.name());
+                let line = line.arg(begin::name(caller, spot));
                 Ok(pay::with(line.into(), more))
             },
         )
@@ -135,7 +135,7 @@ fn button(caller: Asker<'_>, area: &Area, id: &str, name: &str, preset: &Preset)
     let mut lore: Vec<_> = about.map(|line| Message::colored(line.clone())).collect();
     let price = pay::fixed(caller, area, preset.cost);
     if let Some(bank) = caller.own().server.bank().filter(|_| price > 0.0) {
-        let price = look::value(bank.shown(price));
+        let price = bank.shown(price);
         lore.push(Message::new("ground.components.price").arg(price));
     }
     Button {

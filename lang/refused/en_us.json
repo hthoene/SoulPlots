@@ -2,7 +2,7 @@
   "soulplots.refused.area": "The rules of this area do not allow that.",
   "soulplots.refused.bedrock": "The lowest layer stays as it is.",
   "soulplots.refused.border": "The world ends here.",
-  "soulplots.refused.closed": "The plots here cannot be read right now, so nobody can change anything. Please tell an admin.",
+  "soulplots.refused.closed": "The plots here cannot be read right now, so nobody can change anything. Tell an admin.",
   "soulplots.refused.crosses": "That would reach beyond the edge of the plot.",
   "soulplots.refused.denied": "You are denied on this plot.",
   "soulplots.refused.done": "This plot is done, so nobody builds on it any more.",
@@ -15,5 +15,5 @@
   "soulplots.refused.permission": "You would need the permission %s.",
   "soulplots.refused.road": "This is a road.",
   "soulplots.refused.unowned": "This plot has no owner yet.",
-  "soulplots.refused.working": "Work is still running on this plot. Please wait until it is done."
+  "soulplots.refused.working": "Work is still running on this plot. Wait until it is done."
 }

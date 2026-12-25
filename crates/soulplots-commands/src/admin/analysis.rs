@@ -3,7 +3,7 @@
 use soulkit::arguments;
 use soulkit::command::kind::{Choice, Whole};
 use soulkit::command::{Before, Failure, Optional, Outcome, Required};
-use soulkit::message::{Click, Message};
+use soulkit::message::{Click, Message, Tone};
 use soulplots_core::analysis::{LEAST_RATED, Metric, Values, calibrate};
 use soulplots_core::plot::More;
 use soulplots_core::settings::{Calibration, Expiry, Settings};
@@ -63,18 +63,18 @@ fn analyze(caller: Asker<'_>, spot: Spot) -> Result<Outcome<SoulPlots>, Failure>
         };
         let mut lines = vec![Message::new("admin.analysis.title").arg(id).heading()];
         for (at, metric) in Metric::ALL.into_iter().enumerate() {
-            let line = Message::new("admin.analysis.metric").arg(look::value(metric.name()));
-            let line = line.arg(look::value(values.means[at]));
-            lines.push(line.arg(look::value(values.spreads[at])));
+            let line = Message::new("admin.analysis.metric").arg(metric.name());
+            let line = line.arg(values.means[at]);
+            lines.push(line.arg(values.spreads[at]));
         }
         lines.extend(rules.into_iter().map(|(name, rule)| {
             let line = Message::new("admin.analysis.complexity")
-                .arg(look::value(name))
-                .arg(look::value(values.complexity(&rule.calibration)));
+                .arg(name)
+                .arg(values.complexity(&rule.calibration));
             let limit = if rule.threshold < 0 {
                 Message::new("admin.analysis.no-threshold")
             } else {
-                Message::new("admin.analysis.threshold").arg(look::value(rule.threshold))
+                Message::new("admin.analysis.threshold").arg(rule.threshold)
             };
             Message::join([line, Message::text(" "), limit])
         }));
@@ -116,11 +116,11 @@ fn find_weights(caller: Asker<'_>, percent: u32) -> Result<Outcome<SoulPlots>, F
             return vec![look::error(Message::new("admin.analysis.unrelated"))];
         };
         let title = Message::new("admin.analysis.found")
-            .arg(look::value(measured.len()))
-            .arg(look::value(percent));
+            .arg(measured.len())
+            .arg(percent);
         let copied = settings(&weights, threshold);
         let lines = copied.lines().map(|line| {
-            let line = look::value(line.to_owned());
+            let line = Message::text(line).tone(Tone::Accent);
             line.click(Click::Copy(copied.clone()))
         });
         [title].into_iter().chain(lines).collect()
@@ -132,8 +132,8 @@ fn find_weights(caller: Asker<'_>, percent: u32) -> Result<Outcome<SoulPlots>, F
 }
 
 fn too_few(count: usize) -> Message {
-    let line = Message::new("admin.analysis.too-few").arg(look::value(count));
-    line.arg(look::value(LEAST_RATED))
+    let line = Message::new("admin.analysis.too-few").arg(count);
+    line.arg(LEAST_RATED)
 }
 
 /// Plots with ratings, and what players gave them on average.

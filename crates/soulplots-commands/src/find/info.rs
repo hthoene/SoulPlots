@@ -91,7 +91,7 @@ pub const COMMAND: Command = Command::new(&["info", "i"], "soulplots.info", |giv
     }
     let spot = access::spot(caller, input.plot.or(input.id))?;
     let area = access::area(&call.own().view, spot)?;
-    let id = look::value(look::typed(&call.own().view, spot));
+    let id = Message::from(look::typed(&call.own().view, spot));
     let Ok((_, plot)) = access::owned(area, spot.id) else {
         return Ok(unowned(caller, spot, id).into());
     };
@@ -130,7 +130,7 @@ pub const COMMAND: Command = Command::new(&["info", "i"], "soulplots.info", |giv
         at: BlockPos::new(x, 64.clamp(low, high.max(low)), z),
         answer: Box::new(move |biome| {
             let biome = biome.map_or_else(|| Message::new("find.info.far-away"), Message::text);
-            lines.insert(line, Message::new("find.info.biome").arg(look::value(biome)));
+            lines.insert(line, Message::new("find.info.biome").arg(biome));
             lines
         }),
     }))
@@ -144,13 +144,8 @@ fn unowned(caller: Asker<'_>, spot: Spot, id: Message) -> Vec<Message> {
     let mut lines = vec![Message::new("find.info.unowned").arg(id)];
     let is_player = matches!(caller.sender(), Sender::Player(_));
     if is_player && access::may(caller, "soulplots.claim") {
-        let command = format!("/plot {} claim", look::typed(&caller.own().view, spot));
-        let shown = look::runs(
-            look::value("/plot claim"),
-            command,
-            Message::new("find.info.claim-hover"),
-        );
-        lines.push(Message::new("find.info.claim").arg(shown));
+        let id = look::typed(&caller.own().view, spot);
+        lines.push(Message::new("find.info.claim").arg(id));
     }
     lines
 }
@@ -165,7 +160,7 @@ fn show(
 ) -> Option<Message> {
     let none = || Message::new("find.info.none");
     let settings = &caller.own().settings;
-    let line = |key: &'static str, what: Message| Some(Message::new(key).arg(look::value(what)));
+    let line = |key: &'static str, what: Message| Some(Message::new(key).arg(what));
     let list = |key, role| line(key, members(caller, plot, role).unwrap_or_else(none));
     match part {
         Part::Id => line("find.info.id", spot.id.to_string().into()),
@@ -209,7 +204,7 @@ pub fn owners(caller: Asker<'_>, plot: &Plot) -> Message {
     if plot.is_of_server() {
         return Message::new("find.info.server");
     }
-    look::list(plot.owners().map(|owner| look::player(caller, owner)))
+    Message::listed(plot.owners().map(|owner| look::player(caller, owner)))
 }
 
 fn members(caller: Asker<'_>, plot: &Plot, role: Role) -> Option<Message> {
@@ -222,7 +217,7 @@ fn members(caller: Asker<'_>, plot: &Plot, role: Role) -> Option<Message> {
     if more > 0 {
         names.push(Message::new("find.info.more").arg(more));
     }
-    (!names.is_empty()).then(|| look::list(names))
+    (!names.is_empty()).then(|| Message::listed(names))
 }
 
 fn may_build(caller: Asker<'_>, plot: &Plot) -> Option<Message> {
@@ -279,5 +274,5 @@ fn flags(caller: Asker<'_>, area: &Area, plot: &Plot) -> Option<Message> {
             look::runs(Message::text(format!("{name}={value}")), about, Message::new(from))
         })
         .collect();
-    (!shown.is_empty()).then(|| look::list(shown))
+    (!shown.is_empty()).then(|| Message::listed(shown))
 }

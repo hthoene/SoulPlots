@@ -94,7 +94,7 @@ class Clusters:
         self.types(olga, "cluster helpers add Tina", "Helpers now: Tina in the cluster market")
 
         # From the console, by a plot in it.
-        for pattern in ("Plots: 1;1 to 3;4, 3 of 12 have an owner", "Helpers: Tina", f"Invited: unknown .{GREG[:8]}"):
+        for pattern in ("Plots: 1;1 to 3;4, 3 of 12 have an owner", "Helpers: Tina", f"Invited: unknown, {GREG[:8]}"):
             self.server.ask("plot world;2;2 cluster info", pattern)
         self.check(True, "the console sees the cluster")
         for x, name in ((27, ""), (14, "market")):
