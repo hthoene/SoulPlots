@@ -42,7 +42,7 @@ pub struct Changes {
 /// What has changed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Changed {
-    /// The keys of [`outside::PLOT`] that are different, in their order; none if all was like this
+    /// The keys of the event `soulplots:plot` that are different, in their order; none if all was so
     /// before.
     pub differs: Vec<String>,
     /// Who is denied now and has to be brought out.
