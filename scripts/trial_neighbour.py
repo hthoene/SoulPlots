@@ -267,7 +267,7 @@ class Neighbour(Visits):
         told = edit(olga, "//undo")
         self.until(f"and undoes only that: {told}", lambda: blocks() == "sss" + 10 * "g")
         # Whose plot it is counts when somebody edits, not when they selected.
-        self.server.ask("plot world;1;1 setowner Greg", "Type or click /plot confirm")
+        self.server.ask("plot world;1;1 setowner Greg", "Type /plot confirm")
         self.server.ask("plot confirm", "1;1 belongs to Greg now")
         told = edit(olga, "//redo")
         time.sleep(1)

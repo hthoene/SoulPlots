@@ -277,10 +277,13 @@ class Flags:
         self.check(self.until("if entity @e[type=cow]"), "after its death there is room for another")
         self.say("kill @e[type=cow]", "kill @e[type=zombie]", "kill @e[type=armor_stand]")
 
-        # Mobs at the edge of an open plot stay in it.
+        # Mobs at the edge of an open plot stay in it. They plan no way out, but others can push them over
+        # the edge, so these do not push each other.
+        self.say("team add ours", "team modify ours collisionRule never")
         for number in range(16):
             self.say(f"summon {'pig' if number % 2 else 'cow'} {20 - number % 4 * 4} {Y} {6 + number // 4 * 4} {{Tags:[ours]}}")
         self.say(*(f"summon slime 20 {Y} {z} {{Size:1,Tags:[ours]}}" for z in (12, 16)))
+        self.say("team join ours @e[tag=ours]")
         self.server.ask("tick sprint 40s", "(?i)sprint")
         self.server.wait_for("(?i)sprint (completed|finished)|completed", 60, len(self.server.lines) - 1)
         # Others can have walked here from far away.
