@@ -129,6 +129,7 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 - Clearing, copying, merging, pasting and regenerating run in the background within a time budget per tick. The player hears at once that it began and, for long work, how far it is: first after 5 seconds, then every 5 seconds (`queue.notify-wait`, `queue.notify-interval`) [S].
 - **One piece of work per plot at a time.** A second command for the same plot is refused with the name of the running one. While a plot is being cleared, moved, swapped, merged or unlinked, nobody may build on it, and pistons, fluids, falling blocks and explosions change nothing there.
 - **Stopping the server** finishes the chunk at hand and remembers the rest; the work goes on after the start. A cleared or merged plot is therefore never left half done (difference, section 25). The original has a comparable setting only for roads, `persistent-road-regen` [S].
+- **Copied, moved and swapped plots stay closed until the server has written their ground to the disk** (difference, section 25), usually for less than a minute after the ground is done. The player reads both: that the ground is done, and then that the plot is moved. Until then the plot is kept in files of its own, so a crash at any moment costs nothing: the work is done once more. If the server does not write, after `/save-off` for example, the console names the plots after `queue.disk-warning` seconds (120) and again each time that has doubled.
 
 ### 2.9 When something fails
 
@@ -631,7 +632,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 - A copy counts as claimed: each part of a merged one needs room within `soulplots.plot.<n>`. A copy made from the console keeps the owners of its source. **[A]**
 - A goal without the name of an area lies in the area of the source.
 - Beings get new unique ids at the goal, also when they move. Nobody sees that, except datapacks and plugins that remember single beings by their id.
-- During a swap, both plots are locked; a crash in between is repaired at the next start (2.8).
+- During a swap, both plots are locked; a crash in between is repaired at the next start (2.8). They open when the server has both on the disk; so do those of `copy` and `move`.
 
 > **`/plot done`** (`submit`), **`/plot continue`** · `[plot]` · `soulplots.done`, `.continue`; `soulplots.admin.command.done`, `.continue` · common · plot
 
@@ -1012,7 +1013,7 @@ Needs a plugin that answers Soulshale's economy contract. Off by default (`enabl
 | `auto-clear` | 17.2 |
 | `done`, `ratings`, `teleport`, `claim`, `limit`, `titles`, `confirmation`, `backup`, `chat`, `schematics`, `paths` | as in the sections above |
 | `timeformat` | form and time zone of the time of claiming |
-| `queue` | `notify-progress`, `notify-interval`, `notify-wait`; `max-iteration-time` as our budget per tick (default 10 ms instead of 30, section 25) |
+| `queue` | `notify-progress`, `notify-interval`, `notify-wait`; `disk-warning` (ours); `max-iteration-time` as our budget per tick (default 10 ms instead of 30, section 25) |
 | `paper-components` | `entity-pathing`, `creature-spawn`, `spawner-spawn`, `cancel-chunk-spawn` without the prefix |
 | `general` | `merge-replace-wall`, `always-show-explosions`, `invalid-blocks`, `scientific` |
 
@@ -1298,7 +1299,8 @@ All of them are measured on a prepared world, together with a number that shows 
 | Daily copies of the storage | loss of data |
 | Clearing, merging and moving go on after a restart | loss of data: half a plot, half a swap |
 | Backups for merged plots | loss of data |
-| What has come to a plot is kept for a day and compared after a crash | loss of data: the server can lose beings it has called saved |
+| Copied, moved and swapped plots stay closed until their ground is on the disk | loss of data: a crash could take a part of the plot, and what was built meanwhile |
+| What has come to a plot is kept for a day and compared after a crash | loss of data: a restored backup or a power cut |
 | Deleted plots can be brought back by admins for 24 hours | loss of data |
 | `unlink` names the blocks that will be lost and makes a backup | loss of data |
 | Expiry leaves out plots whose owner's last visit is unknown | loss of data: after moving over, every plot would be affected |

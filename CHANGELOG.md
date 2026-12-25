@@ -5,6 +5,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 ## Unreleased
 
 - **Needs a Soulshale newer than 0.1.0-beta.39.** On beta.39 this version does not start.
+- **Moving plots is safe even if the server crashes.** Copied, moved and swapped plots stay closed, and SoulPlots keeps them in files of its own, until the server has blocks, contents and beings on the disk, usually for less than a minute. A crash before that costs nothing: the work is done once more. If the server does not write, after `/save-off` for example, the console names the plots (`queue.disk-warning`).
 - **Riders are asked at every border** like walking players, on horses and all other animals too, and also those who sit behind somebody. Whoever may not go on gets off, but not over more than three blocks of air: there the mount just stops.
 - Explosions and maces no longer push whom they may not hurt, and wind charges push beings only where their thrower may hurt them. Everybody can still jump with their own.
 - A creeper somebody has lit breaks something only where they may light one.

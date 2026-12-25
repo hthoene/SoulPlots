@@ -312,7 +312,7 @@ impl View {
             .works()
             .iter()
             .filter_map(|(_, work)| match work.order {
-                Order::Roads { part, .. } if !work.is_settled && work.at.area == name => {
+                Order::Roads { part, .. } if !work.is_settled() && work.at.area == name => {
                     Some((part.min, part.max))
                 }
                 _ => None,
@@ -334,7 +334,7 @@ impl View {
         };
         let works = self.works().iter().filter(|(number, work)| {
             let is_road = matches!(work.order, Order::Roads { .. });
-            is_road && !work.is_settled && work.at.area == name && !is_begun(*number)
+            is_road && !work.is_settled() && work.at.area == name && !is_begun(*number)
         });
         let waiting: Vec<_> = works.map(|(number, _)| number).collect();
         for &number in &waiting {

@@ -137,11 +137,25 @@ pub struct Work {
     pub has_backup: bool,
     /// Whether everything is written down that is needed from now on.
     pub is_prepared: bool,
-    /// Whether the ground is done. Then the work is only noted for the case that the server crashes
-    /// before it has saved the chunks.
-    pub is_settled: bool,
+    /// How far the ground is.
+    pub stage: Stage,
     /// Which order of another plugin it is; `None` for all others.
     pub ordered: Option<Arc<Ordered>>,
+}
+
+/// How far the ground of a work is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stage {
+    /// It is not done.
+    #[default]
+    Begun,
+    /// It is done, but may not be on the disk, so the plots stay locked. After a crash all of it is
+    /// done again. Only what the work has brought is replaced then: something may have come since that
+    /// has nothing to do with it, such as an item somebody has thrown over the wall.
+    Landed,
+    /// It is done, and the plots are free. The work is only noted for the case that the server crashes
+    /// before it has saved the chunks.
+    Settled,
 }
 
 /// An order of another plugin. The same one again begins nothing.
@@ -171,7 +185,8 @@ pub struct Place {
 /// meanwhile.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Left {
-    /// The server says when it has saved them. The work is over with the last one.
+    /// The server says when it has saved them. The work is over with the last one. While a work
+    /// lands, these are all chunks it has changed.
     pub unsaved: BTreeSet<[i32; 2]>,
     /// It need not say it of these: only beings have changed there, or they were saved while the
     /// work ran. If it does, somebody has changed them since, and they must not be done again.
@@ -266,6 +281,15 @@ impl Order {
         }
     }
 
+    /// Whether it brings plots elsewhere. Then its files can be all that is left of some ground, until
+    /// the server has it on the disk in its new place.
+    pub const fn goes_elsewhere(&self) -> bool {
+        matches!(
+            self,
+            Self::Copy { .. } | Self::Move { .. } | Self::Swap { .. }
+        )
+    }
+
     /// What the ids of beings that come with it are made of; `None` if none come.
     pub const fn seed(&self) -> Option<u64> {
         match self {
@@ -317,7 +341,7 @@ impl Work {
             by,
             has_backup: false,
             is_prepared,
-            is_settled: false,
+            stage: Stage::Begun,
             ordered: None,
         }
     }
@@ -325,6 +349,11 @@ impl Work {
     /// The same after a start of the server.
     pub(super) const fn is_prepared_by_itself(&self) -> bool {
         !self.has_backup && !self.order.has_files()
+    }
+
+    /// Whether the ground is done and the plots are free.
+    pub const fn is_settled(&self) -> bool {
+        matches!(self.stage, Stage::Settled)
     }
 
     /// Where it is: one place, or two.
@@ -383,6 +412,11 @@ impl Left {
     /// All of them.
     pub fn all(&self) -> BTreeSet<[i32; 2]> {
         &self.unsaved | &self.quiet
+    }
+
+    /// Whether there are none.
+    pub fn is_empty(&self) -> bool {
+        self.unsaved.is_empty() && self.quiet.is_empty()
     }
 
     /// Whether one of these is among them.
@@ -530,6 +564,20 @@ impl View {
         self.edit_work(number, |work| work.is_prepared = true);
     }
 
+    /// The ground of a work is done, but its plots stay locked until the server has these chunks at
+    /// its places on the disk. [`Self::end_work`] follows then.
+    pub fn land_work(&mut self, number: WorkNo, changed: [BTreeSet<[i32; 2]>; 2]) {
+        self.edit_work(number, |work| {
+            // One an earlier version has settled: only what it names may be done again.
+            if !work.is_settled() {
+                work.stage = Stage::Landed;
+                for (place, changed) in work.places_mut().zip(changed) {
+                    place.left.unsaved = changed;
+                }
+            }
+        });
+    }
+
     /// The ground of a work is done: its plots are free for the next one. It is noted until the
     /// server has saved the chunks it has changed at its places.
     pub fn settle_work(&mut self, number: WorkNo, changed: [Left; 2]) {
@@ -538,7 +586,7 @@ impl View {
             return;
         }
         let work = self.edit_work(number, |work| {
-            work.is_settled = true;
+            work.stage = Stage::Settled;
             for (place, changed) in work.places_mut().zip(changed) {
                 place.left = changed;
             }

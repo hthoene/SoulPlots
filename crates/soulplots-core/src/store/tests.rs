@@ -538,7 +538,7 @@ fn works_are_saved_with_the_plots_they_follow() {
     };
     let settled = [unsaved.clone(), Left::default()];
     let left = change(&|view| view.settle_work(first, settled.clone()));
-    assert!(left[0].1.is_settled);
+    assert!(left[0].1.is_settled());
     assert_eq!(left[0].1.at.left, unsaved);
     let left = change(&|view| drop(view.end_work(first)));
     assert_eq!(left, all[1..]);

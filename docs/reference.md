@@ -1474,6 +1474,7 @@ How plots are cleared, deleted, joined and changed. That runs in the background,
 | `notify-wait` | `5000` | Milliseconds until the first such message. |
 | `notify-interval` | `5000` | Milliseconds between two of them. |
 | `max-iteration-time` | `10` | Milliseconds of a tick that all works in a world may take together. When ticks are slow, they take less. Takes effect after a restart. |
+| `disk-warning` | `120` | Plots that were copied, moved or swapped stay closed until the server has their ground on the disk, usually for less than a minute. After so many seconds the console names those that still wait, and again each time that has doubled. |
 
 ### `[colors]`
 

@@ -71,7 +71,7 @@ impl Works {
     pub(super) fn roads_done(&self, done: &Work) {
         let view = self.areas().get();
         let is_left = |(_, work): (WorkNo, &Arc<Work>)| {
-            part(work).is_some() && !work.is_settled && work.at.area == done.at.area
+            part(work).is_some() && !work.is_settled() && work.at.area == done.at.area
         };
         if !view.works().iter().any(is_left) {
             let line = Message::new("work.roads").arg(done.at.area.to_string());

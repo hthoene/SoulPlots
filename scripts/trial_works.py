@@ -10,7 +10,7 @@ from trial_players import Player
 
 WORLD, LARGE = "plotworld", "large"
 FILES = {
-    "config.toml": "op-permissions = true\n",
+    "config.toml": "op-permissions = true\nqueue.disk-warning = 10\n",
     "worlds.toml": f"[worlds.{WORLD}]\n[worlds.{LARGE}]\nplot.size = 256\n",
 }
 # The first plot begins here. Each cell has 42 blocks of plot and 7 of road.
@@ -439,10 +439,7 @@ class Works:
         self.idle(LARGE, "2;1")
         self.check(self.is_same(one, two, size, LARGE), "it went on, and the copy is the same")
         self.has_all("copied after a crash", ("1;1", "2;1"), count, **here)
-        # Soulshale calls chunks saved before they are on the disk (architecture, section 11). What
-        # is over has to be there, or the next kill would take it away.
-        self.ask("save-all flush", "Saved", seconds=30)
-
+        # What is over is on the disk, so the next kill takes nothing away.
         self.server.ask(f"plot {LARGE};1;1 move 1;2", "is being moved")
         self.is_written("move")
         self.server.kill()
@@ -537,6 +534,88 @@ class Works:
         self.check(self.is_same(self.corner("1;1"), self.corner("2;2"), SIZE), "the ground is back")
         self.has_all("with its beings", all_plots("2;2"), count)
 
+    def killed_landed(self):
+        """Right after the copy of plots that went elsewhere is deleted: all of them have to be on the
+        disk by then. Then with everything still in memory, because the server saves nothing."""
+        self.ready(WORLD)
+        self.load(0, 3 * CELL)
+        self.server.ask(f"plot {WORLD};1;1 setowner Olga", "1;1 belongs to Olga now")
+        self.server.ask(f"plot {WORLD};1;1 set main andesite,diorite", "on the way")
+        self.idle(WORLD, "1;1")
+        count = self.furnish("1;1")
+        for id in ("3;3", "3;2"):
+            self.server.ask(f"plot {WORLD};{id} setowner Olga", f"{id} belongs to Olga now")
+            self.idle(WORLD, id)
+        self.ask("save-all flush", "Saved", seconds=30)
+        folder = self.server.folder / "plugins/soulplots/works"
+
+        def deleted(what):
+            """Kills it as soon as there is no file of a work any more, so nothing is done again."""
+            end = time.time() + 120
+            while any(folder.iterdir()) and time.time() < end:
+                time.sleep(0.01)
+            self.server.kill()
+            self.check(time.time() < end, f"{what}: the copy is deleted")
+            again()
+            self.check(not folder.exists() or not any(folder.iterdir()), f"{what}: no work goes on")
+
+        def again():
+            self.server.start()
+            self.server.wait_for(f"Loaded world {WORLD}", 20)
+            self.load(0, 3 * CELL)
+
+        def goes(line):
+            self.server.ask(f"plot {WORLD};{line}", "is being|are being")
+            end = time.time() + SECONDS
+            while not (folder.exists() and any(folder.iterdir())) and time.time() < end:
+                time.sleep(0.01)
+            self.check(time.time() < end, f"{line}: a copy is made")
+
+        one, two, three = (self.corner(id) for id in ("1;1", "2;1", "1;2"))
+        goes("1;1 copy 2;1")
+        deleted("copied")
+        self.check(self.is_same(one, two, SIZE), "copied: the blocks are there")
+        self.has_all("copied", ("1;1", "2;1"), count)
+        goes("2;1 move 1;2")
+        deleted("moved")
+        self.check(self.is_same(one, three, SIZE), "moved: the blocks are there")
+        self.check(self.block(two[0] + 6, 30, two[1] + 6, "stone"), "moved: the old ground is as new")
+        self.has_all("moved", ("1;1", "1;2"), count)
+        goes("1;2 swap 3;3")
+        deleted("swapped")
+        self.check(self.is_same(one, self.corner("3;3"), SIZE), "swapped: the blocks are there")
+        self.check(self.block(three[0] + 6, 30, three[1] + 6, "stone"), "swapped: the other ground as well")
+        self.has_all("swapped", ("1;1", "3;3"), count)
+
+        # Nothing but beings, on ground nobody has changed.
+        x, z = self.corner("3;2")
+        for by in range(4, 40, 5):
+            self.ask(f"summon pig {x + by} {TOP} {z + by} {{NoAI:1b,PersistenceRequired:1b}}", "Summoned")
+        self.ask("save-all flush", "Saved", seconds=30)
+        there = lambda *ids: [self.count("pig", self.corner(id)) for id in ids]
+        for at, line, goal in (("3;2", "copy", "2;1"), ("2;1", "move", "2;2")):
+            goes(f"{at} {line} {goal}")
+            deleted(f"beings, {line}")
+            wanted, end = [8, 0, 8] if line == "move" else [8, 8, 0], time.time() + SECONDS
+            while (found := there("3;2", "2;1", "2;2")) != wanted and time.time() < end:
+                time.sleep(0.1)
+            self.check(found == wanted, f"beings, {line}: {found}")
+
+        self.server.ask("save-off", "saving is now disabled")
+        goes("1;1 move 2;1")
+        line = self.server.wait_for("lots stay closed, because", 40)
+        self.check("(move) on plot 1;1" in line and "/save-all" in line, f"the console says what waits: {line}")
+        self.check(self.is_same(two, self.corner("3;3"), SIZE), "its ground is there")
+        busy = self.server.ask(f"plot {WORLD};2;1 clear", "2;1")
+        self.check("writing it to the disk" in busy or "still running" in busy, f"and the plot is closed: {busy}")
+        self.server.kill()
+        again()
+        for id in ("1;1", "2;1"):
+            self.idle(WORLD, id)
+        self.check(self.is_same(two, self.corner("3;3"), SIZE), "after a crash it is moved once more")
+        self.check(self.block(one[0] + 6, 30, one[1] + 6, "stone"), "and nothing is left where it was")
+        self.has_all("moved without saving", ("2;1", "3;3"), count)
+
     def is_written(self, order):
         """Until a work is on the disk. What an answer says is there within a second."""
         log, end = self.server.folder / "plugins/soulplots/plots.log", time.time() + 10
@@ -578,7 +657,7 @@ def test_works(new_server, program, report):
         except (SystemExit, Exception) as end:
             failed.append(f"{name}: {end}")
 
-    trials = {"works": Works.players, "crash": Works.killed, "crash-moves": Works.killed_going, "crash-later": Works.killed_later}
+    trials = {"works": Works.players, "crash": Works.killed, "crash-moves": Works.killed_going, "crash-later": Works.killed_later, "crash-landed": Works.killed_landed}
     threads = [threading.Thread(target=one, args=trial) for trial in trials.items()]
     for thread in threads:
         thread.start()

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use super::begin::WorkError;
 use super::transfer::Asked;
-use super::{Left, Order, Place, Work};
+use super::{Left, Order, Place, Stage, Work};
 use crate::grid::{Limits, PlotId, number};
 use crate::plot::{Lot, Plot};
 use crate::set::PlotNo;
@@ -258,8 +258,9 @@ impl View {
             if work.order == Order::Merge && work.at.area == area.name {
                 just_joined.extend(work.at.lots.iter().map(|lot| lot.0));
             }
-            let is_move = matches!(work.order, Order::Move { .. });
-            running += usize::from(is_move && !work.is_settled && work.at.area == area.name);
+            // Those whose ground is done only wait for the disk.
+            let is_going = matches!(work.order, Order::Move { .. }) && work.stage == Stage::Begun;
+            running += usize::from(is_going && work.at.area == area.name);
         }
         if !area.is_open || area.is_unsure || running >= MOVES || unsaved >= MOST_UNSAVED {
             return Next::Wait;
