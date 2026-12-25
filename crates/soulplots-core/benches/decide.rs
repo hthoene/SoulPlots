@@ -99,7 +99,7 @@ fn full(count: u64) -> View {
     let half = half.join(",");
     let reading = Reading {
         states: Some(&states),
-        now_ms: 0,
+        ..Reading::default()
     };
     let mut flags = Flags::default();
     for flag in Flag::all().filter(|&flag| !flag.is_internal() && flag != flag::SERVER_PLOT) {

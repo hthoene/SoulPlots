@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use souledit_core::upgrade::{UpgradeRoom, Upgraders};
-use souledit_world::{Tables, Upgrader, read_tables};
+use souledit_world::{Tables, Tagging, Upgrader, read_tables};
 use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
@@ -61,8 +61,11 @@ struct Shared {
     store: Store,
     /// What follows when the changes up to now are on the disk.
     waiting: Mutex<Vec<Saved>>,
-    /// Read when the first area needs them, else in the background.
-    tables: OnceLock<Tables>,
+    /// Read when the first area needs them, else in the background. Their tags are those of the
+    /// data packs as they were loaded last.
+    tables: State<Option<Tables>>,
+    /// One reads them at a time.
+    reading_tables: Mutex<()>,
     /// Bounds the memory for upgrades of schematics.
     upgrades: Arc<UpgradeRoom>,
     /// Where texts go, as soon as there is something that knows them.
@@ -101,7 +104,8 @@ impl Files {
                 areas: State::new(areas),
                 presets: State::new(presets),
                 waiting: Mutex::default(),
-                tables: OnceLock::new(),
+                tables: State::new(None),
+                reading_tables: Mutex::default(),
                 upgrades: Arc::default(),
                 texts: OnceLock::new(),
                 reading: Mutex::default(),
@@ -150,12 +154,53 @@ impl Files {
     }
 
     /// Blocks and biomes of the server.
-    pub fn tables(&self) -> Result<&Tables> {
-        if let Some(tables) = self.shared.tables.get() {
+    pub fn tables(&self) -> Result<Tables> {
+        if let Some(tables) = self.known_tables() {
+            return Ok(tables);
+        }
+        let _one = lock(&self.shared.reading_tables);
+        if let Some(tables) = self.known_tables() {
             return Ok(tables);
         }
         let tables = read_tables()?;
-        Ok(self.shared.tables.get_or_init(|| tables))
+        set(&self.shared.tables, Some(tables.clone()));
+        Ok(tables)
+    }
+
+    /// Reads the tags again after data packs were reloaded, and gives all lists of blocks what they
+    /// have now. An area that was closed only for want of a tag opens; the answer is whether one
+    /// did. Takes some ten milliseconds, so not on a thread that ticks.
+    pub fn read_tags(&self, follow: &impl Follow<View>) -> Result<bool> {
+        let _one = self.reading();
+        let shared = &self.shared;
+        let (old, new) = {
+            let _one = lock(&shared.reading_tables);
+            let Some(old) = self.known_tables() else {
+                // Whoever reads them first gets the new tags.
+                return Ok(false);
+            };
+            let mut tagging = Tagging::again(&old)?;
+            while tagging.go_on()? {}
+            let new = tagging.finish()?;
+            set(&shared.tables, Some(new.clone()));
+            (old.states, new.states)
+        };
+        let view = shared.store.get();
+        let is_closed = |name: &str| view.find(name).is_some_and(|(_, area)| !area.is_open);
+        let (plan, _) = self.plan(&self.settings(), &self.areas());
+        let mut opens = false;
+        for area in &plan {
+            if area.is_sound && is_closed(&area.name) {
+                shared.store.put(follow, area);
+                opens = true;
+            }
+        }
+        self.renew_lists(follow, &new);
+        let view = shared.store.get();
+        let known = view.missing_tags(&old);
+        let gone = view.missing_tags(&new);
+        shared.log_tags(gone.difference(&known));
+        Ok(opens)
     }
 
     /// Who upgrades schematics of older versions of the game: the thread that loads them.
@@ -171,15 +216,27 @@ impl Files {
         }
     }
 
+    /// Gives the lists of blocks in flags what their tags have in this table.
+    fn renew_lists(&self, follow: &impl Follow<View>, states: &StateTable) {
+        let store = &self.shared.store;
+        let stale = store.get().stale_lists(states);
+        // The lists say the same as before, so there is nothing to save. It touches no closed area,
+        // so nothing can be refused.
+        let _: std::result::Result<(), Closed> = store.change(follow, |view| {
+            view.renew_lists(stale, states);
+            Ok(())
+        });
+    }
+
     /// The same if they are read; never waits.
-    pub fn known_tables(&self) -> Option<&Tables> {
-        self.shared.tables.get()
+    pub fn known_tables(&self) -> Option<Tables> {
+        Option::clone(&self.shared.tables.read())
     }
 
     /// Reads the blocks of the server in the background if no area has needed them yet: too long
     /// for a command, and WASM plugins are stopped for it. Belongs into `enable`.
     pub fn read_blocks(&self) -> Result<()> {
-        if self.shared.tables.get().is_none() {
+        if self.known_tables().is_none() {
             let files = self.clone();
             scheduler::run_async(move || {
                 if let Err(e) = files.tables() {
@@ -192,7 +249,7 @@ impl Files {
 
     /// The blocks of the server; `None` while they are not read. Never waits.
     pub fn states(&self) -> Option<Arc<StateTable>> {
-        Some(Arc::clone(&self.known_tables()?.states))
+        Some(self.known_tables()?.states)
     }
 
     /// Reads the plots. Belongs into `enable`; until then all areas are closed.
@@ -216,6 +273,9 @@ impl Files {
             problems.push(Problem::of("plots.log", what.tone(Tone::Quiet)));
         }
         shared.log(&problems);
+        if let Some(states) = self.states() {
+            shared.log_tags(&view.missing_tags(&states));
+        }
     }
 
     /// Whether nothing waits to be written.
@@ -235,18 +295,18 @@ impl Files {
 
     /// See [`Store::check`].
     pub fn check(&self) -> io::Result<Checked> {
+        let tables = self.tables().ok();
         let reading = Reading {
             now_ms: now_ms(),
-            states: self.tables().ok().map(|tables| &*tables.states),
+            states: tables.as_ref().map(|tables| &*tables.states),
+            ..Reading::default()
         };
         self.shared.store.check(&reading)
     }
 
     /// Says something on the console.
     pub fn say(&self, line: Message) {
-        if let Some(texts) = self.shared.texts.get() {
-            texts.send(Sender::Console, vec![line]);
-        }
+        self.shared.say(line);
     }
 
     /// Puts the plots of an import into the areas, and notes which of those nobody has looked at yet.
@@ -257,9 +317,13 @@ impl Files {
         let mut problems = Vec::new();
         let mut new = None;
         if staged.is_ready() {
-            let states = self.tables().ok().map(|tables| &*tables.states);
-            let now_ms = now_ms();
-            match staged.plots(areas, &Reading { states, now_ms }) {
+            let tables = self.tables().ok();
+            let reading = Reading {
+                states: tables.as_ref().map(|tables| &*tables.states),
+                now_ms: now_ms(),
+                ..Reading::default()
+            };
+            match staged.plots(areas, &reading) {
                 Ok(view) => new = Some(view),
                 Err(wrong) => problems = wrong,
             }
@@ -462,6 +526,10 @@ impl Files {
         for area in &plan {
             shared.store.put(follow, area);
         }
+        if let Some(states) = self.states() {
+            // Those of areas that were closed when tags came.
+            self.renew_lists(follow, &states);
+        }
         let mut plots = self.areas().unknown_flags(shared.store.get().foreign());
         plots.extend(self.load(follow, &plan, is_whole));
         Renewed {
@@ -482,32 +550,33 @@ impl Files {
     /// Reads the file with the plots unless that has been done.
     fn load(&self, follow: &impl Follow<View>, areas: &[Planned], is_whole: bool) -> Vec<Problem> {
         let plan = Plan { areas, is_whole };
-        let mut reading = Reading {
+        let tables = (!areas.is_empty()).then(|| self.tables().ok()).flatten();
+        let reading = Reading {
             now_ms: now_ms(),
+            states: tables.as_ref().map(|tables| &*tables.states),
             ..Reading::default()
         };
-        if !areas.is_empty() {
-            reading.states = self.tables().ok().map(|tables| &*tables.states);
-        }
         self.shared.store.load(follow, plan, &reading)
     }
 
     fn plan(&self, settings: &Settings, areas: &Areas) -> (Vec<Planned>, Vec<Problem>) {
-        let mut reading = Reading {
-            now_ms: now_ms(),
-            ..Reading::default()
-        };
+        let mut tables = None;
         let mut failed = Vec::new();
         // Whoever has no area needs no tables.
         if areas.names().next().is_some() {
             match self.tables() {
-                Ok(tables) => reading.states = Some(&tables.states),
+                Ok(read) => tables = Some(read),
                 Err(e) => {
                     let what = Message::new("setup.no-tables").arg(e.to_string());
                     failed.push(Problem::of("worlds.toml", what));
                 }
             }
         }
+        let reading = Reading {
+            now_ms: now_ms(),
+            states: tables.as_ref().map(|tables| &*tables.states),
+            ..Reading::default()
+        };
         let (plan, mut problems) = areas.plan(settings.common(), &reading);
         problems.splice(0..0, failed);
         (plan, problems)
@@ -545,6 +614,21 @@ impl Shared {
             let settings = self.settings.read();
             texts.use_palette(settings.colors.palette());
             texts.use_prefix(settings.messages.prefix());
+        }
+    }
+
+    /// Says something on the console.
+    fn say(&self, line: Message) {
+        if let Some(texts) = self.texts.get() {
+            texts.send(Sender::Console, vec![line]);
+        }
+    }
+
+    /// Names tags in lists of blocks that no data pack has.
+    fn log_tags<'a>(&self, missing: impl IntoIterator<Item = &'a Arc<str>>) {
+        let missing: Vec<_> = missing.into_iter().map(|tag| format!("#{tag}")).collect();
+        if !missing.is_empty() {
+            self.say(Message::new("store.no-tags").arg(missing.join(", ")));
         }
     }
 

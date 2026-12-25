@@ -38,15 +38,30 @@ impl Values {
         Reading {
             states: self.states.as_deref(),
             now_ms: self.now_ms,
+            keeps_tags: false,
         }
     }
 }
 
 /// Reads a value as a player types it.
 pub fn read(caller: Asker<'_>, flag: &AnyFlag, text: &str) -> Result<Value, Message> {
+    read_as(caller, flag, text, false)
+}
+
+/// The same for entries of a value that is there: with `keeps_tags` also with tags no data pack
+/// has any more.
+fn read_as(
+    caller: Asker<'_>,
+    flag: &AnyFlag,
+    text: &str,
+    keeps_tags: bool,
+) -> Result<Value, Message> {
     let server = &caller.own().server;
     let values = Values::of(caller);
-    let reading = values.reading();
+    let reading = Reading {
+        keeps_tags,
+        ..values.reading()
+    };
     let kind = flag.kind();
     if kind == Kind::Blocks && reading.states.is_none() {
         return Err(Message::new("flag.no-blocks"));

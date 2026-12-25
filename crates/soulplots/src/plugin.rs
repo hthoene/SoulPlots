@@ -113,6 +113,8 @@ impl ConcurrentPlugin for SoulPlots {
                 plugin.borders.unloaded(event.world());
                 Ok(())
             })?;
+        load.on::<event::ResourcesReloaded>()
+            .handle(|plugin, _, _| plugin.areas.read_tags())?;
 
         let familiar = if settings.commands.familiar_names {
             Familiar::With

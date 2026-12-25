@@ -194,7 +194,7 @@ impl Archive {
         let schematics = &settings.schematics;
         let part = part(spot, blank.roads_from(schematics.roads_from()));
         let most = schematics.most_bytes();
-        let (copying, task) = Copying::new(part, area, &blank, tables, most).ok_or_else(gone)?;
+        let (copying, task) = Copying::new(part, area, &blank, &tables, most).ok_or_else(gone)?;
         Ok(Started {
             area: Arc::clone(&area.name),
             world: WorldHandle {
@@ -287,7 +287,7 @@ impl Archive {
         let io = |error: io::Error| explain(&error.into());
         let tables = files.tables();
         let tables = tables.map_err(|_| Message::new("file.not-read"))?;
-        let clip = copying.finish(part, tables);
+        let clip = copying.finish(part, &tables);
         let clip = clip.map_err(|missing| explain(&FormatError::NoContent(missing)))?;
         let (name, folder) = match (export, part) {
             (Export::Schematic(_, name), _) => (name.clone(), &schematics),
@@ -321,9 +321,9 @@ impl Archive {
                 name: &format!("{area} {}_{}", spot.id.x, spot.id.z),
                 game: &game.unwrap_or_default(),
             };
-            schematic::save_world(&path, &clip, tables, title, files::now_ms())
+            schematic::save_world(&path, &clip, &tables, title, files::now_ms())
         } else {
-            schematic::save(&path, &clip, tables, files::now_ms())
+            schematic::save(&path, &clip, &tables, files::now_ms())
         };
         saved.map_err(|error| explain(&error))?;
         if matches!(part, Part::Crossing(..)) {

@@ -7,7 +7,7 @@ use soulplots_core::flag::Value;
 use soulplots_core::plot::AnyFlag;
 
 use super::kind::{EntryOfFlag, OneFlag};
-use super::{OTHER, Values, change, read, right};
+use super::{OTHER, Values, change, read_as, right};
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
 use crate::{Asker, Command, PLOT, SoulPlots, look};
@@ -51,7 +51,7 @@ fn without(
     own: &Value,
     text: &str,
 ) -> Result<Option<Value>, Message> {
-    let gone = read(caller, flag, text)?;
+    let gone = read_as(caller, flag, text, true)?;
     let missing = |entry: &str| {
         Message::new("flag.remove.not-in")
             .arg(look::value(entry))
@@ -75,5 +75,5 @@ fn without(
     if left.is_empty() {
         return Ok(None);
     }
-    read(caller, flag, &left.join(",")).map(Some)
+    read_as(caller, flag, &left.join(","), true).map(Some)
 }

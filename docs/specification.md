@@ -362,7 +362,7 @@ In partial areas inside an ordinary world the same holds at the outer edge. The 
 - Names have at most 64 characters **[A]**. A flag of another plugin is registered while plugins load (22.4).
 - Flags of the road stand in the area's `road.flags`, defaults for all plots of an area in `flags` [F]. A default counts like a value of the plot, but `info` shows it separately.
 - Merged plots: when two plots are joined, flags, name and description of the **base plot** win, whichever plot the command was given from; flags only the other one has are added; lists of the same flag are **not** joined. Added, trusted and denied players of both are joined **[O5]**. Whoever then stands in two lists counts as denied **[A]**.
-- **Values:** unknown blocks and tags are refused; tags work with and without `minecraft:`. `true` and `false` are accepted for `fly` and `liquid-flow`. Negative prices are refused **[O11]**. `use *` is stored as `air` by the original, which helps nobody; we refuse it with a hint (difference, section 25).
+- **Values:** unknown blocks and tags are refused; tags work with and without `minecraft:`. `true` and `false` are accepted for `fly` and `liquid-flow`. Tags follow the data packs: after `/reload` each list has the blocks its tags have now, without a restart and without a change of the plot. A tag that is gone stays in the list, stands for no block until it is back, and is named once on the console **[A]**. Negative prices are refused **[O11]**. `use *` is stored as `air` by the original, which helps nobody; we refuse it with a hint (difference, section 25).
 
 In the tables, "default" is the built-in value. "Who" says whom the flag concerns: **guests** (everybody without building rights) or **all**.
 

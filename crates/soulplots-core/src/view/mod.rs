@@ -35,6 +35,7 @@
 //! | `cluster` | [`Cluster`]: plots only invited players may claim |
 //! | `locks` | [`Locks`]: where work runs |
 //! | `needs` | [`Needs`]: what the areas want to hear of |
+//! | `tags` | [`Stale`]: lists of blocks whose tags have others since data packs were reloaded |
 
 mod acting;
 mod areas;
@@ -43,6 +44,7 @@ mod cluster;
 mod locks;
 mod needs;
 mod rules;
+mod tags;
 
 pub use acting::{Acting, Litter, PerChunk, Spares, Thing};
 pub use areas::{Area, AreaNo, Here, NameTaken, View, WorldKey};
@@ -51,3 +53,4 @@ pub use cluster::{Cluster, ClusterError};
 pub use locks::{Locked, Locks, WorkNo};
 pub use needs::Needs;
 pub use rules::{Chat, OnClaim, Origins, Rules, Strict, Terrain};
+pub use tags::Stale;

@@ -99,6 +99,7 @@ impl Plan {
         let reading = Reading {
             states: Some(&now.tables.states),
             now_ms: now.now_ms,
+            ..Reading::default()
         };
         let wanted = options::settings(&old.settings, now.settings, &mut problems);
         let before = values(now.settings);

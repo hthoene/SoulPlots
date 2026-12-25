@@ -171,7 +171,7 @@ impl Works {
         if !path.try_exists().map_err(|error| wrong(&error))? {
             return Ok(false);
         }
-        let kept = Kept::open(&path, self.areas().files().tables()?);
+        let kept = Kept::open(&path, &self.areas().files().tables()?);
         let kept = (Arc::new(kept.map_err(|error| wrong(&error))?), seed);
         let compared = found.compare_arrival(*plot, kept, self.blank(found)?);
         let Some((job, comparison)) = compared.map_err(|error| wrong(&error))? else {

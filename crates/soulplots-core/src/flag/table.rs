@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use soulkit_protect::BlockState;
 
-use super::{Flag, FlagSet, Kind, Value};
+use super::{BlockList, Flag, FlagSet, Kind, StateTable, Value};
 
 /// The flags somebody has set. A copy shares the content until one of them changes; without flags
 /// it needs no memory.
@@ -120,6 +120,33 @@ impl Flags {
         let is_new = |one: &&Unread| self.unread().iter().all(|own| own.name != one.name);
         unread.extend(other.unread().iter().filter(is_new).cloned());
         self.set_unread(unread);
+    }
+
+    /// The same flags with the blocks the tags in them have in this table; `None` if nothing is
+    /// different.
+    pub(crate) fn renewed(&self, table: &StateTable) -> Option<Self> {
+        let mut new = None::<Self>;
+        for (flag, list) in self.lists() {
+            if let Some(list) = list.renewed(table) {
+                let new = new.get_or_insert_with(|| self.clone());
+                new.put(flag, Some(Value::Blocks(list.into())));
+            }
+        }
+        new
+    }
+
+    /// The names of the tags in them.
+    pub(crate) fn tags(&self) -> impl Iterator<Item = &str> {
+        self.lists().flat_map(|(_, list)| list.tags())
+    }
+
+    fn lists(&self) -> impl Iterator<Item = (Flag, &BlockList)> {
+        let rest = self.0.as_ref().and_then(|table| table.rest.as_ref());
+        let values = rest.map_or(&[][..], |rest| &rest.values).iter();
+        values.filter_map(|(flag, value)| match value {
+            Value::Blocks(list) => Some((*flag, &**list)),
+            _ => None,
+        })
     }
 
     /// What a file has that could not be used.

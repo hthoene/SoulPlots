@@ -89,7 +89,7 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 | `plot` | `Plot`, ids, owners, members, joins, the rarely read rest (`More`) |
 | `flag` | the list of flags, their types and values, sets of flags, the table of those other plugins describe |
 | `set` | `Plots`: all plots of an area, the table of cells, plots by owner, the next free plot, changes |
-| `view` | `View`: areas of all worlds with rules, plots and clusters; `Needs`: what they require from events |
+| `view` | `View`: areas of all worlds with rules, plots and clusters; `Needs`: what they require from events; lists of blocks get the new tags after `/reload`, found in the background and put in as one change |
 | `decide` | tiers, the decision, its reason; `Ground` and `Spot` of the shared protection for plots |
 | `visit` | who may enter and stay, what holds for whom, what is said, who hears plot chat, who is pushed where |
 | `rule` | one file per topic: which flag permits which shared action (`blocks`, `using`, `beings`, `machines`, `nature`, `movement`) |

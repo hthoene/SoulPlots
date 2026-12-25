@@ -105,7 +105,7 @@ fn started(own: &Path) -> (Store, Settings) {
     let tables = blank::tables();
     let reading = Reading {
         states: Some(&tables.states),
-        now_ms: 0,
+        ..Reading::default()
     };
     let (planned, problems) = areas.plan(settings.common(), &reading);
     assert_eq!(problems, []);

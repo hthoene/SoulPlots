@@ -3,7 +3,7 @@
 use std::sync::{Arc, OnceLock, Weak};
 
 use soulkit::message::Message;
-use soulkit_server::sdk::{Result, World, WorldHandle};
+use soulkit_server::sdk::{Result, World, WorldHandle, error, scheduler};
 use soulplots_commands::Renewed;
 use soulplots_core::flag::Foreign;
 use soulplots_core::settings::AreaSettings;
@@ -152,6 +152,21 @@ impl Areas {
             works.compare_ground();
         }
         renewed
+    }
+
+    /// Follows new tags of data packs in the background; see [`Files::read_tags`].
+    pub fn read_tags(&self) -> Result<()> {
+        let areas = self.clone();
+        scheduler::run_async(move || match areas.files.read_tags(&*areas.handlers) {
+            // Works of areas that were closed can go on.
+            Ok(opens) => {
+                if let Some(works) = areas.works.get().filter(|_| opens) {
+                    works.retry();
+                }
+            }
+            Err(e) => error!("the new tags cannot be read, the old ones stay: {e}"),
+        })?;
+        Ok(())
     }
 
     /// What the handlers ask of the settings.
