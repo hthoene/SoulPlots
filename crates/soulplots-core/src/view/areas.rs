@@ -71,6 +71,9 @@ pub struct Area {
     pub is_unsure: bool,
     /// The UUID of the world its plots belong to; `None` until such a world was loaded.
     pub identity: Option<u128>,
+    /// Whether the console has said that another world keeps the plots. Once is enough: a map can be
+    /// copied afresh again and again.
+    pub is_told: bool,
     /// That of the world that is loaded under this name now, if it is another one. The area is
     /// closed until its plots are exchanged.
     pub replaced_by: Option<u128>,
@@ -96,6 +99,15 @@ impl AreaNo {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NameTaken(pub AreaNo);
 
+/// Whose the plots in a world that has just come are.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Identified {
+    /// Areas are closed until their plots are [exchanged](crate::store::Store::exchange).
+    pub is_other: bool,
+    /// These have kept the plots of another world, and nobody was told yet.
+    pub kept: Vec<Arc<str>>,
+}
+
 impl Area {
     /// An open area with the original's default rules.
     pub fn new(name: impl Into<Arc<str>>, world: impl Into<Arc<str>>, plots: Plots) -> Self {
@@ -109,6 +121,7 @@ impl Area {
             is_open: true,
             is_unsure: false,
             identity: None,
+            is_told: false,
             replaced_by: None,
         }
     }
@@ -233,29 +246,31 @@ impl View {
         self.worlds[index] = Some(World { key, areas });
     }
 
-    /// The world that has just come has this identity. Its open areas belong to it from now on if
-    /// they belong to none. Those that belong to another one are closed until their plots are
-    /// [exchanged](crate::store::Store::exchange); answers whether there are any.
-    pub fn identify(&mut self, key: WorldKey, identity: u128) -> bool {
-        let mut is_other = false;
+    /// The world that has just come has this identity. Its open areas belong to it from now on,
+    /// except those of another world whose rules say that a new one starts empty.
+    pub fn identify(&mut self, key: WorldKey, identity: u128) -> Identified {
+        let mut found = Identified::default();
         for number in self.world(key).unwrap_or_default().to_vec() {
             let known = self.area(number).filter(|area| area.is_open);
-            let Some(known) = known.map(|area| area.identity) else {
+            if known.is_none_or(|area| area.identity == Some(identity)) {
+                continue;
+            }
+            let Some(area) = self.area_mut(number) else {
                 continue;
             };
-            if known == Some(identity) {
+            if area.identity.is_some() && area.rules.new_world_starts_empty {
+                (area.is_open, area.replaced_by) = (false, Some(identity));
+                found.is_other = true;
                 continue;
             }
-            if let Some(area) = self.area_mut(number) {
-                if known.is_none() {
-                    area.identity = Some(identity);
-                } else {
-                    (area.is_open, area.replaced_by) = (false, Some(identity));
-                    is_other = true;
-                }
+            let was_other = area.identity.replace(identity).is_some();
+            let has_any = !area.plots.is_empty() || !area.clusters.is_empty();
+            if was_other && has_any && !area.is_told {
+                area.is_told = true;
+                found.kept.push(Arc::clone(&area.name));
             }
         }
-        is_other
+        found
     }
 
     /// The world with this index is not loaded any more. Its areas stay, without a world.

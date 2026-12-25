@@ -9,6 +9,7 @@
   "soulplots.store.differs": "this plot is another one in memory",
   "soulplots.store.form": "this cannot be read: %s",
   "soulplots.store.gone": "the file is gone, but there are copies of it; the newest is %s. Copy it here to go on with it, or take the folder of the copies away to start without plots",
+  "soulplots.store.keeps-plots": "This is another world than before with the same name. It keeps the plots of %s. With new_world_starts_empty = true in worlds.toml the next such world begins without any",
   "soulplots.store.key": "this is no name of a plot, such as plotworld;1;1",
   "soulplots.store.loaded": "%s plots in %s areas",
   "soulplots.store.members": "the plot has too many members",

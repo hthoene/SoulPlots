@@ -68,7 +68,7 @@ struct Content {
     rests: HashMap<String, Rest>,
     shapes: BTreeMap<String, String>,
     /// The worlds areas lie in.
-    identities: BTreeMap<String, u128>,
+    identities: BTreeMap<String, (u128, bool)>,
     others: BTreeMap<(String, String), Box<str>>,
     things: usize,
     lacks_end: bool,
@@ -165,11 +165,13 @@ pub(super) fn read(
     }
     for number in numbers.values() {
         if let Some(area) = view.area_mut(*number) {
-            area.identity = content.identities.remove(&*area.name);
+            let known = content.identities.remove(&*area.name);
+            area.identity = known.map(|(world, _)| world);
+            area.is_told = known.is_some_and(|(_, is_told)| is_told);
         }
     }
-    for (area, world) in content.identities {
-        let written = belongs::written(&uuid::write(world));
+    for (area, (world, is_told)) in content.identities {
+        let written = belongs::written(&uuid::write(world), is_told);
         others.insert((kind::IDENTITIES.to_owned(), area), written.into());
     }
     for (number, work) in content.works {

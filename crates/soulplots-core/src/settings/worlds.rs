@@ -78,10 +78,11 @@ const LIMITS: [&str; 2] = ["generator.min", "generator.max"];
 const DEPTH: &str = "plot.depth";
 /// All other settings and tables of an area. They can change at any time, and a mistake in one
 /// does no harm to the ground. Any other key may be a mistyped one of the ground.
-const RULES: [&str; 20] = [
+const RULES: [&str; 21] = [
     "natural_mob_spawning",
     "mob_spawner_spawning",
     "misc_spawn_unowned",
+    "new_world_starts_empty",
     "flags",
     "home",
     "event",
@@ -113,6 +114,10 @@ settings! {
         mob_spawner_spawning: bool = false => Switch,
         /// Whether item frames, armour stands and the like can be put up on plots nobody owns.
         misc_spawn_unowned: bool = false => Switch,
+        /// Whether another world that is loaded under a known name begins without plots, such as one that
+        /// was deleted and made anew. Those of the old one are put aside then, and are back once it is;
+        /// /plot takeback brings them back, too. Otherwise plots go by the name of the world.
+        new_world_starts_empty: bool = false => Switch,
         /// Flags for all plots that do not say otherwise, such as { pvp = true, use = "stone_button" }.
         flags: BTreeMap<String, String> = BTreeMap::new() => FLAGS,
         generator: Generation,
@@ -644,6 +649,7 @@ impl AreaSettings {
                 guest_home: self.home.nonmembers,
                 prices: self.economy.prices().map(Arc::new),
                 joins_claimed: self.plot.auto_merge,
+                new_world_starts_empty: self.new_world_starts_empty,
                 schematic: Arc::new(OnClaim {
                     always: (schematic.on_claim && !schematic.file.is_empty())
                         .then(|| schematic.file.clone()),
