@@ -14,7 +14,7 @@ use crate::flag::Reading;
 use crate::grid::{Grid, Limits, PlotId, Side};
 use crate::plot::{Home, Plot};
 use crate::set::PlotNo;
-use crate::view::{Rules, View, WorkNo};
+use crate::view::{Rules, View, WorkNo, WorldKey};
 use crate::work::{Ended, Left, Ordered};
 
 const DAY: i64 = 86_400_000;
@@ -809,5 +809,172 @@ fn an_admin_gets_copies_files_to_read_and_a_comparison() {
             wrong.iter().any(|line| line.contains(part)),
             "{part}: {wrong:?}"
         );
+    }
+}
+
+/// The world `a` is there with this identity. Answers whether its plots are those of another one.
+fn arrives(trial: &Trial, identity: u128) -> bool {
+    let key = WORLD;
+    let arrived: Result<_, Closed> = trial.store.change(&(), |view| {
+        view.unload(key.index);
+        view.load(key, "a");
+        Ok(view.identify(key, identity))
+    });
+    arrived.unwrap()
+}
+
+const WORLD: WorldKey = WorldKey {
+    index: 3,
+    generation: 1,
+};
+
+/// The owners in the area `a`.
+fn owners(trial: &Trial) -> Vec<u128> {
+    let view = trial.store.get();
+    let area = view.find("a").unwrap().1;
+    let mut owners: Vec<_> = area
+        .plots
+        .iter()
+        .flat_map(|(_, plot)| plot.owners().collect::<Vec<_>>())
+        .collect();
+    owners.sort_unstable();
+    owners
+}
+
+#[test]
+fn a_new_world_under_an_old_name_has_plots_of_its_own() {
+    let folder = folder("store-worlds");
+    let reading = Reading {
+        now_ms: DAY,
+        ..Reading::default()
+    };
+    let trial = open(&folder);
+    // As the version before has left it: nothing says whose the plots are.
+    let plot = trial.claim("a", id(1, 1), 7).unwrap();
+    trial.claim("a", id(2, 2), 8).unwrap();
+    trial.claim("b", id(1, 1), 9).unwrap();
+    let backups = |name: &str| {
+        folder
+            .join(crate::backup::FOLDER)
+            .join(crate::backup::folder_name(name))
+    };
+    fs::create_dir_all(backups("a")).unwrap();
+    fs::write(backups("a").join("one"), "old").unwrap();
+    assert!(!arrives(&trial, 1));
+    let begun: Result<_, Closed> = trial.store.change(&(), |view| {
+        let number = view.find("a").unwrap().0;
+        view.delete(number, plot, Some(7)).map_err(|_| Closed)
+    });
+    begun.unwrap();
+    trial.save(DAY);
+
+    // Closed until its plots are exchanged.
+    assert!(arrives(&trial, 2));
+    assert_eq!(trial.claim("a", id(3, 3), 5), Err(Closed));
+    let done = trial.store.exchange(&(), 2, &reading).unwrap();
+    let aside = done[0].aside.clone().unwrap();
+    assert!(aside.starts_with("a@19700102-000000-"), "{aside}");
+    assert_eq!((done.len(), &done[0].back), (1, &None));
+    assert_eq!(
+        (owners(&trial), trial.store.get().works().iter().count()),
+        (vec![], 0)
+    );
+    assert!(!backups("a").exists() && backups(&aside).join("one").exists());
+    assert_eq!(plots(&trial.store.get()).len(), 1, "that of b stays");
+    trial.claim("a", id(1, 1), 5).unwrap();
+    trial.save(DAY);
+
+    // Over a restart, and back. Nothing says that plots are left over.
+    let trial = open(&folder);
+    assert!(trial.loaded.is_empty(), "{:?}", trial.loaded);
+    trial.store.tidy_exchanged().unwrap();
+    assert!(backups(&aside).exists());
+    assert!(!arrives(&trial, 2));
+    assert_eq!(owners(&trial), [5]);
+    assert!(arrives(&trial, 1));
+    let done = trial.store.exchange(&(), 1, &reading).unwrap();
+    assert_eq!(done[0].back.as_deref(), Some(&*aside));
+    assert_eq!(
+        (owners(&trial), trial.store.get().works().iter().count()),
+        (vec![8], 1)
+    );
+    assert!(backups("a").join("one").exists());
+    let text = fs::read_to_string(file(&folder)).unwrap();
+    assert!(
+        trial.store.check(&reading).unwrap().wrong.is_empty(),
+        "{text}"
+    );
+
+    // The same world with another identity: one command, and the same one changes it back.
+    let reading = Reading {
+        now_ms: 2 * DAY,
+        ..Reading::default()
+    };
+    let trial = open(&folder);
+    assert!(arrives(&trial, 3));
+    trial.store.exchange(&(), 3, &reading).unwrap();
+    assert_eq!(owners(&trial), []);
+    let (number, _) = trial.store.get().find("a").unwrap();
+    let day = std::cell::Cell::new(2);
+    let take_back = || {
+        day.set(day.get() + 1);
+        let reading = Reading {
+            now_ms: day.get() * DAY,
+            ..Reading::default()
+        };
+        trial.store.take_back(&(), number, &reading).unwrap()
+    };
+    assert_eq!(take_back()[0].aside, None);
+    assert_eq!(owners(&trial), [8]);
+    assert_eq!(take_back().len(), 1);
+    assert_eq!(owners(&trial), [5]);
+    assert_eq!(take_back().len(), 1);
+    assert_eq!(owners(&trial), [8]);
+    let trial = open(&folder);
+    assert!(!arrives(&trial, 3));
+    assert_eq!(
+        (owners(&trial), trial.store.get().works().iter().count()),
+        (vec![8], 1)
+    );
+}
+
+#[test]
+fn plots_of_two_worlds_survive_whenever_the_server_stops() {
+    let folder = folder("store-worlds-crash");
+    let trial = open(&folder);
+    trial.claim("a", id(1, 1), 7).unwrap();
+    arrives(&trial, 1);
+    trial.save(DAY);
+    let before = fs::read(file(&folder)).unwrap();
+    let old = folder.join(crate::backup::FOLDER).join("a");
+    fs::create_dir_all(&old).unwrap();
+    arrives(&trial, 2);
+    let reading = Reading {
+        now_ms: DAY,
+        ..Reading::default()
+    };
+    let done = trial.store.exchange(&(), 2, &reading).unwrap();
+    let after = fs::read(file(&folder)).unwrap();
+    assert!(after.starts_with(&before), "one line more");
+    let aside = folder.join(crate::backup::FOLDER);
+    let aside = aside.join(crate::backup::folder_name(
+        done[0].aside.as_deref().unwrap(),
+    ));
+    assert!(aside.exists());
+    // Whatever part of the line is there, the plots are those of one of both worlds.
+    for end in (before.len()..=after.len()).step_by(7).chain([after.len()]) {
+        fs::write(file(&folder), &after[..end]).unwrap();
+        let again = open(&folder);
+        again.store.tidy_exchanged().unwrap();
+        let is_done = end >= after.len() - 1;
+        assert_eq!(old.exists(), !is_done, "{end}");
+        assert_eq!(aside.exists(), is_done, "{end}");
+        assert_eq!(arrives(&again, 2), !is_done, "{end}");
+        let owner: &[u128] = if is_done { &[] } else { &[7] };
+        assert_eq!(owners(&again), owner, "{end}");
+        if !old.exists() {
+            continue;
+        }
+        fs::rename(&old, &aside).unwrap();
     }
 }

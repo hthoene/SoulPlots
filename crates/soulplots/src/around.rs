@@ -30,7 +30,7 @@ use soulplots_core::grid::{Plan, PlotId};
 use soulplots_core::profile::Profile;
 use soulplots_core::set::Place;
 use soulplots_core::settings::{self, AreaSettings, Presets};
-use soulplots_core::store::Checked;
+use soulplots_core::store::{Checked, Exchanged};
 use soulplots_core::view::{AreaNo, Here, View, WorkNo, WorldKey};
 use soulplots_core::work::Tables;
 
@@ -317,6 +317,10 @@ impl Server for Around {
 
     fn check(&self) -> io::Result<Checked> {
         self.areas.files().check()
+    }
+
+    fn take_back(&self, area: AreaNo) -> io::Result<Vec<Exchanged>> {
+        self.areas.take_back(area)
     }
 
     fn now_ms(&self) -> i64 {

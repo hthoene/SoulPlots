@@ -66,6 +66,20 @@ impl Line {
         self.count += 1;
     }
 
+    /// Adds everything of another line behind what is in this one.
+    pub fn add(&mut self, other: Self) {
+        for (kind, more) in other.kinds {
+            match self.kinds.iter_mut().find(|known| known.0 == kind) {
+                Some((_, text)) => {
+                    text.push(',');
+                    text.push_str(&more);
+                }
+                None => self.kinds.push((kind, more)),
+            }
+        }
+        self.count += other.count;
+    }
+
     /// The line with its end; `None` if nothing is in it.
     pub fn finish(self) -> Option<String> {
         let mut json = String::from("{");

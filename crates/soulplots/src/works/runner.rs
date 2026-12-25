@@ -666,6 +666,7 @@ impl Works {
                     // roads. Those of a whole world would never end with it.
                     generate: !is_road,
                     allowed: None,
+                    forbidden: None,
                     breaker: None,
                     payment: None,
                     recorder: Some(recorder),

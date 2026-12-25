@@ -72,6 +72,7 @@ impl Works {
                 limit: None,
                 generate: false,
                 allowed: None,
+                forbidden: None,
                 breaker: None,
                 payment: None,
                 recorder: None,

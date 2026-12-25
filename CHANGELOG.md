@@ -4,6 +4,10 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 
 ## Unreleased
 
+- **Plots belong to a world, not to its name.** After deleting a world and making one with the same name, the new one had the plots of the old one: claimed plots nobody had built on. Now it begins without any, and the plots of the old one are put aside, with their backups, clusters and works. Once the old world is back, so are they. Nothing is deleted. The console says what was put aside.
+- **`/plot takeback <area>`** brings plots back that were put aside although it is the same world, such as after a move in which the world has lost its identity. It needs the permission `soulplots.admin.command.takeback`.
+- Nothing has to be converted: the plots so far belong to the worlds that are there at the first start. After it, version 0.1.0 can still read `plots.log`; it takes plots that were put aside for those of areas it does not know, and keeps them.
+
 For authors of plugins. What other plugins use already stays as it is.
 
 - **Events with fields:** `soulplots:ask-fields`, `soulplots:plot-fields`, `soulplots:cluster-fields`, `soulplots:ground-fields` and `soulplots:crossed-fields` say the same as the events without `-fields`, which have lines of text. Plugins in Java hear only these: the library they use passes on no events with lines.

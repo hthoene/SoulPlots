@@ -19,8 +19,10 @@
   "soulplots.store.no-area": "%2$s plots belong to the area %1$s, which is not in worlds.toml. They are kept and come back with it",
   "soulplots.store.no-lots": "the plot has no lots",
   "soulplots.store.no-place": "the plot has no place in its area",
+  "soulplots.store.not-exchanged": "The plots of another world with the same name cannot be put aside: %s. The areas of the world stay closed. Mend that and use `/plot reload`",
   "soulplots.store.one-sided": "%s is joined with a neighbour that is not joined with it",
   "soulplots.store.other-shape": "the area %s had plots of %s blocks and roads of %s when its plots were claimed; now they are %s and %s. The plots keep their numbers, but lie elsewhere",
+  "soulplots.store.other-world": "This is another world than before with the same name. The plots of the old one are put aside as %s. If they belong to this world, such as after a move or from a backup, %s brings them back",
   "soulplots.store.outside": "%2$s plots of the area %1$s lie outside its limits. They are kept and come back when it is large enough",
   "soulplots.store.owner": "a plot needs either an owner or lots",
   "soulplots.store.surplus": "this plot is in the file, but not in memory",
@@ -29,5 +31,6 @@
   "soulplots.store.version": "a later version of SoulPlots has written this file (%s). Use that version",
   "soulplots.store.was-changed": "somebody has changed the file while the server was running. The plots in memory count and were written anew; the changed file is kept as %s. To edit it, stop the server first",
   "soulplots.store.was-gone": "the file was deleted while the server was running and has been written anew",
-  "soulplots.store.work": "this is no number of a work"
+  "soulplots.store.work": "this is no number of a work",
+  "soulplots.store.world-back": "The plots of this world are back; they were put aside as %s"
 }

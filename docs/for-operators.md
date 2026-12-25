@@ -195,6 +195,17 @@ Each line is a checksum and what has changed, in plain JSON. The last line that 
 
 **The file is gone** while there are copies: the areas are closed as well. Put a copy in its place; to begin without any plots, take away the folder `copies` too.
 
+### A new world under an old name
+
+Plots belong to a world, not to its name. Each world has an identity, a UUID in its folder that the server makes. If another world is loaded under a known name, SoulPlots puts everything the old one had aside: plots, clusters, works that are still to do, the backups, and the ground of a single plot. The area begins without plots. Once the old world is there again, such as from a backup, it gets its own back by itself. Nothing is deleted.
+
+What is put aside stays in `plots.log` under a name such as `plotworld@20261225-201500-<uuid>`, with the time and the old identity.
+
+- **When the identity changes although it is the same world:** some ways of copying a world leave its identity out (`data/paper/metadata.dat`, in older worlds `uid.dat`). Then its plots are put aside, too, and **what is built there has no owner until you bring them back**. The console says so and names the command: `/plot takeback <area>`. After moving worlds by hand, look at the console at the first start.
+- **`/plot takeback <area>`** takes what was put aside last, for all areas of the world that lost their plots at that moment. What they have now is put aside in exchange, so the same command goes back. It needs the permission `soulplots.admin.command.takeback` and waits until no work is left in the world.
+- **A world you make anew on purpose,** such as every month: its old plots stay in `plots.log`, a few hundred bytes for each. The old backups in `backups/` you can delete yourself.
+- **After the update** the plots so far belong to the worlds that are there at the first start.
+
 **To edit it by hand,** stop the server first. If it changes while the server runs, the plots in memory count, and the changed file is kept beside it.
 
 `/plot database check` compares the file with the plots in memory and reads all copies. `/plot database export` writes everything into one readable file.
@@ -211,7 +222,7 @@ There are three kinds, and you need all of them:
 
 - **Back up worlds and `plugins/soulplots` together,** best with the server stopped. `plots.log` from another day than the world shows plots as free on which somebody has built, or the other way round.
 - **Take the whole folder.** With it, works that were cut off go on after the start.
-- **Moving to another server:** copy worlds, folder and the data of the players (`playerdata`). Without the latter nobody knows when owners were online last; their plots do not expire then.
+- **Moving to another server:** copy worlds as whole folders, or their plots are [put aside](#a-new-world-under-an-old-name), SoulPlots' folder and the data of the players (`playerdata`). Without the latter nobody knows when owners were online last; their plots do not expire then.
 - **A backup of a plot** has blocks with contents, biomes and beings, not members and flags. That of a merged plot fits as long as the plot has the same shape.
 
 ## Money

@@ -24,8 +24,8 @@ use soulplots_core::import::{self, Staged};
 use soulplots_core::original::Originals;
 use soulplots_core::profile::Profile;
 use soulplots_core::settings::{self, AreaSettings, Areas, Presets, Settings};
-use soulplots_core::store::{Checked, Closed, Plan, Planned, Store, Written};
-use soulplots_core::view::View;
+use soulplots_core::store::{Checked, Closed, Exchanged, Plan, Planned, Store, Written};
+use soulplots_core::view::{AreaNo, View};
 
 /// What has changed is on the disk half a second later.
 const WAIT: Wait = Wait {
@@ -251,6 +251,38 @@ impl Files {
             states: self.tables().ok().map(|tables| &*tables.states),
         };
         self.shared.writes(|store| store.check(&reading))
+    }
+
+    /// See [`Store::exchange`]. The console says what was put aside and what is back.
+    pub fn exchange(&self, follow: &impl Follow<View>, world: u128) -> bool {
+        let done = self.swap(|store, reading| store.exchange(follow, world, reading));
+        let problems: Vec<_> = match &done {
+            Ok(done) => done.iter().flat_map(exchanged).collect(),
+            Err(error) => {
+                let what = Message::new("store.not-exchanged").arg(error.to_string());
+                vec![Problem::of("plots.log", what)]
+            }
+        };
+        self.shared.log(&problems);
+        done.is_ok()
+    }
+
+    /// See [`Store::take_back`].
+    pub fn take_back(
+        &self,
+        follow: &impl Follow<View>,
+        area: AreaNo,
+    ) -> io::Result<Vec<Exchanged>> {
+        self.swap(|store, reading| store.take_back(follow, area, reading))
+    }
+
+    fn swap<T>(&self, swap: impl FnOnce(&Store, &Reading<'_>) -> io::Result<T>) -> io::Result<T> {
+        let _one = self.reading();
+        let reading = Reading {
+            now_ms: now_ms(),
+            states: self.tables().ok().map(|tables| &*tables.states),
+        };
+        self.shared.writes(|store| swap(store, &reading))
     }
 
     /// Says something on the console.
@@ -501,7 +533,12 @@ impl Files {
         if !areas.is_empty() {
             reading.states = self.tables().ok().map(|tables| &*tables.states);
         }
-        self.shared.store.load(follow, plan, &reading)
+        let store = &self.shared.store;
+        let mut problems = store.load(follow, plan, &reading);
+        if let Err(error) = store.tidy_exchanged() {
+            problems.push(Problem::failed("backups", &error));
+        }
+        problems
     }
 
     fn plan(&self, settings: &Settings, areas: &Areas) -> (Vec<Planned>, Vec<Problem>) {
@@ -581,6 +618,21 @@ impl Shared {
             texts.log(problems);
         }
     }
+}
+
+/// What the console says of an area whose world is another one now.
+fn exchanged(area: &Exchanged) -> Vec<Problem> {
+    let name = &*area.area;
+    let aside = area.aside.as_ref().map(|aside| {
+        let command = Message::text(format!("/plot takeback {name}")).tone(Tone::Command);
+        Message::new("store.other-world").arg(&**aside).arg(command)
+    });
+    let back = area.back.as_ref();
+    let back = back.map(|back| Message::new("store.world-back").arg(&**back));
+    let lines = aside.into_iter().chain(back);
+    lines
+        .map(|what| Problem::of(name, what.tone(Tone::Quiet)))
+        .collect()
 }
 
 fn copies(settings: &Settings) -> usize {

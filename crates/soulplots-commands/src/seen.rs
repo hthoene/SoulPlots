@@ -20,7 +20,7 @@ use soulplots_core::grid::{Plan, PlotId};
 use soulplots_core::plot::Plot;
 use soulplots_core::profile::Profile;
 use soulplots_core::settings::{AreaSettings, Areas, Presets, Settings};
-use soulplots_core::store::Checked;
+use soulplots_core::store::{Checked, Exchanged};
 use soulplots_core::view::{AreaNo, View, WorkNo, WorldKey};
 use soulplots_core::work::{Tables, Work};
 
@@ -167,6 +167,10 @@ pub trait Server: Send + Sync {
 
     /// Compares the file of the plots with what is known here.
     fn check(&self) -> io::Result<Checked>;
+
+    /// Gives an area, and those beside it in its world, the plots that were put aside last because
+    /// another world came under the name. What they have now is put aside. Touches files.
+    fn take_back(&self, area: AreaNo) -> io::Result<Vec<Exchanged>>;
 
     /// The time in milliseconds since 1970.
     fn now_ms(&self) -> i64;

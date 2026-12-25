@@ -344,6 +344,16 @@ impl Work {
         }
     }
 
+    /// Its area has another name now. Answers whether it was this one.
+    pub fn rename_area(&mut self, from: &str, to: &str) -> bool {
+        let mut is_here = false;
+        for place in self.places_mut().filter(|place| *place.area == *from) {
+            place.area = to.into();
+            is_here = true;
+        }
+        is_here
+    }
+
     fn places_mut(&mut self) -> impl Iterator<Item = &mut Place> {
         [&mut self.at].into_iter().chain(&mut self.goal)
     }
@@ -596,6 +606,25 @@ impl View {
             next.is_some_and(|next| !self.lock(&next, other))
         });
         self.works.behind = behind;
+    }
+
+    /// Takes out a work whose area has no plots any more. It waits in the file, and so do its own
+    /// files.
+    pub fn leave_work(&mut self, number: WorkNo) -> Option<Arc<Work>> {
+        let work = self.end_work(number)?;
+        Arc::make_mut(&mut self.works.absent).push(number);
+        Some(work)
+    }
+
+    /// Puts back a work that has waited in the file if its areas are there now. Answers whether
+    /// they are.
+    pub fn return_work(&mut self, number: WorkNo, work: Work) -> bool {
+        if work.places().any(|place| self.find(&place.area).is_none()) {
+            return false;
+        }
+        Arc::make_mut(&mut self.works.absent).retain(|other| *other != number);
+        self.put_work(number, work);
+        true
     }
 
     /// A work is over and forgotten: its plots are free for the next one.
