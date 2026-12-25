@@ -34,6 +34,8 @@
 > [!WARNING]
 > **SoulPlots is still very untested, and its further development is not guaranteed.** It was made so that Soulshale servers have a replacement for an important plugin, PlotSquared. If somebody makes a better fork, that fork could become the new standard.
 
+> **Built with AI.** SoulPlots is developed with AI. A person decides what is built and what is released, and every change has to pass the automatic checks first.
+
 ## What it does
 
 A plot world is divided into squares with roads between them. Players claim a square, build on it, and decide who else may. SoulPlots replaces PlotSquared with the commands, flags and settings its users know, but is not connected to it or to IntellectualSites.
