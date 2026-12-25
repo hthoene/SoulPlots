@@ -191,7 +191,9 @@ class Visits:
         heard = said(self.walks(greg, west(HALL) + 19, 5))
         self.check(heard == ["chat hall · Bye!"], f"and a farewell: {heard}")
         self.check(olga.told(start) == ["Greg leaves your plot hall."], f"Olga learns of that, too: {olga.told(start)}")
+        start = len(greg.heard)
         greg.do("/plot toggle titles")
+        greg.wait_for("chat", start)
         heard = said(self.walks(greg, west(HALL) - 1, 3))
         self.check(heard == ["chat hall · Hello!"], f"no title for whoever wants none: {heard}")
         greg.do("/plot toggle titles")
@@ -330,8 +332,13 @@ class Homes(Visits):
         self.revives(greg)
         self.until("comes back to life there", is_home)
         self.stands(greg, 0, 0)
+        start = len(greg.heard)
         told = self.answer(greg, "/plot home")
         # On a busy machine the second is over before anybody looks.
+        if len(told) == 1 and is_home():
+            # What Greg reads there can come a moment later.
+            self.wait("Greg reads where that is", lambda: len(greg.told(start)) > 1)
+            told = greg.told(start)
         waits = told[:1] == ["Stand still for 1 seconds."] and (len(told) > 1 or not is_home())
         self.check(waits, f"waits for a command: {told}")
         self.until(f"and gets there: {greg.heard[-12:]}", is_home)
