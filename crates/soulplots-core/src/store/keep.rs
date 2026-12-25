@@ -57,7 +57,7 @@ use crate::view::{Area, View};
 /// # Ok::<(), std::io::Error>(())
 /// ```
 pub struct Store {
-    state: Arc<State<View>>,
+    pub(super) state: Arc<State<View>>,
     /// Whether the file was read. As long as it was not, no plot can be changed.
     is_read: AtomicBool,
     disk: Mutex<Disk>,
@@ -178,7 +178,10 @@ impl Store {
             if let Some((number, _)) = next.find(&area.name) {
                 if let Some(known) = next.area_mut(number) {
                     known.follow(&area.rules);
-                    known.is_open = is_open;
+                    if !is_open {
+                        known.replaced_by = None;
+                    }
+                    known.is_open = is_open && known.replaced_by.is_none();
                 }
             } else if let Some(grid) = area.grid.or_else(any_grid) {
                 let (name, world) = (Arc::clone(&area.name), Arc::clone(&area.world));

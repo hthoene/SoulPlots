@@ -942,6 +942,8 @@ The original can let players claim whole worlds: `enabled-components.worlds`, of
 > **`/plot debugallowunsafe`** · `soulplots.debugallowunsafe` · rare · player: until switched off, one may act in a plot while work is running on it **[A]**. It ends with leaving, too.
 >
 > **`/plot database`**: 21.4.
+>
+> **`/plot takeback <area>`** · `soulplots.admin.command.takeback` · rare · any: brings back plots that were put aside because another world came under the name (21.1). Our own addition.
 
 ### 17.7 Clean roads
 
@@ -1068,6 +1070,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 - **What was answered is kept:** a claim, a member, a flag is on disk within one second, without the tick waiting for it. After a crash the storage is whole; what is lost is at most the last second.
 - Daily copies, the last seven are kept (difference, section 25).
 - Data of areas whose world is not loaded stays untouched.
+- **Plots belong to the identity of a world** (its UUID), not to its name. A new world under an old name begins without plots; those of the old one are put aside with clusters, works and backups, and are back when that world is. If a world has lost its identity, `/plot takeback` brings them back: what was put aside last, for all areas of the world that were exchanged at that moment, in exchange for what they have now. Nothing is deleted (difference, section 25).
 - `/plot database export` writes everything into one readable file, so nobody is locked in.
 
 ### 21.2 What is taken over
@@ -1296,6 +1299,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | No MySQL; own storage; the original's data only imported | nothing in the documentation needs a shared database; a server beside the server costs start time and can fail |
 | Unreadable plot data closes the areas instead of showing plots as free | loss of data: strangers could claim and clear |
 | Daily copies of the storage | loss of data |
+| A new world under an old name begins without plots, and the old one gets its own back (21.1) | loss of data: plots of a deleted world would lie in the new one, and clearing them out would take them from the old one for good |
 | Clearing, merging and moving go on after a restart | loss of data: half a plot, half a swap |
 | Backups for merged plots | loss of data |
 | What has come to a plot is kept for a day and compared after a crash | loss of data: the server can lose beings it has called saved |

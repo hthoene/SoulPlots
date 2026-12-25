@@ -9,6 +9,7 @@
 //! - `/neighbour grant <player> <permission>`; it ends when the player leaves
 //! - `/neighbour select <text>` answers this from now on when somebody asks for a selection of
 //!   SoulEdit, if that is not there
+//! - `/neighbour create <world>` and `unload <world>`: a flat world beside the others
 //! - `/neighbour forge <event> <key=value|key=value…>` fires an event of another plugin
 //!
 //! It adds flags as a plugin does that has no library for it: one of its own, one it shares with
@@ -16,6 +17,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use soulkit_server::sdk::abi::worlds::environment;
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::services::{self, Action, ServicePriority};
 use soulkit_server::sdk::{
@@ -58,6 +60,14 @@ impl Neighbour {
             "select" => {
                 rest.clone_into(&mut open(&self.selected));
                 Ok(format!("selects {rest}"))
+            }
+            "create" => {
+                World::create(rest, environment::NORMAL, "flat", Some(1))?;
+                Ok(format!("created {rest}"))
+            }
+            "unload" => {
+                World(raw::worlds::find(rest)?).unload(true)?;
+                Ok(format!("unloaded {rest}"))
             }
             "forge" => {
                 let kind = raw::events::kind_of(first)?;

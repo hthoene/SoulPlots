@@ -12,7 +12,9 @@ use std::thread;
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
 use soulkit::records::Rest;
+use soulkit::uuid;
 
+use super::belongs;
 use super::disk::{Disk, Shape, VERSION, notice};
 use super::fault::Fault;
 use super::line::{BadLine, read as read_line};
@@ -65,6 +67,8 @@ struct Content {
     clusters: Vec<(String, Cluster)>,
     rests: HashMap<String, Rest>,
     shapes: BTreeMap<String, String>,
+    /// The worlds areas lie in.
+    identities: BTreeMap<String, u128>,
     others: BTreeMap<(String, String), Box<str>>,
     things: usize,
     lacks_end: bool,
@@ -90,7 +94,7 @@ pub(super) fn read(
     reading: &Reading<'_>,
 ) -> (View, Vec<Problem>) {
     let mut problems = Vec::new();
-    let content = match content(disk, reading, &mut problems) {
+    let mut content = match content(disk, reading, &mut problems) {
         Ok(content) => content,
         Err(shapes) => {
             let view = areas(before, plan, &shapes, &mut problems);
@@ -136,7 +140,7 @@ pub(super) fn read(
             Some(rest) => rest.add_to(&own).unwrap_or(own),
             None => own,
         };
-        if is_placed || number.is_none() {
+        if is_placed || number.is_none() && !belongs::is_aside(area) {
             left.entry(area.to_owned()).or_insert((0, is_placed)).0 += 1;
         }
         others.insert((kind::PLOTS.to_owned(), key), whole.into());
@@ -158,6 +162,15 @@ pub(super) fn read(
         if let Some(area) = view.area_mut(number) {
             area.plots = set;
         }
+    }
+    for number in numbers.values() {
+        if let Some(area) = view.area_mut(*number) {
+            area.identity = content.identities.remove(&*area.name);
+        }
+    }
+    for (area, world) in content.identities {
+        let written = belongs::written(&uuid::write(world));
+        others.insert((kind::IDENTITIES.to_owned(), area), written.into());
     }
     for (number, work) in content.works {
         // Those of areas that are not there wait like their plots.
@@ -231,6 +244,7 @@ fn areas(
             if let Some(area) = view.area_mut(number) {
                 area.plots = plots;
                 area.is_open = is_open;
+                area.replaced_by = None;
                 if let Some(rules) = rules {
                     area.follow(rules);
                 }
@@ -368,6 +382,12 @@ fn content(
             kind::AREAS if Shape::read(json).is_some() => {
                 content.shapes.insert(name.into_owned(), json.to_owned());
             }
+            kind::IDENTITIES => match belongs::read(json) {
+                Some(world) => {
+                    content.identities.insert(name.into_owned(), world);
+                }
+                None => fail(Fault::Form(json.to_owned())),
+            },
             kind::WORKS => match (name.parse(), Work::read(json)) {
                 (Ok(number), Ok(work)) => {
                     content.works.insert(WorkNo(number), work);

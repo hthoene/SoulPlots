@@ -1,14 +1,16 @@
 //! The areas as they are now, and the worlds they lie in.
 
+use std::io;
 use std::sync::{Arc, OnceLock, Weak};
 
 use soulkit::message::Message;
-use soulkit_server::sdk::{Result, World, WorldHandle};
+use soulkit_server::sdk::{Result, World, WorldHandle, scheduler};
+use soulkit_server::worlds;
 use soulplots_commands::{Changer, Renewed};
 use soulplots_core::flag::Foreign;
 use soulplots_core::settings::AreaSettings;
-use soulplots_core::store::Closed;
-use soulplots_core::view::View;
+use soulplots_core::store::{Closed, Exchanged};
+use soulplots_core::view::{AreaNo, View};
 
 use crate::changers::Changers;
 use crate::contract::Events;
@@ -159,7 +161,9 @@ impl Areas {
         self.files.enable(&*self.handlers);
         self.follow_settings();
         for world in World::all()? {
-            self.loaded(world.0);
+            if let Some(identity) = self.count(world.0) {
+                self.files.exchange(&*self.handlers, identity);
+            }
         }
         Ok(())
     }
@@ -168,6 +172,14 @@ impl Areas {
     pub fn reload(&self) -> Renewed {
         let renewed = self.files.reload(&*self.handlers);
         self.follow_settings();
+        // Of areas that were closed nobody knows yet whose plots they have, and an exchange that
+        // has failed may go now.
+        for world in World::all().unwrap_or_default() {
+            let waits = self.count(world.0);
+            if let Some(identity) = waits.or_else(|| self.waiting_for(world.0)) {
+                self.exchange(identity);
+            }
+        }
         if let Some(works) = self.works.get() {
             // Those of areas that were closed can go on, and what made others fail may be mended.
             works.retry();
@@ -199,21 +211,66 @@ impl Areas {
         self.files.add(&*self.handlers, name, settings)
     }
 
-    /// The areas of this world count from now on.
+    /// The areas of this world count from now on. Those with the plots of another world are closed
+    /// for the moment it takes to put these aside.
     pub fn loaded(&self, world: WorldHandle) {
+        if let Some(identity) = self.count(world) {
+            let areas = self.clone();
+            // Fails only while the plugin ends.
+            let _ = scheduler::run_async(move || areas.exchange(identity));
+        }
+    }
+
+    /// Puts plots of other worlds aside, see [`Files::exchange`]. Touches files.
+    fn exchange(&self, identity: u128) {
+        if self.files.exchange(&*self.handlers, identity) {
+            self.look_again();
+        }
+    }
+
+    /// Gives an area the plots that were put aside; see [`Files::take_back`].
+    pub fn take_back(&self, area: AreaNo) -> io::Result<Vec<Exchanged>> {
+        let done = self.files.take_back(&*self.handlers, area)?;
+        if !done.is_empty() {
+            self.look_again();
+        }
+        Ok(done)
+    }
+
+    /// Areas have other plots than before.
+    fn look_again(&self) {
+        // Nobody has changed those.
+        self.changers.forget();
+        if let Some(works) = self.works.get() {
+            works.look();
+            works.compare_ground();
+            works.look_at_arrivals();
+        }
+    }
+
+    /// The identity of a loaded world for which areas are closed.
+    fn waiting_for(&self, world: WorldHandle) -> Option<u128> {
+        let view = self.files.plots();
+        let mut areas = view.world(key(world))?.iter();
+        areas.find_map(|&area| view.area(area)?.replaced_by)
+    }
+
+    /// The areas of this world count from now on. Answers with its identity if some of them have
+    /// the plots of another one.
+    fn count(&self, world: WorldHandle) -> Option<u128> {
         let view = self.files.plots();
         let is_it =
             |name: &&Arc<str>| World::find(name).is_ok_and(|found| key(found.0) == key(world));
-        let Some(name) = view.areas().map(|(_, area)| &area.world).find(is_it) else {
-            return;
-        };
-        let _: std::result::Result<(), Closed> = self.change(|view| {
+        let name = view.areas().map(|(_, area)| &area.world).find(is_it)?;
+        let identity = worlds::identity(World(world));
+        let is_other: std::result::Result<bool, Closed> = self.change(|view| {
             view.load(key(world), name);
-            Ok(())
+            Ok(identity.is_some_and(|identity| view.identify(key(world), identity)))
         });
         if let Some((_, roads)) = self.keepers.get() {
             roads.follow();
         }
+        identity.filter(|_| is_other.is_ok_and(|is_other| is_other))
     }
 
     /// The world is not loaded any more, its areas stay.

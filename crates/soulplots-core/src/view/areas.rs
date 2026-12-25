@@ -69,6 +69,11 @@ pub struct Area {
     /// is so, no work puts untouched ground anywhere. For a [single plot](Self::is_single): whether the
     /// ground it had is not in its file yet.
     pub is_unsure: bool,
+    /// The UUID of the world its plots belong to; `None` until such a world was loaded.
+    pub identity: Option<u128>,
+    /// That of the world that is loaded under this name now, if it is another one. The area is
+    /// closed until its plots are exchanged.
+    pub replaced_by: Option<u128>,
 }
 
 /// Where somebody is: equal as long as they stay in the same plot, or on roads of the same area.
@@ -103,6 +108,8 @@ impl Area {
             clusters: Arc::default(),
             is_open: true,
             is_unsure: false,
+            identity: None,
+            replaced_by: None,
         }
     }
 
@@ -226,10 +233,41 @@ impl View {
         self.worlds[index] = Some(World { key, areas });
     }
 
+    /// The world that has just come has this identity. Its open areas belong to it from now on if
+    /// they belong to none. Those that belong to another one are closed until their plots are
+    /// [exchanged](crate::store::Store::exchange); answers whether there are any.
+    pub fn identify(&mut self, key: WorldKey, identity: u128) -> bool {
+        let mut is_other = false;
+        for number in self.world(key).unwrap_or_default().to_vec() {
+            let known = self.area(number).filter(|area| area.is_open);
+            let Some(known) = known.map(|area| area.identity) else {
+                continue;
+            };
+            if known == Some(identity) {
+                continue;
+            }
+            if let Some(area) = self.area_mut(number) {
+                if known.is_none() {
+                    area.identity = Some(identity);
+                } else {
+                    (area.is_open, area.replaced_by) = (false, Some(identity));
+                    is_other = true;
+                }
+            }
+        }
+        is_other
+    }
+
     /// The world with this index is not loaded any more. Its areas stay, without a world.
     pub fn unload(&mut self, index: u32) {
-        if let Some(world) = self.worlds.get_mut(index as usize) {
-            *world = None;
+        let gone = self.worlds.get_mut(index as usize).and_then(Option::take);
+        for &number in gone.iter().flat_map(|world| &*world.areas) {
+            let waits = self
+                .area(number)
+                .is_some_and(|area| area.replaced_by.is_some());
+            if let Some(area) = self.area_mut(number).filter(|_| waits) {
+                (area.is_open, area.replaced_by) = (true, None);
+            }
         }
     }
 

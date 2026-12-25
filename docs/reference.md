@@ -910,6 +910,13 @@ Writes all plots into a readable file, makes a copy of them that stays, or compa
 - `what` – one of: export, backup, check
 - Permission: `soulplots.database`
 
+### `/plot takeback <area>`
+
+Brings back the plots of an area that were put aside because another world has the name now, such as after a move or from a backup.
+
+- `area` – the name of an area or of its world
+- Permission: `soulplots.admin.command.takeback`
+
 ### `/plot debugallowunsafe`
 
 Lets you change plots while work is running on them, until you type it again or leave.
@@ -964,6 +971,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.command.setowner` | operators | `/plot setowner` |
 | `soulplots.admin.command.setup` | operators | `/plot setup` |
 | `soulplots.admin.command.swap` | operators | Swapping other people's plots |
+| `soulplots.admin.command.takeback` | operators | `/plot takeback` |
 | `soulplots.admin.command.trust` | operators | Trusting players on other people's plots |
 | `soulplots.admin.command.unlink` | operators | Unlinking other people's plots |
 | `soulplots.admin.components.other` | operators | Using `/plot components` on other people's plots |

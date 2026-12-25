@@ -27,7 +27,7 @@ use soulplots_core::profile::Profile;
 use soulplots_core::schematic::Name;
 use soulplots_core::set::Plots;
 use soulplots_core::settings::{AreaSettings, Areas, Presets, Settings};
-use soulplots_core::store::Checked;
+use soulplots_core::store::{Checked, Exchanged};
 use soulplots_core::view::{Area, AreaNo, Rules, Terrain, View, WorkNo, WorldKey};
 use soulplots_core::work::{Order, Tables};
 
@@ -152,6 +152,7 @@ struct State {
     /// The works that have failed.
     troubles: Vec<Trouble>,
     checked: Checked,
+    exchanged: Vec<Exchanged>,
     is_unsafe: bool,
     /// Those of every plot.
     backups: Vec<Backup>,
@@ -191,6 +192,7 @@ impl Town {
             renewed: Renewed::default(),
             found: None,
             troubles: Vec::new(),
+            exchanged: Vec::new(),
             checked: Checked {
                 plots: 5,
                 copies: 2,
@@ -392,6 +394,10 @@ impl Town {
             why: why.to_owned(),
             next: Duration::from_secs(seconds),
         }];
+    }
+
+    pub fn takes_back(&self, exchanged: Vec<Exchanged>) {
+        self.state().exchanged = exchanged;
     }
 
     pub fn checks(&self, checked: Checked) {
@@ -760,6 +766,10 @@ impl Server for Town {
 
     fn check(&self) -> io::Result<Checked> {
         Ok(self.state().checked.clone())
+    }
+
+    fn take_back(&self, _: AreaNo) -> io::Result<Vec<Exchanged>> {
+        Ok(self.state().exchanged.clone())
     }
 
     fn now_ms(&self) -> i64 {
