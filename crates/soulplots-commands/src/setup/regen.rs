@@ -3,7 +3,7 @@
 use soulkit::message::Message;
 
 use super::make;
-use crate::{Command, PLOT, access, begin, look};
+use crate::{Command, PLOT, access, begin};
 
 pub const COMMAND: Command = Command::new(
     &["area regen", "world regen"],
@@ -30,12 +30,12 @@ pub const COMMAND: Command = Command::new(
         if area.locks.any().is_some() {
             return Err(Message::new("setup.busy").into());
         }
-        let name = look::value(&*area.name);
+        let name = Message::from(&*area.name);
         let what = Message::new("setup.regen.sure")
             .arg(name.clone())
-            .arg(look::value(make::place(plan.min)))
-            .arg(look::value(make::place(plan.max)))
-            .arg(look::value(area.plots.len()));
+            .arg(make::place(plan.min))
+            .arg(make::place(plan.max))
+            .arg(area.plots.len());
         let what = if area.is_single() {
             let what = Message::new("setup.regen.sure-single");
             what.arg(name.clone())

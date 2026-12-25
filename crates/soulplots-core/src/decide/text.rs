@@ -27,9 +27,9 @@ impl Why {
             Self::OwnerAway(_) => Message::new("refused.owner-away"),
             Self::Denied(_) => Message::new("refused.denied"),
             Self::Done(_) => Message::new("refused.done"),
-            Self::Flag(flag) => Message::new("refused.flag").arg(value(flag.name())),
-            Self::Full(flag) => Message::new("refused.full").arg(value(flag.name())),
-            Self::ChunkFull(setting) => Message::new("refused.chunk-full").arg(value(setting)),
+            Self::Flag(flag) => Message::new("refused.flag").arg(flag.name()),
+            Self::Full(flag) => Message::new("refused.full").arg(flag.name()),
+            Self::ChunkFull(setting) => Message::new("refused.chunk-full").arg(setting),
             Self::Area => Message::new("refused.area"),
             Self::Border => Message::new("refused.border"),
             Self::Height => Message::new("refused.height"),
@@ -37,7 +37,7 @@ impl Why {
         };
         let text = match pass {
             Some(pass) => {
-                let missing = Message::new("refused.permission").arg(value(pass.node()));
+                let missing = Message::new("refused.permission").arg(pass.node());
                 let missing = missing.tone(Tone::Quiet);
                 Message::join([why, Message::text(" "), missing])
             }
@@ -45,8 +45,4 @@ impl Why {
         };
         text.tone(Tone::Error)
     }
-}
-
-fn value(text: &str) -> Message {
-    Message::text(text).tone(Tone::Value)
 }

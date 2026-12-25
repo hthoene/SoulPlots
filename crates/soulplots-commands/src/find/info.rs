@@ -91,7 +91,7 @@ pub const COMMAND: Command = Command::new(&["info", "i"], "soulplots.info", |giv
     }
     let spot = access::spot(caller, input.plot.or(input.id))?;
     let area = access::area(&call.own().view, spot)?;
-    let id = look::value(look::typed(&call.own().view, spot));
+    let id = Message::from(look::typed(&call.own().view, spot));
     let Ok((_, plot)) = access::owned(area, spot.id) else {
         return Ok(unowned(caller, spot, id).into());
     };
@@ -130,7 +130,7 @@ pub const COMMAND: Command = Command::new(&["info", "i"], "soulplots.info", |giv
         at: BlockPos::new(x, 64.clamp(low, high.max(low)), z),
         answer: Box::new(move |biome| {
             let biome = biome.map_or_else(|| Message::new("find.info.far-away"), Message::text);
-            lines.insert(line, Message::new("find.info.biome").arg(look::value(biome)));
+            lines.insert(line, Message::new("find.info.biome").arg(biome));
             lines
         }),
     }))

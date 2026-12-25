@@ -9,7 +9,7 @@ use soulplots_core::plot::{NameError, Plot};
 use super::change;
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
-use crate::{Asker, Command, PLOT, SoulPlots, look};
+use crate::{Asker, Command, PLOT, SoulPlots};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum What {
@@ -65,7 +65,7 @@ pub const COMMAND: Command = Command::new(
         Ok(match set {
             Outcome::Reply(lines) => {
                 let lines = lines.into_iter();
-                let named = lines.map(|line| line.arg(look::value(Message::colored(&*name))));
+                let named = lines.map(|line| line.arg(Message::colored(&*name)));
                 Outcome::Reply(named.collect())
             }
             other => other,
@@ -84,7 +84,7 @@ fn is_player(caller: Asker<'_>, name: &str) -> bool {
 pub fn check(caller: Asker<'_>, name: &str) -> Result<(), Message> {
     if is_player(caller, name) {
         let line = Message::new("setting.alias.player");
-        return Err(line.arg(look::value(name.to_owned())));
+        return Err(line.arg(name.to_owned()));
     }
     Ok(())
 }
@@ -99,7 +99,7 @@ fn wrong(why: NameError, name: &str) -> Message {
         NameError::Length => Message::new("setting.alias.length"),
         NameError::Space => Message::new("setting.alias.space"),
         NameError::Reserved => {
-            Message::new("setting.alias.reserved").arg(look::value(name.to_owned()))
+            Message::new("setting.alias.reserved").arg(name.to_owned())
         }
     }
 }

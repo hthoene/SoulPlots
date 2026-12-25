@@ -34,7 +34,7 @@ pub const COMMAND: Command = Command::new(
 fn show(caller: Asker<'_>, number: AreaNo) -> Result<Vec<Message>, Message> {
     let seen = caller.own();
     let area = seen.view.area(number).ok_or_else(access::no_area)?;
-    let title = Message::new("setup.info.title").arg(look::value(&*area.name));
+    let title = Message::new("setup.info.title").arg(&*area.name);
     let mut lines = vec![title.heading()];
     if !area.is_open {
         lines.push(look::error(Message::new("setup.info.closed")));
@@ -55,38 +55,38 @@ fn show(caller: Asker<'_>, number: AreaNo) -> Result<Vec<Message>, Message> {
     } else {
         AreaKind::Normal
     };
-    let kind = look::value(AreaKind::ALL.of(kind));
+    let kind = Message::from(AreaKind::ALL.of(kind));
     lines.push(if !area.is_single() {
         let line = Message::new("setup.info.kind").arg(kind);
-        line.arg(look::value(TERRAIN.of(area.rules.terrain)))
+        line.arg(TERRAIN.of(area.rules.terrain))
     } else if area.is_unsure {
         Message::new("setup.info.single-unnoted").arg(kind)
     } else {
         Message::new("setup.info.single").arg(kind)
     });
     if area.is_single() {
-        lines.push(Message::new("setup.info.single-claimed").arg(look::value(claimed.to_string())));
+        lines.push(Message::new("setup.info.single-claimed").arg(claimed.to_string()));
     } else if is_partial {
         let limits = grid.limits();
         let all = make::count(limits);
         lines.push(
             Message::new("setup.info.plots")
-                .arg(look::value(all.to_string()))
-                .arg(look::value(limits.min.to_string()))
-                .arg(look::value(limits.max.to_string())),
+                .arg(all.to_string())
+                .arg(limits.min.to_string())
+                .arg(limits.max.to_string()),
         );
         let share = (claimed * 100 / all.max(1)).to_string();
         lines.push(
             Message::new("setup.info.share")
-                .arg(look::value(claimed.to_string()))
-                .arg(look::value(share)),
+                .arg(claimed.to_string())
+                .arg(share),
         );
     } else {
-        lines.push(Message::new("setup.info.claimed").arg(look::value(claimed.to_string())));
+        lines.push(Message::new("setup.info.claimed").arg(claimed.to_string()));
     }
     let areas = seen.server.areas();
     if let Some(settings) = areas.get(&area.name) {
-        let shown = |key: &str| look::value(settings.shown(key));
+        let shown = |key: &str| Message::from(settings.shown(key));
         let line = |text: &'static str, keys: &[&str]| {
             keys.iter()
                 .fold(Message::new(text), |line, key| line.arg(shown(key)))

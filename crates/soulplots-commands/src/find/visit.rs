@@ -12,7 +12,7 @@ use soulplots_core::view::AreaNo;
 use super::own;
 use crate::access::{self, Spot};
 use crate::kind::{OneArea, OneOfSeveral, OnePlot, Which};
-use crate::{Asker, Command, PLOT, SoulPlots, look};
+use crate::{Asker, Command, PLOT, SoulPlots};
 
 /// A plot by its id or name, or a player.
 #[derive(Debug)]
@@ -73,7 +73,7 @@ pub const COMMAND: Command = Command::new(
                     NoPlayer::Unknown => "find.visit.unknown",
                     NoPlayer::NoAnswer => "find.visit.no-answer",
                 };
-                Message::new(key).arg(look::value(&*input.plot))
+                Message::new(key).arg(&*input.plot)
             })?;
             visit_one_of(caller, player, (owner.id, &input.plot), area, number)
         }))
@@ -117,7 +117,7 @@ fn visit_one_of(
     number: Option<Which>,
 ) -> soulkit::command::run::Answer<SoulPlots> {
     let plots: Vec<(Spot, &Plot)> = own::plots_of(caller.own(), owner, area);
-    let none = || Message::new("find.visit.none").arg(look::value(name));
+    let none = || Message::new("find.visit.none").arg(name);
     let spot = own::pick(&plots, number, none)?;
     own::visit(caller, player, spot)
 }

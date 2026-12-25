@@ -1,7 +1,7 @@
 //! Plot chat, and commands that a plot blocks.
 
 use soulkit::command::Sender;
-use soulkit::message::{Message, Tone};
+use soulkit::message::Message;
 use soulkit_protect_server::Follows as _;
 use soulkit_server::sdk::event::{Event as _, PlayerTextEvent};
 use soulkit_server::sdk::{Ctx, Player, Uuid};
@@ -30,7 +30,7 @@ pub(super) fn speak(visits: &Visits, ctx: &Ctx<'_>, event: &mut PlayerTextEvent<
         return;
     };
     let line = |key: &'static str| {
-        let who = Message::text(event.name()).tone(Tone::Value);
+        let who = Message::text(event.name());
         let line = Message::new(key).arg(name(plot)).arg(who);
         line.arg(Message::text(event.text()))
     };
@@ -80,7 +80,7 @@ pub(super) fn command(visits: &Visits, ctx: &Ctx<'_>, event: &mut PlayerTextEven
         return;
     }
     event.cancel();
-    let command = Message::text(format!("/{first}")).tone(Tone::Value);
+    let command = format!("/{first}");
     visits.refuse(player, Message::new("arrival.command").arg(command));
 }
 

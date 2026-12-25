@@ -68,7 +68,7 @@ mod tests {
         let town = Town::new();
         town.plot(1, 1, ANNA);
         let refused = [
-            ("/plot alias", "Please type the name, too"),
+            ("/plot alias", "The name is missing."),
             ("/plot alias ben", "ben is the name of a player"),
             ("/plot alias cleo", "cleo is the name of a player"),
             ("/plot alias 17", "A plot cannot be called 17"),
@@ -153,7 +153,7 @@ mod tests {
 
         town.plot(2, 2, ANNA);
         assert!(
-            lines("/plot 2;2 sethome", &town.anna())[0].starts_with("Please stand on the plot")
+            lines("/plot 2;2 sethome", &town.anna())[0].starts_with("You are not on the plot.")
         );
     }
 

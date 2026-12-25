@@ -62,14 +62,14 @@ fn comments(plot: &Plot, inbox: Inbox) -> impl DoubleEndedIterator<Item = &Comme
 /// The boxes the sender may read, with how much is in them.
 fn overview(caller: Asker<'_>, spot: Spot, plot: &Plot) -> Answer<SoulPlots> {
     let id = look::typed(&caller.own().view, spot);
-    let title = Message::new("social.inbox.title").arg(look::value(&*id));
+    let title = Message::new("social.inbox.title").arg(&*id);
     let mut lines = vec![title.heading()];
     for (names, inbox) in INBOX.0 {
         if needs(caller, plot, *inbox, Deed::Read).is_err() {
             continue;
         }
         let shown = look::runs(
-            look::value(names[0]),
+            names[0],
             format!("/plot {id} inbox {}", names[0]),
             Message::new("social.inbox.open"),
         );
@@ -77,10 +77,10 @@ fn overview(caller: Asker<'_>, spot: Spot, plot: &Plot) -> Answer<SoulPlots> {
         let new = new(caller, spot, plot, *inbox);
         lines.push(if new > 0 {
             let line = Message::new("social.inbox.line-new");
-            line.arg(shown).arg(look::value(count)).arg(look::value(new))
+            line.arg(shown).arg(count).arg(new)
         } else {
             let line = Message::new("social.inbox.line");
-            line.arg(shown).arg(look::value(count))
+            line.arg(shown).arg(count)
         });
     }
     if lines.len() == 1 {
@@ -119,13 +119,13 @@ fn read(
         return Ok(Message::new("social.inbox.empty").into());
     }
     let id = look::typed(&seen.view, spot);
-    let title = Message::new("social.inbox.box").arg(look::value(name(inbox)));
-    let title = title.arg(look::value(&*id));
+    let title = Message::new("social.inbox.box").arg(name(inbox));
+    let title = title.arg(&*id);
     let again = format!("/plot {id} inbox {}", name(inbox));
     let may_delete = needs(caller, plot, inbox, Deed::Modify).is_ok();
     let turn = |page| format!("{again} {page}");
     let lines = page_turned(title, &all, page, turn, |(number, comment)| {
-        let mut shown = look::value(format!("#{number}"));
+        let mut shown = Message::from(format!("#{number}"));
         if may_delete {
             let explained = Message::new("social.inbox.delete");
             shown = look::writes(shown, format!("{again} delete {number}"), explained);
@@ -133,7 +133,7 @@ fn read(
         let at = seen.settings.timeformat.write(comment.at_ms);
         Message::new("social.inbox.comment")
             .arg(shown)
-            .arg(look::value(&*comment.name).hover(Message::text(at)))
+            .arg(Message::text(&*comment.name).hover(Message::text(at)))
             .arg(Message::colored(&*comment.text))
     })?;
     // Reading the newest ones is what counts.
@@ -182,6 +182,6 @@ fn delete(
         });
         changed.map_err(|why| access::refused(&why, area))
     })?;
-    let line = Message::new("social.inbox.deleted").arg(look::value(count));
+    let line = Message::new("social.inbox.deleted").arg(count);
     Ok(line.into())
 }

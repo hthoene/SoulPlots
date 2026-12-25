@@ -157,7 +157,7 @@ class Setup(Works):
         self.types(olga, "confirm", "area world:wild is there")
         self.types(olga, "claim", "3;3 is yours now", "You are at plot")
         self.go(olga, 20, FLAT + 1, 20, WORLD)
-        self.types(olga, "clear", "ground of this area is the world's own")
+        self.types(olga, "clear", "ground of this area cannot be put back")
         self.types(olga, "delete", "3;3 is given up")
         self.go(olga, 10, FLAT + 2, 10, WORLD)
         self.types(olga, "claim", "2;2 is yours now")

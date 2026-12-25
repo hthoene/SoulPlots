@@ -66,7 +66,7 @@ pub const COMMAND: Command = Command::new(&["buy"], "soulplots.buy", |given, cal
             let told = Message::new("claim.buy.sold")
                 .arg(look::player(caller, player))
                 .arg(id.clone())
-                .arg(look::value(price));
+                .arg(price);
             let mut online = caller.players().into_iter();
             let is_there = online.any(|online| online.id == offer.seller);
             let mut lines = vec![Message::new("claim.done").arg(id)];
@@ -86,7 +86,7 @@ pub const COMMAND: Command = Command::new(&["buy"], "soulplots.buy", |given, cal
 /// What a plot is sold for, or why this player cannot buy it.
 fn offer(area: &Area, id: PlotId, player: u128) -> Result<(PlotNo, Offer), Message> {
     let (number, plot) = access::at_rest(area, id)?;
-    let named = |key: &'static str| Message::new(key).arg(look::value(id.to_string()));
+    let named = |key: &'static str| Message::new(key).arg(id.to_string());
     if plot.is_owner(player) {
         return Err(named("claim.yours"));
     }

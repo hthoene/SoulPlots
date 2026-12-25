@@ -6,7 +6,7 @@ use soulkit::command::players::{Everyone, KnownPlayer, PlayerNames, SomePlayers}
 use soulkit::command::{Optional, Outcome, Required};
 use soulkit::message::Message;
 
-use crate::{Asker, Command, PLOT, SoulPlots, access, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, access, begin};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum What {
@@ -73,6 +73,6 @@ fn run(caller: Asker<'_>, what: What, player: &KnownPlayer) -> Result<Vec<Messag
     } else {
         Message::new("claim.grant.has").arg(player.shown())
     };
-    lines.push(line.arg(look::value(profile.grants)));
+    lines.push(line.arg(profile.grants));
     Ok(lines)
 }

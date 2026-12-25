@@ -10,7 +10,7 @@ use soulplots_core::view::{Area, AreaNo, View, WorkNo};
 
 use crate::access::{self, Spot};
 use crate::pay::{self, Deal};
-use crate::{Asker, SoulPlots, ask, begin, look};
+use crate::{Asker, SoulPlots, ask, begin};
 
 /// Says how many plots a player can have.
 const NODE: &str = "soulplots.plot";
@@ -103,9 +103,7 @@ impl Allowed {
         let why = if most == 0 {
             Message::new("claim.no-number")
         } else {
-            Message::new("claim.too-many")
-                .arg(look::value(has))
-                .arg(look::value(most))
+            Message::new("claim.too-many").arg(has).arg(most)
         };
         Err(Message::join([why, Message::text(" "), needed]))
     }
@@ -158,7 +156,7 @@ pub fn obtain<R: Send + 'static>(
         move |caller| agreed.make(caller, change),
         move |caller, (result, used), mut lines| {
             if used > 0 {
-                lines.push(Message::new("claim.grants-used").arg(look::value(used)));
+                lines.push(Message::new("claim.grants-used").arg(used));
             }
             then(caller, result, lines)
         },
@@ -268,8 +266,8 @@ pub fn within_border(caller: Asker<'_>, area: AreaNo) -> Result<Limits, Message>
 pub fn is_invited(view: &View, spot: Spot, player: u128) -> Result<(), Message> {
     let cluster = access::area(view, spot)?.closed_to(spot.id, player);
     cluster.map_or(Ok(()), |cluster| {
-        let id = look::value(spot.id.to_string());
-        let name = look::value(&*cluster.name);
+        let id = Message::from(spot.id.to_string());
+        let name = Message::from(&*cluster.name);
         Err(Message::new("claim.cluster").arg(id).arg(name))
     })
 }

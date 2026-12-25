@@ -15,7 +15,7 @@ use crate::access::{self, Right, Spot};
 use crate::arrive::Trip;
 use crate::flag::{self, Values};
 use crate::member::{listing, out};
-use crate::{Asker, ask, begin, look, setting};
+use crate::{Asker, ask, begin, setting};
 
 /// What shall be different at a plot. All of it is one change: if a part is not possible, nothing
 /// changes.
@@ -125,7 +125,7 @@ fn flags(sent: &Sent<'_>, changes: &Changes) -> Result<Vec<(AnyFlag, Option<Valu
             AnyFlag::Own(flag) => !flag.is_internal(),
             AnyFlag::Foreign(_) => true,
         });
-        let unknown = || Message::new("flag.unknown").arg(look::value(name.clone()));
+        let unknown = || Message::new("flag.unknown").arg(name.clone());
         let flag = flag.ok_or_else(unknown)?;
         let value = text.as_deref().map(|text| flag::read(sent, &flag, text));
         Ok((flag, value.transpose()?))

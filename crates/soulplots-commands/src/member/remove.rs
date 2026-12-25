@@ -48,7 +48,7 @@ pub const COMMAND: Command = Command::new(
             })?;
             let mut lines = Vec::new();
             if !gone.is_empty() {
-                let id = look::value(look::typed(&seen.view, spot));
+                let id = Message::from(look::typed(&seen.view, spot));
                 let line = Message::new("member.remove.done").arg(Message::listed(gone));
                 lines.push(line.arg(id));
             }

@@ -30,12 +30,12 @@ pub fn listing(page: Option<usize>) -> Outcome<SoulPlots> {
         if all.is_empty() {
             return Ok(Message::new("file.list.none").into());
         }
-        let title = Message::new("file.list.title").arg(look::value(all.len()));
+        let title = Message::new("file.list.title").arg(all.len());
         let turn = |page| format!("/plot schematic list {page}");
         let lines = page_turned(title, &all, page, turn, |name| {
             let command = format!("/plot schematic paste \"{}\"", name.text());
             look::writes(
-                look::value(name.text()),
+                name.text(),
                 command,
                 Message::new("file.paste.help"),
             )

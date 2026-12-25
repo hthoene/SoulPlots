@@ -121,10 +121,7 @@ mod tests {
         let town = town();
         town.settings(|settings| settings.teleport.delay = 5);
         let anna = town.anna().without("soulplots.teleport.delay.bypass");
-        assert_eq!(
-            lines("/plot middle", &anna),
-            ["Please stand still for 5 seconds."]
-        );
+        assert_eq!(lines("/plot middle", &anna), ["Stand still for 5 seconds."]);
         assert_eq!(trips("/plot middle", &anna)[0].delay, 5);
         assert_eq!(trips("/plot middle", &town.anna())[0].delay, 0);
     }
@@ -186,19 +183,19 @@ mod tests {
         });
         town.plot(5, 5, 99);
         let typed = |line: &str| lines(line, &town.anna()).split_off(1);
-        let castle = "4;4, called Castle, of Anna";
+        let castle = "4;4 · Castle · owner: Anna";
         for (line, found) in [
-            ("/plot list mine", vec!["1;1 of Anna", castle]),
-            ("/plot l shared", vec!["2;1 of Ben"]),
-            ("/plot find cleo", vec!["3;3 of Cleo"]),
+            ("/plot list mine", vec!["1;1 · owner: Anna", castle]),
+            ("/plot l shared", vec!["2;1 · owner: Ben"]),
+            ("/plot find cleo", vec!["3;3 · owner: Cleo"]),
             ("/plot list fuzzy cAs", vec![castle]),
-            ("/plot list fuzzy 2;", vec!["2;1 of Ben"]),
-            ("/plot list unknown", vec!["5;5 of unknown (00000000)"]),
+            ("/plot list fuzzy 2;", vec!["2;1 · owner: Ben"]),
+            ("/plot list unknown", vec!["5;5 · owner: unknown, 00000000"]),
         ] {
             assert_eq!(typed(line), found, "{line}");
         }
         assert_eq!(typed("/plot list world").len(), 5);
-        assert_eq!(typed("/plot list unowned 2")[0], "1;2 has no owner");
+        assert_eq!(typed("/plot list unowned 2")[0], "1;2 · no owner");
         assert_eq!(
             lines("/plot list forsale", &town.anna()),
             ["There are no such plots."]
@@ -223,12 +220,12 @@ mod tests {
         town.finds(&[(3, 3), (2, 1), (8, 8)]);
         assert_eq!(
             lines(line, &town.anna())[1..],
-            ["2;1 of Ben", "3;3 of Cleo"]
+            ["2;1 · owner: Ben", "3;3 · owner: Cleo"]
         );
         town.change(2, 1, |plot| {
             assert!(plot.flags.set(flag::KEEP, Value::Forever));
         });
-        assert_eq!(lines(line, &town.anna())[1..], ["3;3 of Cleo"]);
+        assert_eq!(lines(line, &town.anna())[1..], ["3;3 · owner: Cleo"]);
         let anna = town.anna().without("soulplots.list.expired");
         assert!(lines(line, &anna)[0].ends_with("soulplots.list.expired."));
     }

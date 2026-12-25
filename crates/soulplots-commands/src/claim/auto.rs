@@ -12,7 +12,7 @@ use super::allowed::{self, Getting, Wish};
 use super::done;
 use super::schematic::{self, OneOfArea};
 use crate::access::{self, Spot};
-use crate::{Asker, Command, PLOT, SoulPlots, begin, kind, look};
+use crate::{Asker, Command, PLOT, SoulPlots, begin, kind};
 
 /// Claims several at once.
 const MEGA: &str = "soulplots.auto.mega";
@@ -135,7 +135,7 @@ fn check(caller: Asker<'_>, Size([x, z]): Size) -> Result<usize, Message> {
     }
     let most = caller.own().settings.claim.max_auto_area;
     if count > most {
-        return Err(Message::new("claim.too-large").arg(look::value(most)));
+        return Err(Message::new("claim.too-large").arg(most));
     }
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     if access::limit(caller, MERGE).is_some_and(|most| count > most) {

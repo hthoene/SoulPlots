@@ -91,13 +91,13 @@ impl Kind<SoulPlots> for OneCondition {
             return Err(Fault::new(0..key.len(), unknown_key()));
         }
         if value.is_empty() {
-            return Err(Fault::all(text, Message::new("admin.purge.no-value").arg(look::value(key))));
+            return Err(Fault::all(text, Message::new("admin.purge.no-value").arg(key)));
         }
         Ok(match key.as_str() {
             "world" => {
                 let mut areas = caller.own().view.areas();
                 let area = areas.find(|(_, area)| area.world.eq_ignore_ascii_case(value));
-                let no_world = || Message::new("admin.purge.no-world").arg(look::value(value));
+                let no_world = || Message::new("admin.purge.no-world").arg(value);
                 Condition::World(area.ok_or_else(|| wrong(no_world()))?.1.world.to_string())
             }
             "area" => {
@@ -162,7 +162,7 @@ pub const COMMAND: Command = Command::new(&["purge"], "soulplots.admin", |given,
     let conditions = Input::read(given)?.conditions;
     let mut keys = HashSet::new();
     if let Some(twice) = conditions.iter().find(|one| !keys.insert(one.key())) {
-        return Err(Message::new("admin.purge.twice").arg(look::value(twice.key())).into());
+        return Err(Message::new("admin.purge.twice").arg(twice.key()).into());
     }
     if !conditions.iter().any(Condition::chooses) {
         return Err(Message::new("admin.purge.no-condition").into());
@@ -331,9 +331,9 @@ impl Found {
         let count = self.plots.len();
         let named = self.plots.iter().take(NAMED);
         let named = Message::listed(named.map(|one| Message::text(look::typed(view, one.spot))));
-        let mut lines = vec![Message::new(what).arg(look::value(count)).arg(named)];
+        let mut lines = vec![Message::new(what).arg(count).arg(named)];
         if count > NAMED {
-            lines.push(Message::new("admin.purge.more").arg(look::value(count - NAMED)));
+            lines.push(Message::new("admin.purge.more").arg(count - NAMED));
         }
         lines.extend(self.left());
         sentences(lines)
@@ -347,7 +347,7 @@ impl Found {
             ("admin.purge.closed", self.closed),
         ];
         let left = left.into_iter().filter(|(_, count)| *count > 0);
-        left.map(|(key, count)| Message::new(key).arg(look::value(count)))
+        left.map(|(key, count)| Message::new(key).arg(count))
     }
 }
 
@@ -398,7 +398,7 @@ fn purge(plots: &[One], clears: bool, caller: Asker<'_>) -> Answer<SoulPlots> {
     } else {
         "admin.purge.done"
     };
-    let line = Message::new(key).arg(look::value(plots.len()));
+    let line = Message::new(key).arg(plots.len());
     Ok(begin::answer(line, trips))
 }
 
@@ -519,15 +519,15 @@ mod tests {
     fn what_is_wrong_is_said_and_nothing_goes() {
         let town = town();
         for (typed, answer) in [
-            ("", "Please"),
-            ("clear:true", "Please say which plots"),
-            ("unknown:false clear:true", "Please say which plots"),
+            ("", "No condition"),
+            ("clear:true", "No condition says which plots"),
+            ("unknown:false clear:true", "No condition says which plots"),
             ("owner:Ben owner:Cleo", "The condition owner stands there twice."),
             ("own:Ben", "There is no such condition."),
             ("world:nowhere", "No area lies in a world called nowhere."),
             ("owner:Nobody", "No player is called Nobody."),
-            ("unknown:maybe", "Please"),
-            ("owner:Ben world:", "Behind world:"),
+            ("unknown:maybe", "This is neither true nor false."),
+            ("owner:Ben world:", "The condition world has no value."),
             ("id:9;9", "There are no such plots."),
         ] {
             let told = lines(&format!("/plot purge {typed}"), &town.console());

@@ -12,7 +12,7 @@ use soulplots_core::work::Ordered;
 use super::ROADS;
 use crate::access::{self, Right, Spot};
 use crate::kind::OnePlot;
-use crate::{Asker, Command, PLOT, SoulPlots, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, begin};
 
 arguments! {
     struct Input for SoulPlots {
@@ -84,7 +84,7 @@ fn ask(caller: Asker<'_>, spot: Spot) -> Result<Failure, Failure> {
     let what = Message::new("merge.unlink.sure").arg(id);
     let lost = match caller.own().server.lost_blocks(spot) {
         Some(0) => None,
-        Some(lost) => Some(Message::new("merge.unlink.lost").arg(look::value(lost.to_string()))),
+        Some(lost) => Some(Message::new("merge.unlink.lost").arg(lost.to_string())),
         None => Some(Message::new("merge.unlink.lost-unknown")),
     };
     let what = match lost {

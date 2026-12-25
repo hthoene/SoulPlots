@@ -464,14 +464,14 @@ def test_build(wasm):
     def ask(command, pattern):
         report("ok ", build, server.ask(command, pattern))
 
-    version = rf"SoulPlots {re.escape(VERSION)} \({build}\) on Soulshale \S+ for Minecraft \d"
+    version = rf"Version {re.escape(VERSION)}, {build}, on Soulshale \S+ for Minecraft \d"
     for name in ("plot", "soulplots", "plots", "p"):
         ask(f"{name} plugin", version)
     ask("plot version", "https://github.com/hthoene/SoulPlots")
     # A text of the library, and the marked line.
     ask("plot plugin nonsense", "plot plugin nonsense ← here")
     settings = next((server.folder / "plugins").rglob("config.toml")).read_text()
-    if "\nop-permissions = false\n" not in settings or '\ndone = "dark_aqua"\n' not in settings:
+    if "\nop-permissions = false\n" not in settings or '\nname = "#e6b04a"\n' not in settings:
         sys.exit(f"config.toml lacks its defaults:\n{settings}")
     if wasm:
         # Its worlds.toml is read, but only the native build can make worlds.

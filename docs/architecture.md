@@ -563,7 +563,7 @@ An area is a section with a free name, `[worlds.plotworld]`. `/plot reload` read
 
 | Where | What | Who changes it |
 |---|---|---|
-| `config.toml`: server | everything of section 20.2 of the specification; besides, with our defaults: budget per tick and slow-tick limit, workers, memory for works, works at the same time, size of schematics, daily copies kept, hours deleted plots can be brought back, seconds until a refusal is repeated, seconds between two counts for caps and two looks at the roads, comments per box, prefix and colours | admin, `/plot reload` |
+| `config.toml`: server | everything of section 20.2 of the specification; besides, with our defaults: budget per tick and slow-tick limit, workers, memory for works, works at the same time, size of schematics, daily copies kept, hours deleted plots can be brought back, seconds until a refusal is repeated, seconds between two counts for caps and two looks at the roads, comments per box, name and colours | admin, `/plot reload` |
 | `config.toml`, `[area-defaults]` | the same keys as an area; hold for every area that does not say otherwise | admin |
 | `worlds.toml`: area | ground, rules, flags for its plots and roads, prices, home | admin, `/plot setup`, `/plot area` |
 | Permissions: group or player | limits by number (`soulplots.plot.5`), flags and their values, components, everything that is allowed at all. As in the original there is no second list of groups in our files | permission plugin |
@@ -576,7 +576,7 @@ An area is a section with a free name, `[worlds.plotworld]`. `/plot reload` read
 - **No cost on hot paths:** settings are worked into the state when they are read. An area's rules are finished values; a decision reads a field, never a table of settings. What is switched off is not awake. T1 to T5 hold with every setting, and the benchmark runs with defaults and with all flags in use.
 - **Not a setting:** what protects data or items (locks during works, closing on damaged files, the order of writing), and the number of parts and blocks inside our tables.
 
-**Colours** are those of the original by default (specification, 2.7). Messages name a tone (done, information, error, value, name, frame), never a colour. The palette from tone to colour stands in `config.toml` and comes from SoulKit for all plugins; SoulPlots only brings its defaults and its prefix. An admin changes a colour once for all messages, or a single text with its own markup.
+**Colours** are those of all our plugins (specification, 2.7). Messages name a tone (text, value, title, something to click, command, error), never a colour. The look, its settings and the name in front come from SoulKit; SoulPlots only adds the colours of its signs. An admin changes a colour once for all messages, or a single text with its own markup.
 
 ### 8.4 Data per player (K4, in SoulKit)
 

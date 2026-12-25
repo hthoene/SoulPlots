@@ -79,7 +79,7 @@ The first version: plots for Soulshale 0.1.0-beta.39 or newer, with the commands
 - `/plot condense <area> start <radius>` moves plots far out to free places near the middle, joined ones as well; `info` says before how many there are, and `stop` ends it.
 - `/plot database export`, `backup` and `check` write all plots into a readable file, make a copy that stays, and compare the file with the plots in memory. `/plot debug` shows areas, works and what is awake, and `/plot debugallowunsafe` opens plots on which work is running.
 - `kill-road-mobs`, `kill-road-items` and `kill-road-vehicles` (off) keep roads clean near players. `strict` closes two gaps PlotSquared leaves open.
-- The colours of messages are PlotSquared's; the section `colors` changes them, `messages.prefix` the name in front. No line repeats itself within five seconds, answers to commands included (`messages.repeat-after-ms`).
+- Messages have the look all our plugins share, with commands and entries to click; the section `colors` changes their colours, `messages.prefix` the name in front. No line repeats itself within five seconds, answers to commands included (`messages.repeat-after-ms`).
 
 ### Changing over from PlotSquared
 

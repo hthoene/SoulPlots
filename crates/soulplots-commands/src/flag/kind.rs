@@ -9,7 +9,7 @@ use soulplots_core::view::View;
 
 use super::Values;
 use crate::kind::offer_blocks;
-use crate::{SoulPlots, access, look};
+use crate::{SoulPlots, access};
 
 /// How many similar names are offered.
 const SIMILAR: usize = 3;
@@ -51,7 +51,7 @@ impl Argument<SoulPlots> for OneFlag {
 
 /// With up to three names that could have been meant.
 fn unknown(text: &str, view: &View) -> Message {
-    let unknown = Message::new("flag.unknown").arg(look::value(text));
+    let unknown = Message::new("flag.unknown").arg(text);
     let typed = text.to_ascii_lowercase();
     let most = (typed.len() / 3).max(1);
     let far = |name: &str| {

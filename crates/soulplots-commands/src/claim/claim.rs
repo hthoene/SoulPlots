@@ -46,7 +46,7 @@ pub fn one(
 ) -> Result<(Wish, impl Getting + use<>), Message> {
     let seen = caller.own();
     let area = access::area(&seen.view, spot)?;
-    let id = look::value(spot.id.to_string());
+    let id = Message::from(spot.id.to_string());
     if let Ok((_, plot)) = access::owned(area, spot.id) {
         return Err(if plot.is_owner(player) {
             Message::new("claim.yours").arg(id)

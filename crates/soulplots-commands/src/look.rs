@@ -8,7 +8,7 @@ use soulplots_core::view::View;
 use crate::Asker;
 use crate::access::Spot;
 
-/// A plot, name, amount, permission or command inside a sentence.
+/// A value that stands alone. As an argument of a text it is one by itself.
 pub fn value(value: impl Into<Message>) -> Message {
     value.into().tone(Tone::Value)
 }
@@ -28,14 +28,20 @@ pub fn typed(view: &View, spot: Spot) -> String {
 }
 
 /// Runs a command that only shows something or takes one there, at a click, and says what it does.
-pub fn runs(part: Message, command: impl Into<String>, explained: Message) -> Message {
-    let part = part.tone(Tone::Accent).click(Click::Run(command.into()));
+pub fn runs(part: impl Into<Message>, command: impl Into<String>, explained: Message) -> Message {
+    let part = part
+        .into()
+        .tone(Tone::Accent)
+        .click(Click::Run(command.into()));
     part.hover(explained)
 }
 
 /// Writes a command into the chat field at a click and says what it does.
-pub fn writes(part: Message, command: impl Into<String>, explained: Message) -> Message {
-    let part = part.tone(Tone::Accent).click(Click::Suggest(command.into()));
+pub fn writes(part: impl Into<Message>, command: impl Into<String>, explained: Message) -> Message {
+    let part = part
+        .into()
+        .tone(Tone::Accent)
+        .click(Click::Suggest(command.into()));
     part.hover(explained)
 }
 

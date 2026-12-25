@@ -79,7 +79,7 @@ fn has(view: &View, area: AreaNo, id: PlotId) -> Result<(), Message> {
     if found.is_some_and(|found| found.plots.grid().limits().has(id)) {
         return Ok(());
     }
-    Err(Message::new("access.no-such-plot").arg(look::value(id.to_string())))
+    Err(Message::new("access.no-such-plot").arg(id.to_string()))
 }
 
 impl OnePlot {
@@ -149,7 +149,7 @@ impl Kind<SoulPlots> for OneArea {
 }
 
 fn no_such_area(name: &str) -> Message {
-    Message::new("access.no-such-area").arg(look::value(name))
+    Message::new("access.no-such-area").arg(name)
 }
 
 /// The names of all areas for a message.

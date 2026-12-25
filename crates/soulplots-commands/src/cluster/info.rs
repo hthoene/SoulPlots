@@ -35,14 +35,14 @@ pub const COMMAND: Command = Command::new(
             let title = Message::new("cluster.info.title").arg(which.shown());
             let mut lines = vec![
                 title.heading(),
-                Message::new("cluster.info.area").arg(look::value(&*area.name)),
+                Message::new("cluster.info.area").arg(&*area.name),
                 Message::new("cluster.info.owner")
-                    .arg(look::value(look::player(caller, cluster.owner))),
+                    .arg(look::player(caller, cluster.owner)),
                 Message::new("cluster.info.plots")
-                    .arg(look::value(limits.min.to_string()))
-                    .arg(look::value(limits.max.to_string()))
-                    .arg(look::value(owned))
-                    .arg(look::value(limits.count().to_string())),
+                    .arg(limits.min.to_string())
+                    .arg(limits.max.to_string())
+                    .arg(owned)
+                    .arg(limits.count().to_string()),
             ];
             lines.extend(people("cluster.info.helpers", &cluster.helpers));
             lines.extend(people("cluster.info.invited", &cluster.invited));

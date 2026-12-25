@@ -51,7 +51,7 @@ fn about(caller: Asker<'_>, backup: &Backup) -> Message {
         Why::Arrived => "backup.why.arrived",
     });
     let about = Message::new("backup.about");
-    about.arg(look::value(made)).arg(why.tone(Tone::Quiet)).arg(by)
+    about.arg(made).arg(why.tone(Tone::Quiet)).arg(by)
 }
 
 /// All backups of a plot, each to click on.
@@ -62,16 +62,12 @@ fn listing(caller: Asker<'_>, plot: Option<Spot>) -> Result<Outcome<SoulPlots>, 
         let id = look::typed(&caller.own().view, spot);
         let all = backups(caller, spot)?;
         if all.is_empty() {
-            return Ok(Message::new("backup.none").arg(look::value(id)).into());
+            return Ok(Message::new("backup.none").arg(id).into());
         }
-        let mut lines = vec![
-            Message::new("backup.title")
-                .arg(look::value(&*id))
-                .heading(),
-        ];
+        let mut lines = vec![Message::new("backup.title").arg(&*id).heading()];
         for (number, backup) in (1..).zip(&all) {
             let load = look::writes(
-                look::value(number),
+                number,
                 format!("/plot {id} backup load {number}"),
                 Message::new("backup.load.help"),
             );
@@ -209,7 +205,7 @@ mod tests {
         assert_eq!(
             lines("/plot backup load 2 missing", &town.ordinary(1)),
             [
-                "Only from a backup of how the plot came here can missing beings be brought back. Backup 2 is another one."
+                "Backup 2 is not of how the plot came here. Only from such a one can missing beings be brought back."
             ]
         );
         assert_eq!(town.done(), []);

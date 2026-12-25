@@ -14,7 +14,7 @@ use soulplots_core::work::Ordered;
 use super::{Found, OneSchematic};
 use crate::access::{self, Right, Spot};
 use crate::kind::OnePlot;
-use crate::{Asker, Command, PLOT, SoulPlots, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, begin};
 
 arguments! {
     struct Input for SoulPlots {
@@ -32,16 +32,16 @@ pub const COMMAND: Command = Command::new(
         let right = access::manage(caller, spot, "soulplots.admin.command.schematic.paste")?;
         Ok(Outcome::later(move |caller: Asker<'_>| {
             let (_, found) = paste(caller, spot, right, &input.name, None)?;
-            let line = Message::new("file.paste.begun").arg(look::value(found.name.text()));
+            let line = Message::new("file.paste.begun").arg(found.name.text());
             let mut lines = vec![line.arg(begin::name(caller, spot))];
             let losses = found.losses;
             if losses.unknown > 0 {
                 let unknown = Message::new("file.paste.unknown");
-                lines.push(unknown.arg(look::value(losses.unknown.to_string())));
+                lines.push(unknown.arg(losses.unknown.to_string()));
             }
             if losses.not_upgraded > 0 {
                 let lost = Message::new("file.paste.not-upgraded");
-                lines.push(lost.arg(look::value(losses.not_upgraded.to_string())));
+                lines.push(lost.arg(losses.not_upgraded.to_string()));
             }
             Ok(lines.into())
         }))
@@ -64,14 +64,14 @@ pub fn paste(
     let found = seen.server.schematics().look_at(name);
     let found = found.map_err(|why| {
         let line = Message::new("file.paste.unusable");
-        line.arg(look::value(name.text())).arg(why)
+        line.arg(name.text()).arg(why)
     })?;
     let area = access::area(&seen.view, spot)?;
     let (_, plot) = right.check(area, spot.id)?;
     let [x, _, z] = found.size;
     let [wide, long] = extent(area.plots.grid(), plot);
     if [x, z] != [wide, long] && !seen.settings.schematics.paste_mismatches {
-        let size = |x: u32, z: u32| look::value(format!("{x} x {z}"));
+        let size = |x: u32, z: u32| Message::from(format!("{x} x {z}"));
         let line = Message::new("file.paste.misfit");
         return Err(line.arg(size(x, z)).arg(size(wide, long)));
     }

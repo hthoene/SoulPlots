@@ -129,7 +129,7 @@ pub const COMMAND: Command =
             (Some(Filter::Fuzzy), None) => return Err(Message::new("find.list.no-text").into()),
             (Some(Filter::Fuzzy), Some(_)) | (_, None) => {}
             (_, Some(text)) => {
-                let what = Message::new("find.list.surplus").arg(look::value(&**text));
+                let what = Message::new("find.list.surplus").arg(&**text);
                 return Err(what.into());
             }
         }
@@ -319,7 +319,7 @@ fn by_name(asked: &Asked, caller: Asker<'_>) -> Answer<SoulPlots> {
     access::needs(caller, "soulplots.list.player")?;
     let player = caller.find_player(&asked.name);
     let player = player.map_err(|_| {
-        let name = look::value(&*asked.name);
+        let name = Message::from(&*asked.name);
         Message::new("find.list.unknown-name").arg(name)
     })?;
     let own = own::plots_of(seen, player.id, None).into_iter();
@@ -341,13 +341,13 @@ fn show(
         typed = format!("{typed} \"{}\"", asked.text.replace('"', ""));
     }
     let title = Message::new("find.list.title")
-        .arg(look::value(&*asked.name))
-        .arg(look::value(found.len()));
+        .arg(&*asked.name)
+        .arg(found.len());
     let turn = |page| format!("/plot list {typed} {page}");
     let lines = page_turned(title, found, asked.page, turn, |(spot, plot)| {
         let id = look::typed(view, *spot);
         let shown = look::runs(
-            look::value(&*id),
+            &*id,
             format!("/plot visit {id}"),
             Message::new("find.list.visit"),
         );
@@ -355,8 +355,8 @@ fn show(
             return Message::dotted([shown, Message::new("find.list.free")]);
         };
         let name = plot.alias().map(|name| look::value(Message::colored(name)));
-        let owners = look::value(info::owners(caller, plot));
-        let owners = Message::new("find.info.owner").arg(owners);
+        let owners = info::owners(caller, plot);
+        let owners = Message::new("find.list.owner").arg(owners);
         Message::dotted([shown].into_iter().chain(name).chain([owners]))
     })?;
     Ok(lines.into())

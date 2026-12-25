@@ -11,7 +11,7 @@ use soulplots_core::work::Ordered;
 
 use crate::access::{self, Right, Spot};
 use crate::kind::OnePlot;
-use crate::{Asker, Command, PLOT, SoulPlots, begin, look};
+use crate::{Asker, Command, PLOT, SoulPlots, begin};
 
 /// A biome by its name.
 #[derive(Debug)]
@@ -32,7 +32,7 @@ fn known(caller: Asker<'_>, text: &str) -> Result<String, Message> {
     let name = text.to_ascii_lowercase();
     let tables = caller.own().server.tables();
     let is_known = tables.is_some_and(|tables| tables.biomes.find(&name).is_some());
-    let unknown = || Message::new("ground.setbiome.unknown").arg(look::value(text));
+    let unknown = || Message::new("ground.setbiome.unknown").arg(text);
     is_known.then_some(name).ok_or_else(unknown)
 }
 
@@ -74,7 +74,7 @@ pub const COMMAND: Command = Command::new(
         let right = access::manage(caller, spot, "soulplots.admin.command.setbiome")?;
         set_biome(caller, spot, right, &biome, None)?;
         let line = Message::new("ground.setbiome.begun").arg(begin::name(caller, spot));
-        Ok(line.arg(look::value(biome)).into())
+        Ok(line.arg(biome).into())
     },
 )
 .within(&PLOT)

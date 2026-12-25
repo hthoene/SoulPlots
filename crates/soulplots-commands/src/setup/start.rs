@@ -303,14 +303,14 @@ fn show(caller: Asker<'_>, setup: &Setup) -> Vec<Message> {
     let click = |word: &str, about: &'static str| {
         let (command, about) = (format!("/plot setup {word}"), Message::new(about));
         if setup.open() == Step::World || word == "cancel" {
-            look::writes(word.into(), command, about)
+            look::writes(word, command, about)
         } else {
-            look::runs(word.into(), command, about)
+            look::runs(word, command, about)
         }
     };
     let title = Message::new("setup.step")
-        .arg(look::value(setup.step + 1))
-        .arg(look::value(steps.len()));
+        .arg(setup.step + 1)
+        .arg(steps.len());
     let mut lines = vec![title.heading(), Message::new(key)];
     if let Some(now) = now {
         lines.push(Message::new("setup.now").arg(click(&now, "setup.keep")));

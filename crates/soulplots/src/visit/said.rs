@@ -81,7 +81,7 @@ impl Visits {
         let new = profile.unread(&area.name, plot);
         let line = Message::new("arrival.comments")
             .arg(name(plot))
-            .arg(value(new.to_string()));
+            .arg(new.to_string());
         (new > 0 && nodes::may(player, COMMENTS)).then_some(line)
     }
 
@@ -100,7 +100,8 @@ impl Visits {
         let choice = |key: &'static str, about: &'static str, command: &str| {
             let command = format!("/plot {};{} {command}", area.name, plot.id());
             let part = Message::new(key).tone(Tone::Accent);
-            part.click(Click::Suggest(command)).hover(Message::new(about))
+            part.click(Click::Suggest(command))
+                .hover(Message::new(about))
         };
         let line = Message::new(key)
             .arg(name(plot))
@@ -127,7 +128,7 @@ impl Visits {
         let Some(online) = players.get(player) else {
             return;
         };
-        let line = Message::new(key).arg(value(online.name())).arg(name(plot));
+        let line = Message::new(key).arg(online.name()).arg(name(plot));
         let owners = players.all().into_iter();
         for owner in owners.filter(|owner| plot.is_owner(*owner)) {
             self.notify(owner, &line, true, settings);
@@ -189,14 +190,10 @@ fn plot_at(view: &View, at: At) -> Option<(&Area, &Plot)> {
     Some((area, area.plots.get(plot)?))
 }
 
-fn value(text: impl Into<String>) -> Message {
-    Message::text(text.into()).tone(Tone::Value)
-}
-
 /// The name of a plot, or its id.
 pub(super) fn name(plot: &Plot) -> Message {
     let id = || plot.id().to_string();
-    value(plot.alias().map_or_else(id, str::to_owned))
+    Message::from(plot.alias().map_or_else(id, str::to_owned))
 }
 
 /// A line below the title that names each owner once.
@@ -209,7 +206,7 @@ fn owners(plot: &Plot) -> Message {
     owners.dedup();
     let names = owners.into_iter().map(|id| {
         let name = who::name(id);
-        KnownPlayer { id, name }.shown().tone(Tone::Value)
+        KnownPlayer { id, name }.shown()
     });
     Message::new("arrival.title.owner").arg(Message::listed(names))
 }

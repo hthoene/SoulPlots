@@ -57,7 +57,7 @@ pub fn turn(call: &Call<'_, SoulPlots>, switch: Personal) -> Answer<SoulPlots> {
     };
     call.own().server.change_profile(player, turn);
     let is_on = is_on.ok_or_else(|| Message::new("setting.toggle.unread"))?;
-    let line = Message::new("setting.toggle.done").arg(look::value(switch.name()));
+    let line = Message::new("setting.toggle.done").arg(switch.name());
     Ok(line.arg(state(is_on)).into())
 }
 
@@ -69,7 +69,7 @@ fn overview(call: &Call<'_, SoulPlots>) -> Answer<SoulPlots> {
     let own = own.filter(|switch| access::may(call.caller(), node(*switch)));
     let lines = own.map(|switch| {
         let name = look::writes(
-            look::value(switch.name()),
+            switch.name(),
             format!("/plot toggle {}", switch.name()),
             Message::new("setting.toggle.turn"),
         );
@@ -85,9 +85,9 @@ fn overview(call: &Call<'_, SoulPlots>) -> Answer<SoulPlots> {
 }
 
 fn state(is_on: bool) -> Message {
-    look::value(Message::new(if is_on {
+    Message::new(if is_on {
         "setting.toggle.on"
     } else {
         "setting.toggle.off"
-    }))
+    })
 }

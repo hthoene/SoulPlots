@@ -24,11 +24,11 @@ pub const COMMAND: Command = Command::new(
             return Err(Message::new("setup.list.none").into());
         }
         areas.sort_by(|one, two| one.name.cmp(&two.name));
-        let title = Message::new("setup.list.title").arg(look::value(areas.len()));
+        let title = Message::new("setup.list.title").arg(areas.len());
         let turn = |page| format!("/plot area list {page}");
         let lines = page_turned(title, &areas, page, turn, |area| {
             let name = look::runs(
-                look::value(&*area.name),
+                &*area.name,
                 format!("/plot area info {}", area.name),
                 Message::new("setup.info.help"),
             );

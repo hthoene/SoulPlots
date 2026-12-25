@@ -12,7 +12,7 @@ use soulplots_core::settings::{AreaKind, AreaSettings, RoadOffset, TERRAIN};
 
 use super::draft::{self, Corners};
 use super::make;
-use crate::{Command, PLOT, SoulPlots, look};
+use crate::{Command, PLOT, SoulPlots};
 
 /// The keys, each with the settings it changes.
 const KEYS: [(&str, &[&str]); 9] = [
@@ -133,7 +133,7 @@ fn begin(call: &Call<'_, SoulPlots>, words: &[&str]) -> Answer<SoulPlots> {
     draft::change(seen, player, |draft| draft.corners = Some(corners.clone()));
     let mut lines = vec![
         Message::new("setup.create.corners")
-            .arg(look::value(name)),
+            .arg(name),
     ];
     if seen.server.selection(player).is_some() {
         lines.push(Message::new("setup.create.selection"));
@@ -147,7 +147,7 @@ fn set(settings: &AreaSettings, word: &str) -> Result<AreaSettings, Message> {
     let known = KEYS.iter().find(|(own, _)| own.eq_ignore_ascii_case(key));
     let Some((name, keys)) = known else {
         let all = Message::listed(KEYS.map(|(key, _)| Message::text(key)));
-        let what = Message::new("setup.create.unknown").arg(look::value(key));
+        let what = Message::new("setup.create.unknown").arg(key);
         return Err(what.arg(all));
     };
     let value = match *name {
@@ -174,7 +174,7 @@ fn standing(call: &Call<'_, SoulPlots>) -> Result<(Corners, BlockPos), Message> 
     let world = server.loaded_world(corners.settings.world_of(&corners.name));
     if here.is_none() || here != world.map(|world| world.key) {
         let world = corners.settings.world_of(&corners.name).to_owned();
-        return Err(Message::new("setup.create.other-world").arg(look::value(world)));
+        return Err(Message::new("setup.create.other-world").arg(world));
     }
     Ok((corners, call.position()?))
 }
@@ -192,7 +192,7 @@ fn first(call: &Call<'_, SoulPlots>) -> Answer<SoulPlots> {
         }
     });
     Ok(Message::new("setup.create.first")
-        .arg(look::value(make::place([at.x, at.z])))
+        .arg(make::place([at.x, at.z]))
         .into())
 }
 

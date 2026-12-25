@@ -107,7 +107,7 @@ fn done(caller: Asker<'_>, spot: Spot, player: u128, points: &[u8]) -> Answer<So
     rating::give(caller, spot, player, points)?;
     let shown: Vec<_> = points.iter().map(ToString::to_string).collect();
     let line = Message::new("social.rate.done").arg(begin::name(caller, spot));
-    Ok(line.arg(look::value(shown.join(", "))).into())
+    Ok(line.arg(shown.join(", ")).into())
 }
 
 /// Asks for the points of the next category. A click types the command with one number more.

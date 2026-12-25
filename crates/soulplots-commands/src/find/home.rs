@@ -10,7 +10,7 @@ use soulplots_core::view::AreaNo;
 use super::own;
 use crate::access;
 use crate::kind::{OneArea, OneOfSeveral, OnePlot};
-use crate::{Command, PLOT, SoulPlots, look};
+use crate::{Command, PLOT, SoulPlots};
 
 /// One of the sender's plots: by number, name or id.
 #[derive(Debug)]
@@ -63,7 +63,7 @@ pub const COMMAND: Command = Command::new(&["home", "h"], "soulplots.home", |giv
     if let Ok(which) = OneOfSeveral.parse(text, caller) {
         return own::visit(caller, player, own::pick(&plots, Some(which), none)?);
     }
-    let not_yours = || Message::new("find.home.not-yours").arg(look::value(&**text));
+    let not_yours = || Message::new("find.home.not-yours").arg(&**text);
     let is_called = |name: &str| name.to_lowercase() == text.to_lowercase();
     let mut named = plots.iter();
     let named = named.find(|(_, plot)| plot.alias().is_some_and(is_called));

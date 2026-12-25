@@ -11,7 +11,7 @@ use super::found::refused;
 use super::{owners, too_many};
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
-use crate::{Asker, Command, PLOT, SoulPlots, ask, look};
+use crate::{Asker, Command, PLOT, SoulPlots, ask};
 
 const NODE: &str = "soulplots.cluster";
 const OTHER: &str = "soulplots.cluster.create.other";
@@ -54,8 +54,8 @@ pub const COMMAND: Command = Command::new(
             let place = seen.view.area(area).ok_or_else(access::no_area)?;
             ask::about_cluster(caller, "cluster-create", place, &made, &[])?;
             seen.change(make)?;
-            let line = Message::new("cluster.create.done").arg(look::value(&*input.name));
-            let count = look::value(limits.count().to_string());
+            let line = Message::new("cluster.create.done").arg(&*input.name);
+            let count = Message::from(limits.count().to_string());
             Ok(line.arg(count).into())
         }))
     },
@@ -114,7 +114,7 @@ impl Allowed {
         let why = if most == 0 {
             Message::new("cluster.no-number")
         } else {
-            Message::new("cluster.too-many").arg(look::value(has))
+            Message::new("cluster.too-many").arg(has)
         };
         let needed = access::missing(&format!("{NODE}.{}", has + 1));
         Err(Message::join([why, Message::text(" "), needed]))

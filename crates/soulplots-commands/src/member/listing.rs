@@ -122,10 +122,12 @@ fn change(
     tell(caller, what(list.role), spot, asked.everybody, asked.ids)?;
     let (sorted, plot) = seen.change_plot(spot, right, put)?;
 
-    let id = look::value(look::typed(&seen.view, spot));
+    let id = Message::from(look::typed(&seen.view, spot));
     let mut lines = Vec::new();
     if !sorted.new.is_empty() {
-        let line = Message::new(list.done).arg(Message::listed(sorted.new)).arg(id);
+        let line = Message::new(list.done)
+            .arg(Message::listed(sorted.new))
+            .arg(id);
         lines.push(line);
     }
     if !sorted.known.is_empty() {
@@ -186,7 +188,7 @@ fn too_long(list: List, most: usize, entries: usize) -> Message {
     let why = if most == 0 {
         Message::new("member.no-number")
     } else {
-        Message::new("member.too-long").arg(look::value(most))
+        Message::new("member.too-long").arg(most)
     };
     let needed = access::missing(&format!("{}.{entries}", list.node));
     Message::join([why, Message::text(" "), needed])

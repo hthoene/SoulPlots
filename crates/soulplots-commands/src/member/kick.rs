@@ -33,7 +33,7 @@ pub const COMMAND: Command = Command::new(&["kick", "k"], "soulplots.kick", |giv
             let mut known = players.known.iter();
             known.any(|known| known.id == player.id) || players.everyone && !is_sender(player)
         };
-        let id = look::value(look::typed(view, spot));
+        let id = Message::from(look::typed(view, spot));
         let (mut gone, mut stay, mut trips) = (Vec::new(), Vec::new(), Vec::new());
         for player in caller.players().into_iter().filter(is_named) {
             if !out::is_in(caller, spot, player.id) {

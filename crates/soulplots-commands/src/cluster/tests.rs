@@ -179,7 +179,7 @@ fn a_cluster_is_shown_left_and_deleted() {
     let town = market();
     assert_eq!(
         lines("/plot cluster list", &town.anna()),
-        ["Clusters: 1", "market: 1;1 to 3;3, of Anna"]
+        ["Clusters: 1", "market · 1;1 to 3;3 · owner: Anna"]
     );
     let info = [
         "Cluster market",

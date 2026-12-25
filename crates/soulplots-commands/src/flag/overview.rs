@@ -8,7 +8,7 @@ pub const COMMAND: Command =
     Command::new(&["flag", "setflag", "f"], "soulplots.flag", |_, _| {
         let command = |what: &str, about: &'static str| {
             let typed = format!("/plot flag {what}");
-            let shown = look::value(typed.clone());
+            let shown = Message::from(typed.clone());
             let explained = Message::new(about);
             if what == "list" {
                 look::runs(shown, typed, explained)

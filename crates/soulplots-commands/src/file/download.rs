@@ -9,7 +9,7 @@ use soulplots_core::flag;
 use super::{Export, Exports};
 use crate::access::{self, Spot};
 use crate::kind::OnePlot;
-use crate::{Command, PLOT, SoulPlots, begin, look};
+use crate::{Command, PLOT, SoulPlots, begin};
 
 /// Also downloads the plots of others, and those that are not done.
 const OTHER: &str = "soulplots.admin.command.download";
@@ -58,7 +58,7 @@ pub const COMMAND: Command =
         Ok(Outcome::Own(Exports::one(line, file, move |file| {
             let line = if address.is_empty() {
                 let line = Message::new("file.download.file");
-                line.arg(id).arg(look::value(file))
+                line.arg(id).arg(file)
             } else {
                 let address = format!("{address}{file}");
                 let link = Message::text(&*address).tone(Tone::Accent);

@@ -46,7 +46,7 @@ pub const COMMAND: Command = Command::new(
         if files.is_empty() {
             return Err(Message::new("file.saveall.none").into());
         }
-        let line = Message::new("file.saveall.begun").arg(look::value(files.len()));
+        let line = Message::new("file.saveall.begun").arg(files.len());
         Ok(Outcome::Own(Effect::Export(Exports {
             lines: vec![line],
             files,
@@ -57,7 +57,7 @@ pub const COMMAND: Command = Command::new(
                 let mut lines: Vec<_> = failed
                     .map(|why| look::error(Message::new("file.not-written").arg(why)))
                     .collect();
-                let line = Message::new("file.saveall.done").arg(look::value(done));
+                let line = Message::new("file.saveall.done").arg(done);
                 lines.push(line);
                 lines
             }),

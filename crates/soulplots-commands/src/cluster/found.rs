@@ -6,7 +6,7 @@ use soulkit::message::Message;
 use soulplots_core::view::{Area, AreaNo, Cluster, ClusterError};
 
 use crate::access::{self, Spot};
-use crate::{Asker, SoulPlots, ask, begin, look};
+use crate::{Asker, SoulPlots, ask, begin};
 
 /// How many names are suggested.
 const OFFERED: usize = 50;
@@ -58,7 +58,7 @@ pub fn find(caller: Asker<'_>, plot: Option<Spot>, name: Option<&str>) -> Result
         let others = others.filter(|other| plot.is_none() && Some(*other) != here);
         let mut areas = here.into_iter().chain(others);
         let found = areas.find_map(|area| Some(which(area, view.area(area)?.cluster(name)?)));
-        return found.ok_or_else(|| Message::new("cluster.unknown").arg(look::value(name)));
+        return found.ok_or_else(|| Message::new("cluster.unknown").arg(name));
     }
     let none = || Message::new("cluster.none-here");
     if let Some(spot) = plot {
@@ -95,7 +95,7 @@ impl Which {
 
     /// Its name for a message.
     pub fn shown(&self) -> Message {
-        look::value(&*self.name)
+        Message::from(&*self.name)
     }
 
     /// Changes it, if the sender still has the right to that and no other plugin refuses it. They
@@ -177,7 +177,7 @@ impl Right {
         if is_enough {
             return Ok(());
         }
-        let not_yours = Message::new("cluster.not-yours").arg(look::value(&*cluster.name));
+        let not_yours = Message::new("cluster.not-yours").arg(&*cluster.name);
         Err(Message::join([
             not_yours,
             Message::text(" "),
@@ -199,9 +199,7 @@ pub fn refused(why: &ClusterError) -> Message {
         ClusterError::Name(NameError::Space) => Message::new("cluster.name.space"),
         ClusterError::Name(NameError::Reserved) => Message::new("cluster.name.reserved"),
         ClusterError::NameTaken => Message::new("cluster.name.taken"),
-        ClusterError::Outside(id) => {
-            Message::new("access.no-such-plot").arg(look::value(id.to_string()))
-        }
-        ClusterError::Overlaps(name) => Message::new("cluster.overlaps").arg(look::value(&**name)),
+        ClusterError::Outside(id) => Message::new("access.no-such-plot").arg(id.to_string()),
+        ClusterError::Overlaps(name) => Message::new("cluster.overlaps").arg(&**name),
     }
 }
