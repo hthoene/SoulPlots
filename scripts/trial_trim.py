@@ -175,10 +175,13 @@ def survives_crashes(server, report):
         found = re.search(r"(\d+) of (\d+) parts", server.ask(f"plot trim {WORLD}", "parts are done|Remove all chunks"))
         return found and [int(number) for number in found.groups()]
 
-    for least in (1, 4):
+    # The first parts are the chunks around the squares, which came with them.
+    for least in (6, 3):
         it.says(f"plot trim {WORLD}", "Remove all chunks")
         it.says("plot confirm", "is being trimmed in")
         while (now := progress()) and now[0] < least:
+            pass
+        while now and not it.stores() and (now := progress()):
             pass
         it.check(now is not None, f"it is killed after {now} parts")
         server.kill()
