@@ -10,15 +10,15 @@ are tried that reach over an edge. The tricks only plots have are in tricks_of_p
 
 import hashlib
 import json
-import os
 import re
+import shutil
 import sys
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 
 import tester
 from project import TARGET
+from side_by_side import share_out
 from trial_players import Player
 
 PLOT = 40
@@ -96,7 +96,7 @@ CLOSED = {
 # The other cases with SoulGuard's strict settings are answered so by default.
 STRICT = ("20", "39")
 # What SoulGuard says there.
-REFUSED = "Protected! You are not allowed to use this command here."
+REFUSED = "SoulGuard » You are not allowed to use this command here."
 OURS_TOPIC = "tricks_of_plots"
 # Those that reach over an edge, for the plots with a road.
 AT_ROADS = "1 2 3 4 7 8 9 12 14 16 18 19 28 32 45 46 48 fireball".split()
@@ -227,7 +227,7 @@ def trial_of(frame):
 
 
 def jobs(cases, names):
-    """What each server tries: by width of the road, whether the area is strict, and topic."""
+    """What is tried: by width of the road and whether the area is strict, the cases by name."""
     found = {}
     for name, settings, act in cases:
         topic = act.__module__.removeprefix("tricks.")
@@ -236,13 +236,17 @@ def jobs(cases, names):
             continue
         for road in ROADS:
             if (road == 0 or topic == OURS_TOPIC or name in AT_ROADS) and (not is_strict or road == 0 and name in STRICT):
-                found.setdefault((road, is_strict, topic), []).append((name, act))
+                found.setdefault((road, is_strict), {})[f"{topic} {name} {act.__name__}"] = (name, act)
     return found
 
 
+class NotAsExpected(SystemExit):
+    """A case is in the results as wrong already."""
+
+
 def try_tricks(new_server, cache, root, builds, names):
-    """All cases or those named, without stopping at a failure. The results of a build are in
-    target/server/tricks-<build>.json."""
+    """All cases or those named, without stopping at a failure. The servers of a build with the same
+    road share them out. The results of a build are in target/server/tricks-<build>.json."""
     programs = tester.build(root, cache)
     sys.path.insert(0, str(tester.source(cache) / "scripts"))
     import tricks
@@ -250,34 +254,46 @@ def try_tricks(new_server, cache, root, builds, names):
     # Registers its cases beside the others.
     import tricks_of_plots  # noqa: F401
 
-    trial, results = trial_of(tricks.frame), {wasm: [] for wasm in builds}
+    trial, found, kinds = trial_of(tricks.frame), {}, {}
+    for wasm in builds:
+        for (road, is_strict), cases in jobs(tricks.frame.CASES, names).items():
+            kind = f"{'WASM' if wasm else 'native'} {road} {'strict' if is_strict else 'default'}"
+            kinds[kind] = cases
+            # In the order of the files, whatever is tried first.
+            found |= {(kind, key): [] for key in cases}
 
-    def one(job):
-        wasm, ((road, is_strict, topic), cases) = job
-        name = f"-tricks-{topic}-{road}{'-strict' if is_strict else ''}"
-        found = []
-        try:
-            server = new_server(wasm, name, files(road, is_strict), programs / "libneighbour.so")
-            anna, ben = Actor(programs / "player", server, "Anna"), Actor(programs / "player", server, "Ben")
-            tries = trial(server, anna, ben, "WASM" if wasm else "native", "strict" if is_strict else "default", sys.stdout, road)
-            found = tries.results
-            tries.ready()
-            tries.run(cases)
-            server.stop()
-        except (SystemExit, Exception) as end:
-            found.append({"case": topic, "what": f"the run itself: {end!r}", "right": False})
-        results[wasm] += [{**result, "road": road} for result in found]
+    def one(kind, number, cases):
+        build, road, settings = kind.split()
+        name = f"-tricks-{road}-{settings}-{number}"
+        server = new_server(build == "WASM", name, files(int(road), settings == "strict"), programs / "libneighbour.so")
+        anna, ben = Actor(programs / "player", server, "Anna"), Actor(programs / "player", server, "Ben")
+        tries = trial(server, anna, ben, build, settings, sys.stdout, int(road))
+        tries.ready()
+        for key, case in cases:
+            tries.results = found[kind, key]
+            tries.run([case])
+            if not all(result["right"] for result in tries.results):
+                server.kill()
+                # The next server empties the folder.
+                words = re.sub(r"[^a-z0-9]+", "-", f"{kind} {key}".lower())
+                shutil.copy(server.folder / "console.log", TARGET / "server" / f"failed-{words[:60]}.log")
+                raise NotAsExpected
+        server.stop()
 
-    with ThreadPoolExecutor(int(os.environ.get("SERVERS", "4"))) as pool:
-        list(pool.map(one, [(wasm, job) for job in jobs(tricks.frame.CASES, names).items() for wasm in builds]))
+    for kind, key, error in share_out(kinds, one, TARGET / "server/took-tricks.json"):
+        if not isinstance(error, NotAsExpected):
+            found[kind, key].append({"case": key, "what": f"the run itself: {error!r}", "right": False})
     wrong = 0
-    for wasm, found in results.items():
-        build = "wasm" if wasm else "native"
-        (TARGET / "server" / f"tricks-{build}.json").write_text(json.dumps(found, indent=1))
-        for result in found:
+    for wasm in builds:
+        build, results = "WASM" if wasm else "native", []
+        for (kind, _), some in found.items():
+            if kind.startswith(build):
+                results += [{**result, "road": int(kind.split()[1])} for result in some]
+        (TARGET / "server" / f"tricks-{build.lower()}.json").write_text(json.dumps(results, indent=1))
+        for result in results:
             if not result["right"]:
                 wrong += 1
-                print("FAILED", build, "road", result["road"], result["case"], result["what"], result.get("why", ""))
-    print(sum(map(len, results.values())), "tried,", wrong, "not as expected")
+                print("FAILED", build.lower(), "road", result["road"], result["case"], result["what"], result.get("why", ""))
+    print(sum(map(len, found.values())), "tried,", wrong, "not as expected")
     if wrong:
         sys.exit(1)
