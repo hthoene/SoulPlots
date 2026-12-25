@@ -19,14 +19,14 @@ use super::beings::Leaving;
 use super::blocks::{UnusableBlocks, parse_blocks};
 use super::component::{SetBiome, SetComponent};
 use super::kept::{self, Keeper, Kept};
-use super::laying::{Arriving, Beings, Laying};
+use super::laying::{Arriving, Beings, Laying, Others};
 use super::pasting::Pasting;
 use super::repaint::{HEIGHTS, Repaint};
 use super::roads::{self, RoadBeings, Roads};
 use super::saving::{Saving, Staying};
 use super::sign::Signs;
 use super::site::{Scope, Site};
-use super::{Order, Place, SignText, Work};
+use super::{Order, Place, SignText, Stage, Work};
 use crate::blank::{Base, Blank, Cover};
 use crate::grid::{Plan, PlotId};
 use crate::plot::{Lot, Plot};
@@ -219,7 +219,7 @@ impl Work {
         let Some(place) = self.place(which) else {
             return Ok(None);
         };
-        let chunks = self.is_settled.then(|| place.left.all());
+        let chunks = self.is_settled().then(|| place.left.all());
         if chunks.as_ref().is_some_and(BTreeSet::is_empty) {
             return Ok(None);
         }
@@ -365,7 +365,7 @@ impl Work {
         let site = Arc::new(Site::new(&area.plots, lots));
         let mut who = Arriving {
             coming: kept::shifted(kept.beings()?, [0, 0], kept.ground(), *seed)?,
-            is_emptied: true,
+            others: self.others(),
             ..Arriving::default()
         };
         if matches!(self.order, Order::Move { .. }) {
@@ -377,12 +377,21 @@ impl Work {
         let signs = Signs::default();
         let around = Repaint::new(Arc::clone(&site), Arc::clone(&blank), nothing, false, signs);
         let laying = Laying::new(around, Arc::clone(&site), blank, Arc::clone(kept), [0, 0]);
-        let chunks = self.is_settled.then(|| place.left.all());
+        let chunks = self.is_settled().then(|| place.left.all());
         Ok(Job {
             size: site.count(Scope::Whole) * height(with.blank, HEIGHTS),
             blocks: Box::new(laying),
             beings: Some(Box::new(Beings::new(site, who, chunks))),
         })
+    }
+
+    /// What becomes of beings on ground that is replaced.
+    fn others(&self) -> Others {
+        if self.stage == Stage::Landed {
+            Others::DesignGoes
+        } else {
+            Others::Go
+        }
     }
 
     /// The job for ground that goes elsewhere or comes from there.
@@ -415,7 +424,7 @@ impl Work {
                 who.leaving = known(&*open(Which::Here)?)?;
                 who.leaving.extend(known(&*open(Which::Goal)?)?);
             }
-            _ => who.is_emptied = true,
+            _ => who.others = self.others(),
         }
         let around = Repaint::new(Arc::clone(&site), Arc::clone(&blank), scopes, false, signs);
         let size = site.count(Scope::Whole) * height(with.blank, HEIGHTS);
@@ -429,7 +438,7 @@ impl Work {
                 Box::new(Laying::new(around, Arc::clone(&site), blank, kept, by))
             }
         };
-        let chunks = self.is_settled.then(|| place.left.all());
+        let chunks = self.is_settled().then(|| place.left.all());
         Ok(Some(Job {
             blocks,
             beings: Some(Box::new(Beings::new(site, who, chunks))),
@@ -506,7 +515,7 @@ impl Work {
                 let clears = clears && !is_wild;
                 let leaving = || {
                     let site = Arc::clone(&site);
-                    let chunks = self.is_settled.then(|| self.at.left.all());
+                    let chunks = self.is_settled().then(|| self.at.left.all());
                     Leaving::new(site, with.blank, scope, chunks, joins)
                 };
                 let beings = clears.then(|| Box::new(leaving()) as Box<dyn EntityOperation>);

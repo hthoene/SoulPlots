@@ -332,7 +332,8 @@ def works(new_server, player):
     turns("T9 clear a plot nobody has built on", "1;1 clear", "The plot is cleared")
     turns("T10 merge two", "1;1 merge e", "The road between the plots is gone", after=unlink)
     say(f"T10 unlink them: {middle(unlinked)}")
-    turns("T10 swap two, one 18 high", "1;1 swap 1;2", "The plots are swapped", before=lambda: fill(FIRST, "stone"))
+    # The plots open once the server has written them to the disk, which is no work of SoulPlots.
+    turns("T10 swap two, one 18 high", "1;1 swap 1;2", "The ground is done", before=lambda: fill(FIRST, "stone"), after=lambda: at.idle(WORLD, "1;1"))
 
     # Four plots of 256 as one, half of their height full.
     for id in ("1;1", "2;1", "1;2", "2;2"):

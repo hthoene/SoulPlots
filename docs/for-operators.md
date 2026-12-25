@@ -142,7 +142,7 @@ flags = { pvp = true, use = "#buttons,#wooden_doors" }
 
 ## Tick time and memory
 
-Clearing, merging, pasting and the like run in the background, in slices of a tick; a plot is locked for everybody while work runs on it.
+Clearing, merging, pasting and the like run in the background, in slices of a tick; a plot is locked for everybody while work runs on it. After `copy`, `move` and `swap` it stays locked until the server has the ground on the disk, usually for less than a minute.
 
 - **The server stutters meanwhile:** lower `queue.max-iteration-time` (10 ms per tick for all works in a world). They take longer then. When ticks are slow anyway, they take less by themselves.
 - **SoulEdit has a limit of its own** (8 ms); when both work in the same tick, the times add up.
@@ -276,12 +276,13 @@ These lie in the server or wait for something in it.
 
 | Limit | What you can do |
 |---|---|
-| **A crash of the whole server can take part of a plot that was copied, moved, swapped or brought back not long before.** SoulPlots repeats a work after a crash until the server says that its chunks are saved. That word can come too early, and for beings, such as minecarts with chests, it is now and then wrong | nothing is lost for good: SoulPlots keeps what came and says what is missing, [after a crash](#after-a-crash) |
+| **A crash can take part of a plot whose backup was brought back not long before.** SoulPlots repeats this work after a crash until the server says that the chunks are saved, and that word can come too early. Plots that were copied, moved or swapped wait for the disk instead | nothing is lost for good: SoulPlots keeps what came and says what is missing, [after a crash](#after-a-crash) |
+| **Copied, moved and swapped plots stay closed for up to a minute** after their ground is done, until the server has written it to the disk (every 30 seconds, `storage.commit-interval` in `soulshale.toml`) | after `/save-off` they stay closed until `/save-all`; the console names them after `queue.disk-warning` seconds (120) |
 | **New tags of a data pack** count for flags and settings such as `use = "#mine:shops"` from the next start on, not after `/reload` | restart after changing them |
 
 ## After a crash
 
-Works that were cut off go on by themselves. For plots that had got their ground within the last 24 hours before the crash, by `copy`, `move`, `swap` or `backup load`, SoulPlots keeps that ground as it came (`backup.keep-arrived-hours`). After the crash it compares them, once their world is loaded, and names on the console what is missing, with the command that brings it back:
+Works that were cut off go on by themselves. A copy, move or swap that is not completely on the disk yet is done once more, from the files in `works/`. For plots that had got their ground within the last 24 hours before the crash, by `copy`, `move`, `swap` or `backup load`, SoulPlots keeps that ground as it came (`backup.keep-arrived-hours`). After the crash it compares them, once their world is loaded, and names on the console what is missing, with the command that brings it back:
 
 - **Beings are missing:** `/plot world;3;-2 backup load 1 missing` brings back those that are not there, and changes nothing else. SoulPlots does not do this by itself, because it cannot tell a being the crash has taken from one that somebody has taken away or killed since. That one would come back, with what it carried. Items that lay around, arrows and lit TNT are left out.
 - **Chunks look as if nothing had come:** `/plot world;3;-2 backup load 1` brings back the whole plot as it came. What has been built there since is lost by that, so look at the plot first. In worlds with ground of their own and on single plots this cannot be told from what stood there before, and is not looked for.

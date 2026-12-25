@@ -76,7 +76,7 @@ pub use ended::Ended;
 pub use job::{Job, JobError, Materials, OpenKept, Which};
 pub use kept::{Keeper, Kept};
 pub use likeness::Likeness;
-pub use list::{Left, Order, Ordered, Place, Work, Works};
+pub use list::{Left, Order, Ordered, Place, Stage, Work, Works};
 pub use losses::Losses;
 pub use measuring::{Measured, Measuring};
 pub use record::BadRecord;

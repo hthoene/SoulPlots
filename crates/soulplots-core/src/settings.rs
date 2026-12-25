@@ -307,6 +307,10 @@ settings! {
         /// Milliseconds of a tick that all works in a world may take together. When ticks are slow, they
         /// take less. Takes effect after a restart.
         max_iteration_time: u32 = 10 => Whole(1, 45),
+        /// Plots that were copied, moved or swapped stay closed until the server has their ground on
+        /// the disk, usually for less than a minute. After so many seconds the console names those
+        /// that still wait, and again each time that has doubled.
+        disk_warning: u32 = 120 => Whole(10, 86_400),
     }
 }
 

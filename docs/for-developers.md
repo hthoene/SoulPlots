@@ -177,7 +177,7 @@ It comes like `soulplots:plot`, whose `all` stands for the clusters of the area 
 | `area`, `world`, `plots` | where |
 | `to-area`, `to-world`, `to-plots` | only with `copy`, `move` and `swap`: the other place |
 
-The plots are free for players again by then. After a crash a work can be told twice.
+The plots are free for players again by then. For `copy`, `move` and `swap` that is once the server has the ground on the disk, up to a minute after it can be seen. After a crash a work can be told twice.
 
 ### `soulplots:crossed`
 

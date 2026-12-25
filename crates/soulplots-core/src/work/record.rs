@@ -7,13 +7,14 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Component, Left, Order, Ordered, Place, Work};
+use super::{Component, Left, Order, Ordered, Place, Stage, Work};
 use crate::grid::{Joins, Plan, PlotId};
 
 /// A set of chunks.
 type Chunks = BTreeSet<[i32; 2]>;
 
 #[derive(Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools, reason = "each is a field of the JSON")]
 struct Record {
     #[serde(flatten)]
     at: Spot,
@@ -56,6 +57,9 @@ struct Record {
     /// The files it needs are complete.
     #[serde(default, skip_serializing_if = "is_false")]
     prepared: bool,
+    /// The ground was done once.
+    #[serde(default, skip_serializing_if = "is_false")]
+    landed: bool,
 }
 
 /// A place of a work.
@@ -141,7 +145,7 @@ impl Work {
     /// Writes it down for [`Self::read`].
     pub fn write(&self) -> Result<String, BadRecord> {
         let mut record = Record {
-            at: Spot::write(&self.at, self.is_settled),
+            at: Spot::write(&self.at, self.is_settled()),
             order: self.order.name().to_owned(),
             component: None,
             blocks: None,
@@ -156,12 +160,13 @@ impl Work {
             goal: self
                 .goal
                 .as_ref()
-                .map(|goal| Spot::write(goal, self.is_settled)),
+                .map(|goal| Spot::write(goal, self.is_settled())),
             by: self.by.map(|by| format!("{by:032x}")),
             id: self.ordered.as_ref().map(|one| format!("{:032x}", one.id)),
             plugin: self.ordered.as_ref().map(|one| one.plugin.clone()),
             backup: self.has_backup,
             prepared: self.is_prepared && !self.is_prepared_by_itself(),
+            landed: self.stage == Stage::Landed,
         };
         match &self.order {
             Order::Set {
@@ -275,7 +280,11 @@ impl Work {
         );
         work.has_backup = record.backup;
         work.is_prepared = record.prepared || is_settled || work.is_prepared_by_itself();
-        work.is_settled = is_settled;
+        work.stage = match (is_settled, record.landed) {
+            (true, _) => Stage::Settled,
+            (false, true) => Stage::Landed,
+            (false, false) => Stage::Begun,
+        };
         work.ordered = ordered.map(Arc::new);
         Ok(work)
     }

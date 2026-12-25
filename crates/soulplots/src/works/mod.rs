@@ -5,6 +5,7 @@
 //! |---|---|
 //! | `runner` | [`Works`]: which work begins when, and what follows when it is over |
 //! | `listener` | one running work: progress, what it has changed, its end |
+//! | `landing` | plots that went elsewhere stay locked until their ground is on the disk |
 //! | `condense` | moves the next plots of areas that are being condensed |
 //! | `roads` | making roads anew behind all other works |
 //! | `shelf` | the files of works, backups, and schematics on their way |
@@ -22,6 +23,7 @@ mod comparing;
 mod condense;
 mod counting;
 mod guests;
+mod landing;
 mod listener;
 mod measuring;
 mod roads;

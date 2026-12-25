@@ -85,7 +85,7 @@ impl Works {
 
     /// How many orders of a plugin are not over.
     pub fn open_orders(&self, plugin: &str) -> usize {
-        let orders = self.iter().filter(|(_, work)| !work.is_settled);
+        let orders = self.iter().filter(|(_, work)| !work.is_settled());
         let orders = orders.filter_map(|(_, work)| work.ordered.as_ref());
         orders.filter(|order| *order.plugin == *plugin).count()
     }

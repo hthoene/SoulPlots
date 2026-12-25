@@ -307,6 +307,8 @@ def main():
     pairs = sys.argv[1:] or [*PAIRS, *CRASHES]
     if unknown := set(pairs) - {*PAIRS, *CRASHES}:
         sys.exit(f"{', '.join(unknown)}?\n{__doc__}")
+    # Plots that went elsewhere are closed until the next commit. This is the shortest pause there is.
+    os.environ["SOULSHALE_STORAGE__COMMIT_INTERVAL"] = "5"
     server_program()
     if not os.environ.get("SKIP_BUILD"):
         build = os.environ | {"SOULPLOTS_TRIAL": "1"}

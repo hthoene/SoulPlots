@@ -32,6 +32,7 @@ use soulplots_core::work::{
 };
 
 use super::arrivals::Arrivals;
+use super::landing::{Asking, Landing};
 use super::listener::{Changed, Follow, Over, Run};
 use super::shelf::Shelf;
 use super::{Topic, condense, guests, roads};
@@ -85,10 +86,12 @@ struct Inner {
 }
 
 #[derive(Default)]
-struct State {
+pub(super) struct State {
     /// The works this server has begun, until they are forgotten.
-    known: BTreeMap<WorkNo, Known>,
-    is_stopped: bool,
+    pub(super) known: BTreeMap<WorkNo, Known>,
+    pub(super) is_stopped: bool,
+    /// Whether the ground of works is on the disk.
+    pub(super) asking: Asking,
 }
 
 /// What is known about the files of works.
@@ -100,8 +103,8 @@ struct Folders {
     tidied: Option<Instant>,
 }
 
-struct Known {
-    phase: Phase,
+pub(super) struct Known {
+    pub(super) phase: Phase,
     /// `None` as long as nobody has worked out how much it is.
     is_large: Option<bool>,
     /// How many attempts at its present part have failed.
@@ -112,6 +115,8 @@ struct Known {
     failure: Option<(String, Instant)>,
     /// At both places.
     changed: [Changed; 2],
+    /// While its ground is done and not on the disk.
+    pub(super) landing: Option<Landing>,
     /// The attempt that counts. One in a world that was unloaded does not any more.
     run: Option<Arc<Run>>,
 }
@@ -140,7 +145,7 @@ struct Edit {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Phase {
+pub(super) enum Phase {
     /// Its turn comes when nothing is in the way.
     Waiting,
     /// The engine has it, or its files are being put where they belong.
@@ -149,6 +154,8 @@ enum Phase {
     Failed,
     /// Its ground is done, and not all of it is saved.
     Settled,
+    /// The same for one that brings plots elsewhere: they stay locked until it is on the disk.
+    Landing,
 }
 
 impl fmt::Debug for Works {
@@ -187,11 +194,11 @@ impl Works {
         }))
     }
 
-    fn state(&self) -> MutexGuard<'_, State> {
+    pub(super) fn state(&self) -> MutexGuard<'_, State> {
         self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn settings(&self) -> Arc<settings::Settings> {
+    pub(super) fn settings(&self) -> Arc<settings::Settings> {
         self.0.areas.files().settings()
     }
 
@@ -253,7 +260,7 @@ impl Works {
                 )
             };
             let is_other = roads::part(work).is_some() || condense::is_one(work);
-            if phase == Some(Phase::Settled) || is_other {
+            if matches!(phase, Some(Phase::Settled | Phase::Landing)) || is_other {
                 continue;
             }
             // Works that touch each other go one after another, also those that lock nothing.
@@ -291,7 +298,7 @@ impl Works {
         if running.is_none() {
             let is_over = |number| {
                 let phase = self.phase(number);
-                matches!(phase, Some(Phase::Settled | Phase::Failed))
+                matches!(phase, Some(Phase::Settled | Phase::Landing | Phase::Failed))
             };
             let next = roads::next(view, is_over);
             if let Some((number, work)) =
@@ -318,7 +325,13 @@ impl Works {
         let mut count = [0; 4];
         for (number, _) in view.works().iter() {
             let phase = state.known.get(&number).map(|known| known.phase);
-            count[phase.unwrap_or(Phase::Waiting) as usize] += 1;
+            let at = match phase.unwrap_or(Phase::Waiting) {
+                Phase::Waiting => 0,
+                Phase::Running => 1,
+                Phase::Failed => 2,
+                Phase::Settled | Phase::Landing => 3,
+            };
+            count[at] += 1;
         }
         count
     }
@@ -364,7 +377,7 @@ impl Works {
             match phase.unwrap_or(Phase::Waiting) {
                 Phase::Running => true,
                 Phase::Waiting => is_there(&view, work),
-                Phase::Failed | Phase::Settled => false,
+                Phase::Failed | Phase::Settled | Phase::Landing => false,
             }
         })
     }
@@ -385,7 +398,7 @@ impl Works {
                 next: next.saturating_duration_since(Instant::now()),
             },
             (Phase::Waiting | Phase::Failed, _) => Progress::Waiting,
-            (Phase::Running | Phase::Settled, _) => Progress::Running,
+            (Phase::Running | Phase::Settled | Phase::Landing, _) => Progress::Running,
         }
     }
 
@@ -928,36 +941,45 @@ impl Works {
                 return;
             };
             let changed = known.changed.each_ref().map(Changed::left);
+            let is_landing = run.work.order.goes_elsewhere();
+            if is_landing && changed.iter().any(|left| !left.is_empty()) {
+                (known.phase, known.run) = (Phase::Landing, None);
+                drop(state);
+                return self.land(run, changed.map(|left| left.all()));
+            }
             // Not forgotten yet: the state on the disk still has it.
             (known.phase, known.run) = (Phase::Settled, None);
             changed
         };
+        self.settle(run.number, &run.work, changed);
+        self.lift(&run.work);
+    }
+
+    /// The plots of a work are free for the next one, and everybody hears of it.
+    pub(super) fn settle(&self, number: WorkNo, work: &Arc<Work>, changed: [work::Left; 2]) {
         // Closed areas keep their plots, but works in them can end.
         let ended = self.0.areas.change(|view| {
-            let ended = view.end_order(run.number, None);
-            view.settle_work(run.number, changed);
+            let ended = view.end_order(number, None);
+            view.settle_work(number, changed);
             Ok::<_, Closed>(ended)
         });
         self.0
             .orders
             .ended(self.0.areas.files(), ended.ok().flatten());
         // Roads are not the ground of a plot.
-        if !matches!(run.work.order, work::Order::Roads { .. }) {
+        if !matches!(work.order, work::Order::Roads { .. }) {
             let areas = &self.0.areas;
-            areas.events().ground_done(&run.work, &areas.get());
-        }
-        if let Err(error) = self.lift(&run.work) {
-            error!("players could not be lifted out of blocks: {error}");
+            areas.events().ground_done(work, &areas.get());
         }
         let is_wild = {
             let view = self.0.areas.get();
-            let area = view.find(&run.work.at.area);
+            let area = view.find(&work.at.area);
             area.is_some_and(|(_, area)| area.is_wild())
         };
-        let key = match run.work.order {
+        let key = match work.order {
             work::Order::Ground => {
-                let name = Message::new("work.ground").arg(run.work.at.area.to_string());
-                return self.tell(&run.work, name.tone(Tone::Done));
+                let name = Message::new("work.ground").arg(work.at.area.to_string());
+                return self.tell(work, name.tone(Tone::Done));
             }
             work::Order::Delete if is_wild => "work.freed",
             // There are no roads and walls that could change.
@@ -976,7 +998,7 @@ impl Works {
             } => "work.returned",
             work::Order::Load { .. } => "work.loaded",
             work::Order::Paste { .. } => "work.pasted",
-            work::Order::Roads { .. } => return self.roads_done(&run.work),
+            work::Order::Roads { .. } => return self.roads_done(work),
             // What the player was told at once is all of it.
             work::Order::Save
             | work::Order::Note
@@ -987,10 +1009,17 @@ impl Works {
                 return;
             }
         };
-        self.tell(&run.work, Message::new(key).tone(Tone::Done));
+        self.tell(work, Message::new(key).tone(Tone::Done));
     }
 
-    fn lift(&self, work: &Arc<Work>) -> Result<()> {
+    /// Lifts players out of blocks that have come where they stand.
+    pub(super) fn lift(&self, work: &Arc<Work>) {
+        if let Err(error) = self.lift_players(work) {
+            error!("players could not be lifted out of blocks: {error}");
+        }
+    }
+
+    fn lift_players(&self, work: &Arc<Work>) -> Result<()> {
         let view = self.0.areas.get();
         for which in PLACES {
             let Some(place) = work.place(which) else {
@@ -1011,7 +1040,7 @@ impl Works {
         Ok(())
     }
 
-    fn tell(&self, work: &Work, what: Message) {
+    pub(super) fn tell(&self, work: &Work, what: Message) {
         if let Some(player) = work.by {
             self.0.texts.send(Sender::Player(player), vec![what]);
         }
@@ -1068,7 +1097,7 @@ impl Works {
             return;
         };
         let (mut settled, mut saved) = (BTreeSet::new(), BTreeSet::new());
-        let mut running = Vec::new();
+        let (mut running, mut has_landed) = (Vec::new(), false);
         {
             let mut state = self.state();
             for (number, work) in view.works().iter() {
@@ -1085,6 +1114,8 @@ impl Works {
                 if known.run.take().is_some() {
                     running.push(number);
                 }
+                has_landed |= known.phase == Phase::Landing;
+                known.landing = None;
                 (known.phase, known.tries) = (Phase::Waiting, 0);
                 for at in here {
                     known.changed[at] = Changed::default();
@@ -1093,6 +1124,9 @@ impl Works {
         }
         if !settled.is_empty() {
             self.chunks_saved(name, &saved, &settled);
+        }
+        if has_landed {
+            self.ask_others();
         }
         if let Some(edits) = self.0.edits.get() {
             edits.leave_world(world);
@@ -1104,7 +1138,8 @@ impl Works {
     }
 
     /// Ends all works; the unfinished ones go on after the next start. The server saves its worlds
-    /// after this, so nothing has to be done again of those that are finished.
+    /// after this, so nothing has to be done again of those that are finished. Only those that bring
+    /// plots elsewhere do not rely on that.
     pub fn stop(&self) {
         let settled: Vec<_> = {
             let mut state = self.state();
@@ -1160,6 +1195,7 @@ impl State {
             is_told: false,
             failure: None,
             changed: <[Changed; 2]>::default(),
+            landing: None,
             run: None,
         })
     }
@@ -1191,7 +1227,7 @@ fn pause(tries: u32) -> Duration {
 }
 
 /// A work as the log names it.
-fn named(number: WorkNo, work: &Work) -> String {
+pub(super) fn named(number: WorkNo, work: &Work) -> String {
     let (number, name, at) = (number.0, work.order.name(), &work.at);
     match work.order {
         work::Order::Roads { .. } | work::Order::Ground => {

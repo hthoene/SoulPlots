@@ -281,6 +281,8 @@ def test(builds):
     # then come after seconds, and ticks that need them wait as long.
     os.environ["SOULSHALE_PERFORMANCE__THREADS__COMPUTE_IDLE"] = "false"
     os.environ["SOULSHALE_PERFORMANCE__THREADS__COMPUTE_NICE"] = "0"
+    # Plots that went elsewhere are closed until the next commit. This is the shortest pause there is.
+    os.environ["SOULSHALE_STORAGE__COMMIT_INTERVAL"] = "5"
     # Side by side: most of the time is the start of the servers.
     failed = []
     player = tester.build(ROOT, CACHE) / "player"
