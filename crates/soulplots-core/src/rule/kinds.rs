@@ -13,6 +13,8 @@ pub struct Rule {
     pub way: Way,
     /// This flag has to be on, for owners too.
     pub needs: Option<Flag>,
+    /// This one as well.
+    pub needs_too: Option<Flag>,
     /// This flag has to be on if it is no player who does it.
     pub needs_by_itself: Option<Flag>,
     /// This flag must not be on, for owners neither.
@@ -69,6 +71,8 @@ pub enum Only {
     PushingVehicles,
     /// `double-chests`.
     DoubleChests,
+    /// `mace-pushes`.
+    MacePushes,
 }
 
 /// The groups of actions that have permissions of their own to do them anywhere.
@@ -95,6 +99,7 @@ impl Rule {
         Self {
             way,
             needs: None,
+            needs_too: None,
             needs_by_itself: None,
             forbids: None,
             keeps: None,
@@ -106,6 +111,11 @@ impl Rule {
 
     pub(super) const fn needs(mut self, flag: Flag) -> Self {
         self.needs = Some(flag);
+        self
+    }
+
+    pub(super) const fn needs_too(mut self, flag: Flag) -> Self {
+        self.needs_too = Some(flag);
         self
     }
 
@@ -152,6 +162,7 @@ impl Rule {
             None => true,
             Some(Only::PushingVehicles) => rules.strict.pushing_vehicles,
             Some(Only::DoubleChests) => rules.strict.double_chests,
+            Some(Only::MacePushes) => rules.strict.mace_pushes,
         }
     }
 }

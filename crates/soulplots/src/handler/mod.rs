@@ -101,7 +101,7 @@ impl Topic {
                 Self::Caps => Caps::is_set(&needs.flags),
                 Self::Chunks => view.acting.chunks.is_some(),
                 Self::Paths => view.acting.keeps_mobs,
-                Self::Burst => has(flag::EXPLOSION),
+                Self::Burst => has(flag::EXPLOSION) || has(flag::PVE),
                 Self::Throw | Self::ClickPlayer | Self::HitInteraction | Self::Portal => true,
             }
     }

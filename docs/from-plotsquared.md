@@ -196,7 +196,7 @@ Everything else is meant to work as you know it. If something does not, please [
 | `%plotsquared_server_plot_count%` instead of `%server_plot_count%` | a name in front belongs to one plugin, and `server` would be taken from all others. All other placeholders keep their names |
 | `deny-exit` does not hold back commands and other plugins | staff could not help otherwise |
 | Forbidden blocks for `/plot set` are given as tags | the same effect, also for new versions of the game |
-| `strict`: two switches for gaps PlotSquared leaves open, both off | [stricter than PlotSquared](for-operators.md#stricter-than-plotsquared) |
+| `strict`: three switches for gaps PlotSquared leaves open, both off | [stricter than PlotSquared](for-operators.md#stricter-than-plotsquared) |
 
 The [specification](specification.md#25-differences-from-the-original) has all of it in detail.
 

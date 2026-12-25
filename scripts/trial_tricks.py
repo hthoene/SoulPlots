@@ -58,6 +58,7 @@ WITHOUT = {
     "35": "trial_flags.py tries portals",
     "41": "limits of owners are SoulGuard's",
     "43": "server.py test breaks the files",
+    "pushed players": "plots have other flags for it, tricks_of_plots.py",
     "51": "plots.log has only UUIDs",
     "sand through an end portal": "needs a region that comes and goes",
     "bed in the Nether": "needs a region that comes and goes",
@@ -94,8 +95,9 @@ DIFFERENT = {
     "a dragon egg jumps in": (False, "needs no setting here"),
     "shooting out of a safe zone": (True, "the place of the victim counts"),
 }
+PUSHED = "a mace pushes a cow beside the one it hits"
 # The other cases with SoulGuard's strict settings are answered so by default.
-STRICT = ("20", "39")
+STRICT = ("20", "29", "39")
 # What SoulGuard says there.
 REFUSED = "Protected! You are not allowed to use this command here."
 OURS_TOPIC = "tricks_of_plots"
@@ -157,7 +159,7 @@ misc_spawn_unowned = true
 world.max_height = 100
 """
     if strict:
-        area += "strict.pushing-vehicles = true\nstrict.double-chests = true\n"
+        area += "strict.pushing-vehicles = true\nstrict.double-chests = true\nstrict.mace-pushes = true\n"
     return {"worlds.toml": area, "plots.log": json.dumps({"plots": plots}), "config.toml": CONFIG}
 
 
@@ -220,6 +222,8 @@ def trial_of(frame):
             super().note(what, inside, is_open, expected, is_right, why)
 
         def expected(self, what, inside):
+            if what == PUSHED and self.settings != "strict":
+                return True, "a mace pushes everybody, setting strict.mace-pushes"
             return DIFFERENT.get(what, (inside, ""))
 
     return Plots
