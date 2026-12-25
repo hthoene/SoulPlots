@@ -277,6 +277,7 @@ These lie in the server or wait for something in it.
 | Limit | What you can do |
 |---|---|
 | **A crash of the whole server can take part of a plot that was copied, moved, swapped or brought back not long before.** SoulPlots repeats a work after a crash until the server says that its chunks are saved. That word can come too early, and for beings, such as minecarts with chests, it is now and then wrong | nothing is lost for good: SoulPlots keeps what came and says what is missing, [after a crash](#after-a-crash) |
+| **After `/plot setbiome` a crash can lose more than the biome.** On Soulshale 0.1.0-beta.39 a chunk in which only biomes were changed may be saved only when it unloads. If the server crashes before that, the biomes are as before, and what was built in that chunk afterwards can be missing too | nothing on beta.39: a proper stop saves everything, and it is fixed in Soulshale after beta.39 |
 | **Who rides a horse onto a plot that denies them** is brought back only once they get off | |
 
 ## After a crash

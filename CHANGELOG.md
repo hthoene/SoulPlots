@@ -8,6 +8,7 @@ The first version: plots for Soulshale 0.1.0-beta.39 or newer, with the commands
 
 - **Native only.** WASM plugins cannot make worlds yet, so there is no `soulplots.wasm`.
 - **Very untested,** and its further development is not guaranteed. Try it on a copy of your server first, and read the [known limits](docs/for-operators.md#known-limits).
+- **After `/plot setbiome` a crash can lose more than the biome.** On Soulshale 0.1.0-beta.39 a chunk in which only biomes were changed may be saved only when it unloads. If the server crashes before that, the biomes are as before, and what was built in that chunk afterwards can be missing too. A proper stop saves everything. The fault is Soulshale's and is fixed after beta.39.
 - **[Not there yet](docs/from-plotsquared.md#not-there-yet):** some rare commands. Java plugins that need PlotSquared do not find it with SoulPlots.
 
 ### Plot worlds

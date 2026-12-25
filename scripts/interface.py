@@ -5,9 +5,9 @@ the example Market, which uses it, each as native and as WASM build.
 usage: interface.py [native-native | wasm-native | native-wasm | wasm-wasm | crash-here | crash-away]...
 
 The first word is the build of SoulPlots, the second that of Market. The last two kill native servers
-in the middle of each work. All of them run side by side if none is named. Builds the packages first; SKIP_BUILD=1 uses those in dist/, and that of SoulPlots has
-to be built with SOULPLOTS_TRIAL=1. SERVER and LAYER are those of server.py. By starting the servers
-you accept Minecraft's EULA (https://aka.ms/MinecraftEULA).
+in the middle of each work. All of them run side by side if none is named. Builds the packages first;
+SKIP_BUILD=1 uses those in dist/. SERVER and LAYER are those of server.py. By starting the servers you
+accept Minecraft's EULA (https://aka.ms/MinecraftEULA).
 """
 
 import json
@@ -48,7 +48,7 @@ class Trial(Server):
         self.pair, self.failed = pair, []
         self.ours_wasm, self.market_wasm = (build == "wasm" for build in pair.split("-"))
         market = ROOT / "dist" / f"market.{'wasm' if self.market_wasm else 'soul'}"
-        super().__init__(self.ours_wasm, trial=f"-interface-{pair}", files=files, beside={market: {}}, examples=["purses", "neighbour"])
+        super().__init__(self.ours_wasm, trial=f"-interface-{pair}", files=files, beside={market: {}}, examples=["rights", "purses", "neighbour"])
         self.data = self.folder / ("plugins/wasm" if self.ours_wasm else "plugins") / "soulplots"
 
     def check(self, is_right, what):
@@ -309,10 +309,9 @@ def main():
         sys.exit(f"{', '.join(unknown)}?\n{__doc__}")
     server_program()
     if not os.environ.get("SKIP_BUILD"):
-        build = os.environ | {"SOULPLOTS_TRIAL": "1"}
         for plugin in (".", "examples/market"):
-            subprocess.run([ROOT / "scripts/package.sh"], check=True, env=build | {"PLUGIN": plugin})
-        subprocess.run(["cargo", "build", "--locked", "-p", "soulplots", "--example", "purses", "--example", "neighbour"], check=True, cwd=ROOT)
+            subprocess.run([ROOT / "scripts/package.sh"], check=True, env=os.environ | {"PLUGIN": plugin})
+        subprocess.run(["cargo", "build", "--locked", "-p", "soulplots", "--examples"], check=True, cwd=ROOT)
     program = tester.build(ROOT, CACHE) / "player"
     failed = {pair: ["it did not come to its end"] for pair in pairs}
 
