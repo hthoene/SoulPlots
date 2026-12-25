@@ -1,0 +1,9 @@
+#:schema https://soulshale.org/schemas/soulshale-plugin-1.json
+# What the plugin list on soulshale.org shows (https://soulshale.org/plugin-info).
+format = 1
+name = "SoulPlots"
+description = "Plot worlds in which every player gets a place of their own. Takes over existing plots."
+# docs/assets/logo.svg on a dark tile; the list takes no SVG.
+image = "docs/assets/icon.png"
+category = "worlds"
+support = "https://github.com/hthoene/SoulPlots/issues"
