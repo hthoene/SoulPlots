@@ -147,6 +147,7 @@ impl ConcurrentPlugin for SoulPlots {
         travel.get_or_init(|| Travel {
             kept: Arc::clone(&rights.kept),
             texts: Arc::clone(kit.texts()),
+            languages: Arc::default(),
             handlers: areas.handlers(),
             journeys,
         });
