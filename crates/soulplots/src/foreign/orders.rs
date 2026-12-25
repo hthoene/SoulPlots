@@ -107,7 +107,7 @@ impl Orders {
         self.state().beginning.retain(|one| **one != *order);
     }
 
-    fn open(&self, view: &View, plugin: &str) -> usize {
+    pub(super) fn open(&self, view: &View, plugin: &str) -> usize {
         let state = self.state();
         let beginning = state.beginning.iter();
         beginning.filter(|one| *one.plugin == *plugin).count() + view.works().open_orders(plugin)
@@ -216,7 +216,7 @@ pub fn progress(plugin: &SoulPlots, by: &str, id: Uuid) -> Result<api::Progress,
 }
 
 /// The lowest id of a plot.
-fn base(view: &View, spot: Spot) -> PlotId {
+pub(super) fn base(view: &View, spot: Spot) -> PlotId {
     let plots = view.area(spot.area).map(|area| &area.plots);
     let plot = plots.and_then(|plots| plots.get(plots.at(spot.id)?));
     plot.map_or(spot.id, Plot::id)

@@ -10,8 +10,10 @@
 //! | `saved` | whether changes are on the disk |
 //! | `orders` | works, from their order to the news that they are over |
 //! | `flags` | which flags other plugins add |
+//! | `agents` | the functions for AI agents |
 //! | `caller` | the server, as those functions of the commands see it |
 
+mod agents;
 mod caller;
 mod change;
 mod flags;
@@ -107,6 +109,7 @@ pub fn register(
             orders::progress(plugin, call.caller(), order.id)
         })
         .register()?;
+    agents::register(load, &gate)?;
     flags::listen(load, areas, &gate)
 }
 

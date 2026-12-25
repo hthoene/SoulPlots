@@ -710,6 +710,16 @@ Fields:
 | `saved` | `true` or `false` | not allowed | Whether the plots of all areas are on the disk, as they were a moment ago. |
 | `text` | a text |  | Why not. |
 
+## For AI agents
+
+The interface `soulplots:tools` has functions for AI agents, by the agreement `tools.md` of SoulKit: a plugin that lets agents onto the server finds them there with their descriptions and schemas. They do what the functions above do.
+
+- **Only reading:** `areas`, `plot`, `plots` and `flags`. `plot` and `plots` name people, so they refuse with `not-allowed` if no agent is named in `_by.agent`.
+- **Changing:** `claim`, `change` and `merge`. **What destroys something** is of the class `danger`: `clear`, `delete` and `unlink`. Without `_by.confirmed` they answer with a question for a person, and with `_by.preview` with the same as `text`.
+- **`clear`, `delete`, `merge` and `unlink` are orders.** They count for `api.max-open-orders`, go on after a restart, and cannot be stopped. `soulplots:done` tells their end, too.
+- **For a player** (`_by.player`) the command itself runs with their permissions, limits and prices. Permissions that begin with `soulplots.admin` or end with `.bypass` do not count, nor those for the plots of others; with `op-permissions = true` an operator is refused altogether. A change of several things is one command after the other: `failed` says what was refused.
+- **Within an area** (`_by.area`) a plot is changed only if it lies in there with the roads around it, for works from the lowest to the highest block. `claim` and `merge` do not know this bound, and only `change` knows that of `_by.blocks`.
+
 ---
 
 Written with `UPDATE_REFERENCE=1 cargo test --package=soulplots-api reference`.

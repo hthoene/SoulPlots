@@ -471,3 +471,74 @@ fn others_learn_how_many_plots_somebody_may_have() {
     assert_eq!(told(BEN).map(|limit| limit.most), Ok(Some(0)));
     assert_eq!(told(CLEO), Err(Word::Offline));
 }
+
+/// Runs a command of Anna's for a plugin: what she is told, or why not. A question begins with `?`.
+fn for_anna(town: &Town, words: [&str; 3], is_agreed: bool) -> Result<Vec<String>, String> {
+    let server = server(town);
+    let anna = Behalf::new(&server, &shop(), ANNA);
+    let grid = soulplots_core::grid::Grid::new(10, 4, None).unwrap();
+    let [x, z] = grid.middle(PlotId::new(-1, -1));
+    let world = "minecraft:overworld".to_owned();
+    let anna = anna.standing(world, soulkit::pos::BlockPos::new(x, 0, z));
+    let text = |line: &soulkit::message::Message| english().text(line);
+    match anna.run(words, is_agreed) {
+        Ok(said) => Ok(said.lines.iter().map(text).collect()),
+        Err(Stopped::Ask(what)) => Err(format!("? {}", text(&what))),
+        Err(Stopped::Refused(why)) => Err(text(&why.text)),
+    }
+}
+
+#[test]
+fn for_a_player_the_commands_run_with_their_own_rights() {
+    let town = Town::new();
+    town.plot(1, 1, ANNA);
+    town.plot(4, 4, BEN);
+    let trust = |plot| for_anna(&town, [plot, "trust", "Ben"], false);
+    assert!(trust("world;1;1").unwrap_err().contains("soulplots.trust"));
+    town.permit(ANNA, "soulplots.trust");
+    assert!(trust("world;1;1").unwrap_err().ends_with("trust.1."));
+    town.permit(ANNA, &format!("soulplots.trust.{}", 1));
+    assert_eq!(trust("world;1;1").map(drop), Ok(()));
+    assert_eq!(town.list(1, 1, Role::Trusted), [BEN]);
+    // What only admins may does not go over.
+    for node in ["soulplots.admin", "soulplots.admin.command.trust"] {
+        town.permit(ANNA, node);
+    }
+    assert!(trust("world;4;4").is_err());
+    assert_eq!(town.list(4, 4, Role::Trusted), []);
+
+    town.permit(ANNA, "soulplots.auto");
+    permit_plots(&town, ANNA, 1);
+    let auto = || for_anna(&town, ["", "auto", ""], false);
+    assert!(auto().unwrap_err().ends_with("plot.2."));
+    permit_plots(&town, ANNA, 2);
+    assert!(auto().is_ok());
+    assert_eq!(town.view().plots_of(ANNA).count(), 2);
+}
+
+#[test]
+fn for_a_player_what_is_lost_is_asked_and_others_are_not_agreed_for() {
+    let town = Town::new();
+    town.plot(1, 1, ANNA);
+    town.plot(2, 1, BEN);
+    let nodes = [
+        "soulplots.clear",
+        "soulplots.merge",
+        "soulplots.merge.other",
+        "soulplots.confirm.bypass",
+    ];
+    for node in nodes {
+        town.permit(ANNA, node);
+    }
+    let clear = ["world;1;1", "clear", ""];
+    let asked = for_anna(&town, clear, false).unwrap_err();
+    assert!(asked.starts_with("? "), "{asked}");
+    let merge = for_anna(&town, ["world;1;1", "merge", "east"], true);
+    assert!(merge.unwrap_err().contains("has to agree"));
+    assert_eq!(town.done(), []);
+    assert!(for_anna(&town, clear, true).is_ok());
+    let id = PlotId::new(1, 1);
+    let view = town.view();
+    assert!(view.area(town.area()).unwrap().locks.by(id).is_some());
+    assert_eq!(town.done(), [Order::Clear]);
+}

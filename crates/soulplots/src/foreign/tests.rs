@@ -21,12 +21,12 @@ const WORLD: WorldKey = WorldKey {
     index: 0,
     generation: 1,
 };
-const ANNA: u128 = 1;
-const BEN: u128 = 2;
+pub const ANNA: u128 = 1;
+pub const BEN: u128 = 2;
 
 /// Plots of 10 blocks with roads of 4, as in the tests of the commands: 1;1 and 2;1 are one plot of
 /// Anna, 4;4 is Ben's.
-fn view() -> (View, AreaNo) {
+pub fn view() -> (View, AreaNo) {
     let mut view = View::default();
     let mut plots = Plots::new(Grid::new(10, 4, None).unwrap());
     for (x, z, owner) in [(1, 1, ANNA), (2, 1, ANNA), (4, 4, BEN)] {
@@ -39,7 +39,7 @@ fn view() -> (View, AreaNo) {
     (view, area)
 }
 
-fn edit(view: &mut View, area: AreaNo, (x, z): (i32, i32), change: impl FnOnce(&mut Plot)) {
+pub fn edit(view: &mut View, area: AreaNo, (x, z): (i32, i32), change: impl FnOnce(&mut Plot)) {
     let area = view.area_mut(area).unwrap();
     let number = area.plots.at(PlotId::new(x, z)).unwrap();
     area.plots.change(number, change).unwrap();

@@ -10,7 +10,9 @@
 //! | `claim` | [`claim()`]: a plot for a player; [`limit()`]: how many they may have |
 //! | `change` | [`change()`]: flags, people, name, home, owner |
 //! | `work` | [`work()`]: an order that changes the ground |
+//! | `behalf` | [`Behalf`]: a command in the name of a player who has allowed it |
 
+mod behalf;
 mod by;
 mod change;
 mod claim;
@@ -19,6 +21,7 @@ mod reply;
 mod tests;
 mod work;
 
+pub use behalf::{Behalf, Said, Stopped};
 pub use by::By;
 pub use change::{Changed, Changes, change};
 pub use claim::{Claim, Plots, claim, limit};
@@ -27,4 +30,5 @@ pub use work::{Begun, Deed, Standing, standing, work};
 
 /// The arguments of `/plot auto` and `/plot merge`.
 pub use crate::claim::{Limit, Size};
+pub use crate::flag::described;
 pub use crate::merge::Way;

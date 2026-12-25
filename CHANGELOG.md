@@ -7,10 +7,12 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - **A new world under an old name can begin without plots.** With `new_world_starts_empty = true`, for one area or in `[area-defaults]` for all, another world that is loaded under a known name no longer has the plots of the old one, such as after deleting a world and making it anew. They are put aside with their backups, clusters and works, and are back once the old world is. Nothing is deleted. By default plots stay with the name of the world, as before; the console says once that it is another world.
 - **Plots follow what [SoulWorlds](https://github.com/hthoene/SoulWorlds) does with a world.** A copy gets the same areas and plots. A world that is deleted takes its plots with it, whatever `new_world_starts_empty` says, and has them again once it is restored, also under another name. SoulPlots refuses new ground for a world as long as plots there have owners, and does not make a deleted world anew at the next start.
 - **`/plot takeback <area>`** brings back plots that were put aside, such as when it was the same world after all. It needs the permission `soulplots.admin.command.takeback`.
+- **AI agents can look after plots.** With a plugin that lets agents onto the server, such as SoulMCP, they look up plots, claim them, change members, flags and names, and clear, delete, join and take apart plots. A person agrees before anything is lost. For a player an agent does only what that player could do with `/plot`, never what only admins may. Nothing runs without such a plugin. [For operators](docs/for-operators.md#ai-agents).
 - Nothing has to be converted. Version 0.1.0 can still read `plots.log`; it takes plots that were put aside for those of areas it does not know, and keeps them.
 
 For authors of plugins. What other plugins use already stays as it is.
 
+- **Functions for AI agents** in the interface `soulplots:tools`. [The interface](docs/api.md#for-ai-agents) describes them.
 - **Events with fields:** `soulplots:ask-fields`, `soulplots:plot-fields`, `soulplots:cluster-fields`, `soulplots:ground-fields` and `soulplots:crossed-fields` say the same as the events without `-fields`, which have lines of text. Plugins in Java hear only these: the library they use passes on no events with lines.
 - The crate `soulplots-api` has the event about clusters, too.
 - `examples/market/java` is a plugin in Java that hears the events, keeps a plot as it is, changes and clears one. The interface `soulplots` has version 1.2.
