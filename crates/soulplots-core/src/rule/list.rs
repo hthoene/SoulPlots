@@ -1,6 +1,6 @@
 //! The rule of each action.
 
-use soulkit_protect::{Action, Thing};
+use soulkit_protect::{Action, Blast, Thing};
 
 use super::{Deed, Guests, Only, Rule, Way};
 use crate::flag::{self, Flag};
@@ -136,15 +136,17 @@ pub fn of(action: Action) -> &'static Rule {
         // Fighting. The victim's place decides.
         Action::HurtPlayer => &const { while_on(flag::PVP).deed(Deed::Pvp) },
         // The original lets everybody through a tripwire, a mob that hurts a player is no matter
-        // of protection, and whom a potion or a rocket harms is asked as hurting them. Which
-        // portals are made and where they lead is decided elsewhere.
+        // of protection, and whom a potion or a rocket harms or wind pushes is asked as hurting
+        // them, so that everybody can jump with a wind charge of their own. Which portals are made
+        // and where they lead is decided elsewhere.
         Action::CrossTripwire
         | Action::LightPortal
         | Action::EnterPortal(_)
         | Action::HurtPlayerFrom
         | Action::MobHurtsPlayer
         | Action::SplashPotion
-        | Action::HurtByFirework => &FREE,
+        | Action::HurtByFirework
+        | Action::HurtByBlast(Blast::WindCharge | Blast::Breeze) => &FREE,
         Action::HurtAnimal => &const { hurting(&[flag::ANIMAL_ATTACK, flag::PVE]) },
         Action::HurtTamed => &const { hurting(&[flag::TAMED_ATTACK, flag::PVE]) },
         Action::HurtMonster => &const { hurting(&[flag::HOSTILE_ATTACK, flag::PVE]) },
@@ -163,9 +165,13 @@ pub fn of(action: Action) -> &'static Rule {
         Action::Appear(origin) => appear(origin),
 
         // Machines.
-        Action::MoveItem | Action::TakeItem | Action::SoakUp | Action::Land | Action::GrowTree => {
-            &MACHINE
-        }
+        Action::MoveItem
+        | Action::TakeItem
+        | Action::CarryItem
+        | Action::SoakUp
+        | Action::Land
+        | Action::JumpEgg
+        | Action::GrowTree => &MACHINE,
         Action::FlowWater | Action::FlowLava => &const { while_on(flag::LIQUID_FLOW) },
 
         // Also for pistons that need no wire, such as beside a block of redstone.

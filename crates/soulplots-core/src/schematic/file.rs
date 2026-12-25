@@ -63,6 +63,7 @@ pub fn load(
         max_block_entities: MOST_CONTENTS,
         max_entities: MOST_CONTENTS,
         upgraders: Some(upgraders.clone()),
+        without_commands: false,
     })?;
     loop {
         if let Some(loaded) = loading.step()? {

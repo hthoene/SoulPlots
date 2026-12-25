@@ -1,7 +1,7 @@
 //! Mobs that would walk out of their plot, and portals that fire lights.
 
 use soulkit::pos::BlockPos;
-use soulkit_server::sdk::abi::events::gameplay_action;
+use soulkit_server::sdk::abi::events::{gameplay_action, portal_kind};
 use soulkit_server::sdk::event::{
     ActionEvent, EntityPathfind, Event as _, PortalCreate, PortalCreateEvent, SlimePathfind,
 };
@@ -80,9 +80,10 @@ fn ahead(at: &Location, yaw: f64) -> BlockPos {
     worlds::block(to)
 }
 
-/// Those of travellers belong to the shared protection. Who lit the fire has been asked for it.
+/// Those of travellers belong to the shared protection, and the way out of the End to nobody. Who lit
+/// the fire has been asked for it.
 fn light(plugin: &SoulPlots, _: &Ctx<'_>, event: &mut PortalCreateEvent<'_>) {
-    if !event.entity().is_nil() {
+    if !event.entity().is_nil() || event.kind() != portal_kind::NETHER {
         return;
     }
     let blocks = event

@@ -179,7 +179,7 @@ impl Works {
         };
         self.edits()?.submit(Order {
             session: SessionId(SESSION),
-            work: Work::Ready(Start {
+            work: Work::Ready(Box::new(Start {
                 whose: Sender::Console,
                 world,
                 urgency: Urgency::Bulk,
@@ -190,8 +190,9 @@ impl Works {
                 allowed: None,
                 breaker: None,
                 payment: None,
+                updates: None,
                 recorder: None,
-            }),
+            })),
             listener: Box::new(Over {
                 works: self.clone(),
                 arrival: arrival.clone(),

@@ -668,11 +668,12 @@ impl Works {
                     allowed: None,
                     breaker: None,
                     payment: None,
+                    updates: None,
                     recorder: Some(recorder),
                 };
                 let order = Order {
                     session: session(run.number),
-                    work: Task::Ready(start),
+                    work: Task::Ready(Box::new(start)),
                     listener: Box::new(follow),
                 };
                 engine.submit_here(order, ctx);

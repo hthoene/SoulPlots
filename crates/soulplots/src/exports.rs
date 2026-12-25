@@ -225,7 +225,7 @@ impl Archive {
         let is_road = !matches!(started.part, Part::Plot(_));
         engine.submit(Order {
             session: SessionId(SESSION),
-            work: Work::Ready(Start {
+            work: Work::Ready(Box::new(Start {
                 whose: Sender::Console,
                 world: started.world,
                 urgency: Urgency::Bulk,
@@ -236,8 +236,9 @@ impl Archive {
                 allowed: None,
                 breaker: None,
                 payment: None,
+                updates: None,
                 recorder: None,
-            }),
+            })),
             listener: Box::new(Follow {
                 archive: self.clone(),
                 copied: Some(copied),

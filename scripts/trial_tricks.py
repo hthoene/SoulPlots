@@ -68,6 +68,7 @@ WITHOUT = {
     "lava hardens": "no flag",
     "pauses": "trial_players.py tries it",
     "slimes": "no mobs appear by themselves",
+    "exit portal": "no plots in the End",
 }
 # The same for a single line of a case.
 FLOORS = "plots have no floor"
@@ -86,12 +87,12 @@ DIFFERENT = {
     **dict.fromkeys(("a sulfur cube with TNT", "a plugin's explosion inside", "a creeper kills whom it hunts"), (True, "explosions are allowed there")),
     "a wither that hunts nobody breaks blocks": (False, "the flag mob-break"),
     "a hopper minecart of a member": (True, "it is Anna's own plot"),
-    **{f"Ben rides in on a {mount}": (False, "whoever is inside all the same is taken back") for mount in ("horse", "pig", "happy_ghast")},
+    **{f"a {what} that Anna lit": (False, "nothing explodes over an edge") for what in ("chain of TNT", "creeper outside")},
+    "Anna's TNT pushes a cow": (False, "nothing explodes over an edge"),
+    "a copper golem carries a diamond out": (False, "as a hopper, section 6"),
+    "a melon grows over the border": (False, "needs no setting here"),
+    "a dragon egg jumps in": (False, "needs no setting here"),
     "shooting out of a safe zone": (True, "the place of the victim counts"),
-}
-# What does not work on one's own plot either, although it might: nobody gets anywhere with it.
-CLOSED = {
-    "burning into a cauldron": "the event names nobody",
 }
 # The other cases with SoulGuard's strict settings are answered so by default.
 STRICT = ("20", "39")
@@ -216,8 +217,6 @@ def trial_of(frame):
             if wanted != expected:
                 expected, why = wanted, f"({reason})"
                 is_right = inside == wanted and is_open is not False
-            if what in CLOSED:
-                why, is_right = f"(known: {CLOSED[what]})", not inside
             super().note(what, inside, is_open, expected, is_right, why)
 
         def expected(self, what, inside):

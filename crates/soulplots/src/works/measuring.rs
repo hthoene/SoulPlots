@@ -97,7 +97,7 @@ impl Works {
             Measuring::new(area, plot.ok_or_else(gone)?, self.blank(area)?, tables);
         self.edits()?.submit(Order {
             session: SessionId(SESSION),
-            work: Work::Ready(Start {
+            work: Work::Ready(Box::new(Start {
                 whose: Sender::Console,
                 world: WorldHandle {
                     index: world.index,
@@ -111,8 +111,9 @@ impl Works {
                 allowed: None,
                 breaker: None,
                 payment: None,
+                updates: None,
                 recorder: None,
-            }),
+            })),
             listener: Box::new(Over {
                 measured,
                 done: Some(done),

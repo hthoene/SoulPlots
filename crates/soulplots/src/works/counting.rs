@@ -60,7 +60,7 @@ impl Works {
         let (over, waits) = sync_channel(1);
         self.edits()?.submit(Order {
             session: SessionId(SESSION),
-            work: Work::Ready(Start {
+            work: Work::Ready(Box::new(Start {
                 whose: Sender::Console,
                 world: WorldHandle {
                     index: world.index,
@@ -74,8 +74,9 @@ impl Works {
                 allowed: None,
                 breaker: None,
                 payment: None,
+                updates: None,
                 recorder: None,
-            }),
+            })),
             listener: Box::new(Over(over)),
         });
         let is_done = waits.recv_timeout(PATIENCE).unwrap_or(false);
