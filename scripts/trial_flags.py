@@ -277,10 +277,13 @@ class Flags:
         self.check(self.until("if entity @e[type=cow]"), "after its death there is room for another")
         self.say("kill @e[type=cow]", "kill @e[type=zombie]", "kill @e[type=armor_stand]")
 
-        # Mobs at the edge of an open plot stay in it.
+        # Mobs at the edge of an open plot stay in it. They plan no way out, but others can push them over
+        # the edge, so these do not push each other.
+        self.say("team add ours", "team modify ours collisionRule never")
         for number in range(16):
             self.say(f"summon {'pig' if number % 2 else 'cow'} {20 - number % 4 * 4} {Y} {6 + number // 4 * 4} {{Tags:[ours]}}")
         self.say(*(f"summon slime 20 {Y} {z} {{Size:1,Tags:[ours]}}" for z in (12, 16)))
+        self.say("team join ours @e[tag=ours]")
         self.server.ask("tick sprint 40s", "(?i)sprint")
         self.server.wait_for("(?i)sprint (completed|finished)|completed", 60, len(self.server.lines) - 1)
         # Others can have walked here from far away.
@@ -327,7 +330,8 @@ class Flags:
         self.set("1;1", "explosion", "true")
         self.say(f"setblock 24 {Y} 18 stone_slab", tnt.format("tnt", 22, Y))
         self.check(self.until(f"if block 21 {Y - 1} 18 air"), "with the flag it does")
-        self.check(self.passes(f"if block 24 {Y} 18 stone_slab") and self.passes(f"if block 24 {Y - 1} 18 grass_block"), "but the wall stays")
+        # Below the slab grass turns to dirt by itself.
+        self.check(self.passes(f"if block 24 {Y} 18 stone_slab") and self.passes(f"unless block 24 {Y - 1} 18 air"), "but the wall stays")
 
     def portals(self):
         self.set("1;1", "deny-portals", "true")

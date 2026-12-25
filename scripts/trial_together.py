@@ -68,7 +68,7 @@ class Together(Visits):
         self.until("Olga is in the region", lambda: self.mode(olga) == SURVIVAL)
         olga.holds("stone")
         told = self.answer(olga, "click main 1 -1 0")
-        self.check(self.trial.block(14, 13, "air") and "Protected!" in told[0], f"the region refuses the owner of the plot: {told}")
+        self.check(self.trial.block(14, 13, "air") and "SoulGuard » You are not allowed to place blocks" in told[0], f"the region refuses the owner of the plot: {told}")
         self.stands(olga, 40)
         olga.do("click main 1 -1 0")
         self.until("without one the plot is Olga's", lambda: self.trial.block(41, 13, "stone"))
