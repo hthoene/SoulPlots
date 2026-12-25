@@ -27,6 +27,8 @@ pub enum WorkError {
     Merged,
     /// The ground of one area does not fit into the other.
     Unlike,
+    /// The area is only a part of its world, whose other ground is not ours.
+    Inside,
     /// Nobody knows whether the ground this work restores is the one the area has.
     Unsure,
 }

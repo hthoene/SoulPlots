@@ -194,6 +194,9 @@ impl Work {
                 record.part = Some([part.min[0], part.min[1], part.max[0], part.max[1]]);
                 record.height = Some(*height);
             }
+            Order::Unowned { part } => {
+                record.part = Some([part.min[0], part.min[1], part.max[0], part.max[1]]);
+            }
             Order::Condense { radius, moved } => {
                 record.radius = Some(*radius);
                 record.moved = Some(*moved);
@@ -242,14 +245,18 @@ impl Work {
                 file: record.file.unwrap_or_default().into(),
                 seed,
             },
-            ("roads", ..) => {
-                let [x, z, to_x, to_z] = record.part.ok_or_else(|| wrong("roads"))?;
-                Order::Roads {
-                    part: Plan {
-                        min: [x.min(to_x), z.min(to_z)],
-                        max: [x.max(to_x), z.max(to_z)],
-                    },
-                    height: record.height.unwrap_or_default(),
+            ("roads" | "unowned", ..) => {
+                let part = record.part.ok_or_else(|| wrong(&record.order))?;
+                let [x, z, to_x, to_z] = part;
+                let part = Plan {
+                    min: [x.min(to_x), z.min(to_z)],
+                    max: [x.max(to_x), z.max(to_z)],
+                };
+                if record.order == "unowned" {
+                    Order::Unowned { part }
+                } else {
+                    let height = record.height.unwrap_or_default();
+                    Order::Roads { part, height }
                 }
             }
             ("condense", ..) => Order::Condense {

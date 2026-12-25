@@ -886,6 +886,14 @@ Moves plots outside of a radius to free places inside: info says how many there 
 - `radius` – a whole number from 0 to 30000000
 - Permission: `soulplots.admin`
 
+### `/plot trim <world> [regenerate]`
+
+Removes all chunks of a world of plots that no claimed plot needs, so that its files become smaller. They are generated again when somebody comes. With regenerate, the free ground beside plots is made anew as well.
+
+- `world` – the name of an area or of its world
+- `regenerate` – one of: regenerate
+- Permission: `soulplots.admin`
+
 ### `/plot [plot] debugexec <what> [percent]`
 
 analyze measures how much work is in a plot, for the threshold of auto-clear. calibrate-analysis \<percent> finds weights with which about so many percent of the rated plots lie below the threshold.
@@ -927,7 +935,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.add` | operators | `/plot add` |
 | `soulplots.add.<number>` | operators | How many players one can add to a plot; `*` for no limit |
 | `soulplots.add.everyone` | operators | Adding `*`, which is everybody |
-| `soulplots.admin` | operators | `/plot template export`, `/plot template import`, `/plot import`, `/plot import areas`, `/plot import agree`, `/plot purge`, `/plot condense`, `/plot debugexec`, `/plot debug`, All permissions that begin with soulplots.admin |
+| `soulplots.admin` | operators | `/plot template export`, `/plot template import`, `/plot import`, `/plot import areas`, `/plot import agree`, `/plot purge`, `/plot condense`, `/plot trim`, `/plot debugexec`, `/plot debug`, All permissions that begin with soulplots.admin |
 | `soulplots.admin.alias.remove` | operators | Taking the name of other people's plots away |
 | `soulplots.admin.alias.set` | operators | Naming other people's plots |
 | `soulplots.admin.backup.other` | operators | Backups of other people's plots, and of plots that were given up |

@@ -423,6 +423,7 @@ A work is written down as an order ("clear plot 12"), not as a list of what is d
 | **Copy** | **save** the source to a file; write the goal from the file | the file is complete before the first block changes |
 | **Move** | save; empty the source and write the goal side by side | the same |
 | **Condense an area** | none of its own: it stands in the list and begins the next moves, four at a time, as soon as others have arrived | what moves next is worked out from the plots as they are. Plots joined just now wait until the server has saved their road: a crash would bring it back, and it is only made again where they lie |
+| **Trim a world** | none for removing chunks: a thread of its own goes through the regions (`works/trim`). It locks the free plots of a region in memory, waits until `plots.log` is on the disk, and has the server remove the chunks no claimed plot and no work needs. `regenerate` then adds one work per region, `unowned`, that makes the free ground anew | the server settles the region it was at when the world is loaded; the trim ends, and the work of a region goes on |
 | **Swap** | save both; write both side by side | the same |
 
 - **Between saving and writing** stands one line in the storage: `prepared`. Before it, a crash has changed nothing and saving starts over. After it, the files are the truth and are written again. They are deleted when the end of the work is on the disk; what a crash leaves of works nobody knows any more goes at the next start.
@@ -661,7 +662,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **2** | Taking over the generator of an existing world: today only a setting per world, `generation.switch`, does it | PL14 | no: worlds straight from Paper need nothing, others one command to click, no restart (section 9) |
 | **3** | **New: a number for a payment.** A withdrawal can name an id; asking later tells whether it was carried out | PL11 | no: after a crash, money and plot may differ by the last second (7.6) |
 | **4** | Beings that entered another block, in one batch | PL9, PL16 | no: caps are counted again now and then; mobs that got out stay unnoticed |
-| **5** | Deleting chosen chunks of a plugin's world. There is `trim::remove_chosen`, but it, `run_create` and `remove` answer `UNSUPPORTED` in every world with a plugin's generator, also our own; `regions`, `scan_region` and `places` work there. `remove` would be no help: by its rules it deletes claimed plots of plain blocks | PL23 | `/plot trim` only |
+| **5** | *Proposed to Soulshale, `soulshale.trim` 1.2:* deleting chosen chunks of a plugin's world. Up to beta.39 `trim::remove_chosen`, `run_create` and `remove` answer `UNSUPPORTED` in worlds with a plugin's generator, also our own, and `trim::generator` names none for a world made since the start; `regions`, `scan_region` and `places` work there. With 1.2 the plugin whose generator it is may do it. `remove` would be no help: by its rules it deletes claimed plots of plain blocks | PL23 | `/plot trim` only: it is built and says so on an older server |
 | **6** | Marking a chunk as not to be saved: still no call for it | PL23 | `auto-trim` only |
 | **7** | Populators only for chosen worlds | later | augmented worlds would slow down all others |
 | **8** | A generator that is described instead of called, a grid of ready columns the server repeats; possible for WASM, too | WASM | the WASM package only: native meets T6 with arrays **[PL2]** |
@@ -761,7 +762,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL20** Single plots from a selection, *done* | M3, right after; SoulEdit's selection (E1) |
 | **PL21** Managing clusters, *done* | M3 |
 | **PL22** `condense`, limits per chunk, analysis of plots, `download world`, import of backups and templates, *done*; `uuidconvert` is left out | M3; each on its own |
-| **PL23** `trim`, `auto-trim` | gaps 5 and 6 |
+| **PL23** `trim`, *built*; `auto-trim` | gap 5 for `trim` to do anything, gap 6 for `auto-trim` |
 | **PL24** Augmented worlds, terrain `road` and `ore` | Vanilla's ground apart from the world, gap 7 |
 | **PL25** Functions and flags for other plugins: section 16, packages SP1 to SP6, all built, *done* | nothing, in beta.39 |
 | **PL26** WASM package | gap 8 |

@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use super::trim::unowned_near;
 use super::{Component, Ended, Which};
 use crate::grid::{Grid, Joins, Plan, PlotId};
 use crate::view::{View, WorkNo};
@@ -81,6 +82,12 @@ pub enum Order {
         /// Layers of air above them.
         height: u32,
     },
+    /// Makes the ground nobody owns in a part of the world anew, with its roads and walls. It has no
+    /// plots of its own.
+    Unowned {
+        /// Which part.
+        part: Plan,
+    },
     /// Moves plots of the area to free places within a radius, with works of their own. It has no
     /// plots itself.
     Condense {
@@ -112,6 +119,7 @@ impl Order {
             Self::Load { .. } => "load",
             Self::Paste { .. } => "paste",
             Self::Roads { .. } => "roads",
+            Self::Unowned { .. } => "unowned",
             Self::Ground => "ground",
             Self::Condense { .. } => "condense",
         }
@@ -213,6 +221,7 @@ impl Order {
                 | Self::Release
                 | Self::Move { .. }
                 | Self::Roads { .. }
+                | Self::Unowned { .. }
         )
     }
 
@@ -336,7 +345,7 @@ impl Work {
     pub fn plans(&self, place: &Place, grid: &Grid) -> Vec<Plan> {
         match self.order {
             Order::Ground => grid.extent().into_iter().collect(),
-            Order::Roads { part, .. } => vec![part],
+            Order::Roads { part, .. } | Order::Unowned { part } => vec![part],
             _ => {
                 let ids = place.lots.iter().map(|lot| lot.0);
                 ids.map(|id| grid.whole_cell(id)).collect()
@@ -478,7 +487,11 @@ impl View {
                 if work.order == Order::Ground {
                     has_all &= area.locks.lock_all(number).is_ok();
                 }
-                for &(id, _) in &place.lots {
+                let ids: Vec<_> = match &work.order {
+                    Order::Unowned { part } => unowned_near(&area.plots, part),
+                    _ => place.lots.iter().map(|lot| lot.0).collect(),
+                };
+                for id in ids {
                     has_all &= area.locks.lock([id], number).is_ok();
                 }
             }

@@ -82,7 +82,8 @@ Flags SoulPlots does not know, such as those other plugins have added, are kept 
 | `debug` | also shows works and what is awake |
 | `database` | `export`, `backup` and `check` instead of `sqlite` and `mysql` |
 | `template` | the same, but a template is a folder, and those of PlotSquared cannot be read |
-| `target`, `trim` | [not there yet](#not-there-yet) |
+| `trim` | asks before, goes on beside the game, and only for worlds that consist of plots. It needs a Soulshale newer than beta.39 and says so on others |
+| `target` | [not there yet](#not-there-yet) |
 | `save`, `load`, scripts of `debugexec`, `debugpaste`, `uuidconvert` and other tools of its developers | [left out](#left-out-for-good) |
 
 ## Flags
@@ -208,7 +209,7 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 | The settings `worldedit-restrictions`, `per-user-locale` and `default-locale` in `enabled-components`, `always-show-explosions` and `scientific` in `general`, `creature-spawn`, `spawner-spawn` and `cancel-chunk-spawn` in `paper-components` | later. Until then everybody reads the language of their client where there is a file for it |
 | `soulplots.permpack.*` | wait for Soulshale: a permission that is denied cannot be told from one nobody has set |
 | `/plot target` | waits for Soulshale: a compass for a single player |
-| `/plot trim`, `auto-trim` | wait for Soulshale: deleting single chunks |
+| `auto-trim` | waits for Soulshale: keeping single chunks from being saved. `/plot trim` does the same afterwards |
 | Plots laid over a world of another generator (`augmented`), terrain `road` and `ore` | wait for Soulshale: the untouched ground of such a world |
 | A WASM package | waits for Soulshale: such plugins cannot make worlds |
 

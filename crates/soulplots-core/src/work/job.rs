@@ -26,6 +26,7 @@ use super::roads::{self, RoadBeings, Roads};
 use super::saving::{Saving, Staying};
 use super::sign::Signs;
 use super::site::{Scope, Site};
+use super::unowned::{Unowned, UnownedBeings};
 use super::{Order, Place, SignText, Work};
 use crate::blank::{Base, Blank, Cover};
 use crate::grid::{Plan, PlotId};
@@ -235,6 +236,17 @@ impl Work {
             }
             (&Order::Roads { part, height }, _) => {
                 return Ok(Some(self.roads(area, with, part, height, chunks)));
+            }
+            (&Order::Unowned { part }, _) => {
+                let ground = Unowned::new(&area.plots, Arc::clone(with.blank), part, chunks);
+                return Ok(Some(Job {
+                    size: ground.size(),
+                    beings: Some(Box::new(UnownedBeings {
+                        ground: ground.clone(),
+                        found: Vec::new(),
+                    })),
+                    blocks: Box::new(ground),
+                }));
             }
             (
                 &Order::Load {

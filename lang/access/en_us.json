@@ -38,5 +38,6 @@
   "soulplots.access.work.set": "it is getting other blocks",
   "soulplots.access.work.swap": "it is being swapped with another one",
   "soulplots.access.work.unlink": "the roads inside are being put back",
+  "soulplots.access.work.unowned": "the free ground is being made anew",
   "soulplots.access.working": "Work is still running on plot %s. Please wait until it is done."
 }

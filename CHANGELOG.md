@@ -2,6 +2,10 @@
 
 Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises the middle number.
 
+## Unreleased
+
+- `/plot trim <world>` removes all chunks of a world of plots that no claimed plot needs, so that its files become smaller; they are made again when somebody comes. It asks before, goes on beside the game, and leaves each chunk whole after a crash. With `regenerate`, free ground that shares a chunk with a plot is made anew as well. **It needs a Soulshale newer than beta.39;** on others it says so and changes nothing.
+
 ## 0.1.0
 
 The first version: plots for Soulshale 0.1.0-beta.39 or newer, with the commands, flags and settings PlotSquared's users know. [Installation and first steps](README.md), [reference](docs/reference.md), [changing over from PlotSquared](docs/from-plotsquared.md), [for server operators](docs/for-operators.md).
