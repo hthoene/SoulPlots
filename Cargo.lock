@@ -763,6 +763,7 @@ dependencies = [
 name = "soulplots"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "souledit-core",
  "souledit-world",
  "soulkit",

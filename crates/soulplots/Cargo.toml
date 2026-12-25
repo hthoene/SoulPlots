@@ -25,6 +25,7 @@ name = "rights"
 crate-type = ["cdylib"]
 
 [dependencies]
+serde_json.workspace = true
 souledit-core.workspace = true
 souledit-world.workspace = true
 soulkit = { workspace = true, features = ["commands", "config"] }

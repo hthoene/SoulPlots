@@ -46,9 +46,10 @@ pub fn open(travel: &Travel, player: u128, title: &Message, buttons: Vec<Button>
     let rows = count.div_ceil(ROW).clamp(1, ROWS);
     let mut menu = Menu::chest(rows, texts.text(title, Some(uuid)));
     let mut lines = Vec::new();
+    let finished = |text: &Message| travel.languages.finished(texts, text, uuid);
     for (button, slot) in buttons.into_iter().zip(0..rows * ROW) {
-        let name = texts.text(&button.name, Some(uuid));
-        let lore = button.lore.iter().map(|line| texts.text(line, Some(uuid)));
+        let name = finished(&button.name);
+        let lore = button.lore.iter().map(finished);
         let about = ItemMeta::new().lore(lore);
         let item = ItemStack::of(&button.item, 1)?
             .with_name(&name)?
