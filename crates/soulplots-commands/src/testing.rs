@@ -36,7 +36,7 @@ use crate::arrive::Trip;
 use crate::seen::Trouble;
 use crate::{
     Bank, COMMANDS, Change, Draft, Edit, Effect, Export, Found, LoadedWorld, Renewed, Running,
-    Saved, Schematics, Seen, Server, SoulPlots, Stand, Unpaid,
+    Saved, Schematics, Seen, Server, SoulPlots, Stand, Trimming, Unpaid,
 };
 
 /// Who types.
@@ -158,6 +158,10 @@ struct State {
     schematics: Vec<Found>,
     /// The last one that was written.
     report: Vec<Message>,
+    /// The worlds whose chunks are removed, and whether free ground is made anew. `None` if the server is
+    /// too old for that.
+    trims: Option<Vec<(AreaNo, bool)>>,
+    trimming: Option<Trimming>,
 }
 
 impl Town {
@@ -200,6 +204,8 @@ impl Town {
             backups: Vec::new(),
             schematics: Vec::new(),
             report: Vec::new(),
+            trims: Some(Vec::new()),
+            trimming: None,
         })));
         town.stand(ANNA, 1, 1);
         town
@@ -418,6 +424,25 @@ impl Town {
     /// How many lines the last report had.
     pub fn report(&self) -> usize {
         self.state().report.len()
+    }
+
+    /// The server cannot remove chunks yet.
+    pub fn cannot_trim(&self) {
+        self.state().trims = None;
+    }
+
+    /// Which worlds have lost chunks, and whether free ground was made anew.
+    pub fn trims(&self) -> Vec<(AreaNo, bool)> {
+        self.state()
+            .trims
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+
+    pub fn is_trimming(&self, done: usize, all: usize) {
+        let area = "world".into();
+        self.state().trimming = Some(Trimming { area, done, all });
     }
 
     /// The state as it is.
@@ -662,6 +687,18 @@ impl Server for Town {
             max: [x + 511, 511],
         };
         Some(vec![part(0), part(512)])
+    }
+
+    fn trim(&self, area: AreaNo, renews: bool, _: Option<u128>) -> Result<usize, Message> {
+        let mut state = self.state();
+        let trims = state.trims.as_mut();
+        let trims = trims.ok_or_else(|| Message::new("admin.trim.unsupported"))?;
+        trims.push((area, renews));
+        Ok(2)
+    }
+
+    fn trimming(&self) -> Option<Trimming> {
+        self.state().trimming.clone()
     }
 
     fn is_running(&self, _: WorkNo) -> bool {

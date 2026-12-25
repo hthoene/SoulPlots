@@ -288,6 +288,7 @@ pub fn busy(view: &View, work: WorkNo, id: PlotId) -> Message {
         Order::Load { .. } => "access.work.load",
         Order::Paste { .. } => "access.work.paste",
         Order::Roads { .. } => "access.work.roads",
+        Order::Unowned { .. } => "access.work.unowned",
     };
     let line = Message::new("access.busy").arg(look::value(id.to_string()));
     line.arg(Message::new(what))

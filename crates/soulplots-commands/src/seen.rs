@@ -115,6 +115,14 @@ pub trait Server: Send + Sync {
     /// world, so only off the tick; `None` if it is not loaded.
     fn regions(&self, area: AreaNo) -> Option<Vec<Plan>>;
 
+    /// Begins to remove the chunks no plot needs from the world of an area, and with `renews` to make
+    /// the free ground beside plots anew. Answers how many parts of the world there are. Waits for the
+    /// disk, so only off the tick.
+    fn trim(&self, area: AreaNo, renews: bool, by: Option<u128>) -> Result<usize, Message>;
+
+    /// What is being trimmed now.
+    fn trimming(&self) -> Option<Trimming>;
+
     /// Whether a work is running on the ground right now.
     fn is_running(&self, work: WorkNo) -> bool;
 
@@ -180,6 +188,17 @@ pub trait Server: Send + Sync {
     /// Reads settings, areas and, if it was damaged, the file with the plots again. Touches files,
     /// so only for work off the tick.
     fn reload(&self) -> Renewed;
+}
+
+/// The world whose chunks are being removed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Trimming {
+    /// The full name of its area.
+    pub area: Arc<str>,
+    /// How many parts are done.
+    pub done: usize,
+    /// How many there are.
+    pub all: usize,
 }
 
 /// A world of the server.

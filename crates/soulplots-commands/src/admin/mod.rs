@@ -2,4 +2,4 @@
 
 use crate::Command;
 
-soulkit::area! { Command: import, areas, agree, reload, purge, condense, analysis, debug, database, unsafely }
+soulkit::area! { Command: import, areas, agree, reload, purge, condense, trim, analysis, debug, database, unsafely }

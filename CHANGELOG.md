@@ -14,6 +14,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - Items whose data say what a dispenser does with them (`dispense_behavior`) are asked about like any other.
 - Members put out their own fire in a cauldron of their plot.
 - **Tags of data packs follow `/reload`:** flags and settings such as `use = "#mine:shops"` have the new blocks at once, without a restart. A tag that is gone stays in the flag and counts again once it is back; until then the rest of the list goes on counting, and the console names the tag once.
+- `/plot trim <world>` removes all chunks of a world of plots that no claimed plot needs, so that its files become smaller; they are made again when somebody comes. It asks before, goes on beside the game, and leaves each chunk whole after a crash. With `regenerate`, free ground that shares a chunk with a plot is made anew as well. **It needs a Soulshale that lets plugins do this in worlds of their own;** until then it says so and changes nothing.
 
 ## 0.1.0
 

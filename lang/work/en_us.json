@@ -32,5 +32,6 @@
   "soulplots.work.sign.name": "%s",
   "soulplots.work.sign.owner": "Owner:",
   "soulplots.work.swapped": "The plots are swapped.",
-  "soulplots.work.unlinked": "The roads between the plots are back."
+  "soulplots.work.unlinked": "The roads between the plots are back.",
+  "soulplots.work.unowned-failed": "Something went wrong with some of the free ground beside plots. It is tried again by itself until it works. The log says more."
 }

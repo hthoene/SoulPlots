@@ -77,6 +77,7 @@ scripts/quick-check.sh        # before every push; needs cargo-deny (cargo insta
 scripts/check.sh              # everything, with both packages
 scripts/server.py test        # both builds on a real server
 scripts/server.py tricks      # the known tricks one by one, on a real server
+scripts/server.py trim        # /plot trim, on a Soulshale newer than beta.39 (SERVER=…)
 scripts/server.py costs       # what plots cost a server
 scripts/interface.py          # the interface for other plugins, with examples/market
 ```

@@ -8,6 +8,7 @@
 //! | `landing` | plots that went elsewhere stay locked until their ground is on the disk |
 //! | `condense` | moves the next plots of areas that are being condensed |
 //! | `roads` | making roads anew behind all other works |
+//! | `trim` | removes the chunks of a world no plot needs, on a thread of its own |
 //! | `shelf` | the files of works, backups, and schematics on their way |
 //! | `arrivals` | after a crash: whether something is missing of ground that came shortly before |
 //! | `comparing` | whether the old chunks of an area that was taken over look as its settings say |
@@ -29,6 +30,7 @@ mod measuring;
 mod roads;
 mod runner;
 mod shelf;
+mod trim;
 
 use soulkit_protect_server::{Handlers, Wake};
 use soulkit_server::sdk::Concurrent;

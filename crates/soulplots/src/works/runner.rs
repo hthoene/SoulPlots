@@ -35,6 +35,7 @@ use super::arrivals::Arrivals;
 use super::landing::{Asking, Landing};
 use super::listener::{Changed, Follow, Over, Run};
 use super::shelf::Shelf;
+use super::trim::Trims;
 use super::{Topic, condense, guests, roads};
 use crate::areas::Areas;
 use crate::files;
@@ -83,6 +84,7 @@ struct Inner {
     arrivals: Mutex<Arrivals>,
     wake: Wake<Topic>,
     orders: Orders,
+    trims: Trims,
 }
 
 #[derive(Default)]
@@ -191,6 +193,7 @@ impl Works {
             arrivals: Mutex::default(),
             wake,
             orders,
+            trims: Trims::default(),
         }))
     }
 
@@ -200,6 +203,19 @@ impl Works {
 
     pub(super) fn settings(&self) -> Arc<settings::Settings> {
         self.0.areas.files().settings()
+    }
+
+    /// Whether the plugin ends.
+    pub(super) fn is_stopped(&self) -> bool {
+        self.state().is_stopped
+    }
+
+    pub(super) fn grounds(&self) -> &Grounds {
+        &self.0.grounds
+    }
+
+    pub fn trims(&self) -> &Trims {
+        &self.0.trims
     }
 
     pub fn texts(&self) -> &Texts {
@@ -902,6 +918,9 @@ impl Works {
         let line = |key| Message::new(key).tone(Tone::Error);
         match roads::part(work) {
             _ if !is_news => {}
+            Some(_) if matches!(work.order, work::Order::Unowned { .. }) => {
+                self.say(work, line("work.unowned-failed"));
+            }
             Some(_) => self.say(work, line("work.roads-failed")),
             None if is_over => self.tell(work, line("work.given-up")),
             None if work.order == work::Order::Ground => self.tell(work, line("work.failed-area")),
@@ -968,7 +987,7 @@ impl Works {
             .orders
             .ended(self.0.areas.files(), ended.ok().flatten());
         // Roads are not the ground of a plot.
-        if !matches!(work.order, work::Order::Roads { .. }) {
+        if roads::part(work).is_none() {
             let areas = &self.0.areas;
             areas.events().ground_done(work, &areas.get());
         }
@@ -1000,12 +1019,13 @@ impl Works {
             work::Order::Load { .. } => "work.loaded",
             work::Order::Paste { .. } => "work.pasted",
             work::Order::Roads { .. } => return self.roads_done(work),
-            // What the player was told at once is all of it.
+            // What the player was told at once is all of it, or somebody waits for the end.
             work::Order::Save
             | work::Order::Note
             | work::Order::Release
             | work::Order::Frame
             | work::Order::Signs
+            | work::Order::Unowned { .. }
             | work::Order::Condense { .. } => {
                 return;
             }
@@ -1231,7 +1251,7 @@ fn pause(tries: u32) -> Duration {
 pub(super) fn named(number: WorkNo, work: &Work) -> String {
     let (number, name, at) = (number.0, work.order.name(), &work.at);
     match work.order {
-        work::Order::Roads { .. } | work::Order::Ground => {
+        work::Order::Roads { .. } | work::Order::Unowned { .. } | work::Order::Ground => {
             format!("work {number} ({name}) in area {}", at.area)
         }
         _ => format!(

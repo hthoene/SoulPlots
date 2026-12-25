@@ -197,9 +197,11 @@ pub fn refused(why: &WorkError) -> Message {
         // Only of a single plot.
         WorkError::Unsure => "ground.unnoted",
         // Those of plots cannot come up here.
-        WorkError::Closed | WorkError::Change(_) | WorkError::Merged | WorkError::Unlike => {
-            "access.closed"
-        }
+        WorkError::Closed
+        | WorkError::Change(_)
+        | WorkError::Merged
+        | WorkError::Unlike
+        | WorkError::Inside => "access.closed",
     })
 }
 

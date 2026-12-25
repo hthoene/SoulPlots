@@ -7,6 +7,9 @@ usage: server.py run [--wasm]                     starts it with its console; `s
        server.py tricks [--native|--wasm] [<case>...]
                                                   the known tricks one by one, without a road between
                                                   the plots and with roads of 1 and 6 blocks
+       server.py trim                             /plot trim, also when the server is killed in between.
+                                                  Needs a Soulshale that removes chunks of plot worlds,
+                                                  with any other one it has to say so and do nothing
        server.py costs [<name>...]                what plots cost, for the targets of docs/architecture.md:
                                                   idle, claims, works, import, single, beside, town
        server.py measure [--wasm] <command>...    tick time and peak memory after each command
@@ -56,6 +59,7 @@ from trial_single import test_single
 from trial_together import FILES, REGIONS, test_together
 from trial_templates import test_templates
 from trial_tricks import try_tricks
+from trial_trim import test_trim
 from trial_visit import test_visits
 from trial_works import test_works
 from trial_worlds import test_worlds
@@ -541,7 +545,7 @@ def measure(wasm, commands):
 
 def main():
     match sys.argv[1:]:
-        case ["run" | "test" | "tricks" | "costs" | "measure" as mode, *rest]:
+        case ["run" | "test" | "tricks" | "trim" | "costs" | "measure" as mode, *rest]:
             wasm = "--wasm" in rest
             commands = [a for a in rest if a not in ("--native", "--wasm")]
         case _:
@@ -551,6 +555,7 @@ def main():
     server_program()
     if not os.environ.get("SKIP_BUILD"):
         both = mode in ("test", "tricks") and "--native" not in rest and not wasm
+        # Only the native build has plot worlds.
         only = [] if both else ["--wasm" if wasm else "--native"]
         trial = {"SOULPLOTS_TRIAL": "1"} if mode == "test" else {}
         subprocess.run([ROOT / "scripts/package.sh", *only], check=True, env={**os.environ, **trial})
@@ -561,6 +566,8 @@ def main():
     elif mode == "tricks":
         start = lambda wasm, name, files, neighbour: Server(wasm, trial=name, files=files, examples=[neighbour])
         try_tricks(start, CACHE, ROOT, builds, commands)
+    elif mode == "trim":
+        test_trim(lambda name, files: Server(False, trial=f"-{name}", files=files), report)
     elif mode == "costs":
         start = lambda name, files, **more: Server(False, trial=name, files=files, **more)
         measurements.measure(start, CACHE, ROOT, commands)

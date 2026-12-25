@@ -917,14 +917,20 @@ The original can let players claim whole worlds: `enabled-components.worlds`, of
 
 > **`/plot condense <area> <info | start | stop> [radius]`** · `soulplots.admin` · rare · any: moves plots from outside the radius to free places inside [WR].
 >
-> **`/plot trim <world> [regenerate]`** · `soulplots.admin` · rare · any · *waits for Soulshale* (deleting chosen chunks of a plugin's world): removes chunks without claimed plots from the disk; they are generated again when needed [WR].
+> **`/plot trim <world> [regenerate]`** · `soulplots.admin` · rare · any: removes chunks without claimed plots from the disk; they are generated again when needed [WR]. Needs a Soulshale with `soulshale.trim` 1.2.
 
 - The radius counts ids from 0;0 on both axes: 2 means `-2;-2` to `2;2` **[A]**. `info` says how many plots lie outside and what the smallest radius is, which is where all plots that can move have a place; `start` with a smaller one is refused. Before it begins it asks, as each plot gets another id.
 - The largest plots go first, then those nearest to the middle; each takes the first place in the order of `/plot auto` that has its shape. Merged plots move, too, with their former roads: they would otherwise keep the world as large as it was. `/plot move` leaves them alone, as in the original. What finds no place of its shape stays, and the last message counts it.
 - Plots in clusters stay, and nothing moves into a cluster **[A]**: both belong to its owner. The same for areas on the world's own ground: there the command is refused, like `/plot move`.
 - Four plots move at a time, as works, so everything belongs to them afterwards as after `/plot move`. After a crash it goes on by itself. After `stop` those on their way still arrive. Other plugins are not asked about each plot; they hear the changes.
 - With `world.border` the world ends nearer to the middle from the next start on.
-- `chunk-processor.auto-trim` (chunks without claims are not saved) waits for the same. It is worth having: it keeps files of plot worlds small from the start.
+- **What stays when trimming** **[A]**: each chunk that touches a claimed plot, its walls and the road around it, or a plot on which work is running or waiting, also in part; so do free plots in the same chunks. Loaded chunks and those near players stay, too. Backups, plots brought elsewhere and everything else SoulPlots keeps lie in its own folder and are not touched. What was built on free plots and roads elsewhere is gone for good, with beings and contents: hence the question. Homes and beds on free ground are not looked for.
+- **`regenerate`** also makes the free ground anew that has to stay because it shares a chunk with a claimed plot, or is loaded **[A]**. Claimed plots, their walls, signs and joined roads stay as they are. It goes on region by region after the chunks are removed.
+- **Only whole worlds of plots** whose ground comes from SoulPlots with the settings of this area can be trimmed. Areas inside of a world, single plots and worlds with several areas are refused: the ground around them could not be made again.
+- **It goes region by region beside the tick,** and pauses while ticks are slow. Nobody can claim a plot in the region that is worked on; this takes moments. One world at a time; typing the command again shows how far it is. It ends with a restart and is then typed again **[A]**: what is removed already stays removed, and after a crash each chunk is there or gone as a whole.
+- **At least 1 GiB of the disk has to be free** **[A]**: a region is written down before its chunks are removed. Otherwise it stops and says so.
+- **Where Soulshale cannot do it,** up to beta.39, the command says so and changes nothing.
+- `chunk-processor.auto-trim` (chunks without claims are not saved) waits for Soulshale: a call that keeps a chunk from being saved. It is worth having: it keeps files of plot worlds small from the start.
 
 ### 17.5 Limits per chunk
 
@@ -1332,7 +1338,8 @@ All of them are measured on a prepared world, together with a number that shows 
 | Areas are not laid over others, and a new world does not take a folder that exists | loss of data |
 | `/plot import`, `/plot regenallroads stop` | additions; moving over |
 | `/plot 3;-2 cluster …`, names for `cluster tp` and `list` in other areas | additions, change nothing else; the console can manage clusters |
-| Compass and trimming come later | Soulshale, until the gaps are closed |
+| The compass and `auto-trim` come later | Soulshale, until the gaps are closed |
+| `/plot trim` refuses areas that are only a part of their world | loss of data: the ground around them cannot be made again |
 | Commands with a price are refused while no plugin keeps money | loss of data: plots would be given away because another plugin does not start |
 | Payments are written down first, and open ones named after a crash | loss of data |
 | At most 100 comments per box | anybody could fill the storage |
@@ -1423,7 +1430,8 @@ Each has its place already and needs no rebuild:
 | What | For what |
 |---|---|
 | Augmented worlds and terrain `ore`, `road` in partial areas | generating Vanilla's ground apart from the world, for clearing |
-| `/plot trim`, `auto-trim` | deleting or not saving chosen chunks of a plugin's world |
+| `/plot trim`, *built* | a Soulshale that removes chosen chunks from worlds of a plugin's generator (`soulshale.trim` 1.2) |
+| `auto-trim` | not saving chosen chunks |
 | `/plot target` | compass of one player |
 | Jukeboxes that change discs with a chest over a border | an event for them |
 | Changing an imported world's generator without editing settings | a flag for loading a world |
@@ -1525,7 +1533,7 @@ Open:
 | regenallroads | rgar | | regenallroads | |
 | purge, debug, import | | | | admin |
 | condense | | | | admin |
-| trim *(later)* | | | | admin |
+| trim | | | | admin |
 | template export, import | | yes | | admin |
 | cluster | clusters | yes | cluster, cluster.<command>, cluster.<n>, cluster.resize.expand, .shrink | cluster.<command>.other |
 | database | convert | | database | |
