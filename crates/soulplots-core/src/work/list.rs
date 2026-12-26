@@ -299,6 +299,12 @@ impl Order {
         )
     }
 
+    /// Whether it makes roads part of plots, or roads of them again. Nothing else would ever do that
+    /// again, so it stays noted until the server has them on the disk.
+    pub const fn changes_joins(&self) -> bool {
+        matches!(self, Self::Merge | Self::Unlink)
+    }
+
     /// What the ids of beings that come with it are made of; `None` if none come.
     pub const fn seed(&self) -> Option<u64> {
         match self {

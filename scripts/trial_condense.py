@@ -70,16 +70,32 @@ def test_condense(new_server, report):
     while not is_joined(4, 4) and time.time() < end:
         time.sleep(0.05)
     check(is_joined(4, 4), "the road between 4;4 and 4;5 is gone")
+    log = next(server.folder.glob("plugins/**/plots.log"))
+
+    def wait_until(is_so, what):
+        end = time.time() + 80
+        while not is_so(log.read_text()):
+            if time.time() > end:
+                raise ValueError(what)
+            time.sleep(0.001)
+
+    def crash_after(order):
+        """Kills the server as soon as the last work of this kind is crossed off. Nothing makes its road
+        again then, so it has to be on the disk."""
+        server.say("save-all")
+        number = re.findall(rf'"(\d+)":\{{[^{{}}]*(?:\{{[^{{}}]*\}}[^{{}}]*)*"order":"{order}"', log.read_text())[-1]
+        wait_until(lambda text: f'"{number}":null' in text, f"{order} waits for ever")
+        server.kill()
+        server.start()
+        ready()
+
+    crash_after("merge")
+    check(is_joined(4, 4), "a crash right after that brings no road back")
     says(f"plot condense {AREA} info 2", r"has 5 plots\. They fit within a radius of 3", "Outside of a radius of 2: 4 plots")
     says(f"plot condense {AREA} start 2", "The smallest radius is 3")
     says(f"plot condense {AREA} start 3", "Move 4 plots")
     says("plot confirm", "is being condensed")
-    log = next(server.folder.glob("plugins/**/plots.log"))
-    end = time.time() + 20
-    while log.read_text().count('"order":"move"') < 3:
-        if time.time() > end:
-            raise ValueError("no plot moves")
-        time.sleep(0.01)
+    wait_until(lambda text: text.count('"order":"move"') >= 3, "no plot moves")
     server.kill()
     server.start()
     ready()
@@ -97,6 +113,16 @@ def test_condense(new_server, report):
     check(other == z + 1, "joined plots are still side by side")
     check(is_joined(x, z), "the road between them is theirs")
     says(f"plot {AREA};1;1 info", "1;1")
+
+    says(f"plot {AREA};{x};{z} unlink", "Make single plots of")
+    says("plot confirm", "single plots again")
+    wait_until(lambda text: '"order":"unlink"' in text, "nothing is taken apart")
+    end = time.time() + 20
+    while is_joined(x, z) and time.time() < end:
+        time.sleep(0.05)
+    check(not is_joined(x, z), "plots that are taken apart have a road between them")
+    crash_after("unlink")
+    check(not is_joined(x, z), "a crash right after that takes no road away")
     server.stop()
     log = (server.folder / "console.log").read_text()
     wrong = re.findall(r".*(?:/ERROR\]|panicked).*", log)

@@ -283,7 +283,7 @@ class Visits:
         olga.do("/plot deny Greg")
         self.until("Greg is brought out at once", lambda: self.is_north(greg))
         self.until("and leaves as others do", lambda: "hall · Bye!" in greg.told(start))
-        olga.do("/plot remove Greg")
+        self.lets_in(olga)
         self.stands(greg, west(HALL) + 8)
         greg.leave()
         self.server.wait_for("Greg lost connection|Greg left", 10)
@@ -292,7 +292,13 @@ class Visits:
         self.until("denied while away, Greg is brought out on joining", lambda: self.is_north(greg))
         why = "You are denied on plot 4;1, so you were brought out."
         self.until(f"and reads: {why}", lambda: why in greg.told(0))
+        self.lets_in(olga)
+
+    def lets_in(self, olga):
+        """Greg is no longer denied. On a busy machine that takes longer than `do` waits."""
+        start = len(olga.heard)
         olga.do("/plot remove Greg")
+        self.wait("Greg is on no list any more", lambda: any(line.startswith("Removed: Greg ") for line in olga.told(start)))
 
     def is_north(self, player):
         """On the road before the first row."""
