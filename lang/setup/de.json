@@ -150,5 +150,6 @@
   "soulplots.setup.world-deleted": "Die Welt dieses Gebiets wurde gelöscht und wird nicht von selbst neu erstellt. Hol sie mit SoulWorlds zurück oder erstell eine Welt mit diesem Namen. Wird das Gebiet nicht mehr gebraucht, lösch seinen Abschnitt",
   "soulplots.setup.world-heights": "Welt %s hat nur von %s bis %s Blöcke.",
   "soulplots.setup.world-there": "Eine Welt %s gibt es schon. Ein Gebiet darin ist von der Art partial, eines, das die ganze Welt ist, von der Art augmented.",
-  "soulplots.setup.wrong-value": "%s: %s"
+  "soulplots.setup.wrong-value": "%s: %s",
+  "soulplots.setup.without-landscapes": "Arbeiten an Plots, die die Landschaft zurückbringen, warten"
 }

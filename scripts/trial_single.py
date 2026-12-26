@@ -4,6 +4,8 @@ clearing, giving up, a stop and a crash. Part of `server.py test`.
 The selection comes from crates/soulplots/examples/neighbour.rs, as SoulEdit would answer it, or from
 SoulEdit itself if it is there."""
 
+import time
+
 from trial_setup import FILES, FLAT, WORLD, Setup
 
 # A box that ends in the middle of chunks, with something built on it, and a copy of it further on.
@@ -23,6 +25,16 @@ class Single(Setup):
         for command, at in (("//pos1", one), ("//pos2", two)):
             start = len(olga.heard)
             olga.do(f"{command} {at}")
+            # Right after joining, SoulEdit may still be reading what it keeps of the player.
+            is_loading = lambda: any("still being loaded" in line for line in olga.told(start))
+            for _ in range(50):
+                with olga.news:
+                    olga.news.wait_for(lambda: olga.told(start), 20)
+                if not is_loading():
+                    break
+                time.sleep(0.1)
+                start = len(olga.heard)
+                olga.do(f"{command} {at}")
             told = lambda: any(at.replace(",", ", ") in line for line in olga.told(start))
             with olga.news:
                 self.check(olga.news.wait_for(told, 20), f"{command} {at}: {olga.told(start)}")

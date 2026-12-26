@@ -55,8 +55,8 @@ def test_import(new_server, wasm, report):
     """`new_server` starts one with these files."""
     server = new_server(FILES)
     own = next((server.folder / "plugins").rglob("worlds.toml")).parent
-    # The other build sees no folder but its own.
-    old = (own if wasm else own.parent) / "PlotSquared"
+    # Beside the plugins, whichever build this is.
+    old = own.parents[wasm] / "PlotSquared"
     (old / "config").mkdir(parents=True)
     shutil.copy(PLOTS, old / "storage.db")
     (old / "config/worlds.yml").write_text(WORLDS)

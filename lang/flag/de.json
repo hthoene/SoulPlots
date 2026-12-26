@@ -153,5 +153,6 @@
   "soulplots.flag.values.until": "true oder eine Zeit wie 5w3h",
   "soulplots.flag.values.whole": "eine ganze Zahl ab 0",
   "soulplots.flag.values.words": "Wörter mit Komma dazwischen",
+  "soulplots.flag.without-commands": "Die Flag blocked-cmds sperrt nichts",
   "soulplots.flag.wrong": "%s passt nicht zur Flag %s. Möglich ist: %s"
 }

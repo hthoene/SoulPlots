@@ -12,7 +12,6 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use soulkit::pos::ChunkPos;
 use soulkit_protect::State;
-use soulkit_server::by_target;
 use soulkit_server::sdk::event::{ChunkLoad, ChunkUnload};
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{ErrorCode, WorldHandle, error, warn};
@@ -21,9 +20,6 @@ use soulplots_core::view::{View, WorldKey};
 use crate::generator::Grounds;
 use crate::handler::{Handlers, Topic};
 use crate::rights::key;
-
-/// The layer for WASM has no such call.
-const IS_POSSIBLE: bool = by_target(true, false);
 
 /// So long after the event a chunk has gone, or somebody has needed it again.
 const GONE_TICKS: u64 = 20;
@@ -132,7 +128,7 @@ impl Untouched {
         let blank = self.0.grounds.get().and_then(|it| it.of_world(world));
         let [x, z] = chunk;
         let is_plain = blank.is_some_and(|blank| blank.is_plain(ChunkPos::new(x, z)));
-        if !IS_POSSIBLE || !is_plain || self.0.is_refused.load(Ordering::Relaxed) {
+        if !is_plain || self.0.is_refused.load(Ordering::Relaxed) {
             return;
         }
         // Noted first: whoever changes the plots meanwhile finds it, or it is seen here.
@@ -165,10 +161,7 @@ impl Untouched {
     }
 
     /// The plots, works or settings are others now: what somebody needs is saved.
-    pub fn follow(&self, view: &View) {
-        if view.acting.skips_untouched && !IS_POSSIBLE {
-            self.refuse();
-        }
+    pub fn follow(&self) {
         if self.is_empty() || self.0.is_due.swap(true, Ordering::AcqRel) {
             return;
         }

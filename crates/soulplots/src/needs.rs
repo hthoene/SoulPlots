@@ -1,10 +1,11 @@
 //! Which handlers the areas need.
 
 use std::collections::BTreeSet;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, PoisonError};
 
 use soulkit_protect::{Action, Follow};
 use soulkit_protect_server::{Contract, Wake, handler, movement};
+use soulkit_server::grants::Grant;
 use soulplots_core::outside::Authors;
 use soulplots_core::view::View;
 
@@ -13,6 +14,18 @@ use crate::handler::Topic;
 use crate::rights::{self, Rights};
 use crate::untouched::Untouched;
 use crate::visit::{self, Visits};
+
+/// What the WASM build needs to hear commands.
+const COMMANDS: Grant = Grant {
+    name: "commands.watch",
+    without: "flag.without-commands",
+};
+
+/// What it needs for ground of the landscape around plots.
+const LANDSCAPES: Grant = Grant {
+    name: "worldgen.areas",
+    without: "setup.without-landscapes",
+};
 
 /// What a handler is for: those shared with other plugins and our own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +67,10 @@ pub struct Handlers {
     contract: Contract<Rights>,
     /// Follows players through the areas, once it is there.
     visits: OnceLock<Visits>,
+    /// The console hears once that commands cannot be blocked.
+    without_commands: Once,
+    /// The same for works that need a landscape.
+    without_landscapes: Once,
     events: Events,
     untouched: Untouched,
     /// The state other plugins know. It shares everything with the newest one.
@@ -69,6 +86,8 @@ impl Handlers {
             untouched: rights.untouched.clone(),
             contract: rights::contract(rights),
             visits: OnceLock::new(),
+            without_commands: Once::new(),
+            without_landscapes: Once::new(),
             events,
             told: Mutex::default(),
             authors: Mutex::default(),
@@ -127,9 +146,20 @@ impl Follow<View> for Handlers {
             self.contract.rest();
         }
         self.wake.rest(|need| wants(now, need));
-        self.untouched.follow(now);
+        self.untouched.follow();
         if let Some(visits) = self.visits.get() {
             movement::look(visits, now.needs().areas);
+            if visit::Topic::Command.is_needed(now) && COMMANDS.is_missing() {
+                let files = &visits.files;
+                self.without_commands
+                    .call_once(|| files.tell_missing(&COMMANDS));
+            }
+            let mut areas = now.loaded();
+            if areas.any(|(_, area)| area.is_natural()) && LANDSCAPES.is_missing() {
+                let files = &visits.files;
+                self.without_landscapes
+                    .call_once(|| files.tell_missing(&LANDSCAPES));
+            }
         }
         let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
         let by = self.authors().take(now);

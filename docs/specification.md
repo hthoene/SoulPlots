@@ -938,7 +938,7 @@ The original can let players claim whole worlds: `enabled-components.worlds`, of
 - **It goes region by region beside the tick,** and pauses while ticks are slow. Nobody can claim a plot in the region that is worked on; this takes moments. One world at a time; typing the command again shows how far it is. It ends with a restart and is then typed again **[A]**: what is removed already stays removed, and after a crash each chunk is there or gone as a whole.
 - **At least 1 GiB of the disk has to be free** **[A]**: a region is written down before its chunks are removed. Otherwise it stops and says so.
 - **Where Soulshale cannot do it,** below `soulshale.trim` 1.2, the command says so and changes nothing.
-- **`chunk-processor.auto-trim`** (off, and only with `enabled-components.chunk-processor`) leaves chunks out of the saves that `/plot trim` would remove, as long as they are as they were made [CH]. They are made again when somebody comes, so files of plot worlds stay small from the start. Needs a Soulshale with `soulshale.chunks` 1.16 and the native build; elsewhere the console says once that the setting does nothing.
+- **`chunk-processor.auto-trim`** (off, and only with `enabled-components.chunk-processor`) leaves chunks out of the saves that `/plot trim` would remove, as long as they are as they were made [CH]. They are made again when somebody comes, so files of plot worlds stay small from the start. Needs a Soulshale with `soulshale.chunks` 1.16, and plot worlds, so the native build; on an older one the console says once that the setting does nothing.
   - **Whatever is changed is saved** **[A]**: blocks, biomes, contents, beings and items, whoever changes them, from the first change on and also after a crash.
   - **What is on the disk stays there,** as with the original: `/plot trim` removes it.
 
@@ -1263,7 +1263,7 @@ Both protect, with different rules: SoulGuard asks regions with priorities, pare
 
 Soulshale does not let WASM plugins generate worlds. So the WASM build of SoulPlots
 
-- **can:** partial areas in ordinary worlds (the ground is written as an edit, not generated), single plots; protection, commands, flags, members, everything that needs no generator; answers, placeholders, events and functions for other plugins (22), once the operator has granted `services.provide`.
+- **can:** partial areas in ordinary worlds (the ground is written as an edit, not generated), single plots; protection, commands, flags, members, everything that needs no generator; placeholders, events and functions for other plugins (22), and answers about what is protected once the operator has granted `services.provide`; the import with the grant `files.read.PlotSquared`; plots in a part of a landscape, whose ground comes back with the grant `worldgen.areas`.
 - **cannot:** plot worlds. `/plot setup` says so and names the native package; a world that needs our generator does not start. No work on several threads, so large clearing takes longer.
 
 A plugin for plots without plot worlds is of little use. **Decided** (decision 2): keep the code free of anything that hinders WASM, but publish a WASM package only when Soulshale lets WASM plugins describe such a world.

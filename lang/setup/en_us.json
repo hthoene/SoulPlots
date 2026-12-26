@@ -150,5 +150,6 @@
   "soulplots.setup.world-deleted": "The world of this area was deleted and is not made anew by itself. Bring it back with SoulWorlds, or make a world with this name; if the area is not needed any more, delete its section",
   "soulplots.setup.world-heights": "World %s has blocks from %s to %s only.",
   "soulplots.setup.world-there": "There is a world %s already. An area inside of it is of the kind partial, and one that is all of it of the kind augmented.",
-  "soulplots.setup.wrong-value": "%s: %s"
+  "soulplots.setup.wrong-value": "%s: %s",
+  "soulplots.setup.without-landscapes": "Works on plots that bring back the landscape wait"
 }

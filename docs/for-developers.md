@@ -308,14 +308,13 @@ change(ctx, Change::of("plotworld", "3;-2").flag(SOLD.name(), (sold + 1).to_stri
 
 ## The WASM build
 
-SoulPlots' WASM build answers `services::may`, `may_area` and placeholders only with the grant `services.provide` in `plugins/wasm/permissions.toml`:
+SoulPlots' WASM build answers `services::may` and `may_area` only with a grant of the operator:
 
-```toml
-[grants]
-soulplots = ["services.provide", "commands.watch"]
+```
+/wasm grant soulplots services.provide
 ```
 
-Without it plots are protected as before, but nobody who asks gets an answer, SoulEdit included.
+Without it plots are protected as before, but nobody who asks gets an answer, SoulEdit included, and the console says so at the start. Placeholders need no grant.
 
 **A handler of `soulplots:ask` cannot call functions of this build.** They answer `BUSY`, since Soulshale lets nobody into a sandbox that is running already. The native build answers those that change nothing.
 

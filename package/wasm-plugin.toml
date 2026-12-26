@@ -5,3 +5,11 @@ name = "SoulPlots"
 version = "@version@"
 description = "Plots for your players to build on."
 website = "https://github.com/hthoene/SoulPlots"
+
+# The plugin runs without these. The console names each that something set needs.
+[optional-permissions]
+"services.provide" = "Tells other plugins, such as SoulEdit, what is protected"
+"commands.watch" = "Refuses commands by the flag blocked-cmds"
+"worldgen.areas" = "Brings back the landscape around plots, if you set that"
+"server.lists" = "Finds the plots of banned players, if you set that"
+"files.read.PlotSquared" = "Takes over plots and settings from plugins/PlotSquared with /plot import"
