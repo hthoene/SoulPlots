@@ -36,7 +36,11 @@ pub fn all(view: &View) -> Vec<Block> {
         .collect();
     let names = Shape::word(flags.iter().map(|flag| Choice::new(flag.id())));
     let names = Shape::list(names, flags.len());
-    let areas = Shape::word(view.areas().map(|(_, area)| Choice::new(&*area.name)));
+    // At the start panels ask before the areas are read, and one of no words is no shape.
+    let areas = match view.areas().next() {
+        Some(_) => Shape::word(view.areas().map(|(_, area)| Choice::new(&*area.name))),
+        None => Shape::text(1, None),
+    };
     let shown =
         |path: &str, title: &str, shape| Block::field(path, title, shape).mark(Mark::Locked);
     vec![
