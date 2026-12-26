@@ -34,8 +34,8 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "raw_value"] }
 # SoulEdit's engine changes the ground. It has to name the same version of SoulKit. A commit until
 # SoulEdit's first release has a tag.
-souledit-core = { git = "https://github.com/hthoene/SoulEdit", rev = "2b1fe9faeb231ddf457a8040a365e3fe00a1df9f" }
-souledit-world = { git = "https://github.com/hthoene/SoulEdit", rev = "2b1fe9faeb231ddf457a8040a365e3fe00a1df9f" }
+souledit-core = { git = "https://github.com/hthoene/SoulEdit", rev = "d8bd3bf4df56d295d5f48559fd0bf09d3224acb6" }
+souledit-world = { git = "https://github.com/hthoene/SoulEdit", rev = "d8bd3bf4df56d295d5f48559fd0bf09d3224acb6" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

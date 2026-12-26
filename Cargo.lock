@@ -684,7 +684,7 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 [[package]]
 name = "souledit-core"
 version = "0.3.0"
-source = "git+https://github.com/hthoene/SoulEdit?rev=2b1fe9faeb231ddf457a8040a365e3fe00a1df9f#2b1fe9faeb231ddf457a8040a365e3fe00a1df9f"
+source = "git+https://github.com/hthoene/SoulEdit?rev=d8bd3bf4df56d295d5f48559fd0bf09d3224acb6#d8bd3bf4df56d295d5f48559fd0bf09d3224acb6"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -699,7 +699,7 @@ dependencies = [
 [[package]]
 name = "souledit-world"
 version = "0.3.0"
-source = "git+https://github.com/hthoene/SoulEdit?rev=2b1fe9faeb231ddf457a8040a365e3fe00a1df9f#2b1fe9faeb231ddf457a8040a365e3fe00a1df9f"
+source = "git+https://github.com/hthoene/SoulEdit?rev=d8bd3bf4df56d295d5f48559fd0bf09d3224acb6#d8bd3bf4df56d295d5f48559fd0bf09d3224acb6"
 dependencies = [
  "souledit-core",
  "soulkit",
