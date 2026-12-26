@@ -69,7 +69,7 @@ impl Upgrade for NoBeings {
         (kind == RecordKind::BlockEntity).then(|| nbt.to_vec())
     }
 
-    fn chunk(&self, _: DataVersion, _: &[u8]) -> Result<Vec<u8>, Refused> {
+    fn chunk(&self, _: DataVersion, _: &str, _: &[u8]) -> Result<Vec<u8>, Refused> {
         Err(Refused::Denied)
     }
 
