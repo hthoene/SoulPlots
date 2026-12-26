@@ -10,8 +10,8 @@ use soulkit::files::Problem;
 use soulkit::testing::{English, folder};
 use soulkit_api::panel::testing::Trial;
 use soulkit_api::panel::{
-    Apply, Asked, Asks, Block, Change, Changed, Counts, End, List, Options, Order, Origin, Outcome,
-    Owner as _, Person as Who, Press, Reader,
+    Apply, Asked, Asks, Block, Change, Changed, Counts, End, Limits, List, Options, Order, Origin,
+    Outcome, Owner as _, PageText, Person as Who, Press, Reader, verify_page,
 };
 use soulkit_api::{Fault, Reason, Refused};
 use soulkit_protect::State;
@@ -223,6 +223,12 @@ fn the_page_keeps_to_the_interface() {
         .value("alias", "castle")
         .run();
     assert_eq!((tried.pages, tried.objects), (4, 1), "{tried:?}");
+}
+
+#[test]
+fn the_page_can_be_described_before_the_areas_are_read() {
+    let page = PageText::new(super::blocks::all(&View::default()));
+    verify_page(&page, &Limits::new()).unwrap();
 }
 
 #[test]
