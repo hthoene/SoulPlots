@@ -35,8 +35,20 @@ pub mod seen;
 mod setting;
 mod setup;
 mod social;
-#[cfg(test)]
-mod testing;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+#[allow(
+    missing_docs,
+    missing_debug_implementations,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::must_use_candidate,
+    clippy::new_without_default,
+    dead_code,
+    reason = "for tests, also those of the plugin"
+)]
+pub mod testing;
 
 use soulkit::command::{self, App, Caller};
 use soulkit::message::Message;
@@ -45,7 +57,9 @@ use soulplots_core::analysis::Values;
 
 use arrive::Trip;
 pub use pay::{Bank, Unpaid};
-pub use seen::{Change, Changer, Edit, LoadedWorld, Renewed, Running, Saved, Seen, Server, Stand};
+pub use seen::{
+    Change, Changer, Edit, LoadedWorld, Renewed, Running, Saved, Seen, Server, Stand, Trial,
+};
 pub use setup::Draft;
 
 use access::Spot;

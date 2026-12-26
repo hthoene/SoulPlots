@@ -45,17 +45,8 @@ pub struct Around {
 impl<'a> Call<'a> {
     /// Of the plugin `by`, with the context of the call.
     pub fn new(plugin: &SoulPlots, ctx: Option<&'a Ctx<'a>>, by: &str) -> Self {
-        let around = Around {
-            by: by.into(),
-            travel: Arc::clone(&plugin.visits.travel),
-            files: plugin.areas.files().clone(),
-            server: plugin.server.clone(),
-            texts: Arc::clone(plugin.kit.texts()),
-            events: plugin.visits.events,
-        };
-        around.call(ctx)
+        Around::of(plugin, by).call(ctx)
     }
-
     /// The plots as this call sees them.
     pub fn view(&self) -> Arc<view::View> {
         Arc::clone(&self.own().view)
@@ -94,6 +85,24 @@ impl<'a> Call<'a> {
 }
 
 impl Around {
+    /// For the plugin `by`.
+    pub fn of(plugin: &SoulPlots, by: &str) -> Self {
+        Self {
+            by: by.into(),
+            travel: Arc::clone(&plugin.visits.travel),
+            files: plugin.areas.files().clone(),
+            server: plugin.server.clone(),
+            texts: Arc::clone(plugin.kit.texts()),
+            events: plugin.visits.events,
+        }
+    }
+
+    /// The same for another plugin, without the context of a call.
+    pub fn with(&self, by: &str) -> Call<'static> {
+        let by = by.into();
+        Self { by, ..self.clone() }.call(None)
+    }
+
     pub const fn files(&self) -> &Files {
         &self.files
     }
@@ -174,11 +183,13 @@ impl Caller<Commands> for Call<'_> {
 
     fn own(&self) -> &Seen {
         let Around { files, server, .. } = &self.around;
-        self.own.get_or_init(|| Seen {
-            view: files.plots(),
-            settings: files.settings(),
-            server: Arc::clone(server),
-            by: Changer::Plugin(Arc::clone(&self.around.by)),
+        self.own.get_or_init(|| {
+            Seen::new(
+                files.plots(),
+                files.settings(),
+                Arc::clone(server),
+                Changer::Plugin(Arc::clone(&self.around.by)),
+            )
         })
     }
 

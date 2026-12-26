@@ -3,10 +3,12 @@
 
 use soulkit::command::Caller as _;
 use soulkit_api::tools::{Caller, Instead};
-use soulkit_api::{Fault, Reason, Refused, Wrong};
+use soulkit_api::{Reason, Refused};
 use soulkit_server::sdk::{OfflinePlayer, Uuid};
 use soulplots_commands::access::{self, Spot};
 use soulplots_commands::foreign::{Behalf, Said, Stopped};
+
+use soulplots_core::view::View;
 
 use super::super::caller::Call;
 
@@ -43,7 +45,7 @@ pub fn run(
     is_agreed: bool,
 ) -> Result<Vec<String>, Instead> {
     is_no_operator(call, player)?;
-    let before = typed(call, spot)?;
+    let before = quoted(&call.view(), spot)?;
     let own = Behalf::new(call, &call.around.by, player.to_u128());
     let said = own.run([&before, words[0], words[1]], is_agreed);
     carry_out(call, player, said)
@@ -67,14 +69,13 @@ pub fn carry_out(
 }
 
 /// How a plot is typed.
-fn typed(call: &Call<'_>, spot: Spot) -> Result<String, Fault> {
-    let view = call.view();
+pub fn quoted(view: &View, spot: Spot) -> Result<String, Refused> {
     let area = view.area(spot.area);
     let area = area.ok_or_else(|| Refused::not_found("area"))?;
     let name = &*area.name;
     if name.contains(['"', '\'', '\\', '\n']) {
-        let wrong = Wrong::new("an area with this name cannot be used for a player");
-        return Err(wrong.within("area").into());
+        let text = "an area with this name cannot be used in a command";
+        return Err(Refused::new(Reason::Invalid, text));
     }
     Ok(if name.contains(char::is_whitespace) {
         format!("\"{name};{}\"", spot.id)

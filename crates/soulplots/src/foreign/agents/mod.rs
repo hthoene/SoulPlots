@@ -32,6 +32,7 @@ use super::caller::Call;
 use super::{follow, here, list, orders, world, world_of};
 use crate::plugin::SoulPlots;
 use crate::rights::key;
+pub use behalf::quoted;
 use records::{Found, Here, Lot, Meaning, Meanings, Plots, Search, Short, Sought, Which};
 
 const GUIDE: &str = include_str!("guide.md");

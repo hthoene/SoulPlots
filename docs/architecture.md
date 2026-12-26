@@ -1362,6 +1362,7 @@ As built (SP5):
 | `soulplots-core/src/work/record.rs` | the id of the order in the line of a work |
 | `soulplots-core/src/work/ended.rs` | how orders have ended |
 | `soulplots/src/changers.rs` | who has changed which value |
+| `soulplots/src/foreign/page/` | the pages for a panel, `soulplots:panel`, by [SoulKit's agreement](https://github.com/hthoene/SoulKit/blob/main/docs/panel.md): plots are changed by the commands themselves through `behalf`, on a copy that counts only if all of them agree; works begin as orders and are over once their end is on the disk; settings and areas change through `files` |
 | `soulplots/src/foreign/` | `mod`: the functions and what they are offered with. `here`: a place. `list`: areas and plots. `change`: claiming and changing. `values`: the values of a plot and their versions. `saved`: whether they are on the disk. `caller`: the server as the functions of the commands see it. `orders`: works and their ends. `flags`: takes in the flags of others |
 
 As built (SP2), `soulplots_commands::foreign` has `claim`, `change` and `work`:

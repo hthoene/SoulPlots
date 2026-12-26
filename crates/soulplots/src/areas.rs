@@ -4,19 +4,22 @@ use std::io;
 use std::sync::{Arc, OnceLock, Weak};
 
 use soulkit::message::{Message, Tone};
+use soulkit_api::panel::News;
+use soulkit_server::panel::Pages;
 use soulkit_server::sdk::{Result, World, WorldHandle, scheduler};
 use soulkit_server::worlds;
 use soulplots_commands::{Changer, Renewed};
 use soulplots_core::flag::Foreign;
 use soulplots_core::original::Originals;
-use soulplots_core::settings::AreaSettings;
+use soulplots_core::settings::{self, AreaSettings, Edit};
 use soulplots_core::store::{Closed, Exchanged};
 use soulplots_core::view::{AreaNo, Identified, View};
 
-use crate::changers::Changers;
+use crate::changers::{self, Changers};
 use crate::contract::Events;
 use crate::expiry::Expiry;
-use crate::files::{Described, Files};
+use crate::files::{Described, Files, NotChanged};
+use crate::foreign;
 use crate::needs::Handlers;
 use crate::rights::key;
 use crate::roads::Roads;
@@ -35,6 +38,8 @@ pub struct Areas {
     keepers: Arc<OnceLock<(Expiry, Roads)>>,
     /// Who has changed plots lately.
     changers: Changers,
+    /// What a panel shows of them.
+    pages: Arc<OnceLock<Pages>>,
 }
 
 impl Areas {
@@ -46,7 +51,13 @@ impl Areas {
             works: Arc::default(),
             keepers: Arc::default(),
             changers: Changers::default(),
+            pages: Arc::default(),
         }
+    }
+
+    /// From now on these are told what has changed.
+    pub fn show_with(&self, pages: Pages) {
+        self.pages.get_or_init(|| pages);
     }
 
     /// Settings and files.
@@ -123,10 +134,11 @@ impl Areas {
         let mut has_work = false;
         // Without a listener nobody wants to know.
         let by = who.plugin().filter(|_| self.events().tells_plots());
+        let pages = self.pages.get().filter(|pages| pages.is_followed());
         let mut states = None;
         let result = self.files.change(&*self.handlers, |view| {
             let before = view.works().clone();
-            let is_followed = self.changers.is_following();
+            let is_followed = self.changers.is_following() || pages.is_some();
             let old = (by.is_some() || is_followed).then(|| view.clone());
             let result = edit(view)?;
             if let Some(old) = old {
@@ -139,7 +151,12 @@ impl Areas {
             Ok::<_, E>(result)
         })?;
         if let Some((old, new)) = states {
-            self.changers.changed(&old, &new, who);
+            if self.changers.is_following() {
+                self.changers.changed(&old, &new, who);
+            }
+            if let Some(pages) = pages {
+                foreign::tell(pages, &old, &new, &changers::name(who));
+            }
         }
         if let Some(works) = self.works.get().filter(|_| has_work) {
             works.look();
@@ -153,6 +170,7 @@ impl Areas {
         if !described.0.is_empty() {
             // They count for `flags` of each plot that has them, and nobody has changed those.
             self.changers.forget();
+            self.tell_all();
         }
         described
     }
@@ -186,7 +204,23 @@ impl Areas {
             works.retry();
             works.compare_ground();
         }
+        self.tell(&foreign::SETTINGS_PAGES);
         renewed
+    }
+
+    /// Lets settings count that were changed on a page; see [`Files::follow_config`].
+    pub fn follow_config(&self) {
+        self.files.follow_config(&*self.handlers);
+        self.follow_settings();
+    }
+
+    /// Changes what areas say themselves; see [`Files::edit_areas`].
+    pub fn edit<E>(
+        &self,
+        is_dry: bool,
+        plan: impl FnOnce(&settings::Areas) -> std::result::Result<Vec<Edit>, E>,
+    ) -> std::result::Result<(), NotChanged<E>> {
+        self.files.edit_areas(&*self.handlers, is_dry, plan)
     }
 
     /// What the handlers ask of the settings.
@@ -205,11 +239,14 @@ impl Areas {
     /// Adds an area with the default settings; see [`Files::set_up`].
     pub fn set_up(&self, name: &str) {
         self.files.set_up(&*self.handlers, name);
+        self.tell(&foreign::SETTINGS_PAGES);
     }
 
     /// Adds an area somebody asks for; see [`Files::add`].
     pub fn add(&self, name: &str, settings: &AreaSettings) -> std::result::Result<(), Message> {
-        self.files.add(&*self.handlers, name, settings)
+        self.files.add(&*self.handlers, name, settings)?;
+        self.tell(&foreign::SETTINGS_PAGES);
+        Ok(())
     }
 
     /// The areas of this world count from now on. If it starts empty, those with the
@@ -279,10 +316,24 @@ impl Areas {
     fn look_again(&self) {
         // Nobody has changed those.
         self.changers.forget();
+        self.tell_all();
         if let Some(works) = self.works.get() {
             works.look();
             works.compare_ground();
             works.look_at_arrivals();
+        }
+    }
+
+    /// Anything can be different about the plots a panel shows.
+    fn tell_all(&self) {
+        self.tell(&[foreign::PLOTS_PAGE]);
+    }
+
+    fn tell(&self, pages: &[&str]) {
+        if let Some(panel) = self.pages.get() {
+            for page in pages {
+                panel.changed(News::new(*page));
+            }
         }
     }
 

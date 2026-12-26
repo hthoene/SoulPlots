@@ -11,6 +11,7 @@
 //! | `orders` | works, from their order to the news that they are over |
 //! | `flags` | which flags other plugins add |
 //! | `agents` | the functions for AI agents |
+//! | `page` | the pages for a panel |
 //! | `caller` | the server, as those functions of the commands see it |
 
 mod agents;
@@ -20,12 +21,13 @@ mod flags;
 mod here;
 mod list;
 mod orders;
+mod page;
 mod saved;
 #[cfg(test)]
 mod tests;
 mod values;
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use soulkit_api::{Reason, Refused};
 use soulkit_server::api::{Extensions, Gate, offer};
@@ -44,14 +46,15 @@ use crate::plugin::SoulPlots;
 use crate::rights::key;
 use caller::Call;
 pub use orders::Orders;
+pub use page::{Link, PLOTS_PAGE, SETTINGS_PAGES, tell};
 pub use values::Field;
 
 /// Offers the functions and listens for plugins that add flags, which are the answer. Belongs into
-/// `load`.
+/// `load`. The other answer is to be filled as soon as the plugin is there.
 pub fn register(
     load: &mut Load<SoulPlots, Concurrent>,
     areas: &Areas,
-) -> Result<Extensions<api::NewFlags>> {
+) -> Result<(Extensions<api::NewFlags>, Arc<OnceLock<Link>>)> {
     let files = areas.files().clone();
     let gate = Arc::new(Gate::new(
         move || files.settings(),
@@ -110,7 +113,9 @@ pub fn register(
         })
         .register()?;
     agents::register(load, &gate)?;
-    flags::listen(load, areas, &gate)
+    let (pages, link) = page::register(load, areas, &gate)?;
+    areas.show_with(pages);
+    Ok((flags::listen(load, areas, &gate)?, link))
 }
 
 /// Remembers from now on who changes what, if somebody gets versions. Before the plots are read.

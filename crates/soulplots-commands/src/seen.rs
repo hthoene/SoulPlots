@@ -4,7 +4,7 @@
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use soulkit::command::Sender;
@@ -22,7 +22,7 @@ use soulplots_core::profile::Profile;
 use soulplots_core::settings::{AreaSettings, Areas, Presets, Settings};
 use soulplots_core::store::{Checked, Exchanged};
 use soulplots_core::view::{AreaNo, View, WorkNo, WorldKey};
-use soulplots_core::work::{Tables, Work};
+use soulplots_core::work::{Ordered, Tables, Work};
 
 use crate::access::{self, Right, Spot};
 use crate::file::Schematics;
@@ -268,6 +268,35 @@ pub struct Seen {
     pub server: Arc<dyn Server>,
     /// Who acts here.
     pub by: Changer,
+    /// What is changed instead of the plots, to see what would come of it.
+    pub trial: Option<Arc<Trial>>,
+    /// The order whose work begins here, if no other one is named.
+    pub order: Option<Arc<Ordered>>,
+}
+
+/// Plots nobody else sees: a copy that commands can change without changing anything. Works begin in
+/// it, too, and never run.
+#[derive(Debug)]
+pub struct Trial(Mutex<Arc<View>>);
+
+impl Trial {
+    /// Begins with this state.
+    pub const fn new(view: Arc<View>) -> Self {
+        Self(Mutex::new(view))
+    }
+
+    /// The state as it is by now.
+    pub fn view(&self) -> Arc<View> {
+        Arc::clone(&self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn change<R>(&self, edit: impl FnOnce(&mut View) -> Result<R, Message>) -> Result<R, Message> {
+        let mut view = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut next = View::clone(&view);
+        let result = edit(&mut next)?;
+        *view = Arc::new(next);
+        Ok(result)
+    }
 }
 
 /// Somebody who changes plots.
@@ -292,6 +321,23 @@ impl Changer {
 }
 
 impl Seen {
+    /// The plots, settings and server as they are for this one.
+    pub const fn new(
+        view: Arc<View>,
+        settings: Arc<Settings>,
+        server: Arc<dyn Server>,
+        by: Changer,
+    ) -> Self {
+        Self {
+            view,
+            settings,
+            server,
+            by,
+            trial: None,
+            order: None,
+        }
+    }
+
     /// Changes plots and gives what `edit` answers. It gets the newest state, which can be ahead of
     /// [`Self::view`], so whatever was checked before has to be checked again in it. An error
     /// changes nothing, whatever `edit` has done until then.
@@ -299,6 +345,9 @@ impl Seen {
         &self,
         edit: impl FnOnce(&mut View) -> Result<R, Message>,
     ) -> Result<R, Message> {
+        if let Some(trial) = &self.trial {
+            return trial.change(edit);
+        }
         let mut edit = Some(edit);
         let mut result = None;
         self.server.change(&self.by, &mut |view| {

@@ -418,7 +418,7 @@ impl Town {
     pub fn lies_in(&self, folder: &Path) {
         let mut state = self.state();
         state.areas = Areas::read(folder, &AreaSettings::default(), &[]);
-        state.folder = folder.to_owned();
+        state.folder = folder.to_path_buf();
     }
 
     /// How many lines the last report had.
@@ -447,9 +447,11 @@ impl Town {
         done.map(|work| work.order.clone()).collect()
     }
 
-    /// Ends one work.
+    /// Ends one work, with the order behind it if there is one.
     pub fn end(&self, work: WorkNo) {
-        self.state().view.end_work(work).unwrap();
+        let view = &mut self.state().view;
+        view.end_order(work, None);
+        view.end_work(work).unwrap();
     }
 
     /// The plot with this id.
@@ -467,12 +469,12 @@ impl Town {
     /// Anna with all permissions.
     pub fn anna(&self) -> Somebody<SoulPlots> {
         let state = self.state();
-        let mut anna = Somebody::player(Seen {
-            view: Arc::new(state.view.clone()),
-            settings: Arc::new(state.settings.clone()),
-            server: Arc::new(self.clone()),
-            by: Changer::Sender(Sender::Player(ANNA)),
-        });
+        let mut anna = Somebody::player(Seen::new(
+            Arc::new(state.view.clone()),
+            Arc::new(state.settings.clone()),
+            Arc::new(self.clone()),
+            Changer::Sender(Sender::Player(ANNA)),
+        ));
         if let Some((_, view)) = anna.body {
             anna.body = state.at.get(&ANNA).map(|at| (*at, view));
         }

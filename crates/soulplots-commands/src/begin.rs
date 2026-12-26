@@ -17,7 +17,7 @@ use crate::member::out;
 use crate::{Asker, Effect, SoulPlots, ask, look};
 
 /// Is never asked whether they are sure.
-const NEVER_ASKED: &str = "soulplots.confirm.bypass";
+pub const NEVER_ASKED: &str = "soulplots.confirm.bypass";
 
 /// The player who types; `None` for the console.
 pub fn who(caller: Asker<'_>) -> Option<u128> {
@@ -112,6 +112,7 @@ pub fn change(
     order: Option<&Arc<Ordered>>,
     edit: impl FnOnce(&mut View) -> Result<WorkNo, Message>,
 ) -> Result<WorkNo, Message> {
+    let order = order.or(caller.own().order.as_ref());
     caller.own().change(|view| {
         let works = view.works();
         if order.is_some_and(|it| works.ordered(it).is_some() || works.ended(it).is_some()) {

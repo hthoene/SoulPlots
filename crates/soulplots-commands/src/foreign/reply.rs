@@ -28,6 +28,18 @@ pub struct Refusal {
 }
 
 impl Refusal {
+    /// Whether somebody lacks a permission, or the plot is not theirs.
+    pub fn is_about_rights(&self) -> bool {
+        fn is_it(text: &Message) -> bool {
+            match &text.content {
+                Content::Key(key, _) => matches!(&**key, "access.missing" | "access.not-yours"),
+                Content::Parts(parts) => parts.iter().any(is_it),
+                _ => false,
+            }
+        }
+        is_it(&self.text)
+    }
+
     /// This field is to blame.
     pub(super) fn of(field: impl Into<Box<str>>, text: Message) -> Self {
         let field = Some(field.into());
