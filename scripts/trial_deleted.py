@@ -88,8 +88,9 @@ class Trial:
 
     def is_open(self, number):
         """Whether the ground of a work is done and its plot free for the next one."""
-        text = self.log.read_text()
-        return f'"{number}":null' in text or re.search(rf'"{number}":\{{[^\n]*?"unsaved":', text)
+        # After a start numbers are given again, so only the last entry is about this work.
+        entries = re.findall(rf'"{number}":(null|\{{[^\n]*?"order":)', self.log.read_text())
+        return bool(entries) and (entries[-1] == "null" or '"unsaved":' in entries[-1])
 
     def crash(self):
         self.server.kill()
