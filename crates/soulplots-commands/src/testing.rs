@@ -54,7 +54,10 @@ const WORLD: WorldKey = WorldKey {
 /// Permissions with a number behind them.
 const NUMBERED: [&str; 6] = ["plot", "merge", "trust", "add", "deny", "cluster"];
 /// What only admins have.
-const ADMIN: [&str; 52] = [
+const ADMIN: [&str; 55] = [
+    crate::packs::BASIC,
+    crate::packs::FLAGS,
+    crate::packs::INBOX,
     "soulplots.admin.components.other",
     "soulplots.admin.music.other",
     "soulplots.admin",
@@ -129,6 +132,8 @@ struct State {
     admin: Option<u128>,
     /// What the server says about others: who has which permission.
     permitted: Vec<(u128, String)>,
+    /// What somebody has denied on purpose.
+    denied: Vec<(u128, String)>,
     /// It crashes with the next change.
     is_stopping: bool,
     profiles: BTreeMap<u128, Profile>,
@@ -190,6 +195,7 @@ impl Town {
             at: BTreeMap::from([(BEN, BlockPos::new(0, 64, 0))]),
             admin: None,
             permitted: Vec::new(),
+            denied: Vec::new(),
             is_stopping: false,
             profiles: BTreeMap::new(),
             purses: None,
@@ -361,6 +367,12 @@ impl Town {
     /// Gives a player a permission of which only the server knows.
     pub fn permit(&self, player: u128, node: &str) {
         self.state().permitted.push((player, node.to_owned()));
+    }
+
+    /// Exactly these permissions are denied to a player on purpose.
+    pub fn deny(&self, player: u128, nodes: &[&str]) {
+        let denied = nodes.iter().map(|node| (player, (*node).to_owned()));
+        self.state().denied = denied.collect();
     }
 
     /// Whether the server stops right before the next change.
@@ -637,6 +649,12 @@ impl Server for Town {
         let state = self.state();
         let mut permitted = state.permitted.iter();
         state.admin == Some(player) || permitted.any(|(who, own)| *who == player && own == node)
+    }
+
+    fn is_denied(&self, player: u128, node: &str) -> bool {
+        let state = self.state();
+        let mut denied = state.denied.iter();
+        denied.any(|(who, own)| *who == player && own == node)
     }
 
     fn know(&self, _: &str) {}

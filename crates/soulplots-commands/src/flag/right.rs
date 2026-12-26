@@ -4,7 +4,7 @@ use soulkit::message::Message;
 use soulplots_core::flag::Value;
 use soulplots_core::plot::AnyFlag;
 
-use crate::{Asker, access};
+use crate::{Asker, access, packs};
 
 /// The permission to change a flag at all.
 pub fn node(flag: &AnyFlag) -> String {
@@ -18,6 +18,9 @@ pub fn check(caller: Asker<'_>, flag: &AnyFlag, value: &Value) -> Result<(), Mes
     access::needs(caller, &node)?;
     let every = format!("{node}.*");
     if access::may(caller, &every) {
+        return Ok(());
+    }
+    if packs::has_value(caller, &node, value) {
         return Ok(());
     }
     let one = |value: &str| access::needs(caller, &format!("{node}.{value}"));

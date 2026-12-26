@@ -88,6 +88,9 @@ pub trait Server: Send + Sync {
     /// Whether a player in the game has a permission, whoever runs the command.
     fn may(&self, player: u128, node: &str) -> bool;
 
+    /// Whether somebody has denied it on purpose, also when that cannot be told.
+    fn is_denied(&self, player: u128, node: &str) -> bool;
+
     /// Lets the server know a permission no command has, right before it is asked for: operators
     /// have every one it does not know, whatever the settings say.
     fn know(&self, node: &str);

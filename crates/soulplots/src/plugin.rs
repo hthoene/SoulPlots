@@ -12,7 +12,7 @@ use soulkit_protect_server::{Kept, Wake, handler as shared};
 use soulkit_server::api::Tell;
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, data_dir};
-use soulkit_server::{Kit, PlayerData, players};
+use soulkit_server::{Kit, PermissionSets, PlayerData, players};
 use soulplots_api::SAVED;
 use soulplots_commands::{COMMANDS, Changer, Effect, Seen, Server};
 use soulplots_core::import::Staged;
@@ -59,6 +59,8 @@ pub struct SoulPlots {
     pub(crate) visits: Visits,
     /// What is kept of players.
     players: PlayerData<Profile>,
+    /// The permissions that bring many others.
+    packs: PermissionSets,
     /// Everything commands and other plugins ask for.
     pub(crate) server: Arc<Around>,
     /// What other plugins have ordered.
@@ -183,6 +185,8 @@ impl ConcurrentPlugin for SoulPlots {
         kit.log(&problems);
         kit.load(load)?;
         nodes::register(load, &settings)?;
+        let packs = nodes::packs();
+        packs.load(load)?;
         let new_chunks = fresh::register(load)?;
         let grounds = Grounds::load(&areas, kit.texts(), new_chunks)?;
         to_come.get_or_init(|| Arc::clone(&grounds));
@@ -207,6 +211,7 @@ impl ConcurrentPlugin for SoulPlots {
             borders,
             visits,
             players,
+            packs,
             server,
             orders,
             followed: Arc::default(),
@@ -218,6 +223,7 @@ impl ConcurrentPlugin for SoulPlots {
     fn enable(&self, ctx: &Ctx<'_>) -> Result<()> {
         self.rights.kept.enable()?;
         self.players.enable()?;
+        self.packs.look_at_all();
         self.borders.enable()?;
         // Before the plots are read, or the console would call these flags unknown.
         self.server.flags.look(ctx);
@@ -239,6 +245,7 @@ impl ConcurrentPlugin for SoulPlots {
         self.works.stop(ctx);
         self.areas.files().disable(ctx);
         self.orders.finish(ctx);
+        self.packs.finish();
         self.players.finish();
         Ok(())
     }

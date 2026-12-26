@@ -103,7 +103,11 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 - All permissions start with `soulplots.`; behind it stands the original's name: `plots.claim` is `soulplots.claim` (difference, section 25; decision 1).
 - **Being an operator gives nothing,** unless the setting `op-permissions` (false) says so. So it is in the original since version 6 [CL]; its idea is a permission plugin. `soulplots.*` gives everything, `soulplots.admin` all admin permissions [BP]. An operator who types an admin command without the permission is told exactly this, because "my commands do not work" often means just that.
 - **Numbered permissions** (`soulplots.plot.5`): the highest number a player has counts. Asked are the numbers up to `limit.max-plots` (127) [S]. **Without any number the limit is 0**, for plots, members and merging alike **[O10]**. `soulplots.plot.*` and `soulplots.admin` mean without limit [PH].
-- **Packs** [PP]: `soulplots.permpack.basic`, `.basicflags` and `.basicinbox` contain the same permissions as in the original.
+- **Packs** [PP]: `soulplots.permpack.basic`, `.basicflags` and `.basicinbox` contain the same permissions as in the original; the reference [lists them](reference.md#permission-packs).
+  - **What somebody has denied stays denied,** each value of a flag too. Only what nobody has set is given. A pack can hold in one world only.
+  - **A number somebody has set stays the limit:** the 4 plots of `soulplots.merge.4` in `basic`, and any amount for `feed` and `heal` in `basicflags`, count only without a number of the operator. As in the original, no pack has a number for plots or members: `soulplots.plot.<n>`, `.trust.<n>`, `.add.<n>` and `.deny.<n>` come besides.
+  - **Every value** of the flags in `basicflags` is included, but only three of `gamemode`: not `spectator`. The original's list has no `.*` for `description`, `greeting`, `farewell`, `time` and `price`; without values these permissions would be of no use here, so the pack has them **[A]**.
+  - Left out are permissions for which SoulPlots has no function of that name: `chat` (`toggle.chat` is there), `alias`, `description`, `set.description` (`set.desc`), `denied`, `untrust`, `undeny` (`remove`), `save` (`schematic.save` is not in the pack) and the flag `titleflag` (`titles`).
 
 ### 2.7 Messages
 

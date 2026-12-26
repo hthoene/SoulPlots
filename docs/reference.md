@@ -1121,6 +1121,9 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.move` | operators | `/plot move` |
 | `soulplots.music` | operators | `/plot music` |
 | `soulplots.near` | operators | `/plot near` |
+| `soulplots.permpack.basic` | operators | Most of what players need, [listed below](#permission-packs) |
+| `soulplots.permpack.basicflags` | operators | Setting the harmless flags, [listed below](#permission-packs) |
+| `soulplots.permpack.basicinbox` | operators | Comments, [listed below](#permission-packs) |
 | `soulplots.plot` | operators | Nothing by itself: with a number behind it, how many plots one can have |
 | `soulplots.plot.<number>` | operators | How many plots one can have, each part of a merged one counted; `*` for no limit |
 | `soulplots.projectile.other` | operators | Shooting and throwing on other people's plots |
@@ -1160,6 +1163,19 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.visit.shared` | operators | Going to plots one is added to or trusted on |
 | `soulplots.visit.unowned` | operators | Going to plots without an owner |
 | `soulplots.worldedit.bypass` | operators | Turning the limits for SoulEdit on and off |
+
+## Permission packs
+
+One permission that brings many others. One that is denied to a player stays denied, and a number that
+somebody has set stays the limit. With `soulplots.permpack.basic` a merged plot can have 4 plots if no
+`soulplots.merge.<number>` says otherwise. With `soulplots.permpack.basicflags` the flags can have
+every value but `gamemode spectator`.
+
+**`soulplots.permpack.basic`:** `soulplots.add`, `soulplots.alias.remove`, `soulplots.alias.set`, `soulplots.auto`, `soulplots.buy`, `soulplots.claim`, `soulplots.clear`, `soulplots.confirm`, `soulplots.continue`, `soulplots.delete`, `soulplots.deny`, `soulplots.done`, `soulplots.download`, `soulplots.flag`, `soulplots.flag.add`, `soulplots.flag.info`, `soulplots.flag.list`, `soulplots.flag.remove`, `soulplots.home`, `soulplots.info`, `soulplots.kick`, `soulplots.list`, `soulplots.list.all`, `soulplots.list.forsale`, `soulplots.list.mine`, `soulplots.list.shared`, `soulplots.list.unowned`, `soulplots.list.world`, `soulplots.merge`, `soulplots.merge.other`, `soulplots.middle`, `soulplots.music`, `soulplots.remove`, `soulplots.set`, `soulplots.set.biome`, `soulplots.set.desc`, `soulplots.set.flag`, `soulplots.set.home`, `soulplots.toggle`, `soulplots.toggle.chat`, `soulplots.toggle.time`, `soulplots.toggle.titles`, `soulplots.trust`, `soulplots.unlink`, `soulplots.use`, `soulplots.visit`, `soulplots.visit.owned`, `soulplots.visit.shared`
+
+**`soulplots.permpack.basicflags`:** `soulplots.flag`, `soulplots.flag.add`, `soulplots.flag.info`, `soulplots.flag.list`, `soulplots.flag.remove`, `soulplots.set.flag`, `soulplots.set.flag.animal-attack`, `soulplots.set.flag.animal-interact`, `soulplots.set.flag.break`, `soulplots.set.flag.description`, `soulplots.set.flag.disable-physics`, `soulplots.set.flag.explosion`, `soulplots.set.flag.farewell`, `soulplots.set.flag.feed`, `soulplots.set.flag.fly`, `soulplots.set.flag.forcefield`, `soulplots.set.flag.gamemode`, `soulplots.set.flag.greeting`, `soulplots.set.flag.hanging-break`, `soulplots.set.flag.hanging-place`, `soulplots.set.flag.heal`, `soulplots.set.flag.hostile-attack`, `soulplots.set.flag.hostile-interact`, `soulplots.set.flag.instabreak`, `soulplots.set.flag.invincible`, `soulplots.set.flag.misc-interact`, `soulplots.set.flag.music`, `soulplots.set.flag.no-worldedit`, `soulplots.set.flag.notify-enter`, `soulplots.set.flag.notify-leave`, `soulplots.set.flag.place`, `soulplots.set.flag.player-interact`, `soulplots.set.flag.price`, `soulplots.set.flag.pve`, `soulplots.set.flag.pvp`, `soulplots.set.flag.tamed-attack`, `soulplots.set.flag.tamed-interact`, `soulplots.set.flag.time`, `soulplots.set.flag.titles`, `soulplots.set.flag.use`, `soulplots.set.flag.vehicle-break`, `soulplots.set.flag.vehicle-place`, `soulplots.set.flag.vehicle-use`, `soulplots.set.flag.weather`
+
+**`soulplots.permpack.basicinbox`:** `soulplots.comment`, `soulplots.inbox`, `soulplots.inbox.modify.owner`, `soulplots.inbox.modify.public`, `soulplots.inbox.read.owner`, `soulplots.inbox.read.public`, `soulplots.inbox.read.report`, `soulplots.inbox.write.owner`, `soulplots.inbox.write.public`, `soulplots.inbox.write.report`
 
 ## Flags
 

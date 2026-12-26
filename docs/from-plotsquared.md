@@ -115,7 +115,7 @@ SoulPlots does not read `plots.*`. **Put `soulplots` in place of `plots`; the re
 | `plots.set.owner` | `soulplots.admin.command.setowner`, also for one's own plot |
 | `comments.notifications.enabled` | `soulplots.comments.notifications.enabled` |
 | none: holders of `plots.*` are not asked and pay nothing | `soulplots.confirm.bypass`, `soulplots.admin.economy.bypass`; `soulplots.*` contains both |
-| `plots.permpack.basic`, `.basicflags`, `.basicinbox` | not there yet: give the [list for players](for-operators.md#a-set-for-players) |
+| `plots.permpack.basic`, `.basicflags`, `.basicinbox` | `soulplots.permpack.basic` and so on, with [the same permissions](reference.md#permission-packs); what you deny stays denied |
 
 Operators have no permission by themselves, as with PlotSquared. `op-permissions = true` in `config.toml` changes that. All permissions with what they allow: [reference](reference.md#permissions).
 
@@ -206,7 +206,6 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 |---|---|
 | `chunk-processor` for edits with SoulEdit | later; until then `max-block-entities` of SoulEdit limits each edit |
 | The settings `worldedit-restrictions`, `per-user-locale` and `default-locale` in `enabled-components`, `always-show-explosions` and `scientific` in `general`, `creature-spawn`, `spawner-spawn` and `cancel-chunk-spawn` in `paper-components` | later. Until then everybody reads the language of their client where there is a file for it |
-| `soulplots.permpack.*` | later |
 | Worlds of plots in the WASM build | wait for Soulshale: such plugins cannot generate worlds |
 
 What works only in part on the present Soulshale: [known limits](for-operators.md#known-limits).

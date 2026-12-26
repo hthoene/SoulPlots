@@ -27,6 +27,7 @@ mod kind;
 mod look;
 mod member;
 mod merge;
+pub mod packs;
 pub mod pay;
 #[cfg(test)]
 mod reference;

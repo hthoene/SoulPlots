@@ -11,7 +11,7 @@ use soulplots_core::set::{ChangeError, Place, PlotNo};
 use soulplots_core::view::{Area, AreaNo, View, WorkNo};
 use soulplots_core::work::{Order, Stage};
 
-use crate::Asker;
+use crate::{Asker, packs};
 
 /// Contains all permissions that begin like it.
 const ADMIN: &str = "soulplots.admin";
@@ -141,7 +141,8 @@ pub fn limit(caller: Asker<'_>, node: &str) -> Option<usize> {
     }
     let most = caller.own().settings.limit.max_plots;
     let has = |number: &u32| may(caller, &format!("{node}.{number}"));
-    let highest = (1..=most).rev().find(has).unwrap_or(0);
+    let highest = (1..=most).rev().find(has);
+    let highest = highest.or_else(|| packs::number(caller, node)).unwrap_or(0);
     Some(usize::try_from(highest).unwrap_or(usize::MAX))
 }
 

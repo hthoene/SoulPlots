@@ -35,59 +35,40 @@ Settings for the whole server are in `plugins/soulplots/config.toml`, those of s
 Claiming, building with friends and visiting:
 
 ```
-soulplots.use
-soulplots.claim
-soulplots.auto
+soulplots.permpack.basic
 soulplots.plot.2
-soulplots.delete
-soulplots.clear
-soulplots.confirm
-soulplots.info
-soulplots.list
-soulplots.list.mine
-soulplots.list.shared
-soulplots.list.area
-soulplots.list.player
-soulplots.home
-soulplots.visit
-soulplots.visit.owned
-soulplots.visit.shared
-soulplots.visit.other
-soulplots.visit.unowned
-soulplots.middle
-soulplots.near
-soulplots.trust
 soulplots.trust.10
-soulplots.add
 soulplots.add.10
-soulplots.deny
 soulplots.deny.20
-soulplots.remove
-soulplots.kick
-soulplots.leave
-soulplots.alias.set
-soulplots.alias.remove
-soulplots.set.home
-soulplots.set.desc
-soulplots.toggle
-soulplots.toggle.chat
-soulplots.toggle.time
-soulplots.toggle.titles
 ```
+
+Three packs bring what PlotSquared's bring, [all of it is listed](reference.md#permission-packs):
+
+| Pack | For |
+|---|---|
+| `soulplots.permpack.basic` | claiming, clearing and giving up plots, members, visiting one's own and shared ones, joining up to 4 plots, `/plot list`, biomes, buying, downloads |
+| `soulplots.permpack.basicflags` | the harmless flags with all their values, also `price`, but not `gamemode spectator` |
+| `soulplots.permpack.basicinbox` | comments and their boxes |
+
+- **What you deny stays denied:** whoever has `soulplots.permpack.basicflags` but not `soulplots.set.flag.pvp.true` cannot turn on `pvp`. `soulplots.set.flag.fly` keeps away the whole flag, `soulplots.set.flag.fly.*` too.
+- **Your numbers count:** with `soulplots.merge.2` it is 2, not 4, and `soulplots.set.flag.feed.3` stays the most for `feed`. How many plots and members somebody can have, no pack says.
+- **It follows your permission plugin:** at once when that says that something has changed, and with every change of world. So a group can have a pack in one world only.
+- A permission that is allowed or denied only in a part of a world is not asked for there.
+- WASM build: all players together can be given 4096 permissions, which is about 40 players with all packs. The native build has no such limit.
 
 **More for them, if you want it:**
 
 | For | Permissions |
 |---|---|
-| Harmless flags | `soulplots.flag`, `.flag.list`, `.flag.info`, `.flag.add`, `.flag.remove`, `soulplots.set.flag`, and for each flag two: `soulplots.set.flag.greeting` with `soulplots.set.flag.greeting.*`. Likely ones: `greeting`, `farewell`, `time`, `weather`, `use`, `device-interact`, `pvp`, `untrusted-visit`, `deny-teleport`, `notify-enter` |
-| Merged plots | `soulplots.merge`, `soulplots.merge.4`, `soulplots.unlink`; with a neighbour who agrees also `soulplots.merge.other` |
-| Floor, wall and border | `soulplots.set`, `soulplots.set.floor`, `.set.wall`, `.set.border`, `soulplots.set.biome` |
+| Visiting everybody | `soulplots.visit.other`, `soulplots.visit.unowned`, `soulplots.near`, `soulplots.list.area`, `soulplots.list.player` |
+| Leaving other people's plots | `soulplots.leave` |
+| More flags | for each two: `soulplots.set.flag.untrusted-visit` with `soulplots.set.flag.untrusted-visit.*`. Likely ones: `untrusted-visit`, `deny-teleport`, `device-interact` |
+| Floor, wall and border | `soulplots.set.floor`, `.set.wall`, `.set.border` |
 | Backups of one's own | `soulplots.backup`, `.backup.save`, `.backup.list`, `.backup.load` |
 | Ratings | `soulplots.rate`, or `soulplots.like` and `soulplots.dislike`, as `ratings.use-likes` says |
-| Comments | `soulplots.comment`, `soulplots.inbox`, `soulplots.inbox.write.<box>`, `.read.<box>`, `.modify.<box>` for the boxes `owner` and `public`; `soulplots.comments.notifications.enabled` |
+| Hearing of new comments | `soulplots.comments.notifications.enabled` |
 | Moving house | `soulplots.copy`, `soulplots.move`, `soulplots.swap` |
-| Files | `soulplots.download`, `soulplots.schematic.save` |
-| Buying | `soulplots.buy`; to sell the flag `price` |
+| Files | `soulplots.schematic.save` |
 
 ### A set for staff
 

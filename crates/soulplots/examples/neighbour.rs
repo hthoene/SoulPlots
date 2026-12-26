@@ -7,7 +7,7 @@
 //! - `/neighbour read <player|nobody> <text>` answers the text with its placeholders replaced
 //! - `/neighbour refuse <text>` refuses from now on whatever SoulPlots asks with this in it;
 //!   without a text, nothing
-//! - `/neighbour grant <player> <permission>`; it ends when the player leaves
+//! - `/neighbour <grant|deny> <player> <permission>`; the last one counts, until the player leaves
 //! - `/neighbour select <text>` answers this from now on when somebody asks for a selection of
 //!   SoulEdit, if that is not there
 //! - `/neighbour create <world>` and `unload <world>`: a flat world beside the others
@@ -56,8 +56,8 @@ impl Neighbour {
                 rest.clone_into(&mut open(&self.refused));
                 Ok(format!("refuses {rest}"))
             }
-            "grant" => {
-                raw::commands::grant(Player::find(first)?.uuid(), second, true, 0)?;
+            "grant" | "deny" => {
+                raw::commands::grant(Player::find(first)?.uuid(), second, what == "grant", 0)?;
                 Ok(second.to_owned())
             }
             "select" => {

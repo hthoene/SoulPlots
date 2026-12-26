@@ -58,6 +58,7 @@ from side_by_side import claimed, compiled_once, free_port, launched, share_out,
 from trial_identity import test_identity
 from trial_import import test_import
 from trial_landscape import test_landscape
+from trial_packs import test_packs
 from trial_players import test_players
 from trial_schematics import test_schematics
 from trial_setup import test_setup
@@ -270,6 +271,12 @@ class Server:
         pathlib.Path(f"/proc/{self.process.pid}/clear_refs").write_text("5")
 
 
+class Bare(Server):
+    """One on which nobody has any permission."""
+
+    everywhere = ()
+
+
 def report(*words):
     # In one piece, since both builds are tried at the same time.
     sys.stdout.write(" ".join(str(word) for word in words) + "\n")
@@ -299,7 +306,7 @@ def test(builds):
         build = "WASM" if wasm else "native"
         package = pathlib.Path(os.environ["SOULGUARD"]) / f"soulguard.{'wasm' if wasm else 'soul'}"
         beside = {package: {"worlds/world/regions.yml": REGIONS}}
-        server = Server(wasm, trial="-together", files=FILES, beside=beside)
+        server = Server(wasm, trial="-together", files=FILES, beside=beside, examples=["neighbour"])
         test_together(server, player, lambda ok, what: report(ok, build, what))
 
     def neighbour(wasm):
@@ -308,6 +315,11 @@ def test(builds):
         beside = {pathlib.Path(editor) / f"souledit.{'wasm' if wasm else 'soul'}": {}} if editor else {}
         server = Server(wasm, trial="-neighbour", files=trial_neighbour.FILES, beside=beside, examples=["neighbour"])
         trial_neighbour.test(server, player, lambda ok, what: report(ok, build, what), wasm, bool(editor))
+
+    def packs(wasm):
+        build = "WASM" if wasm else "native"
+        server = Bare(wasm, trial="-packs", files=trial_neighbour.FILES, examples=["neighbour"])
+        test_packs(server, player, lambda ok, what: report(ok, build, what))
 
     def works(wasm):
         start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
@@ -391,7 +403,7 @@ def test(builds):
     trials = [(works, False), (schematics, False), (purge, False), (areas, False), (areas, True)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
-    trials += [(trial, wasm) for trial in (visits, rights, admins, condense, deleted, analysis, chunks, clusters, worlds, identity, templates, neighbour, single, imports, test_build, test_files) for wasm in (False, True)]
+    trials += [(trial, wasm) for trial in (visits, rights, admins, condense, deleted, analysis, chunks, clusters, worlds, identity, templates, neighbour, packs, single, imports, test_build, test_files) for wasm in (False, True)]
     # Each on servers of its own.
     kinds = {f"{'WASM' if wasm else 'native'} {trial.__name__}": {trial.__name__: trial} for trial, wasm in trials if wasm in builds}
     failed = share_out(kinds, one, TARGET / "server/took-test.json")

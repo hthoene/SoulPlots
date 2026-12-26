@@ -9,7 +9,7 @@ use soulplots_core::settings::{AreaSettings, Preset, Settings};
 use crate::testing::english;
 use crate::{
     COMMANDS, Command, admin, backup, claim, cluster, file, find, flag, ground, member, merge,
-    road, setting, setup, social,
+    packs, road, setting, setup, social,
 };
 
 /// The areas of [`COMMANDS`] in the order of the page.
@@ -90,6 +90,15 @@ As shipped nobody has any of them by themselves. \"operators\" holds only with
 /// Permissions besides those of the commands themselves: what they ask for while they run, and what
 /// gets past a refusal.
 const EXTRA: &[(&str, &str)] = &[
+    (
+        packs::BASIC,
+        "Most of what players need, [listed below](#permission-packs)",
+    ),
+    (
+        packs::FLAGS,
+        "Setting the harmless flags, [listed below](#permission-packs)",
+    ),
+    (packs::INBOX, "Comments, [listed below](#permission-packs)"),
     (
         "soulplots.admin",
         "All permissions that begin with soulplots.admin",
@@ -530,6 +539,12 @@ const EXTRA: &[(&str, &str)] = &[
     ("soulplots.admin.pvp", "Hurting players where it is off"),
 ];
 
+const PACKS: &str = "\
+One permission that brings many others. One that is denied to a player stays denied, and a number that
+somebody has set stays the limit. With `soulplots.permpack.basic` a merged plot can have 4 plots if no
+`soulplots.merge.<number>` says otherwise. With `soulplots.permpack.basicflags` the flags can have
+every value but `gamemode spectator`.";
+
 const FLAGS: &str = "\
 What holds on a plot besides who belongs to it. `true` or `false` is what holds where neither the
 plot nor its area says anything.";
@@ -575,6 +590,12 @@ fn the_reference_is_up_to_date() {
     page.section("Permissions", PERMISSIONS);
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     page.permissions(COMMANDS, EXTRA, "soulplots", format!("{root}/crates"));
+
+    page.section("Permission packs", PACKS);
+    for (pack, nodes) in packs::ALL {
+        let nodes: Vec<_> = nodes.iter().map(|node| format!("`{node}`")).collect();
+        page.text(&format!("\n**`{pack}`:** {}", nodes.join(", ")));
+    }
 
     page.section("Flags", FLAGS);
     let rows = Flag::all().filter(|flag| !flag.is_internal()).map(|flag| {

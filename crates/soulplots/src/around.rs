@@ -163,6 +163,10 @@ impl Server for Around {
         nodes::may(player, node)
     }
 
+    fn is_denied(&self, player: u128, node: &str) -> bool {
+        nodes::is_denied(player, node)
+    }
+
     fn know(&self, node: &str) {
         if !self.op_permissions {
             nodes::know(node);

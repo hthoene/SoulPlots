@@ -2,8 +2,10 @@
 
 use soulkit::command::spec::all;
 use soulkit_server::sdk::abi::commands::permission_default;
+use soulkit_server::sdk::slots::Permission;
 use soulkit_server::sdk::{Concurrent, Load, PermissionDefault, Player, Result, Uuid, raw};
-use soulplots_commands::COMMANDS;
+use soulkit_server::{PermissionSet, PermissionSets};
+use soulplots_commands::{COMMANDS, packs};
 use soulplots_core::decide::Pass;
 use soulplots_core::settings::Settings;
 use soulplots_core::visit;
@@ -26,10 +28,23 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>, settings: &Settings) -> 
     let throwing = Pass::all().filter_map(Pass::for_players);
     // The server gives operators whatever it does not know.
     let others = visit::NODES.into_iter().chain([ADMIN, ANY_EDIT]);
-    for node in commands.chain(passes).chain(throwing).chain(others) {
+    let brought = packs::ALL
+        .into_iter()
+        .flat_map(|(pack, nodes)| nodes.iter().copied().chain([pack]));
+    for node in commands
+        .chain(passes)
+        .chain(throwing)
+        .chain(others)
+        .chain(brought)
+    {
         load.permission(node, PermissionDefault::False)?;
     }
     Ok(())
+}
+
+/// The permissions that bring many others.
+pub fn packs() -> PermissionSets {
+    PermissionSets::new(packs::ALL.map(|(node, brings)| PermissionSet { node, brings }))
 }
 
 /// Lets the server know a permission right before it is asked for, or operators would have it.
@@ -43,4 +58,10 @@ pub fn may(player: u128, node: &str) -> bool {
     let player = Player::new(Uuid::from_u128(player));
     let has = |node| player.has_permission(node).unwrap_or(false);
     has(node) || (node.starts_with(ADMIN) && has(ADMIN))
+}
+
+/// Whether somebody has denied a player a permission on purpose, also when that cannot be told.
+pub fn is_denied(player: u128, node: &str) -> bool {
+    let state = Player::new(Uuid::from_u128(player)).permission_state(node);
+    matches!(state, Err(_) | Ok(Permission::Deny))
 }

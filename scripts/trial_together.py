@@ -75,8 +75,22 @@ class Together(Visits):
         self.stands(greg, 40)
         told = self.answer(greg, "break 1 -1 2")
         self.check("somebody else's plot" in told[0], f"and nobody else's: {told}")
+        self.compass(greg)
         greg.leave()
         olga.leave()
+
+    def compass(self, greg):
+        """Both point it somewhere; the last command counts."""
+        ask = lambda line: self.server.ask(f"neighbour {line}", "neighbour:").split("neighbour:", 1)[1].strip()
+        for node in ("soulplots.target", "soulguard.locate"):
+            ask(f"grant Greg {node}")
+        places = []
+        for line in ("/plot target 3;-2", "/locate Olga", "/plot target 3;-2", "/locate"):
+            told = self.answer(greg, line)
+            places.append(ask("compass Greg"))
+            self.check("compass" in " ".join(told), f"{line}: {told}, {places[-1]}")
+        plot, olga, again, spawn = places
+        self.check(plot == again and len({plot, olga, spawn}) == 3, "the last command decides where the compass points")
 
 
 def test_together(server, program, report):
