@@ -4,6 +4,7 @@ do it."""
 
 import json
 import re
+import shutil
 import time
 
 # Plots of 20 blocks and roads of 4: 1;1 begins at 2, 2.
@@ -153,6 +154,29 @@ class Trial:
         self.quiet()
         self.report("ok ", f"{self.has(plot, 'iron_block')} of 4 new blocks were on the disk and are there")
 
+    def restored(self):
+        """An older state of the world is put in its place while the server is off."""
+        plot = (3, 1)
+        world, copy = self.server.folder / "world", self.server.folder / "older"
+        self.server.stop()
+        shutil.copytree(world, copy)
+        self.server.start()
+        self.ready()
+        # After the starts before, numbers of works are there twice.
+        self.delete(plot)
+        self.until(lambda: self.has(plot, "gold_block") == 0, "the plot is never cleared")
+        is_done = lambda: all("unsaved" in work for work in self.noted().values())
+        self.until(is_done, "the plot is never free")
+        self.check(self.noted(), "the work is noted, as the server has not saved it")
+        self.server.stop()
+        self.check(not self.noted(), "a server that stops leaves no work that is done")
+        shutil.rmtree(world)
+        copy.rename(world)
+        self.server.start()
+        self.ready()
+        self.quiet()
+        self.check(self.has(plot, "gold_block") == 4, "what an older state of the world has is not cleared again")
+
     def quiet(self):
         """Waits until nothing is noted any more."""
         self.server.say("save-all")
@@ -162,13 +186,13 @@ class Trial:
         open_ = {}
         for line in self.log.read_text().splitlines():
             open_.update(json.loads(line[line.index("{"):]).get("works") or {})
-        return [number for number, work in open_.items() if work]
+        return {number: work for number, work in open_.items() if work}
 
 
 def test_deleted(new_server, report):
     """`new_server` starts one with a name and these files."""
     trial = Trial(new_server("deleted", files()), report)
-    for part in (trial.crossed_off, trial.at_once, trial.claimed, trial.claimed_unsaved):
+    for part in (trial.crossed_off, trial.at_once, trial.claimed, trial.claimed_unsaved, trial.restored):
         part()
     trial.server.stop()
     expired(new_server, report)

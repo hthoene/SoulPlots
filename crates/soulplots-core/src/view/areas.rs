@@ -11,7 +11,7 @@ use crate::flag::ForeignFlags;
 use crate::plot::Plot;
 use crate::rule;
 use crate::set::{Place, Plots};
-use crate::work::Works;
+use crate::work::{Work, Works};
 
 /// The server's number for a loaded world. An unloaded world's index is used again, with another
 /// generation.
@@ -310,9 +310,11 @@ impl View {
     }
 
     /// The world that has just come has this identity. Its open areas belong to it from now on,
-    /// except those of another world whose rules say that a new one starts empty.
+    /// except those of another world whose rules say that a new one starts empty. What was done in
+    /// another one is not done again here.
     pub fn identify(&mut self, key: WorldKey, identity: u128) -> Identified {
         let mut found = Identified::default();
+        let mut others = Vec::new();
         for number in self.world(key).unwrap_or_default().to_vec() {
             let known = self.area(number).filter(|area| area.is_open);
             if known.is_none_or(|area| area.identity == Some(identity)) {
@@ -328,12 +330,23 @@ impl View {
             }
             let other = area.identity.replace(identity);
             area.is_gone = false;
+            if other.is_some() {
+                others.push(Arc::clone(&area.name));
+            }
             if other.is_some() && area.has_any() {
                 area.before = other;
                 if !area.is_told {
                     area.is_told = true;
                     found.kept.push(Arc::clone(&area.name));
                 }
+            }
+        }
+        if !others.is_empty() {
+            let is_there = |work: &Work| work.places().any(|place| others.contains(&place.area));
+            let over = self.works().iter();
+            let over = over.filter(|(_, work)| work.is_settled() && is_there(work));
+            for number in over.map(|(number, _)| number).collect::<Vec<_>>() {
+                self.end_work(number);
             }
         }
         found

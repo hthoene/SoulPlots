@@ -343,6 +343,7 @@ These lie in the server or wait for something in it.
 
 | Limit | What you can do |
 |---|---|
+| **After a crash, plots that were cleared within the last half minute before it are cleared once more** where the world on the disk does not have it yet. If you put an older state of the same world in its place first, that holds for it, too | start and stop the server once before you put a backup in its place |
 | **Copied, moved and swapped plots stay closed for up to a minute** after their ground is done, until the server has written it to the disk (every 30 seconds, `storage.commit-interval` in `soulshale.toml`) | after `/save-off` they stay closed until `/save-all`; the console names them after `queue.disk-warning` seconds (120) |
 
 ## After a crash

@@ -1,6 +1,6 @@
 //! Which work begins when, and what follows when it is over.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -16,7 +16,9 @@ use souledit_world::{Config, Edits, Order, Start, Work as Task};
 use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
-use soulkit_server::sdk::{Ctx, Error, Owner, Result, WorldHandle, error, scheduler};
+use soulkit_server::sdk::{
+    Ctx, Error, ErrorCode, Owner, Result, WorldHandle, error, raw, scheduler, warn,
+};
 use soulkit_server::{Texts, target, who};
 use soulplots_commands::seen::Trouble;
 use soulplots_core::backup::Backups;
@@ -29,8 +31,8 @@ use soulplots_core::settings;
 use soulplots_core::store::Closed;
 use soulplots_core::view::{Area, AreaNo, View, WorkNo, WorldKey};
 use soulplots_core::work::{
-    self, Chunks, Job, JobError, Keeper, Kept, Materials, Part, SignLine, SignText, Tables, Which,
-    Work,
+    self, Chunks, Job, JobError, Keeper, Kept, Materials, Part, Place, SignLine, SignText, Tables,
+    Which, Work,
 };
 
 use super::arrivals::Arrivals;
@@ -1257,20 +1259,44 @@ impl Works {
         }
     }
 
-    /// Ends all works; the unfinished ones go on after the next start. The server saves its worlds after
-    /// this. Whether it got to that, the chunks say themselves then; only works that leave no marks rely
-    /// on it.
-    pub fn stop(&self) {
+    /// Ends all works; the unfinished ones go on after the next start. The worlds of those that are done
+    /// are saved here, so nothing of them is done again in a world that is put in their place while the
+    /// server is off. Where that fails, the chunks say after the start what is missing.
+    pub fn stop(&self, ctx: &Ctx<'_>) {
         let view = self.0.areas.get();
-        let over: Vec<_> = {
+        let settled: Vec<_> = {
             let mut state = self.state();
             state.is_stopped = true;
-            let has_mark = |number| view.works().get(number).is_some_and(|it| it.mark.is_some());
-            state
-                .settled()
-                .filter(|&number| !has_mark(number))
-                .collect()
+            state.settled().collect()
         };
+        let mut saved = HashMap::new();
+        let mut is_saved = |place: &Place| {
+            let area = view.find(&place.area).map(|(area, _)| area);
+            let Some(world) = area.and_then(|area| view.world_of(area)) else {
+                return false;
+            };
+            *saved.entry(world).or_insert_with(|| {
+                let world = WorldHandle {
+                    index: world.index,
+                    generation: world.generation,
+                };
+                match raw::worlds::save_now(ctx, world, true) {
+                    Ok(()) => true,
+                    // The WASM build cannot save here. The server does it right after this.
+                    Err(error) if error.code() == ErrorCode::WrongOwner => true,
+                    Err(error) => {
+                        warn!("a world is not saved: {error}");
+                        false
+                    }
+                }
+            })
+        };
+        let mut is_over = |number: &WorkNo| {
+            let work = view.works().get(*number);
+            // Those without marks rely on the server, which saves its worlds after this.
+            work.is_none_or(|work| work.mark.is_none() || work.places().all(&mut is_saved))
+        };
+        let over: Vec<_> = settled.into_iter().filter(&mut is_over).collect();
         if let Some(edits) = self.0.edits.get() {
             edits.stop();
         }

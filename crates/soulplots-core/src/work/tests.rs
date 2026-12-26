@@ -38,7 +38,7 @@ use crate::original::Originals;
 use crate::plot::Plot;
 use crate::set::Plots;
 use crate::settings::{AreaKind, AreaSettings};
-use crate::view::{Area, AreaNo, Rules, Terrain, View, WorkNo};
+use crate::view::{Area, AreaNo, Rules, Terrain, View, WorkNo, WorldKey};
 
 /// Heights of the world in sections, and of its floor.
 const SECTIONS: std::ops::RangeInclusive<i32> = 0..=1;
@@ -841,6 +841,22 @@ fn a_done_work_is_noted_until_its_chunks_are_on_the_disk() {
     ground.view.resume_work(work, changed(&[]));
     assert!(ground.view.area(area).unwrap().locks.is_empty());
     assert_eq!(ground.view.works().iter().count(), 0);
+
+    // Another world comes in its place, where nothing of it has happened.
+    let number = ground.view.clear(area, plot, None).unwrap();
+    ground.view.settle_work(number, changed(&chunks));
+    let world = WorldKey {
+        index: 0,
+        generation: 1,
+    };
+    let name = Arc::clone(&ground.view.area(area).unwrap().world);
+    ground.view.load(world, &name);
+    ground.view.identify(world, 1);
+    assert!(ground.view.works().get(number).is_some());
+    ground.view.identify(world, 1);
+    assert!(ground.view.works().get(number).is_some());
+    ground.view.identify(world, 2);
+    assert!(ground.view.works().get(number).is_none());
 }
 
 #[test]

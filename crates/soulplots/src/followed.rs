@@ -163,7 +163,12 @@ fn refusal(view: &View, asked: &Asked) -> Option<Message> {
     };
     let is_there = |area: &Area| is_of(area, name, id);
     let mut works = view.works().iter();
+    let is_copied = asked.what == "clone";
     let is_at_work = works.any(|(_, work)| {
+        // A copy is made of the world as it is, and what is done there is in it.
+        if is_copied && work.is_settled() {
+            return false;
+        }
         let mut places = work.places();
         places.any(|place| {
             view.find(&place.area)

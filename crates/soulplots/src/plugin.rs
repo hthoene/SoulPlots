@@ -231,7 +231,7 @@ impl ConcurrentPlugin for SoulPlots {
 
     fn disable(&self, ctx: &Ctx<'_>) -> Result<()> {
         movement::disable(&self.visits, ctx);
-        self.works.stop();
+        self.works.stop(ctx);
         self.areas.files().disable(ctx);
         self.orders.finish(ctx);
         self.players.finish();

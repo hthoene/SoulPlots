@@ -5,7 +5,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 ## Unreleased
 
 - **Needs a Soulshale newer than 0.1.0-beta.40.** On beta.40 this version does not start.
-- **A deleted or expired plot stays empty after a crash,** and can still be claimed at once. Before, a crash within about 15 seconds could bring the old buildings back on the free plot. The same holds for `clear`, `set`, biomes, schematics, restored backups, `merge`, `unlink` and `/plot trim … regenerate`, and nothing that was built and saved since is ever cleared again.
+- **A deleted or expired plot stays empty after a crash,** and can still be claimed at once. Before, a crash within about 15 seconds could bring the old buildings back on the free plot. The same holds for `clear`, `set`, biomes, schematics, restored backups, `merge`, `unlink` and `/plot trim … regenerate`, and nothing that was built and saved since is ever cleared again. A server that stops leaves nothing of it for the next start, so a world that is put in its place meanwhile, such as a backup, stays as it is.
 - **A moved plot opens as soon as the server has it on the disk,** also with a neighbour's redstone clock in the same chunk, which made it longer before.
 - **`chunk-processor.auto-trim` loses nothing any more:** the server itself notices the first change in a chunk, also by commands and other plugins, and saves the chunk with it. Before, a crash could cost what had changed within the last half minute. A flight over a new world writes no finished chunk at all, `/forceload` neither. It needs a **Soulshale with `soulshale.chunks` 1.16**.
 - **Files of plot worlds are smaller in any case:** the unfinished chunks around what players have seen are no longer saved.
