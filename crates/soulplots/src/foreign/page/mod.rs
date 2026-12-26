@@ -24,11 +24,11 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 
 use soulkit::message::Message;
-use soulkit_api::By;
 use soulkit_api::panel::News;
+use soulkit_api::{By, Reason, Refused};
 use soulkit_server::Soon;
 use soulkit_server::api::Gate;
-use soulkit_server::panel::{Pages, Panel};
+use soulkit_server::panel::{Pages, Panel, told};
 use soulkit_server::sdk::Concurrent;
 use soulkit_server::sdk::prelude::*;
 use soulplots_commands::Asker;
@@ -65,8 +65,6 @@ pub trait Ground: Send + Sync + 'static {
     fn with<R>(&self, plugin: &str, run: impl FnOnce(Asker<'_>) -> R) -> R;
     /// Tells others what a command has for them, and takes them where they have to go.
     fn follow_up(&self, person: Option<u128>, said: Said);
-    /// A message as English text.
-    fn say(&self, message: &Message) -> String;
     /// The name of a player the server knows.
     fn name(&self, player: u128) -> Option<String>;
     /// The player with this name, if the server knows one.
@@ -76,6 +74,14 @@ pub trait Ground: Send + Sync + 'static {
     fn most_orders(&self) -> usize;
     /// How far a work is, in words.
     fn stage(&self, work: WorkNo) -> String;
+}
+
+fn no(reason: Reason, message: &Message) -> Refused {
+    Refused::new(reason, told(message))
+}
+
+fn no_plot(name: &str) -> Refused {
+    no(Reason::NotFound, &Message::new("page.no-plot").arg(name))
 }
 
 /// All pages.

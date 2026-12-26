@@ -673,6 +673,7 @@ impl Server for Town {
                 "minecraft:forest",
             ])),
             entity_types: Arc::new([]),
+            placeable: Arc::default(),
         })
     }
 

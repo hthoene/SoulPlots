@@ -11,6 +11,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - **Money and plots fit together after a crash.** With a plugin for money that takes payments with a number, whoever has paid without getting a plot has their money back at the next start, and whoever has given up a plot without getting the money gets it; nobody pays or is paid twice. With other plugins the balances tell, and the console names only what nobody can say. Money for a deleted plot now comes once the plots are saved. [For operators](docs/for-operators.md#money)
 - **RCON reads all answers of commands,** also those that take a moment, such as `/plot debug` or `/plot database backup`.
 - Jukeboxes under a chest swap no discs over the border of a plot.
+- The pages in the browser answer in the language of the website, English or German: titles, explanations, refusals and questions. The configuration file stays English.
 
 ## 0.2.0
 

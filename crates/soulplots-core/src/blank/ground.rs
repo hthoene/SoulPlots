@@ -715,6 +715,7 @@ pub(crate) mod tests {
             states: Arc::new(states.finish().unwrap()),
             biomes: Arc::new(BiomeTable::new(["minecraft:plains", "minecraft:forest"])),
             entity_types: Arc::new([]),
+            placeable: Arc::default(),
         }
     }
 
