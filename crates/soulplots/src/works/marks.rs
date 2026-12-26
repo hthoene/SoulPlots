@@ -22,8 +22,11 @@ use super::runner::place;
 const KEY: &str = "works";
 /// So many stay in any case. More only as long as their works are noted.
 const FEW: usize = 8;
-/// So many chunks are asked for at once.
-const AT_ONCE: usize = 64;
+/// So many chunks are looked at at once, which can have to be loaded.
+const READ_AT_ONCE: usize = 64;
+/// So many are marked at once, that is in a tick, while the plots wait. They were changed just now, so
+/// most are loaded still, and each takes a few microseconds.
+const PUT_AT_ONCE: usize = 256;
 
 /// A chunk at one of the places of a work.
 type Spot = (usize, WorldHandle, [i32; 2]);
@@ -161,7 +164,11 @@ impl Works {
                 failure: None,
             }),
         });
-        for _ in 1..AT_ONCE {
+        let at_once = match way {
+            Way::Put => PUT_AT_ONCE,
+            Way::Read => READ_AT_ONCE,
+        };
+        for _ in 1..at_once {
             round.next();
         }
         round.over();

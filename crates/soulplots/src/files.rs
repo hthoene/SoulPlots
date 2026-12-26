@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime};
 
+use souledit_core::common::state::StateId;
 use souledit_core::upgrade::{UpgradeRoom, Upgraders};
 use souledit_world::{Tables, Tagging, Upgrader, read_tables};
 use soulkit::command::Sender;
@@ -28,6 +29,7 @@ use soulplots_core::profile::Profile;
 use soulplots_core::settings::{self, AreaSettings, Areas, Edit, Presets, Settings, Stored};
 use soulplots_core::store::{Checked, Closed, Exchanged, Plan, Planned, Store, Written};
 use soulplots_core::view::{AreaNo, View};
+use soulplots_core::work::states_with_data;
 
 /// What has changed is on the disk half a second later.
 const WAIT: Wait = Wait {
@@ -286,6 +288,15 @@ impl Files {
     /// The same if they are read; never waits.
     pub fn known_tables(&self) -> Option<Tables> {
         Option::clone(&self.shared.tables.read())
+    }
+
+    /// Whether a block has contents or data of its own; `None` before the tables are read. For each
+    /// block a player places, so the server is not asked.
+    pub fn has_data(&self, state: u32) -> Option<bool> {
+        let tables = self.shared.tables.read();
+        let state = StateId::new(state)?;
+        let tables = Option::as_ref(&tables)?;
+        Some(states_with_data(&tables.states).contains(state))
     }
 
     /// Reads the blocks of the server in the background if no area has needed them yet: too long

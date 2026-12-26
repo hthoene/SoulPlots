@@ -341,6 +341,9 @@ def works(new_server, player):
     at.load(0, 530, "large")
     at.go(olga, 100, TOP, 100, "large")
     at.types(olga, "merge all", "The road between the plots is gone", seconds=300)
+    # That has joined the first with its neighbours only.
+    at.types(olga, "2;1 merge s", "The road between the plots is gone", seconds=300)
+    check(at.passes("if block 263 62 263 grass_block", "large"), "all four are one plot")
     took = []
     for _ in range(3):
         for y in range(TOP, 129, 11):

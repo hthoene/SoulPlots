@@ -677,23 +677,23 @@ flowchart LR
 
 ## 10. Targets and how they are measured
 
-From section 24.2 of the specification, on the reference machine. What was measured is in 13.2 to 13.8. Correct before fast, fast before small: a memory target is never met at the price of a time target.
+From section 24.2 of the specification, on the reference machine. What was measured is in 13.2 to 13.10. Correct before fast, fast before small: a memory target is never met at the price of a time target.
 
 | | Target | Measured by |
 |---|---|---|
-| **T1** No area in any loaded world | no handler awake except worlds, joining and leaving; no task; below 1 MB. **Memory missed: 1.78 MB** (13.8) | count in a test; server |
+| **T1** No area in any loaded world | no handler awake except worlds, joining and leaving; no task; below 1 MB. **Memory missed: 3.17 MB** (13.10) | count in a test; server |
 | **T2** Areas exist, nobody online | below 0.05 ms per tick | server, 1,000 loaded chunks |
 | **T3** Find the plot at a block | below 50 ns with 10 and with 100,000 plots, for blocks around 100 players; below 200 ns for blocks chosen at random in the whole world, where the processor's caches do not help | benchmark |
-| **T4** One question, from the handler's first line to its answer | 0.3 µs on average, 1 µs at most; no memory requested | benchmark with recorded events; counting allocator |
+| **T4** One question, from the handler's first line to its answer | 0.3 µs on average, 1 µs at most; no memory requested. Times are open, instructions are in 13.10 | benchmark with recorded events; counting allocator |
 | **T5** A step inside the same plot | below 30 ns | benchmark |
 | **T6** Generate a chunk of a flat plot world | at most a quarter slower than Soulshale's own flat world; with road schematics at most twice that. **Met: 0.81 to 1.13 of the flat world's processor time, 0.93 on average** (13.3) | server: 4,096 new chunks, both worlds in turn, several times |
 | **T7** Clear 42 × 42 | below 1 s, at most 10 ms of a tick | server |
-| **T8** Clear 512 × 512, built up to half its height | below 40 s, the same limit | server, with and without changing light |
+| **T8** Clear 512 × 512, built up to half its height | below 40 s, the same limit. Compared in 13.10 | server, with and without changing light |
 | **T9** Clear a plot nobody has built on | below 0.1 s in loaded chunks. **Missed** (13.5) | server |
 | **T10** Merge two of 42 × 42; swap two | below 0.5 s; below 2 s | server |
-| **T11** Memory of works | below 64 MB of ours, whatever the size; what the server itself needs is stated beside it | counting allocator in the simulated world; server |
+| **T11** Memory of works | below 64 MB of ours, whatever the size; what the server itself needs is stated beside it. **Met: at most 56 MB** (13.10) | counting allocator in the simulated world; server |
 | **T12** Claim | answered in the same tick, chunk loaded or not; on disk within 1 s; `/plot auto` with 100,000 plots below 0.1 ms | benchmark; server with 50 bots claiming in chunks that do not exist |
-| **T13** 100,000 plots | below 25 MB; read in below 1 s | counting allocator, benchmark |
+| **T13** 100,000 plots | below 25 MB; read in below 1 s. 27.4 MB with what the allocator adds (13.10) | counting allocator, benchmark |
 | **T14** Import of 100,000 plots | below 30 s | benchmark with a made-up `storage.db` |
 | **T15** 100 players building, machines and fluids running | tick time with and without SoulPlots differs by less than 1 ms. **Missed, also on the state after beta.39, most of it in Soulshale** (13.8) | server with bots |
 | **T16** Both plugins, a region over plots | T4 holds for each of the two | benchmark, server |
@@ -1180,6 +1180,54 @@ Clearing a plot of 256 × 256, with memory at its peak above that before:
 | terrain `road` | 14.2 and 16.1 s | 36 and 41 MB |
 | terrain `ore` | 22.5 s, once | no more than before |
 
+
+### 13.10 Again for the version after beta.40
+
+2026-12-26, release builds, on the shared machine. **Old** is 0.2.0 on beta.40, **new** is this version (`ce4d19e`) on Soulshale `2b49b4b63`. Instructions (callgrind) and memory (massif, or a counting `malloc`) do not depend on the load. Times do: they were taken in turns and compare old with new. **No time here says that a target is met or missed.**
+
+**T4, instructions per event,** with what the server does for the handler:
+
+| Event | Old | New |
+|---|---|---|
+| A hopper hands on an item | 1,497 | 1,316 |
+| A piston moves | 1,614 | 1,614 |
+| Water flows | 1,401 | 1,401 |
+| A player breaks a block | 1,216 | 1,216 |
+| A player places a block, both handlers | 3,436 | 3,657, after the change below 2,116 |
+| An explosion of about 1,000 blocks | 1.21 to 1.25 million | 1.33 to 1.40 million |
+
+- **Placing is as fast as breaking.** 100 players at once: median 0.65 µs for each of the two handlers of placing, 0.78 µs for breaking. One player alone: 4.7 µs for both (load 15). So 2.5 against 0.20 µs in the first measurement came from cold caches: blocks were placed one by one and broken 24 at once. Median and mean of hoppers, pistons and water: 0.04 and 0.14, 0.17 and 0.20, 0.15 and 0.22 µs (load 8 to 9).
+- **Changed: placing asks the server nothing about the block any more.** `chunk-processor.max-tiles` has a handler of its own, which asked for each placed block whether it holds data. That stands in the tables which are in memory anyway.
+- **Explosions grew by the server's reading of single blocks,** 902 instead of 842 instructions each. The server also hands over the list of blocks as text, 1.42 million instructions for 989 blocks, which are not in the table.
+
+**T7 and T8, clearing.** T8 is 519 × 519, four plots merged, built up to y 128. Earlier measurements (13.5 to 13.8) had joined only three of the four plots, 833 chunks instead of 1,089, because `merge all` joins a plot with its neighbours only; `scripts/measurements.py` now joins all four.
+
+| | Best | Median | Processor time of the server, median | Load |
+|---|---|---|---|---|
+| **T8** old, ten times | 4.5 s | 6.25 s | 5.3 s | 15 to 41 |
+| **T8** new, in turns with old | 5.6 s | 7.15 s | 5.7 s | 15 to 41 |
+| **T8** new, ten times | 5.3 s | 6.3 s | 5.7 s | 16 to 23 |
+| **T8** new with the change below, in turns with new | 4.6 s | 5.3 s | 5.5 s | 15 to 24 |
+| **T7** filled, 4 × 6 times, old | 0.38 s | 0.62 to 0.78 s | | about 31 |
+| **T7** filled, 4 × 6 times, new | 0.56 s | 0.65 to 0.75 s | | about 34 |
+
+- **What the marks of finished works cost** (7.2): 0.45 million instructions for the 9 chunks of T7, 0.07 % of what the whole server does meanwhile. For the 1,089 chunks of T8 they are 7 to 9 ms of processor time, 1.3 ms in the fullest tick. But 64 a tick took 15 ticks, 0.7 s in which the plot was not free.
+- **Changed: 256 chunks a tick get their mark,** so T8 should wait about 5 ticks for them (calculated from the number of chunks, not measured by itself). T7 still waits one or two ticks.
+- **Our share of a tick** during T8: 10.1 to 10.6 ms of processor time in the longest slice, with `max-iteration-time` at 10. On the clock 10.2 to 10.5 ms in the median, 20 to 31 ms at P99, which is waiting for a core. The limit is overrun by the end of the piece of work in hand.
+- **T11:** all memory of the plugin at the peak of T8, tables and plots included, was at most 56.4 MB old and 56.1 MB new. The server grew by 107 to 156 MiB per run.
+
+**Memory at rest** (massif, all of the plugin):
+
+| | Old | New |
+|---|---|---|
+| **T1** No area | 3.11 MB | 3.17 MB |
+| **T13** 100,000 plots, more than without | 27.4 MB | 27.4 MB |
+
+- **T1 was 1.75 MB on beta.39** (0.1.0). Of what is asked for now, 1.00 MB are the tables of all blocks and 0.86 MB the pages for SoulPanel, which are built at the start even without SoulPanel. **Proposal:** SoulKit builds the pages at the first question for them. That alone does not reach 1 MB; the tables would have to wait for the first area as well.
+
+**Sets of permissions:** a player who joins with all three costs 0.22 million instructions, with `basic` alone 0.09 million, without any 0.01 million. This runs in the background, and the whole join takes 226 to 252 million. In memory the server needs 26 KiB more per player with all three (200 players, measured once), and the plugin about 2 kB, below what could be measured safely.
+
+**Still open,** because it needs a quiet machine: the times of T4 against 0.3 and 1 µs, T7 and T8 against their seconds, and the length of whole ticks.
 
 ---
 
