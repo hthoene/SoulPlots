@@ -375,6 +375,8 @@ def versions(server):
     _, now = flip(server)
     server.expect("the disk is full", "market hears: the plots are saved: false .*plots.log", start)
     market("which can be asked, too", f"saved 5;5 seen.{pvp}={now}", r"Saved: failed, everything: false\. .*plots.log")
+    # What was saved before the disk was full may be told only now.
+    start = len(server.lines)
     full.unlink(missing_ok=True)
     server.expect("there is room again", "market hears: the plots are saved: true", start, 20)
     market("and it is saved", f"saved 5;5 seen.{pvp}={now}", "Saved: saved, everything: true")
