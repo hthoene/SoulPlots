@@ -17,6 +17,9 @@ use super::object::{self, Place, typed};
 use super::plots::Plots;
 use super::{Ground, quoted};
 
+/// The field with the player who gets a plot.
+pub const NEW_OWNER: &str = "owner-new";
+
 /// A button, and the command behind it.
 pub struct Deed {
     pub id: &'static str,
@@ -71,7 +74,7 @@ pub static DEEDS: [Deed; 14] = [
     Deed::new("continue", ["continue", ""], "Not finished after all", Mark::Normal)
         .help("Takes the mark away again."),
     Deed::new("owner", ["setowner", ""], "Give away", Mark::Power)
-        .with("owner-new")
+        .with(NEW_OWNER)
         .help("Gives the whole plot to another player."),
     Deed::new("disown", ["setowner", "none"], "Take the owners away", Mark::Power)
         .help("Nobody owns the plot any more, and anybody can claim it. What is built stays."),
@@ -204,7 +207,7 @@ pub fn buttons(view: &View) -> Vec<Block> {
                     .help("Its name, as /plot schematic list shows it."),
             ],
             "copy" | "move" | "swap" => vec![goal()],
-            "owner" => vec![field("Player", Shape::player().or_names())],
+            "owner" => vec![field("Player", Shape::player().or_names()).options()],
             _ => Vec::new(),
         }
     };
