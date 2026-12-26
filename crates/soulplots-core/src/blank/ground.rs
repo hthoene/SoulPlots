@@ -287,11 +287,6 @@ impl Blank {
         self.biome
     }
 
-    /// The state of air.
-    pub(super) const fn air(&self) -> StateId {
-        self.air
-    }
-
     /// The lowest and the highest layer that is generated. A world has to have both.
     pub const fn heights(&self) -> [i32; 2] {
         self.heights

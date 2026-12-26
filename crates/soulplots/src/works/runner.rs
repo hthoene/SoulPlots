@@ -962,7 +962,6 @@ impl Works {
                 return;
             };
             let changed = known.changed.each_ref().map(Changed::left);
-            self.save_all(&run.work, &changed);
             let is_landing = run.work.order.goes_elsewhere();
             if is_landing && changed.iter().any(|left| !left.is_empty()) {
                 (known.phase, known.run) = (Phase::Landing, None);
@@ -975,18 +974,6 @@ impl Works {
         };
         self.settle(run.number, &run.work, changed);
         self.lift(&run.work);
-    }
-
-    /// None of the chunks a work has changed is left out of the saves, whatever plots it was for: it would
-    /// wait for ever until they are on the disk.
-    fn save_all(&self, work: &Work, changed: &[work::Left; 2]) {
-        let view = self.0.areas.get();
-        for (place, left) in work.places().zip(changed) {
-            if let Some((_, world)) = self::place(&view, place) {
-                let untouched = self.0.areas.untouched();
-                untouched.save_soon(world, left.all().into_iter().collect());
-            }
-        }
     }
 
     /// The plots of a work are free for the next one, and everybody hears of it.

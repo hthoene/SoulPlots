@@ -58,7 +58,6 @@ pub struct SoulPlots {
     pub(crate) visits: Visits,
     /// What is kept of players.
     players: PlayerData<Profile>,
-    till: Arc<Till>,
     /// Everything commands and other plugins ask for.
     pub(crate) server: Arc<Around>,
     /// What other plugins have ordered.
@@ -89,7 +88,7 @@ impl ConcurrentPlugin for SoulPlots {
         let handlers = Handlers::new(wake, rights.clone(), events);
         let state = Arc::clone(&rights.state);
         let (temp, shelf) = (folder.join("temp"), Shelf::new(&folder));
-        let till = Arc::new(Till::open(&folder));
+        let till: Arc<Till> = Arc::default();
         players.load(load)?;
         let borders = Borders::default();
         Borders::follow(load)?;
@@ -114,8 +113,8 @@ impl ConcurrentPlugin for SoulPlots {
         load.on::<event::WorldUnload>()
             .priority(Priority::MONITOR)
             .ignore_cancelled()
-            .handle(|plugin, ctx, event| {
-                plugin.rights.untouched.leave_world(ctx, event.world());
+            .handle(|plugin, _, event| {
+                plugin.rights.untouched.leave_world(event.world());
                 plugin.works.leave_world(event.world());
                 plugin.areas.unloaded(event.world());
                 plugin.borders.unloaded(event.world());
@@ -173,6 +172,7 @@ impl ConcurrentPlugin for SoulPlots {
             }
         });
         areas.files().speak_with(kit.texts());
+        till.open(kit.texts(), areas.files().home());
         kit.log(&notes);
         kit.log(&problems);
         kit.load(load)?;
@@ -180,7 +180,7 @@ impl ConcurrentPlugin for SoulPlots {
         let new_chunks = fresh::register(load)?;
         let grounds = Grounds::load(&areas, kit.texts(), new_chunks)?;
         to_come.get_or_init(|| Arc::clone(&grounds));
-        rights.untouched.compare_with(Arc::clone(&grounds));
+        rights.untouched.look_at(Arc::clone(&grounds));
         let (wake, orders) = (works::register(load)?, Orders::default());
         let works = Works::new(
             areas.clone(),
@@ -202,7 +202,6 @@ impl ConcurrentPlugin for SoulPlots {
             borders,
             visits,
             players,
-            till,
             server,
             orders,
             followed: Arc::default(),
@@ -212,13 +211,13 @@ impl ConcurrentPlugin for SoulPlots {
     }
 
     fn enable(&self, ctx: &Ctx<'_>) -> Result<()> {
-        self.kit.send(Sender::Console, self.till.left_open());
         self.rights.kept.enable()?;
         self.players.enable()?;
         self.borders.enable()?;
         // Before the plots are read, or the console would call these flags unknown.
         self.server.flags.look(ctx);
         self.areas.enable()?;
+        self.server.till.enable(&self.server)?;
         self.areas.files().take_import(&self.players);
         movement::enable(&self.visits)?;
         self.grounds.load_worlds();
@@ -232,7 +231,6 @@ impl ConcurrentPlugin for SoulPlots {
     fn disable(&self, ctx: &Ctx<'_>) -> Result<()> {
         movement::disable(&self.visits, ctx);
         self.works.stop();
-        self.rights.untouched.end(ctx);
         self.areas.files().disable(ctx);
         self.orders.finish(ctx);
         self.players.finish();

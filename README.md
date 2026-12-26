@@ -57,7 +57,7 @@ SoulPlots » Plot 3;-1 is yours now.
 | What | How it is |
 |---|---|
 | **Not there yet** | some rare commands and settings: [the whole list](docs/from-plotsquared.md#not-there-yet) |
-| **After a crash of the server** | part of a plot that was just moved, or whose biome was just changed, can be missing: [known limits](docs/for-operators.md#known-limits) |
+| **After a crash of the server** | part of a plot whose backup was just brought back can be missing: [known limits](docs/for-operators.md#known-limits) |
 | **Java plugins that need PlotSquared** | do not find it with SoulPlots: [changing over](docs/from-plotsquared.md) |
 
 ## Install

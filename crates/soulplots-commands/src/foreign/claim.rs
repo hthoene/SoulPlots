@@ -107,7 +107,7 @@ fn get(
         return Ok(joined(sent, spot, player, work));
     }
     Ok(sent.by.later(sent.rights, move |sent| {
-        let make = || agreed.make(sent, change);
+        let make = |sent: Asker<'_>| agreed.make(sent, change);
         let ((work, _), _) = pay::paid(sent, &agreed.deal, make)?;
         match joined(sent, spot, player, work) {
             Reply::Now(spot) => Ok(spot),

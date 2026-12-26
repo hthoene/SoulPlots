@@ -172,6 +172,7 @@ pub fn of(action: Action) -> &'static Rule {
 
         // Machines.
         Action::MoveItem
+        | Action::SwapDisc
         | Action::TakeItem
         | Action::CarryItem
         | Action::SoakUp

@@ -1,12 +1,7 @@
-//! What plots cost, and which payments are under way.
-//!
-//! | File | For |
-//! |---|---|
-//! | `price` | [`Price`]: a number, or a formula with the number of plots somebody has |
-//! | `ledger` | [`Ledger`]: each payment is written down before money moves |
+//! What plots cost: a [`Price`] is a number, or a formula with the number of plots somebody has.
 
-mod ledger;
+mod before;
 mod price;
 
-pub use ledger::{FILE, Ledger, OPEN, Open, Payment};
+pub use before::{Before, take};
 pub use price::{Price, PriceError, Prices};

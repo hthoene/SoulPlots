@@ -12,7 +12,7 @@ usage: server.py run [--wasm]                     starts it with its console; `s
                                                   with any other one it has to say so and do nothing
        server.py untouched                        chunk-processor.auto-trim: what is saved and what is not when
                                                   chunks unload and when the server stops or is killed. Needs
-                                                  a Soulshale with soulshale.chunks 1.11; SOULEDIT=<folder>
+                                                  a Soulshale with soulshale.chunks 1.16; SOULEDIT=<folder>
                                                   tries it with SoulEdit too
        server.py costs [<name>...]                what plots cost, for the targets of docs/architecture.md:
                                                   idle, claims, works, import, single, beside, town,
@@ -45,7 +45,7 @@ import urllib.request
 import measurements
 import tester
 import trial_neighbour
-from project import ID, ROOT, TARGET, VERSION
+from project import ID, ROOT, TARGET, VERSION, WASM_WAITS
 from trial_admin import test_admin, test_purge
 from trial_analysis import test_analysis
 from trial_chunks import test_chunks
@@ -542,7 +542,7 @@ def main():
             commands = [a for a in rest if a not in ("--native", "--wasm")]
         case _:
             sys.exit(__doc__)
-    builds = [name == "--wasm" for name in ("--native", "--wasm") if name in rest] or [False, True]
+    builds = [name == "--wasm" for name in ("--native", "--wasm") if name in rest] or ([False] if WASM_WAITS else [False, True])
     # Once for all servers that start side by side, and before the build takes its time.
     server_program()
     if not os.environ.get("SKIP_BUILD"):

@@ -573,6 +573,23 @@ impl Files {
         let _ = scheduler::run_async(move || drop(shared.save()));
     }
 
+    /// Writes the changes up to now at once and answers whether they are on the disk. If not, they are
+    /// tried again as always. Only off the tick.
+    pub fn save_now(&self) -> bool {
+        loop {
+            match self.shared.save() {
+                Ok(true) if self.shared.store.waits_for_file() => {}
+                Ok(is_more) => {
+                    if is_more {
+                        self.saving.ask();
+                    }
+                    return self.shared.store.is_read();
+                }
+                Err(_) => return false,
+            }
+        }
+    }
+
     /// Adds an area with the default settings for a world that asks for its ground without being
     /// in the file, and writes that there.
     pub fn set_up(&self, follow: &impl Follow<View>, name: &str) {
@@ -854,6 +871,10 @@ impl Shared {
         // Taken after them, so it has their changes; what is written is at least as new.
         let view = self.store.get();
         match self.writes(|store| store.save(now_ms())) {
+            Ok(is_more) if is_more && self.store.waits_for_file() => {
+                lock(&self.waiting).splice(0..0, due);
+                Ok(is_more)
+            }
             Ok(is_more) => {
                 if !due.is_empty() {
                     // Fails only while the plugin ends.

@@ -594,7 +594,7 @@ def town(new_server, player):
 
 
 def untouched(new_server, _):
-    """`chunk-processor.auto-trim`: a chunk nobody has changed as it is made, in a round of looks, and as it unloads."""
+    """`chunk-processor.auto-trim`: a chunk nobody has changed as it is made and as it unloads."""
     count = 256
 
     def work(setting):
@@ -617,8 +617,7 @@ def untouched(new_server, _):
             time.sleep(40)
 
         found = {}
-        # A round takes 600 ticks. The comparisons run beside them.
-        for what, act in {"as it is made": come, "in a round": lambda: (sprint(server, 600), time.sleep(10)), "as it unloads": go}.items():
+        for what, act in {"as it is made": come, "as it unloads": go}.items():
             one = counted.count(act)
             ours = sum(cost for library, cost in one.own.items() if library and "soulplots" in library)
             found[what] = ours // count, one.handlers("soulplots")

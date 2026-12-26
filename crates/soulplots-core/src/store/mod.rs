@@ -57,6 +57,8 @@ mod kind {
     pub const WORKS: &str = "works";
     /// The orders of other plugins that are over, by the numbers of their works.
     pub const ORDERS: &str = "orders";
+    /// The payments whose purpose stands in the file, by number. The content says nothing.
+    pub const PAYMENTS: &str = "payments";
     /// Clusters by area and name, `plotworld;market`.
     pub const CLUSTERS: &str = "clusters";
     /// The identity of the world an area lies in, as a UUID, so that a new world of the same name

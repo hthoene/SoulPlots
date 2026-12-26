@@ -5,7 +5,7 @@
 //! |---|---|
 //! | `bucket` | the texts that name blocks, such as `stone:50,andesite:30` |
 //! | `ground` | [`Blank`]: the ground of an area, for sections of the engine and for new chunks |
-//! | `chunk` | [`Made`]: a whole chunk, to tell whether one is still as it was made |
+//! | `chunk` | what a chunk consists of when it is made |
 //! | `design` | [`Designs`]: schematics of roads and plots over it |
 //!
 //! Everything depends only on the settings, the area's name and the place, never on the order in
@@ -30,7 +30,6 @@ use soulkit::files::Problem;
 use soulkit::message::Message;
 
 pub(crate) use bucket::parse as parse_blocks;
-pub use chunk::Made;
 pub(crate) use design::is_from_design;
 pub use design::{BEING, Base, Designs, Misfit};
 #[cfg(test)]

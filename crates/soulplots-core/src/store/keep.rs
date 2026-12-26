@@ -210,6 +210,12 @@ impl Store {
         self.disk().is_saved(&self.get())
     }
 
+    /// Whether what was handed to [`save`](Self::save) is on the disk only with a new file that is not
+    /// whole yet, because somebody else has changed the present one.
+    pub fn waits_for_file(&self) -> bool {
+        self.disk().waits_for_file()
+    }
+
     /// Writes what has changed, in the background, and tidies the file up piece by piece. Answers
     /// whether there is more to do. After an error nothing is lost; it has to be called again.
     pub fn save(&self, now_ms: i64) -> io::Result<bool> {

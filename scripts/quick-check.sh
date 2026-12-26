@@ -20,7 +20,11 @@ documentation() {
 }
 
 pids=()
-step "clippy for WASM" wasm clippy --workspace -- -D warnings & pids+=($!)
+if python3 scripts/project.py wasm-waits; then
+    echo "--  clippy for WASM: Cargo.toml says that there is no guest for this SDK yet"
+else
+    step "clippy for WASM" wasm clippy --workspace -- -D warnings & pids+=($!)
+fi
 {
     step "clippy" lint --workspace --all-targets &&
         step "documentation" documentation

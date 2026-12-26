@@ -21,7 +21,7 @@ use soulplots_core::blank::Levels;
 use soulplots_core::expiry::{self, Due, Reason};
 use soulplots_core::flag::{Foreign, StateTable};
 use soulplots_core::grid::{Grid, Plan, PlotId};
-use soulplots_core::money::{Payment, Price, Prices};
+use soulplots_core::money::{Price, Prices};
 use soulplots_core::plot::{Plot, Role};
 use soulplots_core::profile::Profile;
 use soulplots_core::schematic::Name;
@@ -33,6 +33,7 @@ use soulplots_core::work::{Order, Tables};
 
 use crate::access::Spot;
 use crate::arrive::Trip;
+use crate::pay::Payment;
 use crate::seen::Trouble;
 use crate::{
     Bank, COMMANDS, Change, Changer, Draft, Edit, Effect, Export, Found, LoadedWorld, Renewed,
@@ -133,8 +134,8 @@ struct State {
     profiles: BTreeMap<u128, Profile>,
     /// What everybody has; `None` if nobody knows about money.
     purses: Option<BTreeMap<u128, f64>>,
-    /// The payments written down, and which of them are over.
-    payments: Vec<(Payment, bool)>,
+    /// The payments written down, by number.
+    payments: Vec<Noted>,
     border: Option<Plan>,
     hidden: Option<u128>,
     /// What comes of reading the files again.
@@ -292,13 +293,15 @@ impl Town {
         self.state().purses.as_ref().unwrap()[&player]
     }
 
-    /// What was paid for what, each payment being over.
+    /// What was paid with which command, each payment being over.
     pub fn payments(&self) -> Vec<(String, f64)> {
         let state = self.state();
-        assert!(state.payments.iter().all(|(_, is_over)| *is_over));
-        let payments = state.payments.iter();
+        assert!(state.payments.iter().all(|one| one.is_over));
+        assert!(state.view.paid().is_empty());
+        let command = |what: &str| what.split(' ').nth(1).unwrap().to_owned();
+        let payments = state.payments.iter().map(|one| &one.payment);
         payments
-            .map(|(payment, _)| (payment.command.clone(), payment.amount))
+            .map(|payment| (command(&payment.what), payment.amount))
             .collect()
     }
 
@@ -365,8 +368,8 @@ impl Town {
     /// The amounts of the payments that are not over.
     pub fn open_payments(&self) -> Vec<f64> {
         let state = self.state();
-        let open = state.payments.iter().filter(|(_, is_over)| !is_over);
-        open.map(|(payment, _)| payment.amount).collect()
+        let open = state.payments.iter().filter(|one| !one.is_over);
+        open.map(|one| one.payment.amount).collect()
     }
 
     pub fn renews(&self, renewed: Renewed) {
@@ -556,6 +559,10 @@ impl Server for Town {
 
     fn saved(&self, then: Saved) {
         then(&Arc::new(self.view()));
+    }
+
+    fn save(&self) -> bool {
+        true
     }
 
     fn world(&self, id: &str) -> Option<WorldKey> {
@@ -856,10 +863,71 @@ impl Bank for Town {
         self.state().purses.as_ref()?.get(&player).copied()
     }
 
-    fn pay(&self, from: Option<u128>, to: Option<u128>, amount: f64) -> Result<(), Unpaid> {
+    fn shown(&self, amount: f64) -> String {
+        format!("${amount}")
+    }
+
+    fn pay(&self, payment: Payment) -> Result<u64, Unpaid> {
+        let number = self.begin(payment)?;
+        let paid = self.state().move_money(number, false);
+        if paid.is_err() {
+            self.state().payments.pop();
+        }
+        paid.map(|()| number)
+    }
+
+    fn begin(&self, payment: Payment) -> Result<u64, Unpaid> {
         let mut state = self.state();
-        assert!(state.payments.last().is_some_and(|(_, is_over)| !is_over));
-        let purses = state.purses.as_mut().ok_or(Unpaid::Failed)?;
+        state.payments.push(Noted {
+            payment,
+            has_moved: false,
+            is_over: false,
+        });
+        Ok(state.payments.len() as u64 - 1)
+    }
+
+    fn done(&self, number: u64) -> Result<(), Unpaid> {
+        let mut state = self.state();
+        assert!(state.view.paid().contains(&number));
+        if !state.noted(number).has_moved {
+            state.move_money(number, false)?;
+        }
+        state.noted(number).is_over = true;
+        Ok(())
+    }
+
+    fn back(&self, number: u64) -> Result<(), Unpaid> {
+        let mut state = self.state();
+        assert!(!state.view.paid().contains(&number));
+        if state.noted(number).has_moved {
+            state.move_money(number, true)?;
+        }
+        state.noted(number).is_over = true;
+        Ok(())
+    }
+}
+
+/// A payment in the list.
+struct Noted {
+    payment: Payment,
+    has_moved: bool,
+    is_over: bool,
+}
+
+impl State {
+    fn noted(&mut self, number: u64) -> &mut Noted {
+        &mut self.payments[usize::try_from(number).unwrap()]
+    }
+
+    fn move_money(&mut self, number: u64, is_back: bool) -> Result<(), Unpaid> {
+        let noted = self.noted(number);
+        noted.has_moved = !is_back;
+        let (mut from, mut to) = (noted.payment.from, noted.payment.to);
+        let amount = noted.payment.amount;
+        if is_back {
+            (from, to) = (to, from);
+        }
+        let purses = self.purses.as_mut().ok_or(Unpaid::Failed)?;
         if let Some(from) = from {
             let purse = purses.get_mut(&from).ok_or(Unpaid::Failed)?;
             if *purse < amount {
@@ -871,20 +939,6 @@ impl Bank for Town {
             *purses.get_mut(&to).ok_or(Unpaid::Failed)? += amount;
         }
         Ok(())
-    }
-
-    fn shown(&self, amount: f64) -> String {
-        format!("${amount}")
-    }
-
-    fn begin(&self, payment: &Payment) -> std::io::Result<u64> {
-        let mut state = self.state();
-        state.payments.push((payment.clone(), false));
-        Ok(state.payments.len() as u64 - 1)
-    }
-
-    fn end(&self, number: u64) {
-        self.state().payments[usize::try_from(number).unwrap()].1 = true;
     }
 }
 

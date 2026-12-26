@@ -106,11 +106,6 @@ impl Handlers {
         names.into_iter().collect()
     }
 
-    /// The chunks that are not saved.
-    pub const fn untouched(&self) -> &Untouched {
-        &self.untouched
-    }
-
     /// Something else holds for this player.
     pub fn look_at(&self, player: u128) {
         if let Some(visits) = self.visits.get() {
@@ -204,12 +199,6 @@ mod tests {
             Topic::Chunks,
             Topic::Chunks,
             Topic::Chunks,
-            Topic::Untouched,
-            Topic::Untouched,
-            Topic::Untouched,
-            Topic::Untouched,
-            Topic::Untouched,
-            Topic::Untouched,
             Topic::Untouched,
             Topic::Untouched,
         ];

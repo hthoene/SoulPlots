@@ -26,6 +26,8 @@ use crate::work::{Ended, Work};
 /// How the file is to be read. A later version that writes something this one would misread
 /// raises it.
 pub(super) const VERSION: u32 = 1;
+/// The content of a payment: that its number is there is all.
+const NOTED: &str = "true";
 /// Plots written into a new file before new changes get their turn.
 const PIECE: usize = 256;
 /// Below so many outdated things the file is not written anew.
@@ -135,6 +137,12 @@ impl Disk {
     /// place.
     pub fn in_file(&self) -> Option<&Arc<View>> {
         self.saved.as_ref().filter(|_| !self.is_foreign)
+    }
+
+    /// Whether the next changes are on the disk only with a new file, as somebody else has changed the
+    /// present one.
+    pub const fn waits_for_file(&self) -> bool {
+        self.is_foreign
     }
 
     /// Whether there is nothing to write.
@@ -399,6 +407,12 @@ impl Disk {
                 line.put(kind::ORDERS, &number.0.to_string(), None);
             }
         }
+        for number in new.paid().difference(old.paid()) {
+            line.put(kind::PAYMENTS, &number.to_string(), Some(NOTED));
+        }
+        for number in old.paid().difference(new.paid()) {
+            line.put(kind::PAYMENTS, &number.to_string(), None);
+        }
         Ok(Difference { line, gone, shapes })
     }
 
@@ -419,6 +433,7 @@ impl Disk {
         let live = plots.sum::<usize>()
             + now.works().iter().count()
             + now.works().all_ended().count()
+            + now.paid().len()
             + self.others.len()
             + self.shapes.len()
             + 1;
@@ -486,8 +501,19 @@ impl Disk {
             line.put(kind::IDENTITIES, &area.name, Some(&whose.write()));
             Some(line)
         });
+        // In a copy as well: it has what they were for.
+        let paid = view.paid().iter().map(|number| {
+            let mut line = Line::default();
+            line.put(kind::PAYMENTS, &number.to_string(), Some(NOTED));
+            line
+        });
         let mut things = 1;
-        for line in areas.chain(others).chain(identities).chain(clusters) {
+        for line in areas
+            .chain(others)
+            .chain(identities)
+            .chain(clusters)
+            .chain(paid)
+        {
             things += line.count;
             write(&mut file, line)?;
         }

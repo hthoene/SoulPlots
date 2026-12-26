@@ -91,6 +91,10 @@ impl Server for Around {
         self.areas.files().saved(then);
     }
 
+    fn save(&self) -> bool {
+        self.areas.files().save_now()
+    }
+
     fn world(&self, id: &str) -> Option<WorldKey> {
         worlds::find(id).map(|world| key(world.0))
     }
@@ -350,6 +354,11 @@ impl Server for Around {
         if renewed.problems.is_empty() {
             // The operator may let other plugins in now.
             self.flags.look_soon();
+            // What was open waited for the plots if their file was damaged.
+            let server = self.clone();
+            if let Err(e) = scheduler::run_async(move || server.till.decide(&server)) {
+                sdk::error!("the payments that were open wait for the next start: {e}");
+            }
         }
         renewed
     }

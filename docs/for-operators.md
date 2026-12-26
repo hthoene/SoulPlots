@@ -168,7 +168,7 @@ Everything is in `plugins/soulplots/`:
 | `works/`, `temp/` | what running works need | with the work |
 | `players/` | switches of `/plot toggle`, granted plots, which comments somebody has read | never |
 | `modes/` | the game mode players had before a plot changed it | when they have it back |
-| `payments.log`, `payments-open.log` | [payments](#money) | the first with each start, the second never |
+| `payments.log`, `payments-open.log` | [payments](#money) | the first as soon as they are over, the second never |
 | `schematics/`, `downloads/` | schematics, files of `/plot download` | downloads after `downloads.keep-days` (30) |
 | `templates/` | areas written down with `/plot template export`, to set up the same ones elsewhere | never by itself |
 | `exports/` | files of `/plot database export` | never by itself |
@@ -239,7 +239,8 @@ Off by default. It needs a plugin that keeps the players' money and offers it to
 
 - **Prices** of an area: `economy.prices.claim`, `merge` and `sell`, as a number or a formula such as `"100 * {plots}"`.
 - **Without such a plugin** everything that has a price is refused, so that plots are not free by accident.
-- **After a crash** money and plots can differ by the last second, because each plugin saves for itself. The console names payments that were under way: how much, from whom, to whom, for which plot. They are also in `payments-open.log`. Look at the accounts and the plot, and put right what does not fit.
+- **After a crash** money and plots fit together again if the plugin that keeps the money takes payments with a number, as Soulshale offers it. SoulPlots writes the number of each payment down together with the plot. At the next start whoever has paid without getting a plot has their money back, and whoever has given up a plot without getting the money gets it. Nobody pays or is paid twice.
+- **With a plugin that takes no numbers** SoulPlots tells from the balances whether money had moved. Where nobody can say, the console names the payment, and it is noted in `payments-open.log`: look at the accounts and the plot, and put right what does not fit. What such a plugin had not saved itself before the crash is lost.
 
 ## Together with SoulEdit and SoulGuard
 
@@ -328,7 +329,6 @@ These lie in the server or wait for something in it.
 |---|---|
 | **A crash can take part of a plot whose backup was brought back not long before.** SoulPlots repeats this work after a crash until the server says that the chunks are saved, and that word can come too early. Plots that were copied, moved or swapped wait for the disk instead | nothing is lost for good: SoulPlots keeps what came and says what is missing, [after a crash](#after-a-crash) |
 | **Copied, moved and swapped plots stay closed for up to a minute** after their ground is done, until the server has written it to the disk (every 30 seconds, `storage.commit-interval` in `soulshale.toml`) | after `/save-off` they stay closed until `/save-all`; the console names them after `queue.disk-warning` seconds (120) |
-| **They stay closed longer while a redstone clock or a hopper line runs** in a chunk they share with a neighbour, because such a chunk changes again before it is written | stop the machine. Nothing is lost: after a crash the work is done once more |
 
 ## After a crash
 
@@ -362,8 +362,7 @@ Clearing, joining, moving and the like can fail, for example because the disk is
   - It goes on beside the game and slows down while ticks are slow; the command typed again shows how far it is. To end it, restart the server: what is removed stays removed, and the command goes on with the rest. The same after a crash.
   - After `condense` it is worth the most: the places the plots have left are then free.
 - **Keeping its files small from the start:** `enabled-components.chunk-processor = true` and `auto-trim = true` in `[chunk-processor]`. Chunks that `/plot trim` would remove are then not written to the disk as long as they are as they were made: somebody can fly over a whole world, and none of its finished chunks is written. It works from new chunks on; `/plot trim` removes what is there already.
-  - It needs the native build and a Soulshale with `soulshale.chunks` 1.11. On any other the console says once that the setting does nothing.
-  - **What somebody changes there is saved,** also items, animals and what commands or other plugins do. Players' building, plots and works count at once. **Commands, other plugins and SoulEdit's edits with `souledit.bypass.regions`** (operators have it) are noticed within about half a minute. If the server crashes or is killed before, they are lost, also after `/save-all`; `/stop` loses nothing.
-  - **If SoulPlots ends by an error of its own,** which the console tells, restart the server soon. Until then nobody notices what is built in chunks that were loaded and untouched at that moment and far from all players, and it is gone when they unload.
-  - The server still saves the unfinished chunks around where somebody was, and force-loaded ones. After a flight straight ahead these are half of all chunks, so the files shrink by a quarter to a half; after wide areas by more.
+  - It needs the native build and a Soulshale with `soulshale.chunks` 1.16. On any other the console says once that the setting does nothing.
+  - **What somebody changes there is saved** from the first change on, whoever makes it: players, commands, other plugins, SoulEdit, animals that walk in. The chunk is then written together with everything in it, like any other.
+  - Chunks loaded by `/forceload` and by a few other commands are still saved.
 - **Plot chat** is in the console, unless `chat.log-plotchat-to-console = false`.

@@ -76,7 +76,9 @@ impl Grounds {
         });
         if IS_POSSIBLE {
             let asked = Arc::clone(&grounds);
-            slots::generator(NAME, false, move |world| asked.generator(world))?;
+            slots::Generator::named(NAME)
+                .standalone_chunks()
+                .register(move |world| asked.generator(world))?;
         }
         Ok(grounds)
     }

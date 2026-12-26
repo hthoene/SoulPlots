@@ -1,5 +1,6 @@
 //! The areas of all worlds.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use soulkit::pos::BlockPos;
@@ -38,6 +39,8 @@ pub struct View {
     pub(crate) works: Works,
     /// The flags of other plugins.
     pub(crate) foreign: Arc<ForeignFlags>,
+    /// The payments whose purpose is in this state, by their numbers, until the list of payments knows.
+    pub(crate) paid: Arc<BTreeSet<u64>>,
     /// How many of the steps that led here were noted as those of plugins.
     pub(crate) plugin_changes: u64,
 }
@@ -247,6 +250,24 @@ impl View {
     /// The works that are not done yet.
     pub const fn works(&self) -> &Works {
         &self.works
+    }
+
+    /// The numbers of the payments for what is in this state. They are written in the same line as
+    /// that, so after a crash each number says that its purpose has taken place.
+    pub fn paid(&self) -> &BTreeSet<u64> {
+        &self.paid
+    }
+
+    /// Notes that what a payment is for takes place with this change.
+    pub fn note_payment(&mut self, number: u64) {
+        Arc::make_mut(&mut self.paid).insert(number);
+    }
+
+    /// The list of payments knows by itself that this one is over.
+    pub fn forget_payment(&mut self, number: u64) {
+        if self.paid.contains(&number) {
+            Arc::make_mut(&mut self.paid).remove(&number);
+        }
     }
 
     /// The area with this full name; upper and lower case do not matter.

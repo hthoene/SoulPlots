@@ -13,8 +13,8 @@ from trial_players import Player
 WORLD = "town"
 CELL = 49
 SETTINGS = "op-permissions = true\nmessages.repeat-after-ms = 0\nenabled-components.chunk-processor = true\nchunk-processor.auto-trim = {}\n"
-# Until chunks nobody needs any more have gone, and until each has been looked at.
-UNLOADED, LOOKED_AT = 25, 35
+# Until chunks nobody needs any more have gone.
+UNLOADED = 25
 # What is done to a chunk whose corner is x, z, and how to see it afterwards.
 CHANGES = {
     "a block": ("run setblock {0} 80 {1} stone", "if block {0} 80 {1} stone"),
@@ -79,6 +79,14 @@ class Trial:
         self.next += count
         return [(at * 40, 7) for at in range(self.next - count, self.next)]
 
+    def quiet(self):
+        """Chunks nobody changes, each beside one a command loads: that one itself is always saved."""
+        chunks = self.fresh(8)
+        self.load(chunks)
+        # No command tells when these are there. `switches` shows that they are.
+        time.sleep(3)
+        return [(x + 1, z) for x, z in chunks]
+
     def change(self, chunks):
         self.load(chunks)
         for (command, _), (x, z) in zip(CHANGES.values(), chunks):
@@ -106,8 +114,8 @@ class Trial:
         return found
 
     def are_out(self, chunks, stored):
-        """Now and then the server has saved a chunk before it says that it is loaded."""
-        return len(set(chunks) & stored) <= len(chunks) // 4
+        """Those that load while the command is still at work are saved, like the one it loads."""
+        return len(set(chunks) & stored) <= len(chunks) // 2
 
     def save(self):
         self.server.ask("save-all flush", "Saved")
@@ -125,9 +133,8 @@ class Trial:
 
     def changes(self):
         count = len(CHANGES)
-        # One after the other is left at once, so that only the last look can see it.
-        chunks, quiet = self.fresh(count), self.fresh(8)
-        self.load(quiet)
+        # Each is left at once.
+        chunks, quiet = self.fresh(count), self.quiet()
         self.change(chunks)
         self.leave()
         time.sleep(UNLOADED)
@@ -138,8 +145,7 @@ class Trial:
         self.check(self.lost(chunks) == [], "everything is there again")
         self.leave()
 
-        stopped = self.fresh(count)
-        self.load(quiet)
+        stopped, quiet = self.fresh(count), self.quiet()
         self.change(stopped)
         # All commands have run.
         self.passes("if loaded 0 0 0")
@@ -152,14 +158,14 @@ class Trial:
 
         # The others are loaded with the world, before anybody knows its plots, and are saved.
         self.leave()
-        killed, quiet = self.fresh(count), self.fresh(8)
-        self.load(quiet)
+        killed, quiet = self.fresh(count), self.quiet()
         self.change(killed)
-        time.sleep(LOOKED_AT)
+        # All commands have run.
+        self.passes("if loaded 0 0 0")
         self.save()
         self.server.kill()
         stored = self.stored()
-        self.check(set(killed) <= stored and self.are_out(quiet, stored), f"the same after a kill, once they were looked at: {set(killed) - stored} {set(quiet) & stored}")
+        self.check(set(killed) <= stored and self.are_out(quiet, stored), f"the same after a kill: {set(killed) - stored} {set(quiet) & stored}")
         self.restart()
         self.check(self.lost(killed) == [], "everything is there after the kill")
         self.end()
@@ -193,15 +199,12 @@ class Trial:
         self.check(self.passes(f"if block {broken[0] + 1} 62 {broken[1]} air"), "she breaks something")
         edited = []
         if has_editor:
-            # By themselves the edits of operators ask nobody. What they do is only seen in a round.
+            # By themselves the edits of operators ask nobody.
             unasked = self.edits(olga, go, 4)
-            time.sleep(LOOKED_AT)
             start = len(olga.heard)
             olga.do("//wea")
             olga.wait_for("chat", start)
             edited = unasked + self.edits(olga, go, 5)
-        # Nobody waits for a round here.
-        time.sleep(0.2)
         self.save()
         self.server.kill()
         chunk = lambda at: (at[0] // 16, at[1] // 16)
@@ -291,9 +294,9 @@ class Trial:
 
     def switches(self):
         """The setting is switched off."""
-        chunks = self.fresh(3)
-        self.load(chunks)
-        time.sleep(1)
+        chunks = self.quiet()
+        self.save()
+        self.check(self.are_out(chunks, self.stored()), "with the setting chunks nobody has changed are not saved")
         config = self.server.folder / "plugins/soulplots/config.toml"
         config.write_text(SETTINGS.format("false"))
         self.server.ask("plot reload", "up to date|read again")

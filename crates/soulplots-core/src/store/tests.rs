@@ -185,6 +185,41 @@ fn starts_with_what_was_saved(folder: &Path, whole: &[u8], end: usize, states: &
 }
 
 #[test]
+fn a_payment_stands_in_the_line_of_what_it_is_for() {
+    let folder = folder("store-payments");
+    let trial = open(&folder);
+    trial.claim("b", id(1, 1), 7).unwrap();
+    trial.save(0);
+    let paid = trial.store.change(&(), |view| {
+        let (number, _) = view.find("a").ok_or(Closed)?;
+        let area = view.area_mut(number).ok_or(Closed)?;
+        area.plots.insert(Plot::new(id(1, 1), 7, 0)).unwrap();
+        view.note_payment(5);
+        Ok::<_, Closed>(())
+    });
+    paid.unwrap();
+    trial.save(0);
+    let text = fs::read_to_string(file(&folder)).unwrap();
+    let line = text.lines().last().unwrap();
+    assert!(line.contains("a;1;1") && line.contains(r#""payments":{"5":true}"#));
+    // A new file has it as well.
+    fs::write(file(&folder), format!("{text}{line}\n")).unwrap();
+    trial.claim("a", id(2, 1), 7).unwrap();
+    trial.save(0);
+    let trial = open(&folder);
+    assert!(trial.store.get().paid().contains(&5));
+    trial
+        .store
+        .change(&(), |view| {
+            view.forget_payment(5);
+            Ok::<_, Closed>(())
+        })
+        .unwrap();
+    trial.save(0);
+    assert!(open(&folder).store.get().paid().is_empty());
+}
+
+#[test]
 fn a_damaged_file_closes_everything_and_stays_as_it_is() {
     let folder = folder("store-damaged");
     let trial = open(&folder);

@@ -341,7 +341,7 @@ The rule behind all rows: a thing belongs to the plot it is in; the road, walls 
 | **Grass, vines, mycelium, sculk, fire, melons and pumpkins** | Spread only inside the plot, each with its own flag (7.3); a melon is where its stem is. |
 | **Arrow, potion, trident** | The shooter counts at the place of the hit; a cloud belongs to whoever threw it, so it harms nobody whom they may not hurt there **[A]**. |
 | **Mob that walks out** | With `paper-components.entity-pathing` (on by default) mobs plan no way out of their plot [S]. That holds most animals and monsters, not those that fly or drift freely, such as ghasts, bats and squids, nor endermen (tried, section 13.1 of the plan). A mob that gets out in spite of that is removed on the road only if the area says so (17.7). |
-| **Copper golem, jukebox under a chest** | As a hopper. A golem belongs to the plot where it was built: led to another one it carries nothing there **[A]**. *The jukebox waits for an event of Soulshale.* |
+| **Copper golem, jukebox under a chest** | As a hopper. A golem belongs to the plot where it was built: led to another one it carries nothing there **[A]**. Of a jukebox both discs stay |
 | **Boat, minecart** | May not leave the plot with nobody in it **[A]** [IS 1633]. Guests can push them by walking into them, as in the original [IS 3552]; `strict.pushing-vehicles` closes that (20.4). With a rider: the rider's rights at the new place count. |
 | **Leashed or ridden animals on the road** | Stay, unless `kill-owned-road-mobs`. |
 | **Pushes** | As in the original **[O19]**. Owner, members and guests are the same here. **Explosions** push players in survival mode and beings with `pve`, players in creative mode with `pve` and `explosion`; whoever flies is never pushed. A **player's wind charge** pushes players, also the one who has thrown it, only with `explosion` and `pvp`, and beings where the thrower may hurt them; that of a breeze needs `explosion` and `pve`. The **smash of a mace** pushes everybody beside a target that may be hit; `strict.mace-pushes` closes that (20.4). The gust of the enchantment "wind burst" pushes players with `explosion`. |
@@ -932,10 +932,9 @@ The original can let players claim whole worlds: `enabled-components.worlds`, of
 - **It goes region by region beside the tick,** and pauses while ticks are slow. Nobody can claim a plot in the region that is worked on; this takes moments. One world at a time; typing the command again shows how far it is. It ends with a restart and is then typed again **[A]**: what is removed already stays removed, and after a crash each chunk is there or gone as a whole.
 - **At least 1 GiB of the disk has to be free** **[A]**: a region is written down before its chunks are removed. Otherwise it stops and says so.
 - **Where Soulshale cannot do it,** below `soulshale.trim` 1.2, the command says so and changes nothing.
-- **`chunk-processor.auto-trim`** (off, and only with `enabled-components.chunk-processor`) leaves chunks out of the saves that `/plot trim` would remove, as long as they are as they were made [CH]. They are made again when somebody comes, so files of plot worlds stay small from the start. Needs a Soulshale with `soulshale.chunks` 1.11 and the native build; elsewhere the console says once that the setting does nothing.
-  - **Whatever is changed is saved** **[A]**: blocks, biomes, contents, beings and items, whoever changes them. What players, plots and works do and what SoulEdit asks about counts at once. What commands, other plugins and edits past the protection do is seen within half a minute, and at the latest when the chunk unloads or the server stops. Only a crash before that takes it.
+- **`chunk-processor.auto-trim`** (off, and only with `enabled-components.chunk-processor`) leaves chunks out of the saves that `/plot trim` would remove, as long as they are as they were made [CH]. They are made again when somebody comes, so files of plot worlds stay small from the start. Needs a Soulshale with `soulshale.chunks` 1.16 and the native build; elsewhere the console says once that the setting does nothing.
+  - **Whatever is changed is saved** **[A]**: blocks, biomes, contents, beings and items, whoever changes them, from the first change on and also after a crash.
   - **What is on the disk stays there,** as with the original: `/plot trim` removes it.
-  - **Soulshale does not switch off a plugin that makes worlds** while the server runs. Only an error can end SoulPlots; then what has changed by that moment and what is near players is saved, and the server should be restarted.
 
 ### 17.5 Limits per chunk
 
@@ -996,8 +995,8 @@ Needs a plugin that answers Soulshale's economy contract. Off by default (`enabl
 
 - `/plot flag set price 500` offers a plot; `/plot list forsale` finds it. `/plot buy` at once moves the money from buyer to seller, changes the owner, removes the flag and updates sign and wall. The buyer needs a free place in the limit or a grant [C].
 - Name, home, members and all other flags stay **[O12]**; the seller is told if online. A merged plot is sold as a whole for the one price. Merged plots with several owners cannot be sold; the answer says why **[A]**.
-- **Money and plot change together,** in one step without a pause; if one of them fails, the other is taken back. After a crash of the server they may differ by what happened in the last second, because the economy plugin saves for itself and Soulshale's contract has no number by which a payment could be found again. We ask for one.
-- **Every payment is written to `payments.log` before the money moves,** and crossed out when the plots are saved. What is left there after a crash goes to `payments-open.log`, and the console names it at the next start: how much, from whom to whom, for which plot. An admin then looks at both.
+- **Money and plot change together,** in one step without a pause; if one of them fails, the other is taken back. That holds after a crash of the server as well if the plugin that keeps the money takes payments with a number: each number is written down together with the plot, and the next start completes the payment or gives the money back. Nobody pays or is paid twice.
+- **Every payment is written to `payments.log` before the money moves,** and crossed out when the plots are saved. With a plugin that takes no numbers the balances tell after a crash whether money had moved. Where nobody can say, the payment goes to `payments-open.log`, and the console names it at the next start: how much, from whom to whom, for which plot. An admin then looks at both.
 
 ## 20. Settings
 
@@ -1442,9 +1441,8 @@ Each has its place already and needs no rebuild:
 |---|---|
 | Augmented worlds and terrain `ore`, `road` in partial areas | generating Vanilla's ground apart from the world, for clearing |
 | `/plot trim`, *built* | a Soulshale that removes chosen chunks from worlds of a plugin's generator (`soulshale.trim` 1.2) |
-| `auto-trim`, *built* | a Soulshale that leaves chosen chunks out of the saves (`soulshale.chunks` 1.11) |
+| `auto-trim`, *built* | a Soulshale that leaves chosen chunks out of the saves (`soulshale.chunks` 1.16) |
 | `/plot target` | compass of one player |
-| Jukeboxes that change discs with a chest over a border | an event for them |
 | Changing an imported world's generator without editing settings | a flag for loading a world |
 | Plot worlds in the WASM build | generators for WASM |
 

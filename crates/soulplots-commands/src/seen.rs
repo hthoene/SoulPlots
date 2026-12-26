@@ -43,6 +43,10 @@ pub trait Server: Send + Sync {
     /// disk. For what must not begin before, such as work on the ground.
     fn saved(&self, then: Saved);
 
+    /// Writes all changes up to now to the disk and answers whether they are there. If not, they are
+    /// tried again. Only off the tick.
+    fn save(&self) -> bool;
+
     /// The world with this id of its dimension.
     fn world(&self, id: &str) -> Option<WorldKey>;
 
@@ -291,6 +295,9 @@ pub struct Seen {
     pub trial: Option<Arc<Trial>>,
     /// The order whose work begins here, if no other one is named.
     pub order: Option<Arc<Ordered>>,
+    /// The payments for what is changed here. Their numbers get into the same state as the change, and
+    /// so onto the disk together with it.
+    pub paying: Arc<[u64]>,
 }
 
 /// Plots nobody else sees: a copy that commands can change without changing anything. Works begin in
@@ -341,7 +348,7 @@ impl Changer {
 
 impl Seen {
     /// The plots, settings and server as they are for this one.
-    pub const fn new(
+    pub fn new(
         view: Arc<View>,
         settings: Arc<Settings>,
         server: Arc<dyn Server>,
@@ -354,6 +361,7 @@ impl Seen {
             by,
             trial: None,
             order: None,
+            paying: Arc::default(),
         }
     }
 
@@ -372,6 +380,9 @@ impl Seen {
         self.server.change(&self.by, &mut |view| {
             if let Some(edit) = edit.take() {
                 result = Some(edit(view)?);
+                for &number in &*self.paying {
+                    view.note_payment(number);
+                }
             }
             Ok(())
         })?;
