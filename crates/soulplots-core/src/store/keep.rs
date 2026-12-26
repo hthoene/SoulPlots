@@ -112,6 +112,12 @@ impl Store {
         self.disk().copies = count;
     }
 
+    /// Lets the days of copies begin at midnight of the server: `offset` answers how many seconds its
+    /// clock is ahead of UTC at a time in milliseconds since 1970.
+    pub fn count_days_by(&self, offset: fn(i64) -> i32) {
+        self.disk().offset = Some(offset);
+    }
+
     /// Whether the plots are known. If not, the file is damaged and all areas are closed.
     pub fn is_read(&self) -> bool {
         self.is_read.load(Ordering::Acquire)

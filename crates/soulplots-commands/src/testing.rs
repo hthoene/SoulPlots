@@ -833,6 +833,14 @@ impl Server for Town {
         self.state().folder.clone()
     }
 
+    fn plugins(&self) -> Option<PathBuf> {
+        self.folder().parent().map(Path::to_owned)
+    }
+
+    fn may_read(&self, _: &str) -> bool {
+        true
+    }
+
     fn write_report(&self, lines: &[Message]) -> Result<String, Message> {
         self.state().report = lines.to_vec();
         Ok("import-report.txt".to_owned())

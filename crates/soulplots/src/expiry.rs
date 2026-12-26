@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use soulkit::command::players::KnownPlayer;
 use soulkit::message::{Message, Tone};
+use soulkit_server::grants::Grant;
 use soulkit_server::sdk::{Ctx, OfflinePlayer, Owner, Uuid, error, scheduler};
 use soulkit_server::who;
 use soulplots_commands::access::Spot;
@@ -47,6 +48,12 @@ const PATIENCE: Duration = Duration::from_secs(60);
 const COUNTS: Duration = Duration::from_hours(24);
 /// The same for a plot that is about to be deleted.
 const FRESH: Duration = Duration::from_secs(600);
+/// What the WASM build needs to know who is banned.
+const BAN_LIST: Grant = Grant {
+    name: "server.lists",
+    without: "admin.expiry.without-bans",
+};
+
 /// Ticks between two looks at who is banned: nobody tells us.
 const BANS: u64 = 1200;
 
@@ -474,6 +481,12 @@ impl Expiry {
     }
 
     fn look_at_bans(&self, turn: u32) {
+        if BAN_LIST.is_missing() {
+            if !std::mem::replace(&mut self.state().has_no_list, true) {
+                self.0.areas.files().tell_missing(&BAN_LIST);
+            }
+            return;
+        }
         let banned = match OfflinePlayer::banned() {
             Ok(banned) => banned,
             Err(error) => {

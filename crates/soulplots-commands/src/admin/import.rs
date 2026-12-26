@@ -12,7 +12,7 @@ use soulplots_core::import::{Lost, NewArea, Now, Old, Plan, Staged, find};
 use soulplots_core::plot::{Plot, Role};
 use soulplots_core::view::Area;
 
-use crate::{Asker, Command, PLOT, SoulPlots, look};
+use crate::{Asker, Command, PLOT, Server, SoulPlots, look};
 
 /// The folder if none is named.
 const FOLDER: &str = "PlotSquared";
@@ -35,10 +35,15 @@ arguments! {
 pub const COMMAND: Command = Command::new(&["import"], "soulplots.admin", |given, _| {
     let input = Input::read(given)?;
     Ok(Outcome::later(move |caller: Asker<'_>| {
-        let own = caller.own().server.folder();
+        let server = &caller.own().server;
         let folder = input.folder.as_deref().unwrap_or(FOLDER);
-        let Some(folder) = find(places(&own, folder)) else {
-            return Err(Message::new("admin.import.no-folder").arg(folder).into());
+        let Some(folder) = find(places(server.as_ref(), folder)) else {
+            let why = if server.may_read(folder) {
+                "admin.import.no-folder"
+            } else {
+                "admin.import.needs-grant"
+            };
+            return Err(Message::new(why).arg(folder).into());
         };
         let lines = take(caller, &folder, Old::open(&folder), input.only_shows, input.force);
         Ok(lines?.into())
@@ -48,11 +53,11 @@ pub const COMMAND: Command = Command::new(&["import"], "soulplots.admin", |given
 .text("admin.import")
 .takes(Input::PARAMS);
 
-/// Where a path can lie: beside our folder, in it, as the sandbox of the WASM build needs it, or
-/// anywhere.
-pub(super) fn places(own: &Path, path: &str) -> impl Iterator<Item = PathBuf> {
-    let beside = own.parent().map(|plugins| plugins.join(path));
-    beside.into_iter().chain([own.join(path), PathBuf::from(path)])
+/// Where a path can lie: beside our folder, in it or anywhere.
+pub(super) fn places(server: &dyn Server, path: &str) -> impl Iterator<Item = PathBuf> + use<> {
+    let beside = server.plugins().map(|plugins| plugins.join(path));
+    let others = [server.folder().join(path), PathBuf::from(path)];
+    beside.into_iter().chain(others)
 }
 
 /// Off the tick: reads files, and waits for them.

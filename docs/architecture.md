@@ -581,7 +581,7 @@ plugins/soulplots/
 - **Flags of other plugins** stand among the others in `flags`, as the text that was set. A work that another plugin has ordered has `id` and `plugin` in its line. Versions without these skip them.
 - **What is not known stays:** fields, flags and kinds of a later version, plots of areas that are no longer in `worlds.toml`, and those outside the limits of their area.
 - **Tidying up:** when more than half of the entries are out of date, the present state is written into a new file piece by piece and swapped; changes meanwhile stand in both.
-- **Daily copies** are such files with the state before the first change of the day (UTC). The setting `storage.daily-copies` says how many are kept.
+- **Daily copies** are such files with the state before the first change of the day, by the server's time zone. The setting `storage.daily-copies` says how many are kept.
 - **Size:** 277 bytes per plot with three members and three flags, 100,000 plots 28 MB **[M]**.
 - **The path of a change:** `Areas::change` in the plugin is the only place that changes plots. The new state counts at once, the handlers follow, and the store is asked to save. Plots of a closed area cannot be changed; the store itself refuses that.
 - `/plot database check` reads the file and compares it with the state in memory; `export` writes one readable file, `backup` a copy that is never tidied up.

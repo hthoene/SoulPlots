@@ -182,8 +182,9 @@ class Server:
             if layer := os.environ.get("LAYER"):
                 shutil.copytree(layer, sandbox, dirs_exist_ok=True)
             # Without them other plugins get no answers, plots block no commands, and nobody knows who is
-            # banned.
-            grants = "".join(f'{package.stem} = ["commands.watch", "services.provide", "server.lists"]\n' for package in both if package.suffix == ".wasm")
+            # banned; the last one is for the import.
+            names = '["commands.watch", "services.provide", "server.lists", "worldgen.areas", "files.read.PlotSquared"]'
+            grants = "".join(f"{package.stem} = {names}\n" for package in both if package.suffix == ".wasm")
             (sandbox / "permissions.toml").write_text(f"[grants]\n{grants}")
         for example in (*self.everywhere, *examples):
             library = EXAMPLES / f"lib{example}.so" if isinstance(example, str) else example

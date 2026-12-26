@@ -193,6 +193,12 @@ pub trait Server: Send + Sync {
     /// The folder of the plugin.
     fn folder(&self) -> PathBuf;
 
+    /// The folder with those of all plugins.
+    fn plugins(&self) -> Option<PathBuf>;
+
+    /// Whether the plugin may read the folder of another one. The WASM build needs a grant for each.
+    fn may_read(&self, folder: &str) -> bool;
+
     /// Writes these lines into a file in the plugin's folder and answers how it is called. The error
     /// is for people. Touches files.
     fn write_report(&self, lines: &[Message]) -> Result<String, Message>;

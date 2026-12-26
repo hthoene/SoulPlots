@@ -16,8 +16,9 @@ use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
 use soulkit_protect::{Follow, State};
 use soulkit_server::api::Tell;
+use soulkit_server::grants::Grant;
 use soulkit_server::sdk::{Ctx, Result, error, scheduler};
-use soulkit_server::{PlayerData, Soon, Texts, Wait};
+use soulkit_server::{PlayerData, Soon, Texts, Wait, clock, grants};
 use soulplots_api as api;
 use soulplots_commands::{Renewed, Saved};
 use soulplots_core::flag::{Foreign, NoFlag, Reading, StateTable};
@@ -140,6 +141,7 @@ impl Files {
                 news,
             }
         });
+        shared.store.count_days_by(clock::offset);
         let saved = Arc::clone(&shared);
         let saving = Soon::pieces("plots.log", WAIT, move || saved.save());
         (Self { shared, saving }, problems)
@@ -149,6 +151,13 @@ impl Files {
     pub fn speak_with(&self, texts: &Arc<Texts>) {
         self.shared.texts.get_or_init(|| Arc::clone(texts));
         self.shared.use_looks();
+    }
+
+    /// Tells the console what does not work without a grant, if it is missing.
+    pub fn tell_missing(&self, grant: &Grant) {
+        if let Some(texts) = self.shared.texts.get() {
+            grants::tell_missing(texts, [grant]);
+        }
     }
 
     /// A folder from the settings, which can lie in that of the plugin.

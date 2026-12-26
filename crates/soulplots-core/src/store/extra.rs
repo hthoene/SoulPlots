@@ -13,7 +13,7 @@ use soulkit::message::Message;
 use super::disk::{Disk, Goal, name};
 use super::fault::Fault;
 use super::line::read as read_line;
-use super::{COPIES, EXPORTS, FILE, Store, day, kind, load};
+use super::{COPIES, EXPORTS, FILE, Store, kind, load};
 use crate::flag::Reading;
 use crate::view::View;
 
@@ -96,7 +96,9 @@ impl Store {
 impl Disk {
     /// A name nobody has used, made from the time.
     fn free_name(&self, folder: &str, ending: &str, now_ms: i64) -> io::Result<String> {
-        let moment = day::moment(now_ms);
+        let at = self.moment(now_ms);
+        let (hour, minute, second) = (at.hour, at.minute, at.second);
+        let moment = format!("{}-{hour:02}{minute:02}{second:02}", at.date());
         let mut number = 1;
         loop {
             let name = match number {

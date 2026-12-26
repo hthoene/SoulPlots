@@ -15,7 +15,8 @@ use soulkit_server::sdk::{
     self, Ctx, Key, OfflinePlayer, Owner, Player, PlayerView, Uuid, Vec3, World, WorldHandle,
     scheduler, services,
 };
-use soulkit_server::{PlayerData, Reply, worlds};
+use soulkit_server::target::plugins_folder;
+use soulkit_server::{PlayerData, Reply, grants, worlds};
 use soulplots_api::NewFlags;
 use soulplots_commands::access::Spot;
 use soulplots_commands::{
@@ -350,6 +351,14 @@ impl Server for Around {
 
     fn folder(&self) -> PathBuf {
         self.areas.files().folder("")
+    }
+
+    fn plugins(&self) -> Option<PathBuf> {
+        plugins_folder(&self.folder())
+    }
+
+    fn may_read(&self, folder: &str) -> bool {
+        grants::has(&format!("files.read.{folder}"))
     }
 
     fn write_report(&self, lines: &[Message]) -> Result<String, Message> {

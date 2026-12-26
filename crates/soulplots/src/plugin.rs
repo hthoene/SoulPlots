@@ -6,6 +6,7 @@ use std::time::Duration;
 use soulkit::command::spec::Familiar;
 use soulkit::command::{Caller as _, Sender};
 use soulkit_protect::State;
+use soulkit_protect_server::contract::GRANT;
 use soulkit_protect_server::movement::{self, Walks};
 use soulkit_protect_server::{Kept, Wake, handler as shared};
 use soulkit_server::api::Tell;
@@ -217,6 +218,7 @@ impl ConcurrentPlugin for SoulPlots {
         // Before the plots are read, or the console would call these flags unknown.
         self.server.flags.look(ctx);
         self.areas.enable()?;
+        self.areas.files().tell_missing(&GRANT);
         self.server.till.enable(&self.server)?;
         self.areas.files().take_import(&self.players);
         movement::enable(&self.visits)?;

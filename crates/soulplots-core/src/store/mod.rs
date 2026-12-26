@@ -20,7 +20,6 @@
 //! to be part of the view, and gets a kind of its own in `disk`.
 
 mod belongs;
-mod day;
 mod disk;
 mod extra;
 mod fault;
