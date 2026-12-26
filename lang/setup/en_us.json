@@ -28,7 +28,6 @@
   "soulplots.setup.ask.wall-height": "Up to which height does the wall go?",
   "soulplots.setup.ask.wall-top": "Is there anything on top of the wall at all?",
   "soulplots.setup.ask.world": "In which world does the area lie?",
-  "soulplots.setup.at-start": "This counts from the next start on.",
   "soulplots.setup.back": "Goes back to the question before.",
   "soulplots.setup.busy": "Work is still running in this area. Wait until it is done.",
   "soulplots.setup.cancel": "Stops. Nothing is set up.",

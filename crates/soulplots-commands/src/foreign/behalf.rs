@@ -1,5 +1,6 @@
-//! Another plugin in the name of a player who has allowed it: the commands themselves, with the
-//! permissions, limits and prices of that player, but without what only admins may.
+//! Another plugin in the name of somebody: the commands themselves, with the permissions, limits and
+//! prices of that person. A player who has [allowed](Behalf::new) it to a plugin lends it nothing that
+//! only admins may; whoever [acts](Behalf::person) through one, such as in a panel, may what they may.
 
 use std::fmt;
 use std::sync::Arc;
@@ -12,20 +13,25 @@ use soulkit::command::{Caller, Outcome};
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
 use soulkit::pos::BlockPos;
+use soulplots_core::work::Ordered;
 
 use super::reply::Refusal;
 use crate::arrive::Trip;
-use crate::{Asker, COMMANDS, Changer, Effect, PLOT, Seen, SoulPlots, access};
+use crate::begin::NEVER_ASKED;
+use crate::{Asker, COMMANDS, Changer, Effect, PLOT, Seen, SoulPlots, Trial, access};
 
 /// A question that has been answered can lead to another one, but not to many.
 const MOST_ASKED: usize = 4;
 
-/// A player for whom a plugin runs commands. For one command: the next one has to see what this one
+/// Somebody for whom a plugin runs commands. For one command: the next one has to see what this one
 /// has changed.
 pub struct Behalf<'a> {
     caller: Asker<'a>,
     plugin: Arc<str>,
-    player: u128,
+    /// `None` for the server itself.
+    player: Option<u128>,
+    /// Whether it is a loan, without what only admins may.
+    is_lent: bool,
     stands: Option<(String, BlockPos)>,
     own: Seen,
 }
@@ -67,20 +73,42 @@ impl From<Message> for Stopped {
 impl<'a> Behalf<'a> {
     /// The player, for whom `plugin` calls.
     pub fn new(caller: Asker<'a>, plugin: &Arc<str>, player: u128) -> Self {
-        let seen = caller.own();
-        let own = Seen {
-            view: Arc::clone(&seen.view),
-            settings: Arc::clone(&seen.settings),
-            server: Arc::clone(&seen.server),
-            by: Changer::Sender(Sender::Player(player)),
-        };
+        Self {
+            is_lent: true,
+            ..Self::person(caller, plugin, Some(player))
+        }
+    }
+
+    /// The person who sits in front of `plugin` and has said so there: a player, or `None` for whoever
+    /// may everything, such as the console. They are always asked before something is lost.
+    pub fn person(caller: Asker<'a>, plugin: &Arc<str>, player: Option<u128>) -> Self {
+        let mut own = caller.own().clone();
+        if let Some(player) = player {
+            own.by = Changer::Sender(Sender::Player(player));
+        }
         Self {
             caller,
             plugin: Arc::clone(plugin),
             player,
+            is_lent: false,
             stands: None,
             own,
         }
+    }
+
+    /// The work that begins is that of this order.
+    #[must_use]
+    pub fn ordering(mut self, order: Arc<Ordered>) -> Self {
+        self.own.order = Some(order);
+        self
+    }
+
+    /// Changes only these plots, which it sees as they are by now.
+    #[must_use]
+    pub fn trying(mut self, trial: &Arc<Trial>) -> Self {
+        self.own.view = trial.view();
+        self.own.trial = Some(Arc::clone(trial));
+        self
     }
 
     /// Commands about the area the player is in are about the one that has this block in the world
@@ -166,11 +194,17 @@ fn is_withheld(node: &str) -> bool {
 
 impl Caller<SoulPlots> for Behalf<'_> {
     fn sender(&self) -> Sender {
-        Sender::Player(self.player)
+        self.player.map_or(Sender::Console, Sender::Player)
     }
 
     fn may(&self, node: &str) -> bool {
-        !is_withheld(node) && self.own.server.may(self.player, node)
+        let is_kept = if self.is_lent {
+            is_withheld(node)
+        } else {
+            node == NEVER_ASKED
+        };
+        let has = |player| self.own.server.may(player, node);
+        !is_kept && self.player.is_none_or(has)
     }
 
     fn position(&self) -> Option<BlockPos> {

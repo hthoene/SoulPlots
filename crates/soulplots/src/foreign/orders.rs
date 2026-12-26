@@ -107,7 +107,7 @@ impl Orders {
         self.state().beginning.retain(|one| **one != *order);
     }
 
-    pub(super) fn open(&self, view: &View, plugin: &str) -> usize {
+    pub fn open(&self, view: &View, plugin: &str) -> usize {
         let state = self.state();
         let beginning = state.beginning.iter();
         beginning.filter(|one| *one.plugin == *plugin).count() + view.works().open_orders(plugin)

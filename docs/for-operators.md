@@ -9,6 +9,7 @@
 - [Money](#money)
 - [Together with SoulEdit and SoulGuard](#together-with-souledit-and-soulguard)
 - [Other plugins that use plots](#other-plugins-that-use-plots)
+- [In a browser](#in-a-browser)
 - [AI agents](#ai-agents)
 - [Stricter than PlotSquared](#stricter-than-plotsquared)
 - [Known limits](#known-limits)
@@ -271,6 +272,26 @@ Plugins can read plots, claim them for players, change what they have and work o
 - **Plugins in the WASM build** need `/wasm grant <plugin> plugins.call.soulplots` first.
 
 The [reference for authors](api.md) lists all functions.
+
+## In a browser
+
+**This is a draft** and can still change. With [SoulPanel](https://github.com/hthoene/SoulPanel) SoulPlots has four pages there. Without it nothing runs.
+
+| Page | What it does |
+|---|---|
+| Plots | all plots with an owner, with search by id, name, owner and member and filters by area, people, flags and state; changes trusted, added and denied players, flags and the name, and has a button for each work |
+| Areas | what differs in single areas, from `worlds.toml`. Everything else is shown as it comes from `[area-defaults]` |
+| Settings | everything in `config.toml` but the sections below `auto-clear` |
+| Rules for plots that expire | these sections: one for each rule, made and removed there |
+
+- **Who may change plots:** whoever may do it with commands. A player needs the same permissions as for `/plot trust`, `/plot flag set` and the others, on plots of others those for admins, and has to be in the game, since the server knows their permissions only then. The console may do everything. For AI agents the plugin that lets them in decides. Limits, prices and the flag `hide-info` count as in the game.
+- **Work on the ground:** clear, join, take apart, fill a part, set the biome, paste a schematic, copy, move, swap, give away, take the owners away and delete. The page names plot and owner and asks before anything is lost, also players with `soulplots.confirm.bypass`. The work goes on if the browser is closed or the server crashes, and is called done once its end is in `plots.log`. It counts for `api.max-open-orders`.
+- **Who may change settings:** SoulPanel decides that by how much power a setting gives. No command changes settings, so there is no permission of SoulPlots for it.
+- **A change of a setting counts at once,** as after `/plot reload`, and what that would refuse is refused there. Some wait for the next start, and the page says so.
+- **The ground of an area is shown, but locked:** size, heights, blocks and biome of a world that exists stay as they are. In the settings below `area-defaults` they can be changed, for areas that are made later.
+- **Files edited by hand are not written over.** What you have written into `config.toml` or `worlds.toml` stays there, and the page shows it next to what is in force until `/plot reload`.
+- **Not there:** claiming plots, making and removing areas, homes of plots, clusters, ratings, comments, backups, `components.toml`, the texts, and plots that were put aside.
+- **To switch it off:** `denied-plugins = ["soulpanel"]` in the section `[api]` of `config.toml`.
 
 ## AI agents
 

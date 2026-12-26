@@ -10,12 +10,11 @@ mod visit;
 mod ways;
 mod worlds;
 
-use std::fs;
 use std::path::Path;
 
-use soulkit::config::{self, ChatStyle, List, Named, Section as _, Switch, Text, Whole};
+use soulkit::config::{self, ChatStyle, List, Named, Switch, Text, Whole};
 use soulkit::files::Problem;
-use soulkit::message::{Message, Tone};
+use soulkit::message::Message;
 use soulkit::palette::{Color, Style};
 use soulkit::{color_settings, message_settings, settings};
 
@@ -30,9 +29,9 @@ pub use visit::{Chat, Forcefield, Titles};
 pub use ways::{Limit, Teleport};
 pub(crate) use worlds::overlap;
 pub use worlds::{
-    AreaChat, AreaKind, AreaSettings, Areas, ClaimSettings, Common, Events, FlagText, Generation,
-    HomeSettings, Names, PlotGround, RoadGround, RoadOffset, SpawnEvents, StrictSettings, TERRAIN,
-    WallGround, WorldGround,
+    AreaChat, AreaKind, AreaSettings, Areas, ClaimSettings, Common, Edit, Events, FlagText,
+    Generation, HomeSettings, Names, PlotGround, RoadGround, RoadOffset, SpawnEvents, Stored,
+    StrictSettings, TERRAIN, WallGround, WorldGround, is_ground,
 };
 
 /// The name of the file.
@@ -42,8 +41,8 @@ settings! {
     /// SoulPlots' settings. A wrong value is reported with its line, and its default stays in force.
     pub struct Settings {
         /// Whether operators have all permissions of SoulPlots as long as a plugin for permissions says
-        /// nothing about them. false: they need them like everybody else. Takes effect after a restart.
-        op_permissions: bool = false => Switch,
+        /// nothing about them. false: they need them like everybody else.
+        op_permissions: bool = false => Switch; mark(power) restart,
         commands: Commands,
         enabled_components: EnabledComponents,
         chunk_processor: ChunkProcessor,
@@ -98,8 +97,8 @@ settings! {
 settings! {
     pub struct Commands {
         /// Whether /plot also answers to /plots and /p. A name another plugin has already taken stays with
-        /// it. Takes effect after a restart.
-        familiar_names: bool = true => Switch,
+        /// it.
+        familiar_names: bool = true => Switch; mark(careful) restart,
     }
 }
 
@@ -107,8 +106,8 @@ message_settings! {
     pub struct Messages for "SoulPlots" {
         /// After how many thousandths of a second a player reads the same line again at the earliest if
         /// nothing else came in between: refusals and answers to commands. Another line and answers of
-        /// several lines come at once. 0: every time. Takes effect after a restart.
-        repeat_after_ms: u32 = 5000 => Whole(0, 600_000),
+        /// several lines come at once. 0: every time.
+        repeat_after_ms: u32 = 5000 => Whole(0, 600_000); mark(normal) restart unit "ms",
     }
 }
 
@@ -117,22 +116,22 @@ settings! {
     pub struct Schematics {
         /// Whether a schematic begins at the height of the plot's floor. false: at the lowest layer that is
         /// not bedrock. One as tall as the whole area begins at its bottom in any case.
-        paste_on_top: bool = true => Switch,
+        paste_on_top: bool = true => Switch; mark(normal) restart,
         /// Whether schematics of roads begin at the height of the plots' floor, or of the road if that is
         /// lower. false: at the lowest layer that is not bedrock, so that they need the whole road below its
-        /// surface. Takes effect after a restart.
-        paste_road_on_top: bool = true => Switch,
-        /// Whether the wall counts for that as well if it is lower. Takes effect after a restart.
-        use_wall_in_road_schem_height: bool = false => Switch,
+        /// surface.
+        paste_road_on_top: bool = true => Switch; mark(normal) restart,
+        /// Whether the wall counts for that as well if it is lower.
+        use_wall_in_road_schem_height: bool = false => Switch; mark(normal) restart,
         /// Whether schematics can be put on plots that have not their size. What is beyond the plot is left
         /// out.
-        paste_mismatches: bool = true => Switch,
+        paste_mismatches: bool = true => Switch; mark(normal),
         /// Megabytes a schematic may take in the memory, and those of an area's roads together.
-        max_megabytes: u32 = 64 => Whole(1, 4096),
+        max_megabytes: u32 = 64 => Whole(1, 4096); mark(careful) unit "MB",
         /// Megabytes of memory that the server may need at the same time to upgrade schematics and backups
         /// of older versions of the game. 200 are enough for the largest chest, sign or being that it takes,
         /// one with 2 MB of data. With less, the largest ones lose their data.
-        upgrade_megabytes: u32 = 200 => Whole(1, 65_536),
+        upgrade_megabytes: u32 = 200 => Whole(1, 65_536); mark(careful) unit "MB",
     }
 }
 
@@ -140,11 +139,11 @@ settings! {
     /// Folders, below that of SoulPlots or as whole paths.
     pub struct Paths {
         /// Schematics, also those of roads in GEN_ROAD_SCHEMATIC.
-        schematics: String = "schematics".to_owned() => Text,
+        schematics: String = "schematics".to_owned() => Text; mark(power),
         /// What /plot template writes and reads.
-        templates: String = "templates".to_owned() => Text,
+        templates: String = "templates".to_owned() => Text; mark(power),
         /// What /plot download writes.
-        downloads: String = "downloads".to_owned() => Text,
+        downloads: String = "downloads".to_owned() => Text; mark(power),
     }
 }
 
@@ -153,9 +152,9 @@ settings! {
     pub struct Downloads {
         /// Where a web server offers the folder of downloads, such as "https://example.org/plots/". The name
         /// of the file, which nobody can guess, comes behind it. "": the name of the file is told alone.
-        address: String = String::new() => Text,
+        address: String = String::new() => Text; mark(power),
         /// Days until files in that folder are deleted. 0: never.
-        keep_days: u32 = 30 => Whole(0, 100_000),
+        keep_days: u32 = 30 => Whole(0, 100_000); mark(careful) unit "days",
     }
 }
 
@@ -164,7 +163,7 @@ settings! {
     /// /plot confirm. Not players with the permission soulplots.confirm.bypass.
     pub struct Confirmation {
         /// Seconds until a question does not count any more.
-        confirmation_timeout_seconds: u32 = 20 => Whole(1, 3600),
+        confirmation_timeout_seconds: u32 = 20 => Whole(1, 3600); mark(careful) unit "seconds",
     }
 }
 
@@ -266,17 +265,17 @@ settings! {
         /// Blocks and tags of blocks that /plot set does not take, because they fall off, open something
         /// or bring machines to life. The permission soulplots.admin.unsafe allows them. What a version of
         /// the game does not have is passed over.
-        invalid_blocks: Vec<String> = invalid_blocks() => List(Text, 10_000),
+        invalid_blocks: Vec<String> = invalid_blocks() => List(Text, 10_000); mark(careful),
         /// Whether the wall around joined plots is closed with the blocks of the present one. false: with
         /// those of the area.
-        merge_replace_wall: bool = true => Switch,
+        merge_replace_wall: bool = true => Switch; mark(normal),
     }
 }
 
 settings! {
     pub struct Storage {
         /// How many daily copies of plots.log are kept in the folder copies. 0: none are made.
-        daily_copies: u32 = 7 => Whole(0, 10_000),
+        daily_copies: u32 = 7 => Whole(0, 10_000); mark(careful) unit "copies",
     }
 }
 
@@ -285,23 +284,23 @@ settings! {
     /// /plot backup load.
     pub struct Backup {
         /// Whether one is made before a plot is cleared, deleted or unlinked, and before /plot set.
-        automatic_backups: bool = true => Switch,
+        automatic_backups: bool = true => Switch; mark(careful),
         /// How many are kept for each plot. The oldest one goes.
-        backup_limit: u32 = 3 => Whole(1, 10_000),
+        backup_limit: u32 = 3 => Whole(1, 10_000); mark(careful),
         /// Days until a backup is deleted. 0: never because of its age.
-        most_days: u32 = 0 => Whole(0, 100_000),
+        most_days: u32 = 0 => Whole(0, 100_000); mark(careful) unit "days",
         /// Whether backups go when their plot is deleted or loses its owner. false: whoever claims it
         /// next can bring them back.
-        delete_on_unclaim: bool = true => Switch,
+        delete_on_unclaim: bool = true => Switch; mark(careful),
         /// Hours for which admins with the permission soulplots.admin.backup.other can still bring them
         /// back then. 0: they are deleted at once.
-        keep_deleted_hours: u32 = 24 => Whole(0, 100_000),
+        keep_deleted_hours: u32 = 24 => Whole(0, 100_000); mark(careful) unit "hours",
         /// Hours for which the ground of a plot that was copied, moved, swapped or brought back is kept
         /// beside that, as it came. If the server crashes within that time, SoulPlots looks whether
         /// something of it is missing, and says so on the console. 0: not at all.
-        keep_arrived_hours: u32 = 24 => Whole(0, 100_000),
+        keep_arrived_hours: u32 = 24 => Whole(0, 100_000); mark(careful) unit "hours",
         /// How many megabytes that may take for all plots together. The oldest ones go.
-        arrived_megabytes: u32 = 1024 => Whole(1, 1_048_576),
+        arrived_megabytes: u32 = 1024 => Whole(1, 1_048_576); mark(careful) unit "MB",
     }
 }
 
@@ -310,14 +309,14 @@ settings! {
     /// goes on meanwhile.
     pub struct Queue {
         /// Whether players are told how far their work is.
-        notify_progress: bool = true => Switch,
+        notify_progress: bool = true => Switch; mark(normal),
         /// Milliseconds until the first such message.
-        notify_wait: u32 = 5000 => Whole(0, 3_600_000),
+        notify_wait: u32 = 5000 => Whole(0, 3_600_000); mark(normal) unit "ms",
         /// Milliseconds between two of them.
-        notify_interval: u32 = 5000 => Whole(1000, 3_600_000),
+        notify_interval: u32 = 5000 => Whole(1000, 3_600_000); mark(normal) unit "ms",
         /// Milliseconds of a tick that all works in a world may take together. When ticks are slow, they
-        /// take less. Takes effect after a restart.
-        max_iteration_time: u32 = 10 => Whole(1, 45),
+        /// take less.
+        max_iteration_time: u32 = 10 => Whole(1, 45); mark(careful) restart unit "ms",
     }
 }
 
@@ -326,13 +325,13 @@ color_settings! {
     /// SoulPlots writes them again.
     pub struct Colors {
         /// On the signs of plots: the words "ID:" and "Owner:". For signs "none" is black.
-        sign_label: Style = Style::of(Color::Gold) => ChatStyle,
+        sign_label: Style = Style::of(Color::Gold) => ChatStyle; mark(normal),
         /// On the signs of plots: the id.
-        sign_id: Style = Style::of(Color::Gray) => ChatStyle,
+        sign_id: Style = Style::of(Color::Gray) => ChatStyle; mark(normal),
         /// On the signs of plots: the names of the owners.
-        sign_owner: Style = Style::of(Color::Gray) => ChatStyle,
+        sign_owner: Style = Style::of(Color::Gray) => ChatStyle; mark(normal),
         /// On the signs of plots: the last line, "Claimed".
-        sign_claimed: Style = Style::of(Color::DarkGray) => ChatStyle,
+        sign_claimed: Style = Style::of(Color::DarkGray) => ChatStyle; mark(normal),
     }
 }
 
@@ -380,38 +379,9 @@ impl Settings {
     }
 }
 
-impl Settings {
-    /// What differs from the earlier settings and counts only from the next start on.
-    pub fn waiting_for_restart(&self, old: &Self) -> Vec<Problem> {
-        let keys = [
-            ("op-permissions", self.op_permissions != old.op_permissions),
-            ("commands.familiar-names", self.commands != old.commands),
-            (
-                "schematics.paste-on-top",
-                self.schematics.paste_on_top != old.schematics.paste_on_top,
-            ),
-            (
-                "schematics.paste-road-on-top",
-                self.schematics.roads_from() != old.schematics.roads_from(),
-            ),
-            (
-                "queue.max-iteration-time",
-                self.queue.max_iteration_time != old.queue.max_iteration_time,
-            ),
-        ];
-        let changed = keys.iter().filter(|(_, is_changed)| *is_changed);
-        changed
-            .map(|(key, _)| Problem {
-                key: (*key).to_owned(),
-                ..Problem::of(FILE, Message::new("setup.at-start").tone(Tone::Quiet))
-            })
-            .collect()
-    }
-}
-
-/// A mistake in what decides which plots are deleted switches that off: with the default instead,
-/// plots could go that were meant to stay.
-fn without_doubt((mut settings, mut problems): Read) -> Read {
+/// The settings as they hold with these problems of their file. A mistake in what decides which plots
+/// are deleted switches that off: with the default instead, plots could go that were meant to stay.
+pub fn without_doubt((mut settings, mut problems): Read) -> Read {
     let is_about = |problem: &Problem| {
         let mut parts = problem.key.split('.');
         let table = parts.next().unwrap_or_default();
@@ -428,23 +398,19 @@ fn without_doubt((mut settings, mut problems): Read) -> Read {
     (settings, problems)
 }
 
-type Read = (Settings, Vec<Problem>);
+/// Settings, and what is wrong with their file.
+pub type Read = (Settings, Vec<Problem>);
 
 /// The settings from the plugin's folder; writes the file if there is none. Touches files.
-pub fn load(folder: &Path) -> (Settings, Vec<Problem>) {
+pub fn load(folder: &Path) -> Read {
     without_doubt(config::load(&folder.join(FILE), FILE))
-}
-
-/// The same for a file that is there, as somebody has edited it. Adds nothing to it.
-pub fn read(folder: &Path) -> (Settings, Vec<Problem>) {
-    match fs::read_to_string(folder.join(FILE)) {
-        Ok(text) => without_doubt(Settings::parse(FILE, &text)),
-        Err(error) => (Settings::default(), vec![Problem::failed(FILE, &error)]),
-    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
+    use soulkit::config::{Counts, Section as _};
     use soulkit::testing::check_settings;
 
     use super::*;
@@ -452,6 +418,30 @@ mod tests {
     #[test]
     fn every_setting_is_explained_and_reads_its_own_default() {
         check_settings::<Settings>();
+    }
+
+    #[test]
+    fn every_setting_says_how_much_power_it_gives_and_when_it_counts() {
+        let mut waiting = Vec::new();
+        for part in Settings::default().parts("") {
+            for entry in &part.entries {
+                let key = part.key(entry);
+                assert!(entry.marks.mark.is_some(), "{key} has no mark");
+                if entry.marks.counts == Counts::Restart {
+                    waiting.push(key);
+                }
+            }
+        }
+        let at_start = [
+            "op-permissions",
+            "commands.familiar-names",
+            "messages.repeat-after-ms",
+            "queue.max-iteration-time",
+            "schematics.paste-on-top",
+            "schematics.paste-road-on-top",
+            "schematics.use-wall-in-road-schem-height",
+        ];
+        assert_eq!(waiting, at_start);
     }
 
     #[test]
@@ -466,7 +456,7 @@ mod tests {
             let (settings, problems) = load(&folder);
             assert_eq!(
                 (&settings, &problems),
-                (&Settings::default(), &read(&folder).1)
+                (&Settings::default(), &load(&folder).1)
             );
             assert_eq!(problems.len(), 1, "{problems:?}");
             assert!(problems[0].is_notice() && problems[0].line.is_some());

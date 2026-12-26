@@ -75,12 +75,7 @@ impl Changers {
         if touched.is_empty() {
             return;
         }
-        let who = match who {
-            Changer::Plugin(plugin) => By::plugin(&**plugin),
-            Changer::Sender(sender) => by(*sender),
-            Changer::Own => By::plugin("soulplots"),
-        };
-        self.0.note(&who, touched);
+        self.0.note(&name(who), touched);
     }
 
     /// Who has changed a value of the plot that has this id last, if that is known.
@@ -88,6 +83,15 @@ impl Changers {
         self.0.last(|touched| {
             (touched.area, touched.id) == (area, id) && touched.fields.contains(field)
         })
+    }
+}
+
+/// How others are told who it was.
+pub fn name(who: &Changer) -> By {
+    match who {
+        Changer::Plugin(plugin) => By::plugin(&**plugin),
+        Changer::Sender(sender) => by(*sender),
+        Changer::Own => By::plugin("soulplots"),
     }
 }
 

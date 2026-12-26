@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime};
 use souledit_core::upgrade::{UpgradeRoom, Upgraders};
 use souledit_world::{Tables, Upgrader, read_tables};
 use soulkit::command::Sender;
+use soulkit::config::Current;
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
 use soulkit_protect::{Follow, State};
@@ -23,7 +24,7 @@ use soulplots_core::flag::{Foreign, NoFlag, Reading, StateTable};
 use soulplots_core::import::{self, Staged};
 use soulplots_core::original::Originals;
 use soulplots_core::profile::Profile;
-use soulplots_core::settings::{self, AreaSettings, Areas, Presets, Settings};
+use soulplots_core::settings::{self, AreaSettings, Areas, Edit, Presets, Settings, Stored};
 use soulplots_core::store::{Checked, Closed, Exchanged, Plan, Planned, Store, Written};
 use soulplots_core::view::{AreaNo, View};
 
@@ -54,8 +55,24 @@ impl fmt::Debug for Files {
     }
 }
 
+/// Why areas have not changed.
+#[derive(Debug)]
+pub enum NotChanged<E> {
+    /// Whoever wanted to change them has thought better of it.
+    Refused(E),
+    /// Values are not allowed. The keys begin with the area.
+    Wrong(Vec<Problem>),
+    /// The file cannot be read or written.
+    File(Box<Problem>),
+}
+
 struct Shared {
     folder: PathBuf,
+    /// `config.toml`.
+    config: Arc<Current<Settings>>,
+    /// What is wrong with that as it was read last.
+    wrong: Mutex<Vec<Problem>>,
+    /// What of it is in force.
     settings: State<Settings>,
     areas: State<Areas>,
     /// What players can choose for the parts of a plot.
@@ -78,20 +95,23 @@ struct Shared {
 }
 
 impl Files {
-    /// The areas of `settings`, which come from the same folder; `plots` is where their plots are
-    /// going to be. The second answer is what is wrong with all of these files.
+    /// The files of this folder; `plots` is where the plots are going to be. The second answer is what
+    /// is wrong with them. Touches files.
     pub fn open(
         folder: PathBuf,
-        settings: Settings,
-        mut problems: Vec<Problem>,
         plots: Arc<State<View>>,
         news: Tell<api::Saved>,
     ) -> (Self, Vec<Problem>) {
+        let (config, problems) = Current::open(folder.join(settings::FILE));
+        let mut wrong = problems.clone();
+        wrong.retain(|problem| !problem.is_notice());
+        let (settings, mut problems) =
+            settings::without_doubt((Settings::clone(&config.get()), problems));
         let mut areas = Areas::load(&folder, &settings.area_defaults, &problems);
         problems.extend(areas.pin(&folder));
         problems.extend_from_slice(areas.problems());
-        let (presets, wrong) = Presets::load(&folder);
-        problems.extend(wrong);
+        let (presets, more) = Presets::load(&folder);
+        problems.extend(more);
         let shared = Arc::new_cyclic(|this: &std::sync::Weak<Shared>| {
             let this = this.clone();
             let report = move |problem| {
@@ -102,6 +122,8 @@ impl Files {
             Shared {
                 store: Store::new(plots, folder.clone(), report),
                 folder,
+                config: Arc::new(config),
+                wrong: Mutex::new(wrong),
                 settings: State::new(settings),
                 areas: State::new(areas),
                 presets: State::new(presets),
@@ -133,6 +155,24 @@ impl Files {
     /// The settings in force.
     pub fn settings(&self) -> Arc<Settings> {
         self.shared.settings.get()
+    }
+
+    /// A message as English text; nothing before the plugin is loaded.
+    pub fn text(&self, message: &Message) -> String {
+        let texts = self.shared.texts.get();
+        texts.map_or_else(String::new, |texts| texts.plain(message))
+    }
+
+    /// `config.toml`, for a panel. After a change of it [`Self::follow_config`] has to follow.
+    pub fn config(&self) -> &Arc<Current<Settings>> {
+        &self.shared.config
+    }
+
+    /// The areas as `worlds.toml` has them just now. Touches files.
+    pub fn stored_areas(&self) -> io::Result<Areas> {
+        let settings = self.settings();
+        let stored = Stored::read(&self.shared.folder, &settings.area_defaults)?;
+        Ok(stored.into_areas())
     }
 
     /// The settings of the areas in force.
@@ -224,9 +264,19 @@ impl Files {
         shared.log(&problems);
     }
 
+    /// What writes the plots.
+    pub const fn saving(&self) -> &Soon {
+        &self.saving
+    }
+
     /// Whether nothing waits to be written.
     pub fn is_saved(&self) -> bool {
         self.shared.store.is_saved()
+    }
+
+    /// Whether the plots are there. Other plugins can ask before that.
+    pub fn is_read(&self) -> bool {
+        self.shared.store.is_read()
     }
 
     /// See [`Store::written`].
@@ -535,21 +585,26 @@ impl Files {
     pub fn reload(&self, follow: &impl Follow<View>) -> Renewed {
         let _one = self.reading();
         let shared = &self.shared;
-        let (settings, mut problems) = settings::read(&shared.folder);
-        let new = Areas::read(&shared.folder, &settings.area_defaults, &problems);
-        problems.extend_from_slice(new.problems());
-        let (presets, wrong) = Presets::load(&shared.folder);
-        problems.extend(wrong);
-        problems.extend(self.plan(&settings, &new).1);
-        if !problems.iter().all(Problem::is_notice) {
+        let mut found = None;
+        let problems = shared.config.reload_with(|settings| {
+            let areas = Areas::read(&shared.folder, &settings.area_defaults, &[]);
+            let mut problems = areas.problems().to_vec();
+            let (presets, wrong) = Presets::load(&shared.folder);
+            problems.extend(wrong);
+            problems.extend(self.plan(settings, &areas).1);
+            found = Some((settings.clone(), areas, presets));
+            problems
+        });
+        let found = found.filter(|_| problems.iter().all(Problem::is_notice));
+        let Some((settings, new, presets)) = found else {
             return Renewed {
                 problems,
                 ..Renewed::default()
             };
-        }
-        // What is gone from the settings, which holds nothing up.
+        };
+        lock(&shared.wrong).clear();
+        // What is gone from the settings, and what waits for the next start: that holds nothing up.
         let mut waiting = problems;
-        waiting.extend(settings.waiting_for_restart(&self.settings()));
         let (areas, more) = self.areas().renewed(new);
         waiting.extend(more);
         let (plan, _) = self.plan(&settings, &areas);
@@ -568,6 +623,100 @@ impl Files {
             waiting,
             plots,
             ..Renewed::default()
+        }
+    }
+
+    /// What would be wrong with the areas under other settings, for whoever wants to change some: as
+    /// little as [`Self::reload`] would take that, a change does.
+    pub fn problems_with(&self, new: &Settings) -> Vec<Problem> {
+        let areas = self.areas();
+        let known = self.plan(&self.settings(), &areas).1;
+        let next = areas.over(&new.area_defaults, &[]);
+        let wrong = self.plan(new, &next).1;
+        wrong
+            .into_iter()
+            .filter(|one| !known.contains(one))
+            .collect()
+    }
+
+    /// Puts into force what somebody has changed in [`Self::config`] beside the file: what was written
+    /// there by hand meanwhile waits until it is read again. Touches files.
+    pub fn follow_config(&self, follow: &impl Follow<View>) {
+        let _one = self.reading();
+        let shared = &self.shared;
+        let mut wrong = lock(&shared.wrong).clone();
+        if !wrong.is_empty() {
+            let (_, now) = shared.config.compare();
+            wrong.retain(|one| now.iter().any(|now| now.key == one.key));
+            lock(&shared.wrong).clone_from(&wrong);
+        }
+        let settings = Settings::clone(&shared.config.get());
+        let (settings, _) = settings::without_doubt((settings, wrong.clone()));
+        let areas = self.areas().over(&settings.area_defaults, &wrong);
+        shared.store.keep_copies(copies(&settings));
+        set(&shared.settings, settings);
+        shared.use_looks();
+        self.put_areas(follow, areas);
+    }
+
+    /// Changes what areas say themselves, in the file and in force, all or none. `plan` gets them as
+    /// the file has them just now, also if somebody has edited it since it was read last, and answers
+    /// what is to be done. That is done to both, so what was written by hand stays, and waits until it
+    /// is read again. With `is_dry` everything is only tried. Touches files.
+    pub fn edit_areas<E>(
+        &self,
+        follow: &impl Follow<View>,
+        is_dry: bool,
+        plan: impl FnOnce(&Areas) -> std::result::Result<Vec<Edit>, E>,
+    ) -> std::result::Result<(), NotChanged<E>> {
+        let _one = self.reading();
+        let shared = &self.shared;
+        let settings = self.settings();
+        let base = &settings.area_defaults;
+        let failed =
+            |error: &io::Error| NotChanged::File(Problem::failed("worlds.toml", error).into());
+        let stored = Stored::read(&shared.folder, base).map_err(|error| failed(&error))?;
+        let before = stored.areas();
+        if let Some(problem) = before.problems().iter().find(|_| !before.is_whole()) {
+            return Err(NotChanged::File(problem.clone().into()));
+        }
+        let edits = plan(before).map_err(NotChanged::Refused)?;
+        let after = before.edited(&edits, base).map_err(NotChanged::Wrong)?;
+        let wrong = |areas: &Areas| {
+            let all = areas.problems().iter().cloned();
+            let mut all: Vec<_> = all.chain(self.plan(&settings, areas).1).collect();
+            all.retain(|problem| !problem.is_notice());
+            all
+        };
+        let known = wrong(before);
+        let mut new = wrong(&after);
+        // Their lines may have moved.
+        new.retain(|new| {
+            let is_same = |one: &Problem| (&one.key, &one.what) == (&new.key, &new.what);
+            !known.iter().any(is_same)
+        });
+        if !new.is_empty() {
+            return Err(NotChanged::Wrong(new));
+        }
+        if is_dry {
+            return Ok(());
+        }
+        stored.write(&after).map_err(|error| failed(&error))?;
+        // If what was read last has no place for it, it counts once the file is read again.
+        if let Ok(areas) = self.areas().edited(&edits, base) {
+            self.put_areas(follow, areas);
+        }
+        Ok(())
+    }
+
+    /// Lets the rules of these areas count.
+    fn put_areas(&self, follow: &impl Follow<View>, new: Areas) {
+        let shared = &self.shared;
+        let (areas, _) = self.areas().renewed(new);
+        let (plan, _) = self.plan(&self.settings(), &areas);
+        set(&shared.areas, areas);
+        for area in &plan {
+            shared.store.put(follow, area);
         }
     }
 

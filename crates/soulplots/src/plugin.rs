@@ -16,7 +16,6 @@ use soulplots_api::SAVED;
 use soulplots_commands::{COMMANDS, Changer, Effect, Seen, Server};
 use soulplots_core::import::Staged;
 use soulplots_core::profile::Profile;
-use soulplots_core::settings;
 use soulplots_core::view::View;
 
 use crate::areas::Areas;
@@ -72,7 +71,6 @@ impl ConcurrentPlugin for SoulPlots {
         let folder = data_dir()?;
         // First, so that everything below reads what an import has brought.
         let notes = Staged::of(&folder).begin();
-        let (settings, problems) = settings::load(&folder);
         let mut wake = Wake::default();
         shared::register(load, &mut wake)?;
         handler::register(load, &mut wake)?;
@@ -94,8 +92,7 @@ impl ConcurrentPlugin for SoulPlots {
         Borders::follow(load)?;
         menu::follow(load)?;
         followed::listen(load)?;
-        let (files, problems) =
-            Files::open(folder, settings, problems, state, Tell::while_heard(SAVED)?);
+        let (files, problems) = Files::open(folder, state, Tell::while_heard(SAVED)?);
         let settings = files.settings();
         contract::register(&rights, &files, &players)?;
         let areas = Areas::new(files, handlers);
@@ -129,7 +126,7 @@ impl ConcurrentPlugin for SoulPlots {
         // The commands need the texts, which need the commands' kit.
         let (travel, archive) = (Arc::new(OnceLock::new()), Arc::new(OnceLock::new()));
         let to_come = Arc::new(OnceLock::new());
-        let flags = foreign::register(load, &areas)?;
+        let (flags, link) = foreign::register(load, &areas)?;
         let server = Arc::new(Around {
             areas: areas.clone(),
             players: players.clone(),
@@ -189,7 +186,7 @@ impl ConcurrentPlugin for SoulPlots {
         );
         areas.follow_with(works.clone());
         archive.get_or_init(|| Archive::new(works.clone(), Arc::clone(&grounds)));
-        Ok(Self {
+        let this = Self {
             kit,
             rights,
             areas,
@@ -203,7 +200,9 @@ impl ConcurrentPlugin for SoulPlots {
             server,
             orders,
             followed: Arc::default(),
-        })
+        };
+        link.get_or_init(|| foreign::Link::of(&this));
+        Ok(this)
     }
 
     fn enable(&self, ctx: &Ctx<'_>) -> Result<()> {
@@ -248,11 +247,13 @@ fn commands(
     Kit::with(
         "soulplots",
         COMMANDS,
-        move |sender| Seen {
-            view: files.plots(),
-            settings: files.settings(),
-            server: Arc::clone(&server),
-            by: Changer::Sender(sender),
+        move |sender| {
+            Seen::new(
+                files.plots(),
+                files.settings(),
+                Arc::clone(&server),
+                Changer::Sender(sender),
+            )
         },
         move |effect, ask| match effect {
             Effect::Travel { lines, trips } => {
