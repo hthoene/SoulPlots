@@ -6,11 +6,11 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::Arc;
 
 use soulkit::command::Sender;
-use soulkit::message::Tone;
+use soulkit::message::{Message, Tone};
 use soulkit_api::panel::{Asks, Choice, Noun, Options};
 use soulkit_api::{Reason, Refused};
 use soulkit_server::Soon;
-use soulkit_server::panel::{Ask, Asker, Beside, Found, No, Objects, Ready, Step, Table};
+use soulkit_server::panel::{Ask, Asker, Beside, Found, No, Objects, Ready, Step, Table, told};
 use soulkit_server::sdk::Uuid;
 use soulkit_server::sdk::calls::Data;
 use soulplots_commands::access::{self, Spot};
@@ -23,7 +23,7 @@ use soulplots_core::view::View;
 use super::object::{
     DERIVED, EVERYBODY, LISTS, Object, Place, find, people, stranger, typed, uuid,
 };
-use super::{Ground, blocks, quoted, works};
+use super::{Ground, blocks, no, no_plot, quoted, works};
 
 /// What the page is called, for ever.
 pub const PAGE: &str = "plots";
@@ -114,15 +114,8 @@ impl<G: Ground> Plots<G> {
             (Asks::Player, Some(player)) if self.is_online(player.to_u128()) => {
                 Ok(Some(player.to_u128()))
             }
-            (Asks::Player, Some(_)) => {
-                let text = "your permissions are only known while you are in the game: join, and try \
-                            it again";
-                Err(Refused::new(Reason::Offline, text))
-            }
-            _ => {
-                let text = "plots are changed by players in the game, by agents and by the console";
-                Err(Refused::new(Reason::NotAllowed, text))
-            }
+            (Asks::Player, Some(_)) => Err(no(Reason::Offline, &Message::new("page.offline"))),
+            _ => Err(no(Reason::NotAllowed, &Message::new("page.not-you"))),
         }
     }
 
@@ -157,13 +150,13 @@ impl<G: Ground> Plots<G> {
     }
 
     /// Why a command has done nothing.
-    pub(super) fn refused(&self, why: &Refusal) -> Refused {
+    pub(super) fn refused(why: &Refusal) -> Refused {
         let reason = match why.word {
             _ if why.is_about_rights() => Reason::NotAllowed,
             Word::Unreadable => Reason::Invalid,
             word => word.name().into(),
         };
-        Refused::new(reason, self.ground.say(&why.text))
+        Refused::new(reason, told(&why.text))
     }
 
     /// Players in the game and whoever else has the name that was typed.
@@ -193,7 +186,7 @@ impl<G: Ground> Plots<G> {
         let typed = options.text.as_deref().unwrap_or_default().trim();
         let mut people = self.players(options);
         if "everybody".contains(&typed.to_lowercase()) || typed == "*" {
-            people.push(Choice::new(EVERYBODY).title("Everybody"));
+            people.push(Choice::new(EVERYBODY).title(told(&Message::new("page.everybody"))));
         }
         people
     }
@@ -209,38 +202,38 @@ impl<G: Ground> Plots<G> {
         let plugin = Arc::from(&*step.who().plugin);
         let (mut plots, mut all) = (Vec::new(), Vec::new());
         for ready in step.wanted() {
-            let missing = || Refused::not_found(&format!("plot {}", ready.name));
+            let missing = || no_plot(&ready.name);
             let (spot, _) = find(view, &ready.name).ok_or_else(missing)?;
             let after = ready.after.as_ref().ok_or_else(missing)?;
             let before = quoted(view, spot)?;
-            let mut told = Vec::new();
+            let mut errors = Vec::new();
             for line in self.lines(ready, step)? {
                 let said = self.ground.with(&plugin, |caller| {
                     let own = Behalf::person(caller, &plugin, person).trying(&trial);
                     own.run([&before, line.name, &line.behind], step.is_agreed())
                 });
                 let said = said.map_err(|why| match why {
-                    Stopped::Ask(what) => No::Ask(self.ground.say(&what)),
+                    Stopped::Ask(what) => No::Ask(told(&what)),
                     Stopped::Refused(why) => {
-                        let refused = self.refused(&why);
+                        let refused = Self::refused(&why);
                         let mut at = step.refuse(ready, &line.path, refused.text);
                         at.reason = refused.reason;
                         at.into()
                     }
                 })?;
                 let wrong = said.lines.iter().find(|line| line.tone == Tone::Error);
-                told.extend(wrong.map(|wrong| (line.path, self.ground.say(wrong))));
+                errors.extend(wrong.map(|wrong| (line.path, told(wrong))));
                 all.push(said);
             }
             let next = trial.view();
             let (_, place) = find(&next, &ready.name).ok_or_else(missing)?;
             // A command may do less than was wanted, or something besides.
             if let Some((path, is)) = other(&after.0, &place.read().0) {
-                let mut told = told.into_iter();
-                let why = told.find(|(of, _)| *of == path).map(|(_, why)| why);
+                let mut errors = errors.into_iter();
+                let why = errors.find(|(of, _)| *of == path).map(|(_, why)| why);
                 let why = why.unwrap_or_else(|| match is {
-                    Some(is) => format!("it would become {}", typed(&is)),
-                    None => "it would be gone".to_owned(),
+                    Some(is) => told(&Message::new("page.becomes").arg(typed(&is))),
+                    None => told(&Message::new("page.goes")),
                 });
                 return Err(step.refuse(ready, &path, why).into());
             }
@@ -263,10 +256,10 @@ impl<G: Ground> Plots<G> {
             if let Some(name) = after.get(path).and_then(stranger) {
                 let player = self.ground.player(&name).map(uuid);
                 let text = match player {
-                    Some(player) => format!("{name} is written {player}"),
-                    None => format!("the server knows nobody called {name}"),
+                    Some(player) => Message::new("page.written").arg(name).arg(player),
+                    None => Message::new("page.nobody").arg(name),
                 };
-                return Err(step.refuse(ready, path, text));
+                return Err(step.refuse(ready, path, told(&text)));
             }
         }
         for path in before
@@ -283,7 +276,7 @@ impl<G: Ground> Plots<G> {
                 .as_deref()
                 .is_some_and(|value| value.trim().is_empty() || value.contains(char::is_control))
             {
-                return Err(step.refuse(ready, path, "it has to be one line that is not empty"));
+                return Err(step.refuse(ready, path, told(&Message::new("page.not-empty"))));
             }
             let (name, behind) = match (path.strip_prefix("flags."), value) {
                 (Some(flag), Some(value)) => ("flag set", format!("{flag} {value}")),
@@ -293,7 +286,7 @@ impl<G: Ground> Plots<G> {
                     Some(value)
                         if value.contains(|c: char| c.is_whitespace() || "\"'\\".contains(c)) =>
                     {
-                        return Err(step.refuse(ready, path, "it is one word without quotes"));
+                        return Err(step.refuse(ready, path, told(&Message::new("page.one-word"))));
                     }
                     Some(value) => ("alias", format!("set {value}")),
                 },
@@ -330,7 +323,7 @@ impl<G: Ground> Plots<G> {
                     let (number, is) = access::at_rest(area, spot.id)?;
                     if old != Some(is) {
                         is_other = true;
-                        return Err(soulkit::message::Message::new("access.changed"));
+                        return Err(Message::new("access.changed"));
                     }
                     let put = area.plots.change(number, |old| *old = plot);
                     put.map_err(|why| access::refused(&why, area))?;
@@ -341,7 +334,7 @@ impl<G: Ground> Plots<G> {
         match done {
             Ok(()) => Ok(true),
             Err(_) if is_other => Ok(false),
-            Err(why) => Err(self.refused(&why.into())),
+            Err(why) => Err(Self::refused(&why.into())),
         }
     }
 }
@@ -478,8 +471,7 @@ impl<G: Ground> Objects for Plots<G> {
                 return Ok(());
             }
         }
-        let text = "others are changing the plot all the time: try it again in a moment";
-        Err(Refused::new(Reason::Busy, text).into())
+        Err(no(Reason::Busy, &Message::new("page.busy")).into())
     }
 
     fn saving(&self) -> Option<&Soon> {
@@ -538,10 +530,12 @@ impl<G: Ground> Objects for Plots<G> {
         let owners = place.plot.owners().filter_map(|one| self.ground.name(one));
         let owners: Vec<_> = owners.collect();
         let area = &place.area.name;
-        Some(if owners.is_empty() {
-            format!("In {area}")
+        Some(told(&if owners.is_empty() {
+            Message::new("page.in").arg(&**area)
         } else {
-            format!("In {area}, of {}", owners.join(", "))
-        })
+            Message::new("page.in-of")
+                .arg(&**area)
+                .arg(owners.join(", "))
+        }))
     }
 }

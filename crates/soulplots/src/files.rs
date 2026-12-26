@@ -161,10 +161,10 @@ impl Files {
         self.shared.settings.get()
     }
 
-    /// A message as English text; nothing before the plugin is loaded.
-    pub fn text(&self, message: &Message) -> String {
+    /// A message for whoever a page is answered; nothing before the plugin is loaded.
+    pub fn for_panel(&self, message: &Message) -> String {
         let texts = self.shared.texts.get();
-        texts.map_or_else(String::new, |texts| texts.plain(message))
+        texts.map_or_else(String::new, |texts| texts.for_panel(message))
     }
 
     /// `config.toml`, for a panel. After a change of it [`Self::follow_config`] has to follow.

@@ -4,6 +4,7 @@ use std::sync::{Arc, OnceLock};
 
 use soulkit::message::Message;
 use soulkit_server::api::Gate;
+use soulkit_server::panel::told;
 use soulkit_server::sdk::OfflinePlayer;
 use soulkit_server::{Soon, who};
 use soulplots_commands::Asker;
@@ -90,10 +91,6 @@ impl Ground for Server {
         call.tell(others);
     }
 
-    fn say(&self, message: &Message) -> String {
-        self.link().around.with("soulplots").text(message)
-    }
-
     fn name(&self, player: u128) -> Option<String> {
         who::name(player)
     }
@@ -113,11 +110,9 @@ impl Ground for Server {
 
     fn stage(&self, work: WorkNo) -> String {
         match self.link().works.progress(work) {
-            Progress::Waiting => "waits for earlier work".to_owned(),
-            Progress::Running => "works on the ground".to_owned(),
-            Progress::Failing { why, .. } => {
-                format!("it did not work and is tried again: {why}")
-            }
+            Progress::Waiting => told(&Message::new("page.waits")),
+            Progress::Running => told(&Message::new("page.runs")),
+            Progress::Failing { why, .. } => told(&Message::new("page.fails").arg(why)),
         }
     }
 }

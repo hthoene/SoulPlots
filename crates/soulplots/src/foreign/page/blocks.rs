@@ -94,7 +94,7 @@ pub fn all(view: &View) -> Vec<Block> {
                 shown("set-flags", "Flags that are set", names),
             ],
         ),
-        Block::section("works", "What can be done", super::works::buttons(view)),
+        Block::section("works", "What can be done", super::works::buttons()),
     ]
 }
 
