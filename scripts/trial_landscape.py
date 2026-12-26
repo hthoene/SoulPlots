@@ -217,7 +217,6 @@ def test_landscape(new_server, program, report, parts=()):
         it.ready()
         {"works": brings_back, "crash": survives_a_crash}[part](it)
         it.server.ask("tick unfreeze", "running|normal")
-        it.check(not any("called again" in line for line in it.server.lines), "nothing was asked while it was busy")
         it.end()
 
 
@@ -233,6 +232,9 @@ def brings_back(it):
 
 def of_plots(it, new):
     """What new chunks have."""
+    # Works can be asked: what cannot stay in ground that is back drops its item, and Soulshale has no
+    # switch for that.
+    it.check(not any("called again" in line for line in it.server.lines), "nothing was asked while new chunks were made")
     plots = [at for id in ((1, 1), (2, 1), (1, 2), (2, 2)) for at in square(id)]
     for world in ("flat", "ores", "hills"):
         it.is_made(f"roads in {world}", new[world], ROAD, "quartz_block")
@@ -256,7 +258,8 @@ def of_works(it, new):
     # Walls have other tops and signs beside a claimed plot.
     near = lambda at: all(FIRST - 2 <= axis < FIRST + SIZE + 2 for axis in at)
     for world in WHOLE:
-        most = 0.0 if world == "flat" else 0.005
+        # Trees depend on the order of the chunks.
+        most = {"flat": 0.0, "ores": 0.005}.get(world, 0.03)
         # Inside of the plots, over the road between them, and on the next one.
         it.build(world, 4, 20)
         it.build(world, 40, 56)
