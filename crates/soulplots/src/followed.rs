@@ -46,6 +46,8 @@ record! {
         from: Option<Named>,
         /// The one that had to go for it.
         left: Option<Named>,
+        /// The number under which SoulWorlds waits. An older one does not.
+        news: Option<u64>,
     }
 }
 
@@ -75,8 +77,19 @@ record! {
     }
 }
 
+record! {
+    /// Something SoulWorlds has told.
+    pub struct News {
+        /// Its number.
+        news: u64,
+    }
+}
+
 static SOULWORLDS: Api = Api::new("soulworlds", (1, 0));
 const REFUSE: Function<Refusal, ()> = Function::open("ask.refuse", "");
+/// SoulWorlds keeps its work written down between the two, so after a crash it tells it again.
+const WAIT: Function<News, ()> = Function::open("news.wait", "");
+const DONE: Function<News, ()> = Function::open("news.done", "");
 
 /// What has happened and is still to be followed, in this order.
 #[derive(Debug, Default)]
@@ -89,12 +102,16 @@ pub struct Queue {
 /// Hears it from SoulWorlds. In `load`.
 pub fn listen(load: &mut Load<SoulPlots, Concurrent>) -> Result<()> {
     let told: Event<Followed> = Event::new("soulworlds:world-fields", "");
-    told.listen(load, |plugin, _, change| {
+    told.listen(load, |plugin, ctx, change| {
         if ["cloned", "deleted", "restored", "exchanged"].contains(&change.change.as_str()) {
             let next = Follower {
                 areas: plugin.areas.clone(),
                 grounds: Arc::clone(&plugin.grounds),
             };
+            if let Some(news) = change.news {
+                // Without it only a crash at this moment would do harm.
+                let _ = SOULWORLDS.call(ctx, &WAIT, News { news });
+            }
             let queue = Arc::clone(&plugin.followed);
             lock(&queue.changes).push_back(Followed::clone(change));
             scheduler::run_async(move || {
@@ -102,6 +119,13 @@ pub fn listen(load: &mut Load<SoulPlots, Concurrent>) -> Result<()> {
                 let change = lock(&queue.changes).pop_front();
                 if let Some(change) = change {
                     next.follow(&change);
+                    if let Some(news) = change.news {
+                        // Changes are on the disk only within a second.
+                        next.areas.files().saved(Box::new(move |_| {
+                            // If SoulWorlds has gone or has given up, nobody waits.
+                            let _ = SOULWORLDS.call_from_thread(&DONE, News { news });
+                        }));
+                    }
                 }
             })?;
         }
