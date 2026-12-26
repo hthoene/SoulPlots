@@ -177,6 +177,52 @@ class Trial:
         self.quiet()
         self.check(self.has(plot, "gold_block") == 4, "what an older state of the world has is not cleared again")
 
+    def reload(self):
+        """Only the plugin starts anew. Nothing is saved with it."""
+        start = len(self.server.lines)
+        self.server.say("wasm reload soulplots")
+        self.server.wait_for("SoulPlots .* is enabled", 60, start)
+
+    def reloaded(self):
+        """The server crashes after that and before it saves."""
+        plot = (2, 1)
+        number = self.delete(plot)
+        self.until(lambda: self.is_open(number), "the plot is never free")
+        self.reload()
+        is_noted = number in self.noted()
+        self.crash()
+        self.is_empty(plot, "after a reload")
+        self.check(is_noted, "the work was noted until then, as the server had not saved it")
+
+    def reloaded_stopped(self):
+        """The server stops as it should after that."""
+        plot = (3, 2)
+        number = self.delete(plot)
+        self.until(lambda: self.is_open(number), "the plot is never free")
+        self.reload()
+        self.server.stop()
+        self.check(number not in self.noted(), "a stop after a reload leaves no work that is done")
+        self.server.start()
+        self.ready()
+        self.check(self.has(plot, "gold_block") == 0, "3;2 is empty after a reload and a stop")
+
+    def reloaded_claimed(self):
+        """What the next owner has built since a reload is saved."""
+        plot = (1, 3)
+        number = self.delete(plot)
+        self.until(lambda: self.is_open(number), "the plot is never free")
+        self.build(plot, "iron_block", slice(2))
+        self.reload()
+        self.until(lambda: self.is_open(number), "the plot is not free after a reload")
+        self.claim(plot)
+        self.build(plot, "iron_block", slice(2, 4))
+        self.quiet()
+        self.check(self.has(plot, "iron_block") == 4, "a reload clears nothing again")
+        self.server.ask("save-all flush", "Saved")
+        self.crash()
+        self.quiet()
+        self.check(self.has(plot, "iron_block") == 4, "what was built around a reload is there after a crash")
+
     def quiet(self):
         """Waits until nothing is noted any more."""
         self.server.say("save-all")
@@ -194,6 +240,10 @@ def test_deleted(new_server, report):
     trial = Trial(new_server("deleted", files()), report)
     for part in (trial.crossed_off, trial.at_once, trial.claimed, trial.claimed_unsaved, trial.restored):
         part()
+    if trial.server.is_wasm:
+        trial.reloaded()
+        trial.reloaded_stopped()
+        trial.reloaded_claimed()
     trial.server.stop()
     expired(new_server, report)
 

@@ -101,6 +101,11 @@ impl Changed {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// These are not on the disk either.
+    pub fn add(&self, chunks: Chunks) {
+        self.all().extend(chunks);
+    }
+
     /// What a crash could undo now.
     pub fn chunks(&self) -> Chunks {
         self.all().clone()
