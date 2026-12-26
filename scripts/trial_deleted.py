@@ -182,6 +182,9 @@ class Trial:
         start = len(self.server.lines)
         self.server.say("wasm reload soulplots")
         self.server.wait_for("SoulPlots .* is enabled", 60, start)
+        # Until the chunks have said that a work is done, it waits and its plots are locked.
+        is_read = "Works: 0 waiting, 0 running, 0 failed"
+        self.until(lambda: is_read in self.server.ask("plot debug", "Works: "), "the works are not read")
 
     def reloaded(self):
         """The server crashes after that and before it saves."""
