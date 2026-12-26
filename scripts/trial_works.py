@@ -470,7 +470,7 @@ class Works:
         self.check(self.is_same(one, three, size, LARGE), "swapped after a crash, it is the same")
         self.check(self.block(two[0] + 6, -60, two[1] + 6, "stone", LARGE), "and the other one is empty")
         self.has_all("swapped after a crash", ("1;1", "1;2"), count, **here)
-        # The works are over when the server has saved what they have changed.
+        # The works are over when what they have changed is on the disk.
         folder, end = self.server.folder / "plugins/soulplots/works", time.time() + SECONDS
         self.ask("save-all flush", "Saved", seconds=30)
         while any(folder.iterdir()) and time.time() < end:

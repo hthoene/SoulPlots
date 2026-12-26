@@ -801,7 +801,7 @@ fn a_plot_has_one_work_at_a_time() {
 }
 
 #[test]
-fn a_done_work_is_noted_until_its_chunks_are_saved() {
+fn a_done_work_is_noted_until_its_chunks_are_on_the_disk() {
     let mut random = Rng::new(4);
     let mut ground = Ground::new(40, 7);
     let area = ground.area;
@@ -817,31 +817,10 @@ fn a_done_work_is_noted_until_its_chunks_are_saved() {
     let work = ground.view.clear(area, plot, None).unwrap();
     assert!(ground.go(work, usize::MAX, &mut random));
     let chunks = places.map(|at| [at.x >> 4, at.z >> 4]);
-    let changed = |unsaved: &[[i32; 2]]| {
-        let unsaved = unsaved.iter().copied().collect();
-        let quiet = [[7, 7]].into();
-        [Left { unsaved, quiet }, Left::default()]
-    };
+    let changed = |chunks: &[[i32; 2]]| [chunks.iter().copied().collect(), Chunks::new()];
     ground.view.settle_work(work, changed(&chunks));
     assert!(ground.view.area(area).unwrap().locks.is_empty());
-    let saved = |ground: &mut Ground, chunk, is_settled| {
-        ground
-            .view
-            .chunks_saved("a", &[chunk].into(), |_| is_settled);
-    };
-    saved(&mut ground, chunks[0], false);
-    saved(&mut ground, [99, 99], true);
-    assert_eq!(
-        ground.view.works().get(work).unwrap().at.left,
-        changed(&chunks)[0]
-    );
-    saved(&mut ground, chunks[0], true);
-    // A player has changed something there. A crash must not undo that.
-    saved(&mut ground, [7, 7], true);
-    let left = &ground.view.works().get(work).unwrap().at.left;
-    assert_eq!(left.all(), [chunks[1]].into());
-
-    // The server crashes: the first chunk was saved with what a player has built since.
+    // The server crashes: the first chunk says that it was done, and a player has built there since.
     let text = ground.view.works().get(work).unwrap().write().unwrap();
     ground.world = before;
     ground.view.end_work(work);
@@ -849,11 +828,18 @@ fn a_done_work_is_noted_until_its_chunks_are_saved() {
         .view
         .restore_work(work, Work::read(&text).unwrap())
         .unwrap();
+    ground.view.resume_work(work, changed(&chunks[1..]));
     assert!(!ground.view.area(area).unwrap().locks.is_empty());
     assert!(ground.go(work, usize::MAX, &mut random));
     assert_eq!(places.map(|at| ground.name(at)), ["andesite", "air"]);
     ground.view.settle_work(work, changed(&chunks[1..]));
-    saved(&mut ground, chunks[1], true);
+    assert!(ground.view.area(area).unwrap().locks.is_empty());
+
+    // Its world goes and comes back, with all of it saved.
+    ground.view.suspend_work(work);
+    assert!(!ground.view.area(area).unwrap().locks.is_empty());
+    ground.view.resume_work(work, changed(&[]));
+    assert!(ground.view.area(area).unwrap().locks.is_empty());
     assert_eq!(ground.view.works().iter().count(), 0);
 }
 
@@ -884,10 +870,7 @@ fn after_a_crash_a_plot_stays_locked_for_the_next_work() {
         [id(0, 0), id(1, 1)].map(|id| locks.by(id))
     };
     assert_eq!(by(&ground), [Some(first); 2]);
-    let unsaved = Left {
-        unsaved: [[0, 0]].into(),
-        ..Left::default()
-    };
+    let unsaved = Chunks::from([[0, 0]]);
     ground.view.settle_work(first, [unsaved.clone(), unsaved]);
     assert_eq!(by(&ground), [Some(second); 2]);
     ground.view.end_work(first);
@@ -905,10 +888,7 @@ fn records_keep_every_order() {
             (id(0, 2), crate::grid::Joins(0)),
         ],
         signs: vec![id(-1, 2)],
-        left: Left {
-            unsaved: unsaved.iter().copied().collect(),
-            quiet: unsaved.iter().map(|[x, z]| [x + 1, *z]).collect(),
-        },
+        left: unsaved.iter().copied().collect(),
     };
     for order in [
         Order::Clear,
@@ -1371,14 +1351,10 @@ fn what_was_saved_of_a_moved_plot_is_not_brought_again() {
         left.into_iter()
             .filter(|being| is_there(being) && is_saved(&[being.chunk().x, being.chunk().z])),
     );
-    let unsaved = |chunks: Vec<[i32; 2]>| Left {
-        unsaved: chunks.into_iter().collect(),
-        ..Left::default()
-    };
     let rest = goal.iter().copied().filter(|chunk| !is_saved(chunk));
     let settled = [
-        unsaved(chunks(own.min.map(|at| at - 1), own.max.map(|at| at + 1)).collect()),
-        unsaved(rest.collect()),
+        chunks(own.min.map(|at| at - 1), own.max.map(|at| at + 1)).collect(),
+        rest.collect(),
     ];
     ground.view.settle_work(work, settled);
     assert!(ground.view.area(area).unwrap().locks.is_empty());

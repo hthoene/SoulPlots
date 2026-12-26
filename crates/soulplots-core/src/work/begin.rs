@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use super::transfer::Asked;
-use super::{Component, Left, Order, Place, Work};
+use super::{Chunks, Component, Order, Place, Work};
 use crate::flag;
 use crate::grid::{Joins, Plan, PlotId, Side};
 use crate::plot::Plot;
@@ -89,7 +89,7 @@ impl View {
             area: Arc::clone(&place.name),
             lots,
             signs,
-            left: Left::default(),
+            left: Chunks::new(),
         };
         Ok(self.add_work(Work::new(order, at, None, by)))
     }

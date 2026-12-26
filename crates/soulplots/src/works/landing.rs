@@ -1,7 +1,7 @@
-//! Plots that went elsewhere stay locked, and their ground stays in its files, until the server has
-//! it on the disk in its new place.
+//! Works that are done stay noted until the server has their chunks on the disk. Plots that went elsewhere
+//! stay locked as long, and their ground stays in its files.
 //!
-//! Once the ground is done, each of its worlds gets a mark. While something lands, the server is asked
+//! Once the ground is done, each of its worlds gets a mark. While something waits, the server is asked
 //! every few seconds whether the chunks are on the disk as they were at that mark or later, all of one
 //! mark in calls of [`MOST`]. So ground that changes all the time, as with a redstone clock, lands as
 //! well. A chunk need not be asked about again after its first yes: Soulshale writes what has changed
@@ -17,8 +17,8 @@ use soulkit::message::{Message, Tone};
 use soulkit_server::sdk::abi::chunks::chunk_limits;
 use soulkit_server::sdk::{Ctx, Error, ErrorCode, Owner, SaveMark, WorldHandle, error, scheduler};
 use soulplots_core::store::Closed;
-use soulplots_core::view::View;
-use soulplots_core::work::Left;
+use soulplots_core::view::{View, WorkNo};
+use soulplots_core::work::Chunks;
 
 use super::Works;
 use super::listener::Run;
@@ -30,7 +30,7 @@ const PAUSE: u64 = 40;
 /// The same after a question the server could not answer.
 const LONG_PAUSE: u64 = 60 * 20;
 /// So many chunks in one call, and one call in a tick.
-const MOST: usize = chunk_limits::MAX_ON_DISK_BATCH as usize;
+pub(super) const MOST: usize = chunk_limits::MAX_ON_DISK_BATCH as usize;
 /// So many works are named on the console.
 const MOST_NAMED: usize = 10;
 
@@ -38,7 +38,7 @@ const MOST_NAMED: usize = 10;
 #[derive(Debug)]
 pub struct Landing {
     /// The chunks at its places that are not on the disk.
-    left: [BTreeSet<[i32; 2]>; 2],
+    left: [Chunks; 2],
     /// The moment from which on the chunks at each place have to be on the disk, in the save of its
     /// world. `None` until the first round after the work was done takes it.
     marks: [Option<SaveMark>; 2],
@@ -64,7 +64,7 @@ enum Step {
 }
 
 impl Landing {
-    pub fn new(left: [BTreeSet<[i32; 2]>; 2], word_after: Duration) -> Self {
+    pub fn new(left: [Chunks; 2], word_after: Duration) -> Self {
         Self {
             left,
             marks: [None; 2],
@@ -75,7 +75,7 @@ impl Landing {
 
     /// These are on the disk as they were once it was done, at the places `is_here` says. Answers
     /// whether that was the last of it.
-    fn landed(&mut self, chunks: &BTreeSet<[i32; 2]>, is_here: [bool; 2]) -> bool {
+    fn landed(&mut self, chunks: &Chunks, is_here: [bool; 2]) -> bool {
         for (left, _) in self.left.iter_mut().zip(is_here).filter(|(_, here)| *here) {
             left.retain(|chunk| !chunks.contains(chunk));
         }
@@ -95,7 +95,7 @@ impl Landing {
 
 impl Works {
     /// The ground of a work is done, with these chunks changed at its places.
-    pub(super) fn land(&self, run: &Run, chunks: [BTreeSet<[i32; 2]>; 2]) {
+    pub(super) fn land(&self, run: &Run, chunks: [Chunks; 2]) {
         let word_after = Duration::from_secs(self.settings().queue.disk_warning.into());
         let landing = Landing::new(chunks.clone(), word_after);
         // The plots are closed: then they stay locked.
@@ -113,8 +113,20 @@ impl Works {
         self.ask_soon(PAUSE);
     }
 
-    /// The world of works that have landed is about to go, and nobody can ask about it any more. They
-    /// begin once more when it is back.
+    /// The plots of a work are free, and these chunks are not on the disk.
+    pub(super) fn wait_for_disk(&self, number: WorkNo, chunks: [Chunks; 2]) {
+        if let Some(known) = self.state().known.get_mut(&number)
+            && known.phase == Phase::Settled
+            && chunks.iter().any(|chunks| !chunks.is_empty())
+        {
+            known.landing = Some(Landing::new(chunks, Duration::MAX));
+        }
+        self.ask_soon(PAUSE);
+        self.drop_known();
+    }
+
+    /// The world of works that wait for the disk about to go, and nobody can ask about it any more. They
+    /// go on when it is back.
     pub(super) fn ask_others(&self) {
         // The question that was on its way there gets no answer.
         self.state().asking.is_on = false;
@@ -142,7 +154,9 @@ impl Works {
         };
         if let Err(error) = scheduler::run_on(Owner::Background, pause, ask) {
             self.state().asking.is_on = false;
-            error!("plots that went elsewhere stay closed until the next one does: {error}");
+            error!(
+                "works stay noted until the next one is done, and plots that went elsewhere closed: {error}"
+            );
         }
     }
 
@@ -155,7 +169,7 @@ impl Works {
         }
         let mut unmarked: Vec<WorldHandle> = Vec::new();
         // Mostly one or two marks.
-        let mut chunks: Vec<(WorldHandle, SaveMark, BTreeSet<[i32; 2]>)> = Vec::new();
+        let mut chunks: Vec<(WorldHandle, SaveMark, Chunks)> = Vec::new();
         state.each_place(&view, |world, landing, at| {
             let left = &landing.left[at];
             if left.is_empty() {
@@ -245,7 +259,7 @@ impl Works {
     }
 
     fn not_answered(&self, round: u64, error: &Error) {
-        error!("the server does not say whether plots that went elsewhere are saved: {error}");
+        error!("the server does not say whether the ground of works is saved: {error}");
         self.end_round(round, LONG_PAUSE);
     }
 
@@ -261,12 +275,12 @@ impl Works {
     }
 
     /// The server has these chunks on the disk as they were at this mark or later.
-    fn on_disk(&self, round: u64, mark: SaveMark, chunks: &BTreeSet<[i32; 2]>) {
+    fn on_disk(&self, round: u64, mark: SaveMark, chunks: &Chunks) {
         if chunks.is_empty() {
             return;
         }
         let view = self.areas().get();
-        let mut over = Vec::new();
+        let (mut over, mut forgotten) = (Vec::new(), Vec::new());
         {
             let mut state = self.state();
             if !state.is_round(round) {
@@ -278,15 +292,23 @@ impl Works {
                     continue;
                 };
                 let is_here = landing.marks.map(|own| own == Some(mark));
-                if landing.landed(chunks, is_here) {
+                if !landing.landed(chunks, is_here) {
+                    continue;
+                }
+                if known.phase == Phase::Settled {
+                    known.landing = None;
+                    forgotten.push(*number);
+                } else {
                     // Not forgotten yet: the state on the disk still has it.
                     (known.phase, known.landing) = (Phase::Settled, None);
                     over.push((*number, Arc::clone(work)));
                 }
             }
         }
+        self.forget(&forgotten);
+        self.drop_known();
         for (number, work) in over {
-            self.settle(number, &work, <[Left; 2]>::default());
+            self.settle(number, &work, <[Chunks; 2]>::default());
         }
     }
 

@@ -38,8 +38,9 @@
 //! parts: the first one writes it down and changes nothing, the second one takes it from the file.
 //! Between them the work is noted as [prepared](Work::is_prepared).
 //!
-//! **A work that is done is noted until the server has saved its chunks.** Until then a crash would
-//! bring back some of them as they were. After it these chunks are done again.
+//! **A work that is done is noted until the server has its chunks on the disk.** Until then a crash would
+//! bring back some of them as they were. After it these chunks are done again: each one that is done
+//! says so itself, in data the server saves with its blocks.
 //!
 //! **A new work** is an [`Order`] with what it does in `job`; one that changes plots also gets a
 //! method in `begin`.
@@ -82,7 +83,7 @@ pub use ended::Ended;
 pub use job::{Job, JobError, Materials, OpenKept, Part, Which};
 pub use kept::{Keeper, Kept};
 pub use likeness::Likeness;
-pub use list::{Left, Order, Ordered, Place, Stage, Work, Works};
+pub use list::{Chunks, Order, Ordered, Place, Stage, Work, Works};
 pub use losses::Losses;
 pub use measuring::{Measured, Measuring};
 pub use natural::Wanted;

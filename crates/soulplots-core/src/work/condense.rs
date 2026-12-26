@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use super::begin::WorkError;
 use super::transfer::Asked;
-use super::{Left, Order, Place, Stage, Work};
+use super::{Chunks, Order, Place, Stage, Work};
 use crate::grid::{Limits, PlotId, number};
 use crate::plot::{Lot, Plot};
 use crate::set::PlotNo;
@@ -203,7 +203,7 @@ impl View {
             area: Arc::clone(&place.name),
             lots: Vec::new(),
             signs: Vec::new(),
-            left: Left::default(),
+            left: Chunks::new(),
         };
         let order = Order::Condense { radius, moved: 0 };
         Ok(self.add_work(Work::new(order, at, None, by)))
@@ -251,10 +251,7 @@ impl View {
         let mut just_joined = HashSet::new();
         let (mut running, mut unsaved) = (0, 0);
         for (_, work) in self.works().iter() {
-            unsaved += work
-                .places()
-                .map(|place| place.left.unsaved.len())
-                .sum::<usize>();
+            unsaved += work.places().map(|place| place.left.len()).sum::<usize>();
             if work.order == Order::Merge && work.at.area == area.name {
                 just_joined.extend(work.at.lots.iter().map(|lot| lot.0));
             }
@@ -404,14 +401,10 @@ mod tests {
         let (mut view, area) = view(&[(5, 5), (5, 6)]);
         let joins = [(PlotId::new(5, 5), Side::South)];
         let merge = view.merge(area, &joins, true, None).unwrap();
-        let changed = Left {
-            unsaved: [[1, 1]].into(),
-            ..Left::default()
-        };
-        view.settle_work(merge, [changed, Left::default()]);
+        view.settle_work(merge, [[[1, 1]].into(), Chunks::new()]);
         let work = view.condense(area, 1, None).unwrap();
         assert_eq!(view.next_moves(work), Next::Wait);
-        view.chunks_saved("w", &[[1, 1]].into(), |_| true);
+        view.end_work(merge);
         assert!(matches!(view.next_moves(work), Next::Move(_)));
     }
 

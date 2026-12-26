@@ -53,7 +53,7 @@ pub fn next(view: &View, is_settled: impl Fn(WorkNo) -> bool) -> Option<(WorkNo,
     let unsaved: usize = settled
         .iter()
         .filter(|(_, work)| part(work).is_some())
-        .map(|(_, work)| work.at.left.unsaved.len())
+        .map(|(_, work)| work.at.left.len())
         .sum();
     if unsaved >= MOST_UNSAVED {
         return None;

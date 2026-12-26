@@ -1,11 +1,13 @@
 //! The works that are not done yet.
 
 use std::collections::BTreeSet;
+use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 
-use super::trim::unowned_near;
+use super::trim::free_near;
 use super::{Component, Ended, Which};
 use crate::grid::{Grid, Joins, Plan, PlotId};
+use crate::set::Plots;
 use crate::view::{View, WorkNo};
 
 /// What a work does. Roads, walls and signs around its plots follow by themselves.
@@ -149,7 +151,14 @@ pub struct Work {
     pub stage: Stage,
     /// Which order of another plugin it is; `None` for all others.
     pub ordered: Option<Arc<Ordered>>,
+    /// What the chunks say in which it is done, and no other work has. The server saves that together
+    /// with their blocks, so after a crash it tells which of them are done. `None` for works of
+    /// earlier versions, which have left nothing there.
+    pub mark: Option<i64>,
 }
+
+/// Chunks by x and z.
+pub type Chunks = BTreeSet<[i32; 2]>;
 
 /// How far the ground of a work is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -162,7 +171,7 @@ pub enum Stage {
     /// has nothing to do with it, such as an item somebody has thrown over the wall.
     Landed,
     /// It is done, and the plots are free. The work is only noted for the case that the server crashes
-    /// before it has saved the chunks.
+    /// before the chunks are on the disk.
     Settled,
 }
 
@@ -180,25 +189,15 @@ pub struct Ordered {
 pub struct Place {
     /// The full name of the area.
     pub area: Arc<str>,
-    /// The ids it is about, with the parts of the road that belonged to them before it.
+    /// The ids it is about, with the parts of the road that belonged to them before it. For
+    /// [`Order::Unowned`] those with an owner when it began, whose ground stays.
     pub lots: Vec<(PlotId, Joins)>,
     /// The ids whose signs may have to come, go or change.
     pub signs: Vec<PlotId>,
-    /// What a crash would undo, once the ground is done.
-    pub left: Left,
-}
-
-/// Chunks a work has changed and the server may not have saved. If it crashes, these are as before
-/// and have to be done again, and only these, because players may have built in the others
-/// meanwhile.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Left {
-    /// The server says when it has saved them. The work is over with the last one. While a work
-    /// lands, these are all chunks it has changed.
-    pub unsaved: BTreeSet<[i32; 2]>,
-    /// It need not say it of these: only beings have changed there, or they were saved while the
-    /// work ran. If it does, somebody has changed them since, and they must not be done again.
-    pub quiet: BTreeSet<[i32; 2]>,
+    /// The chunks it has changed that are not known to be on the disk, once the ground is done. After a
+    /// crash those without its [mark](Work::mark) are done again, and only these: players may have
+    /// built in the others meanwhile.
+    pub left: Chunks,
 }
 
 /// The works that are not done yet, the oldest first.
@@ -299,10 +298,10 @@ impl Order {
         )
     }
 
-    /// Whether it makes roads part of plots, or roads of them again. Nothing else would ever do that
-    /// again, so it stays noted until the server has them on the disk.
-    pub const fn changes_joins(&self) -> bool {
-        matches!(self, Self::Merge | Self::Unlink)
+    /// Whether chunks say that it is done there. Making roads anew takes nothing from anybody if it is
+    /// repeated, and it goes through more chunks than all others.
+    pub const fn leaves_marks(&self) -> bool {
+        !matches!(self, Self::Roads { .. } | Self::Condense { .. })
     }
 
     /// What the ids of beings that come with it are made of; `None` if none come.
@@ -358,12 +357,23 @@ impl Work {
             is_prepared,
             stage: Stage::Begun,
             ordered: None,
+            mark: None,
         }
     }
 
     /// The same after a start of the server.
     pub(super) const fn is_prepared_by_itself(&self) -> bool {
         !self.has_backup && !self.order.has_files()
+    }
+
+    /// Whether the ground of an id stays as it is when all free ground is made anew. Whoever has got a
+    /// plot since then has not had that ground on it.
+    pub(super) fn keeps(&self, plots: &Plots, id: PlotId) -> bool {
+        if self.mark.is_some() {
+            self.at.lots.binary_search_by_key(&id, |lot| lot.0).is_ok()
+        } else {
+            plots.at(id).is_some()
+        }
     }
 
     /// Whether the ground is done and the plots are free.
@@ -433,29 +443,6 @@ impl Place {
     }
 }
 
-impl Left {
-    /// All of them.
-    pub fn all(&self) -> BTreeSet<[i32; 2]> {
-        &self.unsaved | &self.quiet
-    }
-
-    /// Whether there are none.
-    pub fn is_empty(&self) -> bool {
-        self.unsaved.is_empty() && self.quiet.is_empty()
-    }
-
-    /// Whether one of these is among them.
-    pub fn has_any(&self, chunks: &BTreeSet<[i32; 2]>) -> bool {
-        !self.unsaved.is_disjoint(chunks) || !self.quiet.is_disjoint(chunks)
-    }
-
-    fn saved(&mut self, chunks: &BTreeSet<[i32; 2]>) {
-        for left in [&mut self.unsaved, &mut self.quiet] {
-            left.retain(|chunk| !chunks.contains(chunk));
-        }
-    }
-}
-
 impl Works {
     /// All of them, the oldest first.
     pub fn iter(&self) -> impl Iterator<Item = (WorkNo, &Arc<Work>)> {
@@ -504,8 +491,11 @@ impl View {
     }
 
     /// Puts in a work and locks its plots. The caller has looked whether they are free.
-    pub(super) fn add_work(&mut self, work: Work) -> WorkNo {
+    pub(super) fn add_work(&mut self, mut work: Work) -> WorkNo {
         let number = self.next_work();
+        // The numbers of works can begin anew, and marks stay in the chunks.
+        let mark = RandomState::new().hash_one(number.0).cast_signed();
+        work.mark = work.order.leaves_marks().then_some(mark);
         self.put_work(number, work);
         number
     }
@@ -538,7 +528,9 @@ impl View {
                     has_all &= area.locks.lock_all(number).is_ok();
                 }
                 let ids: Vec<_> = match &work.order {
-                    Order::Unowned { part } => unowned_near(&area.plots, part),
+                    Order::Unowned { part } => {
+                        free_near(&area.plots, part, |id| work.keeps(&area.plots, id))
+                    }
                     _ => place.lots.iter().map(|lot| lot.0).collect(),
                 };
                 for id in ids {
@@ -595,13 +587,13 @@ impl View {
 
     /// The ground of a work is done, but its plots stay locked until the server has these chunks at
     /// its places on the disk. [`Self::end_work`] follows then.
-    pub fn land_work(&mut self, number: WorkNo, changed: [BTreeSet<[i32; 2]>; 2]) {
+    pub fn land_work(&mut self, number: WorkNo, changed: [Chunks; 2]) {
         self.edit_work(number, |work| {
             // One an earlier version has settled: only what it names may be done again.
             if !work.is_settled() {
                 work.stage = Stage::Landed;
                 for (place, changed) in work.places_mut().zip(changed) {
-                    place.left.unsaved = changed;
+                    place.left = changed;
                 }
             }
         });
@@ -615,9 +607,9 @@ impl View {
     }
 
     /// The ground of a work is done: its plots are free for the next one. It is noted until the
-    /// server has saved the chunks it has changed at its places.
-    pub fn settle_work(&mut self, number: WorkNo, changed: [Left; 2]) {
-        if changed.iter().all(|left| left.unsaved.is_empty()) {
+    /// chunks it has changed at its places are on the disk. [`Self::end_work`] follows then.
+    pub fn settle_work(&mut self, number: WorkNo, changed: [Chunks; 2]) {
+        if changed.iter().all(BTreeSet::is_empty) {
             self.end_work(number);
             return;
         }
@@ -632,35 +624,30 @@ impl View {
         }
     }
 
-    /// The server has saved chunks of a world. `is_settled` says which works were done before.
-    pub fn chunks_saved(
-        &mut self,
-        world: &str,
-        chunks: &BTreeSet<[i32; 2]>,
-        is_settled: impl Fn(WorkNo) -> bool,
-    ) {
-        let is_here = |view: &Self, place: &Place| {
-            let area = view.find(&place.area);
-            area.is_some_and(|(_, area)| area.world.eq_ignore_ascii_case(world))
-        };
-        let works = self.works.iter().filter(|(number, work)| {
-            let mut places = work.places();
-            is_settled(*number)
-                && places.any(|place| place.left.has_any(chunks) && is_here(self, place))
-        });
-        let works: Vec<_> = works.map(|(number, _)| number).collect();
-        for number in works {
-            let Some(work) = self.works.get(number) else {
-                continue;
-            };
-            let mut left = [Left::default(), Left::default()];
-            for (left, place) in left.iter_mut().zip(work.places()) {
-                left.clone_from(&place.left);
-                if is_here(self, place) {
-                    left.saved(chunks);
-                }
+    /// A work was done before the server crashed, or before its world was unloaded, and these of its
+    /// chunks have to be done again. Its plots stay locked until they are; it is over if there are none.
+    pub fn resume_work(&mut self, number: WorkNo, left: [Chunks; 2]) {
+        if left.iter().all(BTreeSet::is_empty) {
+            self.end_work(number);
+            return;
+        }
+        self.edit_work(number, |work| {
+            for (place, left) in work.places_mut().zip(left) {
+                place.left = left;
             }
-            self.settle_work(number, left);
+        });
+    }
+
+    /// The world of a work that is done is unloaded before its chunks are known to be on the disk. When
+    /// it is back they say whether they are, and until then its plots are locked again.
+    pub fn suspend_work(&mut self, number: WorkNo) {
+        let Some(work) = self.works.get(number).cloned() else {
+            return;
+        };
+        if !self.lock(&work, number) && !self.works.behind.contains(&number) {
+            let behind = Arc::make_mut(&mut self.works.behind);
+            behind.push(number);
+            behind.sort_unstable();
         }
     }
 

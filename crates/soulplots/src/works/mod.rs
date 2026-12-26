@@ -25,40 +25,17 @@ mod comparing;
 mod condense;
 mod counting;
 mod guests;
-mod joined;
 mod landing;
 mod listener;
+mod marks;
 mod measuring;
 mod roads;
 mod runner;
 mod shelf;
 mod trim;
 
-use soulkit_protect_server::{Handlers, Wake};
-use soulkit_server::sdk::Concurrent;
-use soulkit_server::sdk::prelude::*;
-
-use crate::plugin::SoulPlots;
 pub use runner::{Progress, Works};
 pub use shelf::Shelf;
-
-/// What the works hear of, each only as long as they need it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Topic {
-    /// Chunks are saved. A work that has changed them waits for that.
-    Saved,
-}
-
-/// Registers the handlers besides those for worlds.
-pub fn register(load: &mut Load<SoulPlots, Concurrent>) -> Result<Wake<Topic>> {
-    let mut wake = Wake::default();
-    let mut handlers = Handlers::new(load, &mut wake);
-    handlers.add::<event::ChunksSaved>(Topic::Saved, |plugin, _, event| {
-        let chunks = event.chunks().iter().map(|chunk| unpack(*chunk));
-        plugin.works.saved(event.world(), chunks);
-    })?;
-    Ok(wake)
-}
 
 /// The chunk with this number: x stands in the lower half, z in the upper one.
 #[allow(
