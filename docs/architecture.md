@@ -531,10 +531,10 @@ Checked first, then written down, then taken, then the plot changes. If the plot
 
 `chunk-processor.auto-trim`, module `untouched`. In `CHUNK_LOAD` a chunk that has just been made and that `trim` would remove (`View::is_spare`, the same rule) is handed to the server with `save_chunk_from_first_change`: it is left out of the saves until anything in it changes, and from then on it is saved as always, whole and in the same save as the change. So nobody has to look for changes.
 
-- **At the lowest priority,** since only what changes after the call counts. Chunks that get contents or beings of schematics are not asked about: these are changes.
+- **At the lowest priority,** since the server refuses chunks in which anything has changed since they were made. Chunks that get contents or beings of schematics are not asked about: these are changes.
 - **What the server cannot know:** somebody claims a plot over a chunk nobody has changed. The generator would make it again, but perhaps with other settings. So the loaded chunks that are left out are noted, and with each new state of the plots those somebody needs are saved for good (`set_chunk_persistent`).
 - **The unload is not the end:** after `CHUNK_UNLOAD` the server can keep the chunk after all because somebody needs it again. So a chunk is forgotten a second later, if it is gone then.
-- **Chunks loaded with their world,** forced ones for example, come before anybody knows its plots, so they are saved. So is a chunk the game loads in the middle of an action, as for `/forceload`: the call is refused there, and in a task right after it, it would lose what the action has changed since (tried: a block set in the same tick was gone).
+- **Chunks loaded with their world,** forced ones for example, come before anybody knows its plots, so they are saved. A chunk the game loads in the middle of an action, as for `/forceload`, is left out like any other, and what is changed in it in the same tick is saved (since Soulshale `fc77ad86d`).
 - **Unfinished chunks** at the edge of what a player has seen are not saved either, with or without the setting: the generator is registered with `standalone_chunks`. That is allowed because each step writes only the blocks and biomes of its own chunk, and always the same ones for the same settings (`Ground::step`), without structures, decorations or a populator.
 - **Without the setting** no handler is registered.
 
@@ -706,8 +706,8 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **2** | Taking over the generator of an existing world: today only a setting per world, `generation.switch`, does it | PL14 | no: worlds straight from Paper need nothing, others one command to click, no restart (section 9) |
 | **3** | *Closed after beta.40:* an economy can take payments with a number and say later whether one was carried out | PL11 | no: only an economy without numbers can differ after a crash (7.6) |
 | **4** | Beings that entered another block, in one batch | PL9, PL16 | no: caps are counted again now and then; mobs that got out stay unnoticed |
-| **5** | *Closed after beta.39* with `soulshale.trim` 1.2: `trim::remove_chosen` deletes chosen chunks of a world whose generator the plugin registered. `remove` is no help: by its rules it deletes claimed plots of plain blocks | PL23 | no: `/plot trim` uses it, and says so on an older server |
-| **6** | *Closed* with `soulshale.chunks` 1.16, `save_chunk_from_first_change`: the server itself saves a chunk once something in it changes (7.7) | PL23 | no |
+| **5** | *Closed since beta.40* with `soulshale.trim` 1.2: `trim::remove_chosen` deletes chosen chunks of a world whose generator the plugin registered. `remove` is no help: by its rules it deletes claimed plots of plain blocks | PL23 | no: `/plot trim` uses it, and says so on an older server |
+| **6** | *Closed after beta.40* with `soulshale.chunks` 1.16, `save_chunk_from_first_change`: the server itself saves a chunk once something in it changes (7.7) | PL23 | no |
 | **7** | *Closed after beta.40* with `soulshale.slots` 1.19, `PopulatorSpec::applies`: populators only for chosen worlds | PL24 | no: augmented worlds use it |
 | **8** | A generator that is described instead of called, a grid of ready columns the server repeats; possible for WASM, too | WASM | the WASM package only: native meets T6 with arrays **[PL2]** |
 | **9** | **New, a bug:** chests and signs a generator writes in the terrain steps never get their data; the chest cannot be opened or filled | PL13 | no: we set them when the chunk is loaded (section 6) |
@@ -721,7 +721,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **17** | **New:** opening and unloading a world run on the server's thread; unloading waits for the disk while all other worlds stand still | PL27 | depends on what OW1 measures |
 | **18** | **New:** a loaded world without players and chunks still costs a tick | PL27 | no: we unload such worlds |
 | **19** | **New:** a player whose world is not loaded joins in the main world at the same coordinates, and no event tells which world it was | PL27 | no: we note it ourselves |
-| **20** | *Closed after beta.39:* after a record was deleted in a region that has no such file, `chunks.on_disk` answered 0 for the whole region until the server started again | PL23 | no |
+| **20** | *Closed since beta.40:* after a record was deleted in a region that has no such file, `chunks.on_disk` answered 0 for the whole region until the server started again | PL23 | no |
 
 **Already reported, and what waits for them**
 
@@ -1155,6 +1155,25 @@ The plugin's release build on Soulshale's dev 1d5722da7, 2026-12-25, on the shar
 - **Reading the chunk** costs the server about 1.6 million instructions more for each comparison, also beside the tick, since uniform sections are read block by block.
 - **On the disk,** after a flight of 2,560 blocks through a new world (`scripts/server.py untouched`): 4,525 finished and 5,016 unfinished chunks without the setting, none and 5,091 with it. In Soulshale's own format 3,751 and 2,821 KiB. The unfinished ones lie around what a player has seen, and the server always saves them; the wider an area has been seen, the smaller their part.
 
+**Landscapes** (`scripts/server.py costs landscape`). The plugin's trial build on Soulshale's dev 9cda56bad, 2026-12-26, on the shared machine at a load of 51 to 60. 16 new chunks for each count, with callgrind:
+
+| World | Instructions for each new chunk | In the plugin alone | `CHUNK_LOAD` on the world's thread, with what the server does for it |
+|---|---|---|---|
+| Vanilla's, no augmented area on the server | 168 million | 5,000 | not subscribed |
+| Vanilla's, beside an augmented one | 156 million | 600 | 34,000 for each call |
+| Augmented, terrain `road` | 529 million | 4.2 million | 11.9 million for each call |
+
+The first two differ by the ground they happen to make, not by the plugin. The total of the augmented world holds the ground of the server as well, which was not counted apart.
+
+Clearing a plot of 256 × 256, with memory at its peak above that before:
+
+| Ground | Time | Memory |
+|---|---|---|
+| of the settings | 0.7 and 1.2 s | up to 9 MB |
+| terrain `road` | 14.2 and 16.1 s | 36 and 41 MB |
+| terrain `ore` | 22.5 s, once | no more than before |
+
+
 ---
 
 ## 14. Risks
@@ -1419,7 +1438,7 @@ As built (SP1):
 
 As built (SP5):
 
-- **SoulPlots looks for such plugins in `enable`, before the plots are read,** so that the console names no flag of an area as unknown that is known a moment later. The WASM build needs a WebAssembly layer after 0.1.4 for it. After `/plot reload` those are asked again that had no good answer.
+- **SoulPlots looks for such plugins in `enable`, before the plots are read,** so that the console names no flag of an area as unknown that is known a moment later. The WASM build needs WebAssembly layer 0.1.5 for it. After `/plot reload` those are asked again that had no good answer.
 - **Nothing is read again when flags come,** as values are text all the time. Only the settings of areas are looked through once more: a value that does not fit the new flag is named on the console.
 - **What is wrong with a flag** is one line, once for each plugin, however often it is asked.
 

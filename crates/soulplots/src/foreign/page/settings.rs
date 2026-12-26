@@ -8,11 +8,11 @@ use std::sync::Arc;
 use soulkit::config::{Own, Section as _};
 use soulkit::files::Problem;
 use soulkit::message::Message;
-use soulkit_api::panel::{Block, Counts, Making, Mark, Noun, Shape};
+use soulkit_api::panel::{Block, Choice, Counts, Making, Mark, Noun, Shape};
 use soulkit_api::{Reason, Refused, Value as _};
 use soulkit_server::Soon;
 use soulkit_server::panel::{
-    self, Ask, Beside, Found, No, Objects, OwnValues, Ready, Sections, Step, Table,
+    self, Ask, Beside, Found, No, Objects, OwnValues, Ready, Sections, Step, Table, told,
 };
 use soulkit_server::sdk::calls::Data;
 use soulplots_core::settings::{self, AreaKind, AreaSettings, Edit, Settings, is_ground};
@@ -29,6 +29,13 @@ pub const AREAS: &str = "areas";
 const WORLD: &str = "in-world";
 /// Whether it is all of it.
 const KIND: &str = "kind";
+/// What it can be.
+const KINDS: [&str; 4] = [
+    "a whole world",
+    "a whole world with a landscape",
+    "a part of a world",
+    "a single plot",
+];
 /// How many plots have owners there.
 const PLOTS: &str = "plots";
 /// How many rules it has of its own.
@@ -120,7 +127,7 @@ pub trait Rules: Send + Sync + 'static {
         is_dry: bool,
         plan: impl FnOnce(&settings::Areas) -> Result<Vec<Edit>, E>,
     ) -> Result<(), NotChanged<E>>;
-    /// A message as English text.
+    /// A message for whoever is answered.
     fn say(&self, message: &Message) -> String;
 }
 
@@ -142,7 +149,7 @@ impl Rules for Areas {
     }
 
     fn say(&self, message: &Message) -> String {
-        self.files().text(message)
+        self.files().for_panel(message)
     }
 }
 
@@ -221,7 +228,7 @@ fn blocks() -> Vec<Block> {
             "About",
             [
                 shown(WORLD, "World", Shape::text(1, None)),
-                shown(KIND, "Kind", Shape::text(1, None)),
+                shown(KIND, "Kind", Shape::word(KINDS.map(Choice::new))),
                 shown(PLOTS, "Plots with an owner", Shape::whole(0, i64::MAX)),
                 shown(COUNT, "Own rules", Shape::whole(0, i64::MAX)),
             ],
@@ -252,10 +259,10 @@ impl<R: Rules> OfAreas<R> {
             return BTreeMap::new();
         };
         let kind = match area.generator.r#type {
-            AreaKind::Normal => "a whole world",
-            AreaKind::Augmented => "a whole world with a landscape",
-            AreaKind::Partial => "a part of a world",
-            AreaKind::Single => "a single plot",
+            AreaKind::Normal => KINDS[0],
+            AreaKind::Augmented => KINDS[1],
+            AreaKind::Partial => KINDS[2],
+            AreaKind::Single => KINDS[3],
         };
         let found = view.find(name).and_then(|(number, _)| view.area(number));
         let plots = found.map_or(0, |area| area.plots.len());
@@ -271,14 +278,14 @@ impl<R: Rules> OfAreas<R> {
 
     fn edit(step: &Step<Values>, ready: &Ready<Values>) -> Result<Edit, Refused> {
         let (Some(from), Some(to)) = (&ready.before, &ready.after) else {
-            let text = "areas are made with /plot setup and /plot area create";
-            return Err(step.refuse_whole(ready, text));
+            let text = Message::new("page.no-making");
+            return Err(step.refuse_whole(ready, told(&text)));
         };
         let (from, to) = (from.own(), to.own());
         let mut keys = from.iter().chain(to.iter()).map(|(key, _)| key);
         if let Some(key) = keys.find(|key| is_ground(key) && from.get(key) != to.get(key)) {
-            let text = "it shapes the ground, which stays as it is";
-            return Err(step.refuse(ready, key, text));
+            let text = Message::new("page.ground");
+            return Err(step.refuse(ready, key, told(&text)));
         }
         drop(keys);
         let name = ready.name.clone();
@@ -286,12 +293,12 @@ impl<R: Rules> OfAreas<R> {
     }
 
     /// The refusal of values that do not go.
-    fn wrong(&self, step: &Step<Values>, all: &[Ready<Values>], problems: &[Problem]) -> Refused {
-        let none = || Refused::new(Reason::Invalid, "a value is not allowed");
+    fn wrong(step: &Step<Values>, all: &[Ready<Values>], problems: &[Problem]) -> Refused {
+        let none = || Refused::new(Reason::Invalid, told(&Message::new("page.not-allowed")));
         let Some(problem) = problems.first() else {
             return none();
         };
-        let text = self.0.say(&problem.what);
+        let text = told(&problem.what);
         let of = |ready: &&Ready<Values>| {
             let rest = problem.key.strip_prefix("worlds.")?;
             rest.strip_prefix(&*ready.name)?.strip_prefix('.')
@@ -376,9 +383,9 @@ impl<R: Rules> Objects for OfAreas<R> {
         });
         done.map_err(|why| match why {
             NotChanged::Refused(refused) => refused,
-            NotChanged::Wrong(problems) => self.wrong(step, &wanted, &problems),
+            NotChanged::Wrong(problems) => Self::wrong(step, &wanted, &problems),
             NotChanged::File(problem) => {
-                let text = self.0.say(&problem.message());
+                let text = told(&problem.message());
                 Refused::new(Reason::NotSaved, text)
             }
         })?;

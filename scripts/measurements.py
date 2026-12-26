@@ -666,6 +666,7 @@ def landscape(new_server, _):
     owned = json.dumps({"plots": {f"{name};1;1": {"owner": str(uuid.UUID(int=1))} for name in ("flat", "hills", "ores")}}) + "\n"
     server = new_server("-costs-landscape", {"worlds.toml": large, "config.toml": CONFIG + "[backup]\nautomatic-backups = false\n", "plots.log": owned}, properties=normal)
     for world in ("flat", "hills", "ores"):
+        server.wait_for(f"Loaded world {world}", 60)
         for x in range(0, 272, 64):
             for z in range(0, 272, 64):
                 server.ask(f"execute in minecraft:{world} run forceload add {x} {z} {x + 63} {z + 63}", "force load", 300)

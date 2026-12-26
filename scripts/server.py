@@ -26,7 +26,7 @@ Builds the packages first; SKIP_BUILD=1 uses those in dist/, such as the ones of
 SOULGUARD=<folder with its packages> SoulGuard is tried beside it, with SOULEDIT=<folder with its
 packages> players edit plots with SoulEdit. The server is the release of Soulshale the plugin needs, or
 the program SERVER names. LAYER names a folder with the WebAssembly layer to use instead of the one that
-comes with the server; the WASM build needs one after 0.1.4. By starting the server you accept Minecraft's EULA
+comes with the server; the WASM build needs 0.1.5 or newer. By starting the server you accept Minecraft's EULA
 (https://aka.ms/MinecraftEULA). `measure` needs Linux.
 """
 
@@ -71,13 +71,13 @@ from trial_works import test_works
 from trial_worlds import test_worlds
 
 # The release of Soulshale the plugin needs, with the SHA-256 of its programs.
-RELEASE = "0.1.0-beta.39"
+RELEASE = "0.1.0-beta.40"
 GAME = "26.4.1"
 BUILDS = {
-    ("Linux", "x86_64"): ("linux-x86_64-gnu", "707b0efe4b9279966cfadf1fce92de9132593a3b30dc22ce1ed2e01c07f987d4"),
-    ("Linux", "aarch64"): ("linux-aarch64-gnu", "21b9d6bf865629d586b512fb4ef2f5088d69dea4534636105a64588a8a8efd02"),
-    ("Darwin", "arm64"): ("macos-aarch64", "ce3de8419a689b6ddeb1e8a738ed69d31c1e0242f2c96eb3e211d862efe16a52"),
-    ("Darwin", "x86_64"): ("macos-x86_64", "ff57383f2ddebff1b2331afbdd420784cc4b03f5a9c05d28a0b80f1cc5d271b7"),
+    ("Linux", "x86_64"): ("linux-x86_64-gnu", "c35786199907934ac91a0741193dbb7cbe5101fe22f11746716e389fdd5b2c8d"),
+    ("Linux", "aarch64"): ("linux-aarch64-gnu", "7b00c8e2348addd9c8d62e3fe0bfbc75bf3963f285d5158c662f020bf8dc4889"),
+    ("Darwin", "arm64"): ("macos-aarch64", "452955fc258ebef066cf558cce38766134028c05fc7909a350773cdfa19b4e6c"),
+    ("Darwin", "x86_64"): ("macos-x86_64", "63bae64f010685294f1f12bc6685eec6f672567ae8512dc1461802a9b4d05bcc"),
 }
 # Nobody is thrown out for typing fast: how fast that is counts in ticks, which a busy machine has few of.
 SETTINGS = """online-mode=false

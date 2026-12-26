@@ -80,12 +80,12 @@ class Trial:
         return [(at * 40, 7) for at in range(self.next - count, self.next)]
 
     def quiet(self):
-        """Chunks nobody changes, each beside one a command loads: that one itself is always saved."""
+        """Chunks nobody changes: some a command loads, and one beside each."""
         chunks = self.fresh(8)
         self.load(chunks)
         # No command tells when these are there. `switches` shows that they are.
         time.sleep(3)
-        return [(x + 1, z) for x, z in chunks]
+        return chunks + [(x + 1, z) for x, z in chunks]
 
     def change(self, chunks):
         self.load(chunks)
@@ -113,10 +113,6 @@ class Trial:
                     found.add((int(x) * 32 + at % 32, int(z) * 32 + at // 32))
         return found
 
-    def are_out(self, chunks, stored):
-        """Those that load while the command is still at work are saved, like the one it loads."""
-        return len(set(chunks) & stored) <= len(chunks) // 2
-
     def save(self):
         self.server.ask("save-all flush", "Saved")
 
@@ -141,8 +137,20 @@ class Trial:
         self.save()
         stored = self.stored()
         self.check(set(chunks) <= stored, f"what has changed is saved as it unloads: {[n for n, c in zip(CHANGES, chunks) if c not in stored]}")
-        self.check(self.are_out(quiet, stored), "chunks nobody has changed are not")
+        self.check(not set(quiet) & stored, "chunks nobody has changed are not")
         self.check(self.lost(chunks) == [], "everything is there again")
+        self.leave()
+
+        hasty = self.fresh(12)
+        for x, z in hasty:
+            # Both in one tick: the change comes before anything else can happen to the new chunk.
+            lines = f"forceload add {x * 16} {z * 16}", f"setblock {x * 16 + 8} 80 {z * 16 + 8} stone"
+            self.server.say("\n".join(f"execute in minecraft:{WORLD} run {line}" for line in lines))
+        self.leave()
+        time.sleep(UNLOADED)
+        self.load(hasty)
+        gone = [(x, z) for x, z in hasty if not self.passes(f"if block {x * 16 + 8} 80 {z * 16 + 8} stone")]
+        self.check(not gone, f"a block set in the tick its chunk was made is there again: {gone}")
         self.leave()
 
         stopped, quiet = self.fresh(count), self.quiet()
@@ -151,7 +159,7 @@ class Trial:
         self.passes("if loaded 0 0 0")
         self.server.stop()
         stored = self.stored()
-        self.check(set(stopped) <= stored and self.are_out(quiet, stored), "the same when the server stops")
+        self.check(set(stopped) <= stored and not set(quiet) & stored, "the same when the server stops")
         self.restart()
         self.check(self.lost([*stopped]) == [], "everything is there after the stop")
         self.check(self.lost([*chunks]) == [], "also what was saved before")
@@ -165,7 +173,7 @@ class Trial:
         self.save()
         self.server.kill()
         stored = self.stored()
-        self.check(set(killed) <= stored and self.are_out(quiet, stored), f"the same after a kill: {set(killed) - stored} {set(quiet) & stored}")
+        self.check(set(killed) <= stored and not set(quiet) & stored, f"the same after a kill: {set(killed) - stored} {set(quiet) & stored}")
         self.restart()
         self.check(self.lost(killed) == [], "everything is there after the kill")
         self.end()
@@ -296,7 +304,7 @@ class Trial:
         """The setting is switched off."""
         chunks = self.quiet()
         self.save()
-        self.check(self.are_out(chunks, self.stored()), "with the setting chunks nobody has changed are not saved")
+        self.check(not set(chunks) & self.stored(), "with the setting chunks nobody has changed are not saved")
         config = self.server.folder / "plugins/soulplots/config.toml"
         config.write_text(SETTINGS.format("false"))
         self.server.ask("plot reload", "up to date|read again")
