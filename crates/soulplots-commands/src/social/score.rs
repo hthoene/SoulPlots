@@ -38,7 +38,7 @@ pub fn shown(plot: &Plot, settings: &Ratings) -> Option<Message> {
         MOST_EACH
     };
     let mean = sum / f64::from(count);
-    let line = Message::new("social.mean").arg(format!("{mean:.1}"));
+    let line = Message::new("social.mean").arg(Message::decimal(mean, 1));
     Some(line.arg(most).arg(count))
 }
 

@@ -1,0 +1,19 @@
+{
+  "soulplots.merge.done": "Plot %s besteht jetzt aus %s Plots.",
+  "soulplots.merge.merge.help": "Verbindet ein Plot mit den Nachbarn desselben Besitzers oder mit dem eines anderen Spielers, der zustimmt. Ohne Richtung ist es das, zu dem du blickst.",
+  "soulplots.merge.no-number": "Du kannst keine Plots verbinden.",
+  "soulplots.merge.no-view": "Es ist keine Richtung angegeben. Tippe `n`, `e`, `s`, `w` oder `all`.",
+  "soulplots.merge.nobody": "Daneben ist kein Plot, das sich verbinden lässt.",
+  "soulplots.merge.nobody-there": "Kein Besitzer von Plot %s ist da, um zuzustimmen.",
+  "soulplots.merge.not-joined": "Es ist nicht mit deinen Plots daneben verbunden.",
+  "soulplots.merge.not-merged": "Plot %s ist mit keinem anderen verbunden.",
+  "soulplots.merge.server": "Der Server",
+  "soulplots.merge.single": "Das ist ein einzelnes Plot. Daneben ist nichts, womit es sich verbinden lässt.",
+  "soulplots.merge.sure": "%s möchte Plot %s mit deinem Plot %s verbinden. Alle Besitzer könnten auf beiden bauen, sie leeren und wieder trennen. Stimmst du zu?",
+  "soulplots.merge.too-many": "Du kannst nicht mehr als %2$s Plots verbinden. Zusammen wären das %1$s.",
+  "soulplots.merge.unlink.done": "Die Teile von Plot %s sind wieder einzelne Plots.",
+  "soulplots.merge.unlink.help": "Macht aus einem verbundenen Plot wieder einzelne, mit den Straßen dazwischen.",
+  "soulplots.merge.unlink.lost": "Die Straßen kommen zurück, und %s dort gebaute Blöcke sind dann endgültig weg.",
+  "soulplots.merge.unlink.lost-unknown": "Die Straßen kommen zurück, und was dort gebaut ist, ist dann endgültig weg.",
+  "soulplots.merge.unlink.sure": "Aus Plot %s wieder einzelne Plots machen?"
+}

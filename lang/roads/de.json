@@ -1,0 +1,18 @@
+{
+  "soulplots.roads.create.begun": "Die Straße westlich von Plot %s und die Kreuzung daneben werden gespeichert.",
+  "soulplots.roads.create.done": "Neue Chunks von %1$s haben ab jetzt diese Straßen. `/plot regenallroads %1$s` macht die alten neu.",
+  "soulplots.roads.create.edge": "Die Straße liegt hier zur Hälfte außerhalb des Gebiets. Geh zu einem Plot weiter innen.",
+  "soulplots.roads.create.help": "Speichert die Straße westlich des Plots, auf dem du bist, und die Kreuzung daneben. Alle Straßen neuer Chunks sehen dann so aus.",
+  "soulplots.roads.create.joined": "Dieses Plot ist mit anderen verbunden. Geh zu einem, das es nicht ist.",
+  "soulplots.roads.create.owned": "Die Straße westlich von Plot %s und die Kreuzung daneben werden gespeichert. Dieses Plot hat einen Besitzer, deshalb stehen seine Mauer und sein Schild dann an jeder Straße.",
+  "soulplots.roads.none": "Dieses Gebiet hat keine Straßen.",
+  "soulplots.roads.regen.begun": "Die Straßen dort werden neu gemacht.",
+  "soulplots.roads.regen.help": "Macht zum Ausprobieren die Straßen neben dem Plot neu, auf dem du bist, oder die der Regionsdatei. Die Zahl sagt, wie viele Schichten Luft darüber kommen.",
+  "soulplots.roads.regenall.begun": "Die Straßen von %s werden in %s Teilen nacheinander neu gemacht. `/plot regenallroads stop` beendet es.",
+  "soulplots.roads.regenall.help": "Macht alle Straßen und Mauern eines Gebiets neu. Die Zahl sagt, wie viele Schichten Luft darüber kommen.",
+  "soulplots.roads.regenall.no-world": "Die Welt dieses Gebiets ist nicht geladen.",
+  "soulplots.roads.regenall.sure": "Alle Straßen von %s neu machen? Was darauf gebaut wurde, ist endgültig weg, auch Mauern, die ihre Besitzer geändert haben.",
+  "soulplots.roads.stop.done": "Teile, deren Straßen bleiben, wie sie sind: %s",
+  "soulplots.roads.stop.help": "Lässt die Straßen, die noch neu gemacht werden sollen, wie sie sind.",
+  "soulplots.roads.stop.none": "Es warten keine Straßen darauf, neu gemacht zu werden."
+}

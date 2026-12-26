@@ -1,0 +1,19 @@
+{
+  "soulplots.refused.area": "Die Regeln dieses Gebiets erlauben das nicht.",
+  "soulplots.refused.bedrock": "Die unterste Schicht bleibt, wie sie ist.",
+  "soulplots.refused.border": "Hier endet die Welt.",
+  "soulplots.refused.closed": "Die Plots hier sind gerade nicht lesbar, deshalb kann niemand etwas ändern. Sag einem Admin Bescheid.",
+  "soulplots.refused.crosses": "Das würde über den Rand des Plots hinausreichen.",
+  "soulplots.refused.denied": "Du bist von diesem Plot ausgesperrt.",
+  "soulplots.refused.done": "Dieses Plot ist fertig, deshalb baut hier niemand mehr.",
+  "soulplots.refused.flag": "Die Flag %s erlaubt das hier nicht.",
+  "soulplots.refused.chunk-full": "In diesem Chunk ist kein Platz für mehr davon. Das Limit ist die Einstellung %s.",
+  "soulplots.refused.full": "Auf dem Plot ist kein Platz für mehr davon. Das Limit ist die Flag %s.",
+  "soulplots.refused.height": "Auf dieser Höhe lässt sich auf Plots nicht bauen.",
+  "soulplots.refused.other": "Dieses Plot gehört jemand anderem.",
+  "soulplots.refused.owner-away": "Du bist zu diesem Plot nur hinzugefügt und kannst es nur nutzen, solange ein Besitzer online ist.",
+  "soulplots.refused.permission": "Dafür brauchst du die Berechtigung %s.",
+  "soulplots.refused.road": "Das ist eine Straße.",
+  "soulplots.refused.unowned": "Dieses Plot hat noch keinen Besitzer.",
+  "soulplots.refused.working": "An diesem Plot wird noch gearbeitet. Warte, bis das fertig ist."
+}

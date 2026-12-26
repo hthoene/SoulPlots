@@ -1,0 +1,22 @@
+{
+  "soulplots.arrival.banned": "Die Besitzer von Plot %s sind gebannt: %s, %s oder %s?",
+  "soulplots.arrival.brought-out": "Du bist von Plot %s ausgesperrt und wurdest deshalb hinausgebracht.",
+  "soulplots.arrival.chat.said": "Plot %s · %s: %s",
+  "soulplots.arrival.chat.spied": "Plot-Chat %s · %s: %s",
+  "soulplots.arrival.command": "Der Befehl %s funktioniert auf diesem Plot nicht.",
+  "soulplots.arrival.comments": "Neue Kommentare zu deinem Plot %s: %s. `/plot inbox owner` zeigt sie.",
+  "soulplots.arrival.entered": "%s betritt dein Plot %s.",
+  "soulplots.arrival.expired": "Die Besitzer von Plot %s sind schon zu lange weg: %s, %s oder %s?",
+  "soulplots.arrival.expired.delete": "löschen",
+  "soulplots.arrival.expired.delete-about": "Löscht das Plot mit allem darauf.",
+  "soulplots.arrival.expired.keep": "behalten",
+  "soulplots.arrival.expired.keep-about": "Das Plot läuft nie ab.",
+  "soulplots.arrival.expired.later": "später entscheiden",
+  "soulplots.arrival.expired.later-about": "Einen Tag lang wird niemand nach diesem Plot gefragt.",
+  "soulplots.arrival.farewell": "%s · %s",
+  "soulplots.arrival.greeting": "%s · %s",
+  "soulplots.arrival.left": "%s verlässt dein Plot %s.",
+  "soulplots.arrival.title.name": "Plot %s",
+  "soulplots.arrival.title.owner": "Besitzer: %s",
+  "soulplots.arrival.title.server": "Besitzer: der Server"
+}
