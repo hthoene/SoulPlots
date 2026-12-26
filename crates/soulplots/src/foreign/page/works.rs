@@ -313,20 +313,24 @@ impl<G: Ground> Plots<G> {
         format!("The plot {id} in {area} belongs to {owners}.")
     }
 
-    /// How far the work of a request is; `None` if it has never begun any, or that is long ago.
+    /// How far the work of a request is; `None` if it has never begun any, or that is long ago. None of
+    /// it can be stopped: that would leave a plot half done.
     pub fn far(&self, plugin: &str, asked: &Order) -> Option<Progress> {
         let order = order(plugin, &asked.id);
+        let goes_on = |text: String| Some(Progress::going_on().text(text).can_stop(false));
         // First: what is on the disk in it counts in the newer one as well.
         let written = self.ground.written();
         let is_read = self.ground.is_read();
         let Some(standing_now) = standing(&self.ground.view(), &order) else {
             // Whoever asks right after a crash would take the work for lost.
-            let unread = || Progress::going_on().text("the plots are not read yet");
-            return (!is_read).then(unread);
+            if is_read {
+                return None;
+            }
+            return goes_on("the plots are not read yet".to_owned());
         };
         let ended = match standing_now {
             Standing::Open(work) => {
-                return Some(Progress::going_on().text(self.ground.stage(work)));
+                return goes_on(self.ground.stage(work));
             }
             Standing::Ended(ended) => ended,
         };
@@ -335,7 +339,7 @@ impl<G: Ground> Plots<G> {
                 Some(why) => format!("done, but it cannot be written to the disk yet: {why}"),
                 None => "done, and will be on the disk in a moment".to_owned(),
             };
-            return Some(Progress::going_on().text(text));
+            return goes_on(text);
         }
         let (id, area) = (ended.plot, &ended.area);
         if let Some(why) = &ended.problem {
