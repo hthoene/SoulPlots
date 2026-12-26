@@ -17,6 +17,9 @@ use super::object::{self, Place, typed};
 use super::plots::Plots;
 use super::{Ground, quoted};
 
+/// The field with the player who gets a plot.
+pub const NEW_OWNER: &str = "owner-new";
+
 /// A button, and the command behind it.
 pub struct Deed {
     pub id: &'static str,
@@ -71,7 +74,7 @@ pub static DEEDS: [Deed; 14] = [
     Deed::new("continue", ["continue", ""], "Not finished after all", Mark::Normal)
         .help("Takes the mark away again."),
     Deed::new("owner", ["setowner", ""], "Give away", Mark::Power)
-        .with("owner-new")
+        .with(NEW_OWNER)
         .help("Gives the whole plot to another player."),
     Deed::new("disown", ["setowner", "none"], "Take the owners away", Mark::Power)
         .help("Nobody owns the plot any more, and anybody can claim it. What is built stays."),
@@ -118,12 +121,23 @@ impl Deed {
     fn button(&self) -> Block {
         let button = Block::button(self.id, self.title).help(self.help);
         let button = button.mark(self.mark.clone());
+        let button = if self.always_asks() {
+            button.asks()
+        } else {
+            button
+        };
         match self.id {
             "unlink" => button.when(only("merged", true)),
             "finish" => button.when(only("finished", false)),
             "continue" => button.when(only("finished", true)),
             _ => button,
         }
+    }
+
+    /// Whether nothing is ever done before a question: its own, or that of the command, which nobody
+    /// is spared who asks through a page.
+    fn always_asks(&self) -> bool {
+        !matches!(self.id, "finish" | "continue")
     }
 
     /// What stands behind the command.
@@ -204,7 +218,7 @@ pub fn buttons(view: &View) -> Vec<Block> {
                     .help("Its name, as /plot schematic list shows it."),
             ],
             "copy" | "move" | "swap" => vec![goal()],
-            "owner" => vec![field("Player", Shape::player().or_names())],
+            "owner" => vec![field("Player", Shape::player().or_names()).options()],
             _ => Vec::new(),
         }
     };
@@ -299,20 +313,24 @@ impl<G: Ground> Plots<G> {
         format!("The plot {id} in {area} belongs to {owners}.")
     }
 
-    /// How far the work of a request is; `None` if it has never begun any, or that is long ago.
+    /// How far the work of a request is; `None` if it has never begun any, or that is long ago. None of
+    /// it can be stopped: that would leave a plot half done.
     pub fn far(&self, plugin: &str, asked: &Order) -> Option<Progress> {
         let order = order(plugin, &asked.id);
+        let goes_on = |text: String| Some(Progress::going_on().text(text).can_stop(false));
         // First: what is on the disk in it counts in the newer one as well.
         let written = self.ground.written();
         let is_read = self.ground.is_read();
         let Some(standing_now) = standing(&self.ground.view(), &order) else {
             // Whoever asks right after a crash would take the work for lost.
-            let unread = || Progress::going_on().text("the plots are not read yet");
-            return (!is_read).then(unread);
+            if is_read {
+                return None;
+            }
+            return goes_on("the plots are not read yet".to_owned());
         };
         let ended = match standing_now {
             Standing::Open(work) => {
-                return Some(Progress::going_on().text(self.ground.stage(work)));
+                return goes_on(self.ground.stage(work));
             }
             Standing::Ended(ended) => ended,
         };
@@ -321,7 +339,7 @@ impl<G: Ground> Plots<G> {
                 Some(why) => format!("done, but it cannot be written to the disk yet: {why}"),
                 None => "done, and will be on the disk in a moment".to_owned(),
             };
-            return Some(Progress::going_on().text(text));
+            return goes_on(text);
         }
         let (id, area) = (ended.plot, &ended.area);
         if let Some(why) = &ended.problem {
