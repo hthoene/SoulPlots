@@ -693,7 +693,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **2** | Taking over the generator of an existing world: today only a setting per world, `generation.switch`, does it | PL14 | no: worlds straight from Paper need nothing, others one command to click, no restart (section 9) |
 | **3** | **New: a number for a payment.** A withdrawal can name an id; asking later tells whether it was carried out | PL11 | no: after a crash, money and plot may differ by the last second (7.6) |
 | **4** | Beings that entered another block, in one batch | PL9, PL16 | no: caps are counted again now and then; mobs that got out stay unnoticed |
-| **5** | *Closed after beta.39* with `soulshale.trim` 1.2: `trim::remove_chosen` deletes chosen chunks of a world whose generator the plugin registered. `remove` is no help: by its rules it deletes claimed plots of plain blocks | PL23 | no: `/plot trim` uses it, and says so on an older server |
+| **5** | *Closed since beta.40* with `soulshale.trim` 1.2: `trim::remove_chosen` deletes chosen chunks of a world whose generator the plugin registered. `remove` is no help: by its rules it deletes claimed plots of plain blocks | PL23 | no: `/plot trim` uses it, and says so on an older server |
 | **6** | *Closed* with `soulshale.chunks` 1.11, `set_chunk_persistent`. **Still open:** nothing tells when something in such a chunk changes, so chunks are looked at in rounds (7.7) | PL23 | no: what commands do is lost by a crash within half a minute; the limits are in the guide for operators |
 | **7** | Populators only for chosen worlds | later | augmented worlds would slow down all others |
 | **8** | A generator that is described instead of called, a grid of ready columns the server repeats; possible for WASM, too | WASM | the WASM package only: native meets T6 with arrays **[PL2]** |
@@ -708,7 +708,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **17** | **New:** opening and unloading a world run on the server's thread; unloading waits for the disk while all other worlds stand still | PL27 | depends on what OW1 measures |
 | **18** | **New:** a loaded world without players and chunks still costs a tick | PL27 | no: we unload such worlds |
 | **19** | **New:** a player whose world is not loaded joins in the main world at the same coordinates, and no event tells which world it was | PL27 | no: we note it ourselves |
-| **20** | *Closed after beta.39:* after a record was deleted in a region that has no such file, `chunks.on_disk` answered 0 for the whole region until the server started again. Taking off the mark of gap 6 does that in worlds without points of interest | PL23 | no: a plot moved with `auto-trim` opens as soon as without it |
+| **20** | *Closed since beta.40:* after a record was deleted in a region that has no such file, `chunks.on_disk` answered 0 for the whole region until the server started again. Taking off the mark of gap 6 does that in worlds without points of interest | PL23 | no: a plot moved with `auto-trim` opens as soon as without it |
 
 **Already reported, and what waits for them**
 
@@ -1394,7 +1394,7 @@ As built (SP1):
 
 As built (SP5):
 
-- **SoulPlots looks for such plugins in `enable`, before the plots are read,** so that the console names no flag of an area as unknown that is known a moment later. The WASM build needs a WebAssembly layer after 0.1.4 for it. After `/plot reload` those are asked again that had no good answer.
+- **SoulPlots looks for such plugins in `enable`, before the plots are read,** so that the console names no flag of an area as unknown that is known a moment later. The WASM build needs WebAssembly layer 0.1.5 for it. After `/plot reload` those are asked again that had no good answer.
 - **Nothing is read again when flags come,** as values are text all the time. Only the settings of areas are looked through once more: a value that does not fit the new flag is named on the console.
 - **What is wrong with a flag** is one line, once for each plugin, however often it is asked.
 
