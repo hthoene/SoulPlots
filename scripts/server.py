@@ -7,8 +7,16 @@ usage: server.py run [--wasm]                     starts it with its console; `s
        server.py tricks [--native|--wasm] [<case>...]
                                                   the known tricks one by one, without a road between
                                                   the plots and with roads of 1 and 6 blocks
+       server.py trim                             /plot trim, also when the server is killed in between.
+                                                  Needs a Soulshale that removes chunks of plot worlds,
+                                                  with any other one it has to say so and do nothing
+       server.py untouched                        chunk-processor.auto-trim: what is saved and what is not when
+                                                  chunks unload and when the server stops or is killed. Needs
+                                                  a Soulshale with soulshale.chunks 1.11; SOULEDIT=<folder>
+                                                  tries it with SoulEdit too
        server.py costs [<name>...]                what plots cost, for the targets of docs/architecture.md:
-                                                  idle, claims, works, import, single, beside, town
+                                                  idle, claims, works, import, single, beside, town,
+                                                  untouched
        server.py measure [--wasm] <command>...    tick time and peak memory after each command
 
 Builds the packages first; SKIP_BUILD=1 uses those in dist/, such as the ones of a release. `test` and
@@ -16,7 +24,7 @@ Builds the packages first; SKIP_BUILD=1 uses those in dist/, such as the ones of
 SOULGUARD=<folder with its packages> SoulGuard is tried beside it, with SOULEDIT=<folder with its
 packages> players edit plots with SoulEdit. The server is the release of Soulshale the plugin needs, or
 the program SERVER names. LAYER names a folder with the WebAssembly layer to use instead of the one that
-comes with the server; the WASM build needs 0.1.4. By starting the server you accept Minecraft's EULA
+comes with the server; the WASM build needs 0.1.5 or newer. By starting the server you accept Minecraft's EULA
 (https://aka.ms/MinecraftEULA). `measure` needs Linux.
 """
 
@@ -53,18 +61,20 @@ from trial_single import test_single
 from trial_together import FILES, REGIONS, test_together
 from trial_templates import test_templates
 from trial_tricks import try_tricks
+from trial_trim import test_trim
+from trial_untouched import test_untouched
 from trial_visit import test_visits
 from trial_works import test_works
 from trial_worlds import test_worlds
 
 # The release of Soulshale the plugin needs, with the SHA-256 of its programs.
-RELEASE = "0.1.0-beta.39"
+RELEASE = "0.1.0-beta.40"
 GAME = "26.4.1"
 BUILDS = {
-    ("Linux", "x86_64"): ("linux-x86_64-gnu", "707b0efe4b9279966cfadf1fce92de9132593a3b30dc22ce1ed2e01c07f987d4"),
-    ("Linux", "aarch64"): ("linux-aarch64-gnu", "21b9d6bf865629d586b512fb4ef2f5088d69dea4534636105a64588a8a8efd02"),
-    ("Darwin", "arm64"): ("macos-aarch64", "ce3de8419a689b6ddeb1e8a738ed69d31c1e0242f2c96eb3e211d862efe16a52"),
-    ("Darwin", "x86_64"): ("macos-x86_64", "ff57383f2ddebff1b2331afbdd420784cc4b03f5a9c05d28a0b80f1cc5d271b7"),
+    ("Linux", "x86_64"): ("linux-x86_64-gnu", "c35786199907934ac91a0741193dbb7cbe5101fe22f11746716e389fdd5b2c8d"),
+    ("Linux", "aarch64"): ("linux-aarch64-gnu", "7b00c8e2348addd9c8d62e3fe0bfbc75bf3963f285d5158c662f020bf8dc4889"),
+    ("Darwin", "arm64"): ("macos-aarch64", "452955fc258ebef066cf558cce38766134028c05fc7909a350773cdfa19b4e6c"),
+    ("Darwin", "x86_64"): ("macos-x86_64", "63bae64f010685294f1f12bc6685eec6f672567ae8512dc1461802a9b4d05bcc"),
 }
 # Nobody is thrown out for typing fast: how fast that is counts in ticks, which a busy machine has few of.
 SETTINGS = """online-mode=false
@@ -266,6 +276,8 @@ def test(builds):
     # then come after seconds, and ticks that need them wait as long.
     os.environ["SOULSHALE_PERFORMANCE__THREADS__COMPUTE_IDLE"] = "false"
     os.environ["SOULSHALE_PERFORMANCE__THREADS__COMPUTE_NICE"] = "0"
+    # Plots that went elsewhere are closed until the next commit. This is the shortest pause there is.
+    os.environ["SOULSHALE_STORAGE__COMMIT_INTERVAL"] = "5"
     player = tester.build(ROOT, CACHE) / "player"
 
     def rights(wasm):
@@ -525,7 +537,7 @@ def measure(wasm, commands):
 
 def main():
     match sys.argv[1:]:
-        case ["run" | "test" | "tricks" | "costs" | "measure" as mode, *rest]:
+        case ["run" | "test" | "tricks" | "trim" | "untouched" | "costs" | "measure" as mode, *rest]:
             wasm = "--wasm" in rest
             commands = [a for a in rest if a not in ("--native", "--wasm")]
         case _:
@@ -535,6 +547,7 @@ def main():
     server_program()
     if not os.environ.get("SKIP_BUILD"):
         both = mode in ("test", "tricks") and "--native" not in rest and not wasm
+        # Only the native build has plot worlds.
         only = [] if both else ["--wasm" if wasm else "--native"]
         subprocess.run([ROOT / "scripts/package.sh", *only], check=True)
         subprocess.run(["cargo", "build", "--locked", "-p", ID, "--examples"], check=True, cwd=ROOT)
@@ -547,6 +560,13 @@ def main():
     elif mode == "tricks":
         start = lambda wasm, name, files, neighbour: Server(wasm, trial=name, files=files, examples=[neighbour])
         try_tricks(start, CACHE, ROOT, builds, commands)
+    elif mode == "trim":
+        test_trim(lambda name, files: Server(False, trial=f"-{name}", files=files), report)
+    elif mode == "untouched":
+        editor = os.environ.get("SOULEDIT")
+        beside = {pathlib.Path(editor) / "souledit.soul": {}} if editor else {}
+        start = lambda name, files: Server(False, trial=f"-{name}", files=files, beside=beside)
+        test_untouched(start, tester.build(ROOT, CACHE) / "player", report, bool(editor))
     elif mode == "costs":
         start = lambda name, files, **more: Server(False, trial=name, files=files, **more)
         measurements.measure(start, CACHE, ROOT, commands)

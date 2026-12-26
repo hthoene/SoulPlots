@@ -9,7 +9,7 @@ use soulplots_core::grid::PlotId;
 use soulplots_core::plot::{Lot, Plot};
 use soulplots_core::set::{ChangeError, Place, PlotNo};
 use soulplots_core::view::{Area, AreaNo, View, WorkNo};
-use soulplots_core::work::Order;
+use soulplots_core::work::{Order, Stage};
 
 use crate::Asker;
 
@@ -273,6 +273,7 @@ pub fn busy(view: &View, work: WorkNo, id: PlotId) -> Message {
         return working(id);
     };
     let what = match work.order {
+        _ if work.stage == Stage::Landed => "access.work.landing",
         Order::Clear | Order::Delete => "access.work.clear",
         Order::Merge => "access.work.merge",
         Order::Unlink | Order::Release => "access.work.unlink",
@@ -287,6 +288,7 @@ pub fn busy(view: &View, work: WorkNo, id: PlotId) -> Message {
         Order::Load { .. } => "access.work.load",
         Order::Paste { .. } => "access.work.paste",
         Order::Roads { .. } => "access.work.roads",
+        Order::Unowned { .. } => "access.work.unowned",
     };
     let line = Message::new("access.busy").arg(id.to_string());
     line.arg(Message::new(what))

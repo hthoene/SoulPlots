@@ -4,7 +4,7 @@
 //! same name. Blocks with data, such as chests and signs, are left out: the server does not
 //! make it for blocks of a generator. [`fresh`](crate::fresh) puts them in.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -31,7 +31,7 @@ use crate::regions;
 use crate::rights::key;
 
 /// What worlds call the generator.
-const NAME: &str = "soulplots";
+pub const NAME: &str = "soulplots";
 /// WASM plugins cannot describe worlds.
 pub const IS_POSSIBLE: bool = by_target(true, false);
 /// How long somebody waits for a new world.
@@ -43,6 +43,8 @@ pub struct Grounds {
     texts: Arc<Texts>,
     /// By the names of their areas in lower case.
     blanks: Mutex<BTreeMap<String, Arc<State<Blank>>>>,
+    /// The areas whose ground a world has got from here, by their names in lower case.
+    asked: Mutex<BTreeSet<String>>,
     /// Tells of each world that is loaded.
     loaded: (Mutex<()>, Condvar),
     /// Hears of new chunks if schematics have something for them.
@@ -68,6 +70,7 @@ impl Grounds {
             areas: areas.clone(),
             texts: Arc::clone(texts),
             blanks: Mutex::default(),
+            asked: Mutex::default(),
             loaded: Default::default(),
             new_chunks,
         });
@@ -195,6 +198,15 @@ impl Grounds {
         Ok(())
     }
 
+    fn asked(&self) -> MutexGuard<'_, BTreeSet<String>> {
+        self.asked.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether the generator has made the ground of an area for a world since the start.
+    pub fn is_asked(&self, area: &str) -> bool {
+        self.asked().contains(&area.to_ascii_lowercase())
+    }
+
     fn blanks(&self) -> MutexGuard<'_, BTreeMap<String, Arc<State<Blank>>>> {
         self.blanks.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -219,7 +231,7 @@ impl Grounds {
     fn build(&self, area: &str, settings: &AreaSettings) -> Result<Blank> {
         let files = self.files();
         let (tables, common) = (files.tables()?, files.settings());
-        let blank = Blank::new(area, settings, tables).map_err(|error| {
+        let blank = Blank::new(area, settings, &tables).map_err(|error| {
             self.log(error.problem(area));
             Error::msg(format!("the settings of area {area} are wrong"))
         })?;
@@ -229,7 +241,7 @@ impl Grounds {
         };
         let folder = files.folder(&common.paths.schematics);
         let most = common.schematics.most_bytes();
-        let designs = schematic::designs(&folder, area, tables, most, &files.upgraders());
+        let designs = schematic::designs(&folder, area, &tables, most, &files.upgraders());
         let (mut designs, losses) = designs.map_err(|(file, error)| {
             let what = Message::new("setup.no-schematic").arg(file);
             refuse(what.arg(schematic::explain(&error)))
@@ -246,7 +258,7 @@ impl Grounds {
         designs.roads_from = common.schematics.roads_from();
         designs.plots_from = common.schematics.plots_from();
         blank
-            .with_designs(area, &designs, tables)
+            .with_designs(area, &designs, &tables)
             .map_err(|misfit| {
                 let [x, z] = misfit.size;
                 let [wide, long] = misfit.wanted;
@@ -300,6 +312,7 @@ impl Grounds {
             let what = what.arg(world.name().to_owned()).arg(lowest).arg(highest);
             return Err(refuse(what));
         }
+        self.asked().insert(area.to_ascii_lowercase());
         Ok(Box::new(Ground(state)))
     }
 

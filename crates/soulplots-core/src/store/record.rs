@@ -190,12 +190,16 @@ pub(super) fn read(id: PlotId, json: &str, reading: &Reading<'_>) -> Result<Plot
     }
     plot.members = members(&record)?;
     let mut unread = Vec::new();
+    let reading = Reading {
+        keeps_tags: true,
+        ..*reading
+    };
     for (name, text) in record.flags.0 {
         let Some(flag) = Flag::find(&name.0) else {
             plot.edit_more(|more| more.keep_foreign(&name.0, Some(&text.0)));
             continue;
         };
-        let value = Value::parse(flag.kind(), &text.0, reading);
+        let value = Value::parse(flag.kind(), &text.0, &reading);
         // The value is always of the flag's kind.
         if !value.is_ok_and(|value| plot.flags.set(flag, value)) {
             unread.push(Unread {

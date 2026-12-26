@@ -122,7 +122,7 @@ impl Deed {
         let button = Block::button(self.id, self.title).help(self.help);
         let button = button.mark(self.mark.clone());
         let button = if self.always_asks() {
-            button.with("asks", true)
+            button.asks()
         } else {
             button
         };

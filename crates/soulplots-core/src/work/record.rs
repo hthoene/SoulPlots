@@ -7,13 +7,14 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Component, Left, Order, Ordered, Place, Work};
+use super::{Component, Left, Order, Ordered, Place, Stage, Work};
 use crate::grid::{Joins, Plan, PlotId};
 
 /// A set of chunks.
 type Chunks = BTreeSet<[i32; 2]>;
 
 #[derive(Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools, reason = "each is a field of the JSON")]
 struct Record {
     #[serde(flatten)]
     at: Spot,
@@ -56,6 +57,9 @@ struct Record {
     /// The files it needs are complete.
     #[serde(default, skip_serializing_if = "is_false")]
     prepared: bool,
+    /// The ground was done once.
+    #[serde(default, skip_serializing_if = "is_false")]
+    landed: bool,
 }
 
 /// A place of a work.
@@ -141,7 +145,7 @@ impl Work {
     /// Writes it down for [`Self::read`].
     pub fn write(&self) -> Result<String, BadRecord> {
         let mut record = Record {
-            at: Spot::write(&self.at, self.is_settled),
+            at: Spot::write(&self.at, self.is_settled()),
             order: self.order.name().to_owned(),
             component: None,
             blocks: None,
@@ -156,12 +160,13 @@ impl Work {
             goal: self
                 .goal
                 .as_ref()
-                .map(|goal| Spot::write(goal, self.is_settled)),
+                .map(|goal| Spot::write(goal, self.is_settled())),
             by: self.by.map(|by| format!("{by:032x}")),
             id: self.ordered.as_ref().map(|one| format!("{:032x}", one.id)),
             plugin: self.ordered.as_ref().map(|one| one.plugin.clone()),
             backup: self.has_backup,
             prepared: self.is_prepared && !self.is_prepared_by_itself(),
+            landed: self.stage == Stage::Landed,
         };
         match &self.order {
             Order::Set {
@@ -193,6 +198,9 @@ impl Work {
             Order::Roads { part, height } => {
                 record.part = Some([part.min[0], part.min[1], part.max[0], part.max[1]]);
                 record.height = Some(*height);
+            }
+            Order::Unowned { part } => {
+                record.part = Some([part.min[0], part.min[1], part.max[0], part.max[1]]);
             }
             Order::Condense { radius, moved } => {
                 record.radius = Some(*radius);
@@ -242,14 +250,18 @@ impl Work {
                 file: record.file.unwrap_or_default().into(),
                 seed,
             },
-            ("roads", ..) => {
-                let [x, z, to_x, to_z] = record.part.ok_or_else(|| wrong("roads"))?;
-                Order::Roads {
-                    part: Plan {
-                        min: [x.min(to_x), z.min(to_z)],
-                        max: [x.max(to_x), z.max(to_z)],
-                    },
-                    height: record.height.unwrap_or_default(),
+            ("roads" | "unowned", ..) => {
+                let part = record.part.ok_or_else(|| wrong(&record.order))?;
+                let [x, z, to_x, to_z] = part;
+                let part = Plan {
+                    min: [x.min(to_x), z.min(to_z)],
+                    max: [x.max(to_x), z.max(to_z)],
+                };
+                if record.order == "unowned" {
+                    Order::Unowned { part }
+                } else {
+                    let height = record.height.unwrap_or_default();
+                    Order::Roads { part, height }
                 }
             }
             ("condense", ..) => Order::Condense {
@@ -275,7 +287,11 @@ impl Work {
         );
         work.has_backup = record.backup;
         work.is_prepared = record.prepared || is_settled || work.is_prepared_by_itself();
-        work.is_settled = is_settled;
+        work.stage = match (is_settled, record.landed) {
+            (true, _) => Stage::Settled,
+            (false, true) => Stage::Landed,
+            (false, false) => Stage::Begun,
+        };
         work.ordered = ordered.map(Arc::new);
         Ok(work)
     }

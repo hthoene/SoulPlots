@@ -61,7 +61,7 @@ fn set(flags: &mut Flags, flag: Flag, text: &str) {
     let table = blocks();
     let reading = Reading {
         states: Some(&table),
-        now_ms: 0,
+        ..Reading::default()
     };
     let value = Value::parse(flag.kind(), text, &reading).unwrap();
     assert!(flags.set(flag, value));
@@ -383,6 +383,12 @@ fn some_things_nobody_may() {
     }
     assert_eq!(town.act(Action::MoveItem, 5, &[6]), locked);
     assert_eq!(town.act(Action::MoveItem, 18, &[19]), Ok(()));
+    // Once the ground is done, an empty minecart goes on falling, but neither out nor in.
+    assert_eq!(town.act(Action::RollVehicle, 5, &[6]), locked);
+    town.area().locks.land(WorkNo(9));
+    assert_eq!(town.act(Action::RollVehicle, 5, &[6]), Ok(()));
+    assert_eq!(town.act(Action::RollVehicle, 12, &[11]), locked);
+    assert!(town.act(Action::RollVehicle, 11, &[12]).is_err());
 
     town.area().is_open = false;
     assert_eq!(
@@ -410,7 +416,9 @@ fn nothing_reaches_over_the_edge_of_a_plot() {
             Action::FlowLava,
             Action::Place,
             Action::MoveItem,
+            Action::CarryItem,
             Action::Land,
+            Action::JumpEgg,
             Action::GrowTree,
             Action::RollVehicle,
             Action::SoakUp,
@@ -542,6 +550,10 @@ fn strict_switches_ask_only_where_they_are_on() {
     assert!(!ask(&town, Action::PushVehicle) && ask(&town, Action::JoinChest));
     town.rules().strict.double_chests = true;
     assert!(!ask(&town, Action::SplitChest));
+    let asks = |town: &Town| town.view.asks(Action::PushWithMace);
+    assert!(!asks(&town));
+    town.rules().strict.mace_pushes = true;
+    assert!(asks(&town));
 }
 
 #[test]
@@ -595,6 +607,53 @@ fn areas_side_by_side_are_kept_apart() {
         Err(Why::NotYours { .. })
     ));
     assert_eq!(town.act(Action::FlowWater, 41, &[42]), Err(Why::Crosses));
+}
+
+/// The owner is pushed by nothing the flags do not permit, and neither is anybody else.
+#[test]
+fn flags_say_whom_explosions_push() {
+    let pushed = |flags: &[flag::Flag]| {
+        let mut town = Town::new(3);
+        for &flag in flags {
+            town.flag(flag, "true");
+        }
+        let blasts = [Blast::Tnt, Blast::Breeze, Blast::WindCharge, Blast::Gust];
+        let push = |action| town.ask(OWNER, action, What::Nothing).is_ok();
+        let players = blasts.map(|blast| push(Action::PushByBlast(blast)));
+        (
+            players,
+            blasts.map(|blast| push(Action::HurtByBlast(blast))),
+        )
+    };
+    let (no, all) = ([false; 4], [true; 4]);
+    let wind = [false, false, true, true];
+    assert_eq!(pushed(&[]), (no, wind));
+    assert_eq!(pushed(&[flag::PVE, flag::PVP]), (no, all));
+    let gust = [false, false, false, true];
+    assert_eq!(pushed(&[flag::EXPLOSION]), (gust, wind));
+    assert_eq!(pushed(&[flag::EXPLOSION, flag::PVP]), (wind, wind));
+    let by_nobody = [true, true, false, true];
+    assert_eq!(pushed(&[flag::EXPLOSION, flag::PVE]), (by_nobody, all));
+}
+
+/// It breaks nothing without `explosion`, but it happens where it may hurt somebody.
+#[test]
+fn an_explosion_that_breaks_nothing_can_hurt() {
+    let mut town = Town::new(3);
+    let explode = |town: &Town, blast| {
+        let ground = Protection::new(&town.view, KEY, &|_| true).unwrap();
+        let mut case = Case::new(Action::Explode(blast), What::Nothing).from(at(5));
+        let mut stay = Vec::new();
+        let who = || Subject::Unknown;
+        let answer = ask::each(&ground, &mut case, &[at(5), at(6)], who, |i| stay.push(i));
+        (answer.is_ok(), stay.len())
+    };
+    assert!(!explode(&town, Blast::Tnt).0);
+    assert_eq!(explode(&town, Blast::WindCharge), (true, 2));
+    town.flag(flag::PVE, "true");
+    assert_eq!(explode(&town, Blast::Tnt), (true, 2));
+    town.flag(flag::EXPLOSION, "true");
+    assert_eq!(explode(&town, Blast::Tnt), (true, 0));
 }
 
 /// Many places at once have the answers they have one by one.

@@ -171,7 +171,7 @@ impl Works {
         if !path.try_exists().map_err(|error| wrong(&error))? {
             return Ok(false);
         }
-        let kept = Kept::open(&path, self.areas().files().tables()?);
+        let kept = Kept::open(&path, &self.areas().files().tables()?);
         let kept = (Arc::new(kept.map_err(|error| wrong(&error))?), seed);
         let compared = found.compare_arrival(*plot, kept, self.blank(found)?);
         let Some((job, comparison)) = compared.map_err(|error| wrong(&error))? else {
@@ -179,7 +179,7 @@ impl Works {
         };
         self.edits()?.submit(Order {
             session: SessionId(SESSION),
-            work: Work::Ready(Start {
+            work: Work::Ready(Box::new(Start {
                 whose: Sender::Console,
                 world,
                 urgency: Urgency::Bulk,
@@ -191,8 +191,9 @@ impl Works {
                 forbidden: None,
                 breaker: None,
                 payment: None,
+                updates: None,
                 recorder: None,
-            }),
+            })),
             listener: Box::new(Over {
                 works: self.clone(),
                 arrival: arrival.clone(),

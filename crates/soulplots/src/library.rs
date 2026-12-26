@@ -72,7 +72,7 @@ impl Schematics for Library {
         let tables = self.files.tables();
         let tables = tables.map_err(|error| Message::new("file.io").arg(error.to_string()))?;
         let most = self.files.settings().schematics.most_bytes();
-        let loaded = schematic::load(&name.below(&folder), tables, most, &self.files.upgraders());
+        let loaded = schematic::load(&name.below(&folder), &tables, most, &self.files.upgraders());
         let loaded = loaded.map_err(|error| schematic::explain(&error))?;
         Ok(Found {
             name,

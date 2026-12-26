@@ -1,6 +1,6 @@
 //! The rule of each action.
 
-use soulkit_protect::{Action, Thing};
+use soulkit_protect::{Action, Blast, Thing};
 
 use super::{Deed, Guests, Only, Rule, Way};
 use crate::flag::{self, Flag};
@@ -136,15 +136,18 @@ pub fn of(action: Action) -> &'static Rule {
         // Fighting. The victim's place decides.
         Action::HurtPlayer => &const { while_on(flag::PVP).deed(Deed::Pvp) },
         // The original lets everybody through a tripwire, a mob that hurts a player is no matter
-        // of protection, and whom a potion or a rocket harms is asked as hurting them. Which
-        // portals are made and where they lead is decided elsewhere.
+        // of protection, and whom a potion or a rocket harms is asked as hurting them. An explosion
+        // hurts whoever is there, whoever is behind it, if `pve` is on. Which portals are made and
+        // where they lead is decided elsewhere.
         Action::CrossTripwire
         | Action::LightPortal
         | Action::EnterPortal(_)
         | Action::HurtPlayerFrom
+        | Action::BlowUpPlayer
         | Action::MobHurtsPlayer
         | Action::SplashPotion
         | Action::HurtByFirework => &FREE,
+        Action::PushWithMace => &const { INSIDE.only(Only::MacePushes) },
         Action::HurtAnimal => &const { hurting(&[flag::ANIMAL_ATTACK, flag::PVE]) },
         Action::HurtTamed => &const { hurting(&[flag::TAMED_ATTACK, flag::PVE]) },
         Action::HurtMonster => &const { hurting(&[flag::HOSTILE_ATTACK, flag::PVE]) },
@@ -153,8 +156,13 @@ pub fn of(action: Action) -> &'static Rule {
             &const { using(&[flag::MISC_BREAK]).deed(Deed::Destroy) }
         }
         Action::HurtVehicle => &const { using(&[flag::VEHICLE_BREAK]).deed(Deed::VehicleBreak) },
-        Action::Explode(_) => &const { while_on(flag::EXPLOSION) },
-        Action::HurtByBlast(_) => &const { while_on(flag::PVE) },
+        // For the gust of a mace this flag is enough.
+        Action::Explode(_) | Action::PushByBlast(Blast::Gust) => &const { while_on(flag::EXPLOSION) },
+        // Whoever has thrown a wind charge needs both flags as well.
+        Action::PushByBlast(Blast::WindCharge) => {
+            &const { while_on(flag::EXPLOSION).needs_too(flag::PVP) }
+        }
+        Action::PushByBlast(_) => &const { while_on(flag::EXPLOSION).needs_too(flag::PVE) },
         Action::Shoot(_) => &const { while_on(flag::PROJECTILE_CHANGE_BLOCK) },
         Action::MobBreaks(_) => &const { while_on(flag::MOB_BREAK) },
         Action::MobPlaces(_) => &const { while_on(flag::MOB_PLACE) },
@@ -163,9 +171,13 @@ pub fn of(action: Action) -> &'static Rule {
         Action::Appear(origin) => appear(origin),
 
         // Machines.
-        Action::MoveItem | Action::TakeItem | Action::SoakUp | Action::Land | Action::GrowTree => {
-            &MACHINE
-        }
+        Action::MoveItem
+        | Action::TakeItem
+        | Action::CarryItem
+        | Action::SoakUp
+        | Action::Land
+        | Action::JumpEgg
+        | Action::GrowTree => &MACHINE,
         Action::FlowWater | Action::FlowLava => &const { while_on(flag::LIQUID_FLOW) },
 
         // Also for pistons that need no wire, such as beside a block of redstone.
@@ -178,7 +190,10 @@ pub fn of(action: Action) -> &'static Rule {
         | Action::SpreadMushroom
         | Action::SpreadSculk
         | Action::MeltFrostedIce
-        | Action::MoistenFarmland => &INSIDE,
+        | Action::MoistenFarmland
+        // What wind pushes is asked as hurting it.
+        | Action::HurtByBlast(Blast::WindCharge | Blast::Gust) => &INSIDE,
+        Action::HurtByBlast(_) => &const { while_on(flag::PVE) },
         Action::HardenConcrete => &const { while_on(flag::CONCRETE_HARDEN) },
         Action::SpreadFire | Action::LightByLava | Action::LightByLightning => {
             &const { while_on(flag::BLOCK_IGNITION) }

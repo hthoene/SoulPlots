@@ -886,6 +886,14 @@ Moves plots outside of a radius to free places inside: info says how many there 
 - `radius` – a whole number from 0 to 30000000
 - Permission: `soulplots.admin`
 
+### `/plot trim <world> [regenerate]`
+
+Removes all chunks of a world of plots that no claimed plot needs, so that its files become smaller. They are generated again when somebody comes. With regenerate, the free ground beside plots is made anew as well.
+
+- `world` – the name of an area or of its world
+- `regenerate` – one of: regenerate
+- Permission: `soulplots.admin`
+
 ### `/plot [plot] debugexec <what> [percent]`
 
 analyze measures how much work is in a plot, for the threshold of auto-clear. calibrate-analysis \<percent> finds weights with which about so many percent of the rated plots lie below the threshold.
@@ -934,7 +942,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.add` | operators | `/plot add` |
 | `soulplots.add.<number>` | operators | How many players one can add to a plot; `*` for no limit |
 | `soulplots.add.everyone` | operators | Adding `*`, which is everybody |
-| `soulplots.admin` | operators | `/plot template export`, `/plot template import`, `/plot import`, `/plot import areas`, `/plot import agree`, `/plot purge`, `/plot condense`, `/plot debugexec`, `/plot debug`, All permissions that begin with soulplots.admin |
+| `soulplots.admin` | operators | `/plot template export`, `/plot template import`, `/plot import`, `/plot import areas`, `/plot import agree`, `/plot purge`, `/plot condense`, `/plot trim`, `/plot debugexec`, `/plot debug`, All permissions that begin with soulplots.admin |
 | `soulplots.admin.alias.remove` | operators | Taking the name of other people's plots away |
 | `soulplots.admin.alias.set` | operators | Naming other people's plots |
 | `soulplots.admin.backup.other` | operators | Backups of other people's plots, and of plots that were given up |
@@ -1326,6 +1334,7 @@ What a single chunk may hold, once enabled-components.chunk-processor is on. Roa
 | `max-tiles` | `4096` | Blocks with contents or data of their own, such as chests, signs, heads and hoppers. Players cannot place more of them, and /plot set takes none at all. Those there already stay. |
 | `max-entities` | `512` | Animals, monsters, vehicles, armour stands, frames and the like. More do not appear. If a chunk with more is loaded, animals, villagers, monsters and shots go until so many are left: none with a name, tame or on a leash. Items lying around do not count. |
 | `disable-physics` | `false` | Whether blocks are not updated by their neighbours at all, as with the flag disable-physics on every plot and road. |
+| `auto-trim` | `false` | Whether chunks that no claimed plot needs, by the same rule as for /plot trim, are left out of the saves as long as nobody has changed anything in them: they are made again when somebody comes. That keeps the files of plot worlds small. What is on the disk already stays there. Needs a Soulshale that can leave chunks out of the saves; the console says if not. |
 
 ### `[paper-components]`
 
@@ -1463,6 +1472,7 @@ How the time is written at which a plot was claimed.
 | Setting | Default | What it does |
 |---|---|---|
 | `prefix` | `"SoulPlots"` | The name in front of messages to players; its colours are in the section "colors". Or a whole beginning with colours of its own, such as "\<gold>Name\</gold> \<gray>:". "": none. |
+| `default-language` | `"en_us"` | What players read whose own language has no texts, as its file is called: "de". |
 | `repeat-after-ms` | `5000` | After how many thousandths of a second a player reads the same line again at the earliest if nothing else came in between: refusals and answers to commands. Another line and answers of several lines come at once. 0: every time. Unit: ms. **Counts after a restart.** |
 
 ### `[general]`
@@ -1482,6 +1492,7 @@ How plots are cleared, deleted, joined and changed. That runs in the background,
 | `notify-wait` | `5000` | Milliseconds until the first such message. Unit: ms. |
 | `notify-interval` | `5000` | Milliseconds between two of them. Unit: ms. |
 | `max-iteration-time` | `10` | Milliseconds of a tick that all works in a world may take together. When ticks are slow, they take less. Unit: ms. **Counts after a restart.** |
+| `disk-warning` | `120` | Plots that were copied, moved or swapped stay closed until the server has their ground on the disk, usually for less than a minute. After so many seconds the console names those that still wait, and again each time that has doubled. Unit: seconds. |
 
 ### `[colors]`
 
@@ -1745,6 +1756,7 @@ Switches that close gaps PlotSquared has as well.
 |---|---|---|
 | `pushing-vehicles` | `false` | Whether walking into a boat or minecart moves it only if one may use it (vehicle-use). |
 | `double-chests` | `false` | Whether placing a chest beside one of another plot, and breaking one half of a double chest, are asked at the other half, too. Matters only without a road between the plots. |
+| `mace-pushes` | `false` | Whether the smash of a mace pushes only those beside its target whom the player may hurt. |
 
 ## Settings of plot worlds
 
@@ -1895,6 +1907,7 @@ Switches that close gaps PlotSquared has as well.
 |---|---|---|
 | `pushing-vehicles` | `false` | Whether walking into a boat or minecart moves it only if one may use it (vehicle-use). |
 | `double-chests` | `false` | Whether placing a chest beside one of another plot, and breaking one half of a double chest, are asked at the other half, too. Matters only without a road between the plots. |
+| `mace-pushes` | `false` | Whether the smash of a mace pushes only those beside its target whom the player may hurt. |
 
 ## The menu of `/plot components`
 

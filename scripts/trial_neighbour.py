@@ -14,7 +14,7 @@ from trial_visit import Visits, west
 # 1;0 and 1;1 lie one behind the other: z from -23 to -4 and from 4 to 23, x from 4 to 23.
 PLOTS = {
     "world;1;1": {"owner": OLGA, "added": [ALAN], "denied": [DORA], "alias": "hall", "flags": {"greeting": "Hi"}},
-    "world;1;0": {"owner": GREG},
+    "world;1;0": {"owner": GREG, "flags": {"use": "lever", "animal-attack": True, "vehicle-use": True}},
 }
 FILES = {
     "worlds.toml": '[worlds.world]\nplot.size = 20\nworld.gamemode = "none"\n',
@@ -67,6 +67,17 @@ class Neighbour(Visits):
             ("Greg", "break", 10, -10, True),
             ("Greg", "place", 40, 10, False),
             ("nobody", "place", 10, 10, False),
+            # What is named counts for itself, and nothing named as the stricter case.
+            ("Olga", "interact", 10, -10, False),
+            ("Olga", "interact@lever", 10, -10, True),
+            ("Olga", "interact@chest", 10, -10, False),
+            ("Olga", "interact@chest", 10, 10, True),
+            ("Olga", "interact:chest_minecart", 10, -10, True),
+            ("Olga", "interact:item_frame", 10, -10, False),
+            ("Olga", "damage:cow", 10, -10, True),
+            ("Olga", "damage:zombie", 10, -10, False),
+            ("Olga", "damage:minecart", 10, -10, False),
+            ("Olga", "damage:minecart", 10, 10, True),
         ):
             found = self.ask(f"may {who} {what} {x} {Y} {z}")
             self.check(found == str(may).lower(), f"{who} may {what} at {x}, {z}: {found}")
@@ -86,6 +97,8 @@ class Neighbour(Visits):
         self.stands(greg, 0, 10)
         found = self.ask("read Greg %soulplots_currentplot_xy%|%soulplots_currentplot_owner%")
         self.check(found == "|", f"there is no plot on a road: {found}")
+        found = self.ask("read nobody %soulplots_server_plot_count%|%soulplots_currentplot_xy%")
+        self.check(found == "2|", f"placeholders without a player are answered: {found}")
         self.stands(olga, 10, 10)
         read = lambda: self.ask("read Olga %soulplots_currentplot_biome%")
         self.until("the biome is known a moment later", lambda: "plains" in read().lower())
@@ -253,7 +266,8 @@ class Neighbour(Visits):
 
         def blocks():
             """What stands at each depth, by the first letter."""
-            kinds = ("glass", "stone", "dirt")
+            # No dirt: grass would grow over it.
+            kinds = ("glass", "stone", "clay")
             return "".join(next((k[0] for k in kinds if self.trial.block(10, z, k)), "?") for z in depths)
 
         select = (f"//pos1 10,{Y},-6", f"//pos2 10,{Y},6")
@@ -262,8 +276,8 @@ class Neighbour(Visits):
         # Three blocks of each plot, and seven of the road and its walls.
         self.until(f"Greg changes only Greg's plot: {told}", lambda: blocks() == "sss" + 10 * "g")
         self.stands(olga, 12, 10)
-        told = edit(olga, *select, "//set dirt")
-        self.until(f"Olga changes only Olga's: {told}", lambda: blocks() == "sss" + 7 * "g" + "ddd")
+        told = edit(olga, *select, "//set clay")
+        self.until(f"Olga changes only Olga's: {told}", lambda: blocks() == "sss" + 7 * "g" + "ccc")
         told = edit(olga, "//undo")
         self.until(f"and undoes only that: {told}", lambda: blocks() == "sss" + 10 * "g")
         # Whose plot it is counts when somebody edits, not when they selected.

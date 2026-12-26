@@ -12,10 +12,10 @@ use souledit_core::op::{ColumnOperation, EntityOperation, Reach, Within};
 use souledit_core::world::{Entity, OldWorld};
 use soulkit::pos::{BlockBox, BlockIndex, ChunkPos};
 
-use super::kept::Kept;
+use super::kept::{self, Kept};
 use super::repaint::{HEIGHTS, Repaint, inside};
 use super::site::{Columns, Scope, Site, around};
-use crate::blank::{Blank, Cover, columns};
+use crate::blank::{Blank, Cover, columns, is_from_design};
 
 /// So far from its plot a being can have gone since it was written down.
 const FAR: i32 = 16;
@@ -174,8 +174,18 @@ pub(super) struct Arriving {
     pub leaving: HashSet<u128>,
     /// Those that come.
     pub coming: Vec<Entity>,
-    /// Whether all others on the plots go as well.
-    pub is_emptied: bool,
+    /// What becomes of all others on the plots.
+    pub others: Others,
+}
+
+/// Beings on plots that are neither written down nor come.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Others {
+    #[default]
+    Stay,
+    /// Only those that belong to untouched ground go. A crash can have brought them back.
+    DesignGoes,
+    Go,
 }
 
 /// [`Arriving`] at some plots.
@@ -207,7 +217,7 @@ impl Beings {
 
 impl EntityOperation for Beings {
     fn within(&self) -> Within {
-        if self.who.leaving.is_empty() {
+        if self.who.leaving.is_empty() && self.who.coming.is_empty() {
             let chunks = self.site.chunks(Scope::Whole);
             return Within::Blocks(around(&chunks, HEIGHTS[0], HEIGHTS[1]));
         }
@@ -219,16 +229,25 @@ impl EntityOperation for Beings {
     }
 
     fn removed(&mut self) -> Result<Vec<Entity>, RecordError> {
-        let came: HashSet<_> = self.who.coming.iter().map(|being| being.uuid).collect();
+        let mut came = HashSet::new();
+        for being in &self.who.coming {
+            came.extend(kept::ids(being)?);
+        }
+        let is_whole = self.chunks.is_none();
         let mut found = std::mem::take(&mut self.found);
         found.retain(|being| {
-            if self.who.leaving.contains(&being.uuid) {
+            // Those that came in an attempt that was cut off come once more, together with the
+            // blocks they may hang on, and can have gone from the plot meanwhile.
+            let has_come = came.contains(&being.uuid);
+            if self.who.leaving.contains(&being.uuid) || (is_whole && has_come) {
                 return true;
             }
-            // Those that came in an attempt that was cut off come once more, together with the
-            // blocks they may hang on.
-            let goes = self.who.is_emptied || came.contains(&being.uuid);
-            goes && self.is_in_question(being) && is_inside(&self.site, being)
+            let goes = match self.who.others {
+                Others::Stay => false,
+                Others::DesignGoes => is_from_design(being),
+                Others::Go => true,
+            };
+            (goes || has_come) && self.is_in_question(being) && is_inside(&self.site, being)
         });
         Ok(found)
     }

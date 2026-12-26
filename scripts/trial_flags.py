@@ -330,7 +330,8 @@ class Flags:
         self.set("1;1", "explosion", "true")
         self.say(f"setblock 24 {Y} 18 stone_slab", tnt.format("tnt", 22, Y))
         self.check(self.until(f"if block 21 {Y - 1} 18 air"), "with the flag it does")
-        self.check(self.passes(f"if block 24 {Y} 18 stone_slab") and self.passes(f"if block 24 {Y - 1} 18 grass_block"), "but the wall stays")
+        # Below the slab grass turns to dirt by itself.
+        self.check(self.passes(f"if block 24 {Y} 18 stone_slab") and self.passes(f"unless block 24 {Y - 1} 18 air"), "but the wall stays")
 
     def portals(self):
         self.set("1;1", "deny-portals", "true")

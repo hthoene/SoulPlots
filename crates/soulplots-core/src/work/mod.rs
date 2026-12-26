@@ -16,6 +16,8 @@
 //! | `blocks` | the blocks somebody names for a component |
 //! | `pasting` | puts a schematic on plots |
 //! | `roads` | makes roads and walls anew |
+//! | `trim` | [`Spare`]: the chunks of a world no plot needs, so that they can go |
+//! | `unowned` | makes all ground nobody owns anew |
 //! | `shape` | the blocks of a plot, to copy them |
 //! | `losses` | [`Losses`]: counts what unlinking would destroy |
 //! | `measuring` | [`Measuring`]: how much work is in a plot |
@@ -66,6 +68,8 @@ mod site;
 #[cfg(test)]
 mod tests;
 mod transfer;
+mod trim;
+mod unowned;
 
 pub use arrival::{Comparison, Missing};
 pub use begin::WorkError;
@@ -76,7 +80,7 @@ pub use ended::Ended;
 pub use job::{Job, JobError, Materials, OpenKept, Which};
 pub use kept::{Keeper, Kept};
 pub use likeness::Likeness;
-pub use list::{Left, Order, Ordered, Place, Work, Works};
+pub use list::{Left, Order, Ordered, Place, Stage, Work, Works};
 pub use losses::Losses;
 pub use measuring::{Measured, Measuring};
 pub use record::BadRecord;
@@ -86,3 +90,4 @@ pub use sign::{SignLine, SignText};
 /// The blocks and biomes of a server.
 pub use souledit_core::common::tables::Tables;
 pub use transfer::{Asked, shape_at};
+pub use trim::Spare;

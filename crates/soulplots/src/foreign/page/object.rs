@@ -151,8 +151,8 @@ fn tidy(kind: Kind, data: &Data) -> Option<Data> {
         return Some(Data::List(blocks));
     }
     let reading = Reading {
-        states: None,
         now_ms: crate::files::now_ms(),
+        ..Reading::default()
     };
     let value = Value::parse(kind, typed(data).trim(), &reading).ok()?;
     Some(sent(&value))

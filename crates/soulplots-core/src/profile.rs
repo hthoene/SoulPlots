@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use soulkit::records::Record;
 
 use crate::grid::PlotId;
 use crate::plot::{Inbox, Plot};
@@ -149,18 +148,12 @@ fn key(area: &str, plot: PlotId) -> String {
     format!("{area};{plot}")
 }
 
-impl Record for Profile {
-    fn read(json: &str) -> Result<Self, String> {
-        serde_json::from_str(json).map_err(|error| error.to_string())
-    }
-
-    fn write(&self) -> Result<String, String> {
-        serde_json::to_string(self).map_err(|error| error.to_string())
-    }
-}
+soulkit::record!(Profile);
 
 #[cfg(test)]
 mod tests {
+    use soulkit::records::Record as _;
+
     use super::*;
 
     #[test]

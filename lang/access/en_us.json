@@ -28,6 +28,7 @@
   "soulplots.access.work.clear": "its ground is being put back",
   "soulplots.access.work.copy": "it is being copied",
   "soulplots.access.work.ground": "the ground of the whole area is being made",
+  "soulplots.access.work.landing": "its ground is there, and the server is still writing it to the disk",
   "soulplots.access.work.load": "a backup is being brought back",
   "soulplots.access.work.merge": "it is being joined with others",
   "soulplots.access.work.move": "it is being moved",
@@ -38,5 +39,6 @@
   "soulplots.access.work.set": "it is getting other blocks",
   "soulplots.access.work.swap": "it is being swapped with another one",
   "soulplots.access.work.unlink": "the roads inside are being put back",
+  "soulplots.access.work.unowned": "the free ground is being made anew",
   "soulplots.access.working": "Work is still running on plot %s. Wait until it is done."
 }

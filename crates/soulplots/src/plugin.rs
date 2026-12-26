@@ -34,6 +34,7 @@ use crate::needs::Handlers;
 use crate::rights::Rights;
 use crate::roads::Roads;
 use crate::travel::Travel;
+use crate::untouched::Untouched;
 use crate::visit::{self, Visits};
 use crate::works::{self, Shelf, Works};
 use crate::{fresh, handler, menu, nodes};
@@ -77,8 +78,10 @@ impl ConcurrentPlugin for SoulPlots {
         visit::register(load, &mut wake)?;
         let walks = Walks::new(load, folder.join("modes"))?;
         let players = PlayerData::new("soulplots", folder.join("players"), players::WAIT);
+        let state = Arc::new(State::new(View::default()));
         let rights = Rights {
-            state: Arc::new(State::new(View::default())),
+            untouched: Untouched::new(Arc::clone(&state)),
+            state,
             kept: Arc::new(Kept::default()),
             players: players.clone(),
         };
@@ -111,12 +114,15 @@ impl ConcurrentPlugin for SoulPlots {
         load.on::<event::WorldUnload>()
             .priority(Priority::MONITOR)
             .ignore_cancelled()
-            .handle(|plugin, _, event| {
+            .handle(|plugin, ctx, event| {
+                plugin.rights.untouched.leave_world(ctx, event.world());
                 plugin.works.leave_world(event.world());
                 plugin.areas.unloaded(event.world());
                 plugin.borders.unloaded(event.world());
                 Ok(())
             })?;
+        load.on::<event::ResourcesReloaded>()
+            .handle(|plugin, _, _| plugin.areas.read_tags())?;
 
         let familiar = if settings.commands.familiar_names {
             Familiar::With
@@ -148,7 +154,6 @@ impl ConcurrentPlugin for SoulPlots {
         travel.get_or_init(|| Travel {
             kept: Arc::clone(&rights.kept),
             texts: Arc::clone(kit.texts()),
-            languages: Arc::default(),
             handlers: areas.handlers(),
             journeys,
         });
@@ -175,6 +180,7 @@ impl ConcurrentPlugin for SoulPlots {
         let new_chunks = fresh::register(load)?;
         let grounds = Grounds::load(&areas, kit.texts(), new_chunks)?;
         to_come.get_or_init(|| Arc::clone(&grounds));
+        rights.untouched.compare_with(Arc::clone(&grounds));
         let (wake, orders) = (works::register(load)?, Orders::default());
         let works = Works::new(
             areas.clone(),
@@ -226,6 +232,7 @@ impl ConcurrentPlugin for SoulPlots {
     fn disable(&self, ctx: &Ctx<'_>) -> Result<()> {
         movement::disable(&self.visits, ctx);
         self.works.stop();
+        self.rights.untouched.end(ctx);
         self.areas.files().disable(ctx);
         self.orders.finish(ctx);
         self.players.finish();

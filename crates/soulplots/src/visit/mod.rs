@@ -26,8 +26,7 @@ use soulkit_protect_server::movement::{self, Cause, Place, Step, Walks, Way};
 use soulkit_protect_server::{Follows, Handlers, Kept, Told, Wake};
 use soulkit_server::Texts;
 use soulkit_server::sdk::event::{
-    PlayerChat, PlayerClientOptions, PlayerCommand, PlayerJoin, PlayerLeave, PlayerRespawnLocation,
-    PlayersMoved,
+    PlayerChat, PlayerCommand, PlayerJoin, PlayerRespawnLocation, PlayersMoved,
 };
 use soulkit_server::sdk::{Concurrent, Ctx, Load, Priority, Result, WorldHandle};
 use soulplots_core::decide::{Pass, Why};
@@ -68,8 +67,6 @@ pub enum Topic {
     Forcefield,
     /// Where somebody comes back to life.
     Respawn,
-    /// The language of texts on items.
-    Language,
 }
 
 impl Topic {
@@ -81,7 +78,6 @@ impl Topic {
             Self::Command => needs.flags.has(flag::BLOCKED_CMDS),
             Self::Forcefield => needs.flags.has(flag::FORCEFIELD),
             Self::Respawn => needs.refuses,
-            Self::Language => true,
         }
     }
 }
@@ -98,12 +94,6 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>, wake: &mut Wake<Need>) -
     handlers.add::<PlayerCommand>(command, |plugin, ctx, event| {
         chat::command(&plugin.visits, ctx, event);
     })?;
-    let language = Need::Visit(Topic::Language);
-    handlers.add::<PlayerClientOptions>(language, |plugin, _, event| {
-        if let Some(travel) = plugin.visits.travel.get() {
-            travel.languages.set(event.player(), event.locale());
-        }
-    })?;
     let forcefield = load.on::<PlayersMoved>().handle(|plugin, _, event| {
         push::push(&plugin.visits, event);
         Ok(())
@@ -119,12 +109,6 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>, wake: &mut Wake<Need>) -
         let player = event.player().to_u128();
         plugin.visits.expiry.came(player);
         plugin.visits.arrive(player);
-        Ok(())
-    })?;
-    load.on::<PlayerLeave>().handle(|plugin, _, event| {
-        if let Some(travel) = plugin.visits.travel.get() {
-            travel.languages.forget(event.player());
-        }
         Ok(())
     })?;
     wake.rest(|_| false);
@@ -155,8 +139,8 @@ impl Visits {
         }
     }
 
-    /// Whether the player may be here after a way on which nobody was asked, such as on a living
-    /// mount. If nobody knows how they came, any way will do.
+    /// Whether the player may be here after a way on which nobody was asked, such as on a mount that
+    /// went to another world. If nobody knows how they came, any way will do.
     fn enter_unasked(
         &self,
         ctx: &Ctx<'_>,

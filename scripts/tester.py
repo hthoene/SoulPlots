@@ -4,9 +4,10 @@ them are in SoulGuard's repository and are taken from the commit below.
 
 import os
 import pathlib
+import shutil
 import subprocess
 
-REV = "2a4f28db6240cf817d18166c8e370a29551771a4"
+REV = "d46b4a6f382956356f9007c7eedc66897b1a0564"
 
 
 def source(cache):
@@ -20,7 +21,11 @@ def source(cache):
         address = "https://github.com/hthoene/SoulGuard"
         subprocess.run(["git", "clone", "--quiet", "--no-checkout", address, part], check=True)
         subprocess.run(["git", "-C", part, "checkout", "--quiet", REV], check=True)
-        part.rename(folder)
+        try:
+            part.rename(folder)
+        except OSError:
+            # Another run has fetched it in the meantime.
+            shutil.rmtree(part)
     return folder
 
 

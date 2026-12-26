@@ -20,7 +20,7 @@ use soulplots_api::NewFlags;
 use soulplots_commands::access::Spot;
 use soulplots_commands::{
     Bank, BeingsAnswer, BiomeAnswer, Change, Changer, Draft, Edit, LoadedWorld, Renewed, Running,
-    Saved, Schematics, Server, Stand,
+    Saved, Schematics, Server, Stand, Trimming,
 };
 use soulplots_core::backup::Backup;
 use soulplots_core::blank::Levels;
@@ -169,13 +169,13 @@ impl Server for Around {
     }
 
     fn tables(&self) -> Option<Tables> {
-        self.areas.files().known_tables().cloned()
+        self.areas.files().known_tables()
     }
 
     fn read_tables(&self) -> Option<Tables> {
         let tables = self.areas.files().tables();
         let tables = tables.inspect_err(|e| sdk::error!("{e}"));
-        tables.ok().cloned()
+        tables.ok()
     }
 
     fn lost_blocks(&self, spot: Spot) -> Option<u64> {
@@ -205,6 +205,16 @@ impl Server for Around {
             generation: world.generation,
         });
         regions.inspect_err(|e| sdk::error!("{e}")).ok()
+    }
+
+    fn trim(&self, area: AreaNo, renews: bool, by: Option<u128>) -> Result<usize, Message> {
+        let works = self.areas.works();
+        let works = works.ok_or_else(|| Message::new("access.closed"))?;
+        works.trim(area, renews, by)
+    }
+
+    fn trimming(&self) -> Option<Trimming> {
+        self.areas.works()?.trims().get()
     }
 
     fn is_running(&self, work: WorkNo) -> bool {

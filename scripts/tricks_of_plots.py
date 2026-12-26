@@ -5,8 +5,8 @@ the last block of Ben's plot, x 0 the first one behind it, the wall if there is 
 
 import time
 
-from tricks.fighting import STILL
-from tricks.frame import case
+from tricks.fighting import STILL, bang, is_pushed
+from tricks.frame import as_nbt, case, offline
 from tricks.machines import dispense
 
 
@@ -191,3 +191,34 @@ def other_shots_of_dispensers(t):
         dispense(t, f"a dispenser shoots a {item} at a frame", item, [gone], frame, items=True)
     lever = [wall, "setblock ~2 ~ ~ lever[face=floor]"]
     dispense(t, "a dispenser shoots a wind charge at a lever", "wind_charge", ["if block ~2 ~ ~ lever[powered=true]"], lever)
+
+
+@case("pushes")
+def pushed_by_explosions(t):
+    """The owner on their own plot. The flags are on in the open."""
+    if t.road:
+        return
+    mine = f",Owner:{as_nbt(offline('Anna'))}"
+
+    def push(what, act, may, mode="creative", **flags):
+        for flag, value in flags.items():
+            t.server.ask(f"plot 6;6 flag set {flag} {value}", f"Flag {flag} is")
+        t.mode(t.anna, mode)
+        t.server.say("effect give Anna resistance 60 4 true")
+        names = " and ".join(f"{flag} {value}" for flag, value in flags.items()) or "no flag"
+        t.both(f"{what} pushes the owner in {mode} with {names}", None, act=lambda s: is_pushed(s, t.anna, act), inside=may, items=True)
+        t.server.say("effect clear Anna")
+        t.mode(t.anna, "creative")
+        for flag in flags:
+            t.reset(flag)
+
+    for mode in ("creative", "survival"):
+        push("TNT", bang("tnt"), False, mode)
+        push("TNT", bang("tnt"), False, mode, pvp="true")
+        push("TNT", bang("tnt"), True, mode, pve="true")
+        push("TNT", bang("tnt"), mode == "survival", mode, pve="true", explosion="false")
+        push("their own wind", bang("wind_charge", mine), False, mode)
+        push("their own wind", bang("wind_charge", mine), True, mode, pvp="true")
+        push("their own wind", bang("wind_charge", mine), False, mode, pvp="true", explosion="false")
+    push("a breeze", bang("breeze_wind_charge"), False)
+    push("a breeze", bang("breeze_wind_charge"), True, pve="true")

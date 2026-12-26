@@ -25,6 +25,7 @@
   "soulplots.store.not-exchanged": "The plots of another world with the same name cannot be put aside: %s. The areas of the world stay closed. Mend that and use `/plot reload`",
   "soulplots.store.not-followed": "The plots do not follow what SoulWorlds has done to this world: %s",
   "soulplots.store.one-sided": "%s is joined with a neighbour that is not joined with it",
+  "soulplots.store.no-tags": "No data pack has these tags, which flags of plots name: %s. They stand for no block until one has them again",
   "soulplots.store.other-shape": "the area %s had plots of %s blocks and roads of %s when its plots were claimed; now they are %s and %s. The plots keep their numbers, but lie elsewhere",
   "soulplots.store.other-world": "This is another world than before with the same name. The plots of the old one are put aside as %s. If they belong to this world, such as after a move or from a backup, %s brings them back",
   "soulplots.store.outside": "%2$s plots of the area %1$s lie outside its limits. They are kept and come back when it is large enough",

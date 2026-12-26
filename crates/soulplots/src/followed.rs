@@ -180,7 +180,7 @@ fn refusal(view: &View, asked: &Asked) -> Option<Message> {
     let owned = owned.count();
     if owned > 0 {
         // That holds longer.
-        return Some(Message::new("work.owned-in-world").arg(owned.to_string()));
+        return Some(Message::new("work.owned-in-world").arg(Message::count(owned)));
     }
     is_at_work
 }

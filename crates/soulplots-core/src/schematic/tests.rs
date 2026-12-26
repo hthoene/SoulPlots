@@ -5,7 +5,7 @@ use souledit_core::common::section::{BlockSet, SectionContent};
 use souledit_core::common::state::{DataVersion, StateId};
 use souledit_core::common::tables::Tables;
 use souledit_core::op::EntityOperation as _;
-use souledit_core::upgrade::{RecordKind, Upgrade, UpgradeRoom, Upgraders};
+use souledit_core::upgrade::{RecordKind, Refused, Upgrade, UpgradeRoom, Upgraders};
 use soulkit::message::Message;
 use soulkit::testing::{Rng, folder};
 
@@ -67,6 +67,10 @@ impl Upgrade for NoBeings {
 
     fn record(&self, kind: RecordKind, _: DataVersion, nbt: &[u8]) -> Option<Vec<u8>> {
         (kind == RecordKind::BlockEntity).then(|| nbt.to_vec())
+    }
+
+    fn chunk(&self, _: DataVersion, _: &[u8]) -> Result<Vec<u8>, Refused> {
+        Err(Refused::Denied)
     }
 
     fn helpers(&self) -> usize {

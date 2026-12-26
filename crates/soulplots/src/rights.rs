@@ -18,6 +18,7 @@ use soulplots_core::visit::{self, At, How};
 
 use crate::nodes;
 use crate::plugin::SoulPlots;
+use crate::untouched::Untouched;
 
 /// The plots, who is online and what is kept of players. Copies share all of it.
 #[derive(Clone, Debug)]
@@ -25,6 +26,8 @@ pub struct Rights {
     pub state: Arc<State<View>>,
     pub kept: Arc<Kept<SoulPlots>>,
     pub players: PlayerData<Profile>,
+    /// The chunks that are not saved.
+    pub untouched: Untouched,
 }
 
 impl Rights {
@@ -118,6 +121,9 @@ impl Answers for Rights {
                 ground.reach(tool, &edit.within, &passes, Some(&mut refuse))
             }
         });
+        if matches!(reach, Some(Reach::All | Reach::Some)) {
+            self.untouched.touch_box(edit.world, &edit.within);
+        }
         match reach {
             None => contract::Area::Open,
             Some(Reach::All) => contract::Area::Allowed,

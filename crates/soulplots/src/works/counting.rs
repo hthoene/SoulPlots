@@ -55,12 +55,13 @@ impl Works {
         let blank = self.blank(area)?;
         // Nothing is written, so no sign either.
         let no_sign = |_: &_| SignText::default();
-        let with = self.materials(&blank, &no_sign)?;
+        let tables = self.areas().files().tables()?;
+        let with = self.materials(&blank, &tables, &no_sign);
         let (losses, count) = Losses::new(area, plot.ok_or_else(gone)?, &with);
         let (over, waits) = sync_channel(1);
         self.edits()?.submit(Order {
             session: SessionId(SESSION),
-            work: Work::Ready(Start {
+            work: Work::Ready(Box::new(Start {
                 whose: Sender::Console,
                 world: WorldHandle {
                     index: world.index,
@@ -75,8 +76,9 @@ impl Works {
                 forbidden: None,
                 breaker: None,
                 payment: None,
+                updates: None,
                 recorder: None,
-            }),
+            })),
             listener: Box::new(Over(over)),
         });
         let is_done = waits.recv_timeout(PATIENCE).unwrap_or(false);

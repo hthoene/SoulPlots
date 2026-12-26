@@ -1,4 +1,5 @@
-//! Making roads anew, a part of the world after another, behind all works on plots.
+//! Making roads and other ground nobody owns anew, a part of the world after another, behind all works
+//! on plots.
 
 use std::sync::Arc;
 
@@ -13,10 +14,10 @@ use super::Works;
 /// So many chunks can wait for being saved until the next part begins. All of them are noted.
 const MOST_UNSAVED: usize = 1 << 15;
 
-/// The part of the world whose roads a work makes.
+/// The part of the world whose roads or free ground a work makes.
 pub fn part(work: &Work) -> Option<&Plan> {
     match &work.order {
-        Order::Roads { part, .. } => Some(part),
+        Order::Roads { part, .. } | Order::Unowned { part } => Some(part),
         _ => None,
     }
 }
@@ -71,7 +72,9 @@ impl Works {
     pub(super) fn roads_done(&self, done: &Work) {
         let view = self.areas().get();
         let is_left = |(_, work): (WorkNo, &Arc<Work>)| {
-            part(work).is_some() && !work.is_settled && work.at.area == done.at.area
+            matches!(work.order, Order::Roads { .. })
+                && !work.is_settled()
+                && work.at.area == done.at.area
         };
         if !view.works().iter().any(is_left) {
             let line = Message::new("work.roads").arg(done.at.area.to_string());

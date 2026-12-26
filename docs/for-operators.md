@@ -144,7 +144,7 @@ flags = { pvp = true, use = "#buttons,#wooden_doors" }
 
 ## Tick time and memory
 
-Clearing, merging, pasting and the like run in the background, in slices of a tick; a plot is locked for everybody while work runs on it.
+Clearing, merging, pasting and the like run in the background, in slices of a tick; a plot is locked for everybody while work runs on it. After `copy`, `move` and `swap` it stays locked until the server has the ground on the disk, usually for less than a minute.
 
 - **The server stutters meanwhile:** lower `queue.max-iteration-time` (10 ms per tick for all works in a world). They take longer then. When ticks are slow anyway, they take less by themselves.
 - **SoulEdit has a limit of its own** (8 ms); when both work in the same tick, the times add up.
@@ -312,6 +312,7 @@ By default SoulPlots lets through what PlotSquared lets through, also where that
 | `kill-road-mobs`, `kill-road-items`, `kill-road-vehicles` in `enabled-components` | roads stay clean near players |
 | `strict.pushing-vehicles = true` | only those who may use a boat or minecart move it by walking into it |
 | `strict.double-chests = true` | chests on two plots are asked at both; matters only without a road in between |
+| `strict.mace-pushes = true` | the smash of a mace pushes only those beside its target whom the player may hurt |
 | `drop-protection`, `lectern-read-book`, `prevent-creative-copy` set to `true` | strangers take no items and books, and copy no chests with their contents |
 | `untrusted-visit = false`, `deny-teleport` | strangers do not come by command |
 | `deny-portals`, `deny-portal-travel` set to `true` | no portals |
@@ -325,13 +326,13 @@ These lie in the server or wait for something in it.
 
 | Limit | What you can do |
 |---|---|
-| **A crash of the whole server can take part of a plot that was copied, moved, swapped or brought back not long before.** SoulPlots repeats a work after a crash until the server says that its chunks are saved. That word can come too early, and for beings, such as minecarts with chests, it is now and then wrong | nothing is lost for good: SoulPlots keeps what came and says what is missing, [after a crash](#after-a-crash) |
-| **After `/plot setbiome` a crash can lose more than the biome.** On Soulshale 0.1.0-beta.39 a chunk in which only biomes were changed may be saved only when it unloads. If the server crashes before that, the biomes are as before, and what was built in that chunk afterwards can be missing too | nothing on beta.39: a proper stop saves everything, and it is fixed in Soulshale after beta.39 |
-| **Who rides a horse onto a plot that denies them** is brought back only once they get off | |
+| **A crash can take part of a plot whose backup was brought back not long before.** SoulPlots repeats this work after a crash until the server says that the chunks are saved, and that word can come too early. Plots that were copied, moved or swapped wait for the disk instead | nothing is lost for good: SoulPlots keeps what came and says what is missing, [after a crash](#after-a-crash) |
+| **Copied, moved and swapped plots stay closed for up to a minute** after their ground is done, until the server has written it to the disk (every 30 seconds, `storage.commit-interval` in `soulshale.toml`) | after `/save-off` they stay closed until `/save-all`; the console names them after `queue.disk-warning` seconds (120) |
+| **They stay closed longer while a redstone clock or a hopper line runs** in a chunk they share with a neighbour, because such a chunk changes again before it is written | stop the machine. Nothing is lost: after a crash the work is done once more |
 
 ## After a crash
 
-Works that were cut off go on by themselves. For plots that had got their ground within the last 24 hours before the crash, by `copy`, `move`, `swap` or `backup load`, SoulPlots keeps that ground as it came (`backup.keep-arrived-hours`). After the crash it compares them, once their world is loaded, and names on the console what is missing, with the command that brings it back:
+Works that were cut off go on by themselves. A copy, move or swap that is not completely on the disk yet is done once more, from the files in `works/`. For plots that had got their ground within the last 24 hours before the crash, by `copy`, `move`, `swap` or `backup load`, SoulPlots keeps that ground as it came (`backup.keep-arrived-hours`). After the crash it compares them, once their world is loaded, and names on the console what is missing, with the command that brings it back:
 
 - **Beings are missing:** `/plot world;3;-2 backup load 1 missing` brings back those that are not there, and changes nothing else. SoulPlots does not do this by itself, because it cannot tell a being the crash has taken from one that somebody has taken away or killed since. That one would come back, with what it carried. Items that lay around, arrows and lit TNT are left out.
 - **Chunks look as if nothing had come:** `/plot world;3;-2 backup load 1` brings back the whole plot as it came. What has been built there since is lost by that, so look at the plot first. In worlds with ground of their own and on single plots this cannot be told from what stood there before, and is not looked for.
@@ -355,4 +356,14 @@ Clearing, joining, moving and the like can fail, for example because the disk is
 - **Old plots:** `enabled-components.plot-expiry = true` and `[auto-clear-defaults]`. By default staff decide about each one on entering it; `/plot list expired` shows all of them first. With `confirmation = false` they are deleted by themselves. `threshold` spares plots on which much was built: `/plot debugexec analyze` in some plots shows which number tells them from empty ones.
 - **Many plots at once:** `/plot purge owner:Kim`, with `clear:true` also their ground. It names them and asks before.
 - **A world that has become too large:** `/plot condense plotworld info 20` says how many plots lie outside of a radius of 20 plots around 0;0, `start` instead of `info` moves them to free places inside. Tell your players: a plot has another id afterwards.
+- **Making its files smaller:** `/plot trim plotworld` removes all chunks no claimed plot needs, after a question. They are made again when somebody comes. **What was built on free plots and roads there is gone for good,** also what beings and chests held, and SoulPlots makes no backup of it: make one of the world before.
+  - It needs a Soulshale that lets plugins remove chunks from worlds of their own (`soulshale.trim` 1.2). On any other it says so and changes nothing. At least 1 GiB of the disk has to be free.
+  - Chunks a claimed plot touches stay whole, also with the free ground in them, and so do loaded ones; the last message counts those. `/plot trim plotworld regenerate` makes that ground anew as well.
+  - It goes on beside the game and slows down while ticks are slow; the command typed again shows how far it is. To end it, restart the server: what is removed stays removed, and the command goes on with the rest. The same after a crash.
+  - After `condense` it is worth the most: the places the plots have left are then free.
+- **Keeping its files small from the start:** `enabled-components.chunk-processor = true` and `auto-trim = true` in `[chunk-processor]`. Chunks that `/plot trim` would remove are then not written to the disk as long as they are as they were made: somebody can fly over a whole world, and none of its finished chunks is written. It works from new chunks on; `/plot trim` removes what is there already.
+  - It needs the native build and a Soulshale with `soulshale.chunks` 1.11. On any other the console says once that the setting does nothing.
+  - **What somebody changes there is saved,** also items, animals and what commands or other plugins do. Players' building, plots and works count at once. **Commands, other plugins and SoulEdit's edits with `souledit.bypass.regions`** (operators have it) are noticed within about half a minute. If the server crashes or is killed before, they are lost, also after `/save-all`; `/stop` loses nothing.
+  - **If SoulPlots ends by an error of its own,** which the console tells, restart the server soon. Until then nobody notices what is built in chunks that were loaded and untouched at that moment and far from all players, and it is gone when they unload.
+  - The server still saves the unfinished chunks around where somebody was, and force-loaded ones. After a flight straight ahead these are half of all chunks, so the files shrink by a quarter to a half; after wide areas by more.
 - **Plot chat** is in the console, unless `chat.log-plotchat-to-console = false`.

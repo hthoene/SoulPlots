@@ -1,0 +1,13 @@
+{
+  "soulplots.pay.failed": "Die Zahlung wurde abgelehnt. Es hat sich nichts geändert.",
+  "soulplots.pay.got": "Du bekommst %s.",
+  "soulplots.pay.left-open": "Beim Absturz des Servers war eine Zahlung unterwegs: %s, Zahler: %s, Empfänger: %s, für /plot %s auf Plot %s. Ob das Geld schon geflossen war, ist unklar, sieh dir also die Konten und das Plot an. Vermerkt ist es in %s.",
+  "soulplots.pay.no-economy": "Hier kann gerade niemand bezahlen. Kein Plugin auf diesem Server kennt sich mit Geld aus, sag also einem Admin Bescheid.",
+  "soulplots.pay.no-price": "Der Preis lässt sich nicht berechnen. Sag einem Admin Bescheid.",
+  "soulplots.pay.not-back": "%s konntest du nicht zurückbekommen. Sag einem Admin Bescheid.",
+  "soulplots.pay.not-given": "%s ließ sich nicht auszahlen. Sag einem Admin Bescheid.",
+  "soulplots.pay.not-noted": "Die Zahlung lässt sich nicht vermerken, deshalb hat sich nichts geändert. Sag einem Admin Bescheid.",
+  "soulplots.pay.nobody": "niemand",
+  "soulplots.pay.paid": "Du hast %s bezahlt.",
+  "soulplots.pay.too-poor": "Das kostet %s, und du hast %s."
+}

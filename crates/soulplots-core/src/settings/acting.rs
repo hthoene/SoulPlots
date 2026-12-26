@@ -73,6 +73,11 @@ settings! {
         /// Whether blocks are not updated by their neighbours at all, as with the flag disable-physics on
         /// every plot and road.
         disable_physics: bool = false => Switch; mark(careful),
+        /// Whether chunks that no claimed plot needs, by the same rule as for /plot trim, are left out of
+        /// the saves as long as nobody has changed anything in them: they are made again when somebody
+        /// comes. That keeps the files of plot worlds small. What is on the disk already stays
+        /// there. Needs a Soulshale that can leave chunks out of the saves; the console says if not.
+        auto_trim: bool = false => Switch; mark(careful),
     }
 }
 
@@ -110,6 +115,7 @@ impl Settings {
             } else {
                 None
             },
+            skips_untouched: components.chunk_processor && self.chunk_processor.auto_trim,
         }
     }
 }

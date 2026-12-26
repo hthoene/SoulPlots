@@ -59,6 +59,7 @@ use arrive::Trip;
 pub use pay::{Bank, Unpaid};
 pub use seen::{
     Change, Changer, Edit, LoadedWorld, Renewed, Running, Saved, Seen, Server, Stand, Trial,
+    Trimming,
 };
 pub use setup::Draft;
 
@@ -228,10 +229,15 @@ pub const COMMANDS: command::Commands<SoulPlots> = &[
 
 #[cfg(test)]
 mod tests {
-    use soulkit::testing::{check_commands, check_random_lines};
+    use soulkit::testing::{check_commands, check_languages, check_random_lines};
 
     use super::*;
     use crate::testing::{Town, english};
+
+    #[test]
+    fn languages_fit() {
+        check_languages(concat!(env!("CARGO_MANIFEST_DIR"), "/../../lang"));
+    }
 
     #[test]
     fn descriptions_and_texts_are_complete() {

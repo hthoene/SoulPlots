@@ -130,6 +130,7 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 - Clearing, copying, merging, pasting and regenerating run in the background within a time budget per tick. The player hears at once that it began and, for long work, how far it is: first after 5 seconds, then every 5 seconds (`queue.notify-wait`, `queue.notify-interval`) [S].
 - **One piece of work per plot at a time.** A second command for the same plot is refused with the name of the running one. While a plot is being cleared, moved, swapped, merged or unlinked, nobody may build on it, and pistons, fluids, falling blocks and explosions change nothing there.
 - **Stopping the server** finishes the chunk at hand and remembers the rest; the work goes on after the start. A cleared or merged plot is therefore never left half done (difference, section 25). The original has a comparable setting only for roads, `persistent-road-regen` [S].
+- **Copied, moved and swapped plots stay closed until the server has written their ground to the disk** (difference, section 25), usually for less than a minute after the ground is done. The player reads both: that the ground is done, and then that the plot is moved. Until then the plot is kept in files of its own, so a crash at any moment costs nothing: the work is done once more. If the server does not write, after `/save-off` for example, the console names the plots after `queue.disk-warning` seconds (120) and again each time that has doubled.
 
 ### 2.9 When something fails
 
@@ -333,16 +334,18 @@ The rule behind all rows: a thing belongs to the plot it is in; the road, walls 
 | **Water and lava** | Flow only inside their plot, never over the wall, on the road or into a neighbour **[O6]**. `liquid-flow` disabled stops them inside, too; enabled lets them flow where the area forbids it. On the road they stand still; also as wall or border, for which `/plot set border water` may choose them [IS 4925]. Flowing water carries no being out of the plot past a cap **[A]**. Below the lowest and above the highest height to build at, the same holds [IS 3582]. |
 | **Dispenser** | May place, light or empty only inside its plot, whatever the item is: buckets, boats, armour stands, spawn eggs (only with `event.spawn.egg`), TNT, and items whose data (`dispense_behavior`, since 26.4) makes the dispenser do something. Arrows from it carry its plot. |
 | **Hopper** | Pulls and pushes only inside its plot; on refusal nothing moves, and nothing breaks **[A]**. A minecart with a hopper takes items as long as it and the container are well inside one plot, whoever pushed it there **[A]**. |
-| **Explosion** | Destroys blocks only with `explosion` true, and only in the (merged) plot where it started: the road, the wall and other plots stay, even if `explosion` is on there, too. Beings and players are hurt only with `pve` true, the owner as well, and only in this plot **[O6]**. TNT, a minecart or a sulfur cube with TNT that moved into another plot after it was lit or put down breaks nothing there **[A]**; a wither breaks no wall [IS 4049]. With `general.always-show-explosions` the effect is seen even if nothing breaks [S]. |
+| **Explosion** | Destroys blocks only with `explosion` true, and only in the (merged) plot where it started: the road, the wall and other plots stay, even if `explosion` is on there, too. Beings and players are hurt only with `pve` true, whoever is behind it, the owner as well, and only in this plot **[O6]**, **[O19]**; with `pve` alone it breaks nothing and hurts all the same. TNT, a minecart or a sulfur cube with TNT that moved into another plot after it was lit or put down breaks nothing there **[A]**; a wither breaks no wall [IS 4049]. With `general.always-show-explosions` the effect is seen even if nothing breaks [S]. |
 | **Falling sand, anvils, dripstone, sulfur spikes, icicles** | Fall inside their plot, over a merged plot's former road too. Over the wall, the road or another plot they disappear, without an item **[O6]**; also when they come through a portal. |
 | **Trees, huge mushrooms** | Only the blocks inside the plot of the sapling grow, also if the next plot has the same owner; a sapling on the road stays one. With bone meal the player also has to be allowed to build there. |
 | **Bone meal** | Lets something grow only inside the plot, however narrow the road is, each block on its own. Both halves of a tall plant grow or none. If nothing may grow, a player keeps the bone meal. |
-| **Grass, vines, mycelium, sculk, fire** | Spread only inside the plot, each with its own flag (7.3). |
+| **Grass, vines, mycelium, sculk, fire, melons and pumpkins** | Spread only inside the plot, each with its own flag (7.3); a melon is where its stem is. |
 | **Arrow, potion, trident** | The shooter counts at the place of the hit; a cloud belongs to whoever threw it, so it harms nobody whom they may not hurt there **[A]**. |
 | **Mob that walks out** | With `paper-components.entity-pathing` (on by default) mobs plan no way out of their plot [S]. That holds most animals and monsters, not those that fly or drift freely, such as ghasts, bats and squids, nor endermen (tried, section 13.1 of the plan). A mob that gets out in spite of that is removed on the road only if the area says so (17.7). |
-| **Copper golem, jukebox under a chest** | As a hopper. *Waits for events of Soulshale;* until then only `entity-pathing` keeps golems in their plot. |
+| **Copper golem, jukebox under a chest** | As a hopper. A golem belongs to the plot where it was built: led to another one it carries nothing there **[A]**. *The jukebox waits for an event of Soulshale.* |
 | **Boat, minecart** | May not leave the plot with nobody in it **[A]** [IS 1633]. Guests can push them by walking into them, as in the original [IS 3552]; `strict.pushing-vehicles` closes that (20.4). With a rider: the rider's rights at the new place count. |
 | **Leashed or ridden animals on the road** | Stay, unless `kill-owned-road-mobs`. |
+| **Pushes** | As in the original **[O19]**. Owner, members and guests are the same here. **Explosions** push players in survival mode and beings with `pve`, players in creative mode with `pve` and `explosion`; whoever flies is never pushed. A **player's wind charge** pushes players, also the one who has thrown it, only with `explosion` and `pvp`, and beings where the thrower may hurt them; that of a breeze needs `explosion` and `pve`. The **smash of a mace** pushes everybody beside a target that may be hit; `strict.mace-pushes` closes that (20.4). The gust of the enchantment "wind burst" pushes players with `explosion`. |
+| **Lit creeper** | Breaks something only where whoever lit it may light one (`hostile-interact` for guests), so nobody brings one from outside **[A]**. One that explodes by itself counts as a being of the plot it is in. |
 | **Beacon** | Acts only on players in its own plot (`disable-beacon-effect-overflow`, on by default) [S]; `beacon-effects` false switches it off in this plot. |
 | **Ender pearl, chorus fruit** | As going there on foot: refused where the player is denied. |
 | **Portal** | With `deny-portals` none can be made. A nether portal that would place blocks outside its plot is refused. |
@@ -361,7 +364,7 @@ In partial areas inside an ordinary world the same holds at the outer edge. The 
 - Names have at most 64 characters **[A]**. A flag of another plugin is registered while plugins load (22.4).
 - Flags of the road stand in the area's `road.flags`, defaults for all plots of an area in `flags` [F]. A default counts like a value of the plot, but `info` shows it separately.
 - Merged plots: when two plots are joined, flags, name and description of the **base plot** win, whichever plot the command was given from; flags only the other one has are added; lists of the same flag are **not** joined. Added, trusted and denied players of both are joined **[O5]**. Whoever then stands in two lists counts as denied **[A]**.
-- **Values:** unknown blocks and tags are refused; tags work with and without `minecraft:`. `true` and `false` are accepted for `fly` and `liquid-flow`. Negative prices are refused **[O11]**. `use *` is stored as `air` by the original, which helps nobody; we refuse it with a hint (difference, section 25).
+- **Values:** unknown blocks and tags are refused; tags work with and without `minecraft:`. `true` and `false` are accepted for `fly` and `liquid-flow`. Tags follow the data packs: after `/reload` each list has the blocks its tags have now, without a restart and without a change of the plot. A tag that is gone stays in the list, stands for no block until it is back, and is named once on the console **[A]**. Negative prices are refused **[O11]**. `use *` is stored as `air` by the original, which helps nobody; we refuse it with a hint (difference, section 25).
 
 In the tables, "default" is the built-in value. "Who" says whom the flag concerns: **guests** (everybody without building rights) or **all**.
 
@@ -468,7 +471,7 @@ In the tables, "default" is the built-in value. "Who" says whom the flag concern
 - **Title:** plot id or alias and owner, for `titles-fade-in`, `-stay`, `-fade-out` ticks (10, 50, 20) [S]; as action bar with `titles-as-actionbar`. Not on unowned plots; on plots of the server only with `display-default-on-server-plot`. A plot's own `plot-title` is shown in any case. `/plot toggle titles` switches it off for oneself.
 - **Denied while standing there** (`/plot deny`, `*`): the player is brought out at once. So is everybody who is online in the plot and denied by `*`. Who was denied while away is brought out on joining, and nobody respawns in a plot that denies them [IS 3070]: they appear at the spawn of the world instead. The way out leads to the road north of the plot.
 - **Kick:** `/plot kick` sends a player to the road beside the plot or, if that is not possible, to the world's spawn **[A]**.
-- **Riders** of boats and minecarts are stopped at the border with the vehicle. Riders of horses and other animals are not reported by Soulshale yet; until then they are asked once they get off inside, and brought back.
+- **Riders** are asked like walking players, on boats and minecarts, horses and all other animals, whether they steer or sit behind. Whoever may not go on gets off, but not over more than three blocks of air: there the mount just stops.
 - **On joining and after death:** with `teleport.on-login` and `teleport.on-death` (both off) players come to their oldest plot, without `teleport.delay`. Whoever has none stays.
 - **Closed areas** (2.9) let nobody in from outside; who is there can move and leave.
 - **World border:** with `world.border` the border follows the plot claimed farthest from the centre, plus `border_size` plots [WR, RN 7.2.0]. It grows with claims and shrinks on a restart **[A]**. Players see it as Minecraft's border, each for themselves, and no step, vehicle or teleport leads across; whoever is outside already can come back. Claiming is not limited by it: `/plot auto` makes it grow. Permission to pass it: `soulplots.admin.border.bypass`; the original has one, too [RN 6.1.4], but its pages do not name it.
@@ -630,7 +633,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 - A copy counts as claimed: each part of a merged one needs room within `soulplots.plot.<n>`. A copy made from the console keeps the owners of its source. **[A]**
 - A goal without the name of an area lies in the area of the source.
 - Beings get new unique ids at the goal, also when they move. Nobody sees that, except datapacks and plugins that remember single beings by their id.
-- During a swap, both plots are locked; a crash in between is repaired at the next start (2.8).
+- During a swap, both plots are locked; a crash in between is repaired at the next start (2.8). They open when the server has both on the disk; so do those of `copy` and `move`.
 
 > **`/plot done`** (`submit`), **`/plot continue`** · `[plot]` · `soulplots.done`, `.continue`; `soulplots.admin.command.done`, `.continue` · common · plot
 
@@ -916,14 +919,23 @@ The original can let players claim whole worlds: `enabled-components.worlds`, of
 
 > **`/plot condense <area> <info | start | stop> [radius]`** · `soulplots.admin` · rare · any: moves plots from outside the radius to free places inside [WR].
 >
-> **`/plot trim <world> [regenerate]`** · `soulplots.admin` · rare · any · *waits for Soulshale* (deleting chosen chunks of a plugin's world): removes chunks without claimed plots from the disk; they are generated again when needed [WR].
+> **`/plot trim <world> [regenerate]`** · `soulplots.admin` · rare · any: removes chunks without claimed plots from the disk; they are generated again when needed [WR]. Needs a Soulshale with `soulshale.trim` 1.2.
 
 - The radius counts ids from 0;0 on both axes: 2 means `-2;-2` to `2;2` **[A]**. `info` says how many plots lie outside and what the smallest radius is, which is where all plots that can move have a place; `start` with a smaller one is refused. Before it begins it asks, as each plot gets another id.
 - The largest plots go first, then those nearest to the middle; each takes the first place in the order of `/plot auto` that has its shape. Merged plots move, too, with their former roads: they would otherwise keep the world as large as it was. `/plot move` leaves them alone, as in the original. What finds no place of its shape stays, and the last message counts it.
 - Plots in clusters stay, and nothing moves into a cluster **[A]**: both belong to its owner. The same for areas on the world's own ground: there the command is refused, like `/plot move`.
 - Four plots move at a time, as works, so everything belongs to them afterwards as after `/plot move`. After a crash it goes on by itself. After `stop` those on their way still arrive. Other plugins are not asked about each plot; they hear the changes.
 - With `world.border` the world ends nearer to the middle from the next start on.
-- `chunk-processor.auto-trim` (chunks without claims are not saved) waits for the same. It is worth having: it keeps files of plot worlds small from the start.
+- **What stays when trimming** **[A]**: each chunk that touches a claimed plot, its walls and the road around it, or a plot on which work is running or waiting, also in part; so do free plots in the same chunks. Loaded chunks and those near players stay, too. Backups, plots brought elsewhere and everything else SoulPlots keeps lie in its own folder and are not touched. What was built on free plots and roads elsewhere is gone for good, with beings and contents: hence the question. Homes and beds on free ground are not looked for.
+- **`regenerate`** also makes the free ground anew that has to stay because it shares a chunk with a claimed plot, or is loaded **[A]**. Claimed plots, their walls, signs and joined roads stay as they are. It goes on region by region after the chunks are removed.
+- **Only whole worlds of plots** whose ground comes from SoulPlots with the settings of this area can be trimmed. Areas inside of a world, single plots and worlds with several areas are refused: the ground around them could not be made again.
+- **It goes region by region beside the tick,** and pauses while ticks are slow. Nobody can claim a plot in the region that is worked on; this takes moments. One world at a time; typing the command again shows how far it is. It ends with a restart and is then typed again **[A]**: what is removed already stays removed, and after a crash each chunk is there or gone as a whole.
+- **At least 1 GiB of the disk has to be free** **[A]**: a region is written down before its chunks are removed. Otherwise it stops and says so.
+- **Where Soulshale cannot do it,** below `soulshale.trim` 1.2, the command says so and changes nothing.
+- **`chunk-processor.auto-trim`** (off, and only with `enabled-components.chunk-processor`) leaves chunks out of the saves that `/plot trim` would remove, as long as they are as they were made [CH]. They are made again when somebody comes, so files of plot worlds stay small from the start. Needs a Soulshale with `soulshale.chunks` 1.11 and the native build; elsewhere the console says once that the setting does nothing.
+  - **Whatever is changed is saved** **[A]**: blocks, biomes, contents, beings and items, whoever changes them. What players, plots and works do and what SoulEdit asks about counts at once. What commands, other plugins and edits past the protection do is seen within half a minute, and at the latest when the chunk unloads or the server stops. Only a crash before that takes it.
+  - **What is on the disk stays there,** as with the original: `/plot trim` removes it.
+  - **Soulshale does not switch off a plugin that makes worlds** while the server runs. Only an error can end SoulPlots; then what has changed by that moment and what is near players is saved, and the server should be restarted.
 
 ### 17.5 Limits per chunk
 
@@ -1014,7 +1026,7 @@ Needs a plugin that answers Soulshale's economy contract. Off by default (`enabl
 | `auto-clear` | 17.2 |
 | `done`, `ratings`, `teleport`, `claim`, `limit`, `titles`, `confirmation`, `backup`, `chat`, `schematics`, `paths` | as in the sections above |
 | `timeformat` | form and time zone of the time of claiming |
-| `queue` | `notify-progress`, `notify-interval`, `notify-wait`; `max-iteration-time` as our budget per tick (default 10 ms instead of 30, section 25) |
+| `queue` | `notify-progress`, `notify-interval`, `notify-wait`; `disk-warning` (ours); `max-iteration-time` as our budget per tick (default 10 ms instead of 30, section 25) |
 | `paper-components` | `entity-pathing`, `creature-spawn`, `spawner-spawn`, `cancel-chunk-spawn` without the prefix |
 | `general` | `merge-replace-wall`, `always-show-explosions`, `invalid-blocks`, `scientific` |
 
@@ -1054,12 +1066,13 @@ By default SoulPlots lets through what the original lets through, also where tha
 
 Set as `flags` or `road.flags` of an area (16.4) they hold for all its plots or its road.
 
-**Ours,** both false, each for one area. They come with the shared protection and mean the same as in [SoulGuard](https://github.com/hthoene/SoulGuard/blob/main/docs/specification.md#1214-strict-stricter-than-the-original).
+**Ours,** all false, each for one area. The first two mean the same as in [SoulGuard](https://github.com/hthoene/SoulGuard/blob/main/docs/specification.md#1214-strict-stricter-than-the-original).
 
 | Setting | With `true` | |
 |---|---|---|
 | `strict.pushing-vehicles` | Walking into a boat or minecart moves it only if one may use it (`vehicle-use`). | rare |
 | `strict.double-chests` | Placing a chest beside one of another plot, and breaking one half of a double chest, are asked at the other half, too. Matters only without a road between the plots. | rare |
+| `strict.mace-pushes` | The smash of a mace pushes only those beside its target whom the player may hurt. | rare |
 
 SoulGuard's other `strict` settings are not needed here: a thing acts only inside its own plot anyway (6).
 
@@ -1145,7 +1158,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 
 | Question | Answer |
 |---|---|
-| `may` BREAK, PLACE, INTERACT, DAMAGE, ENTER | the decision of section 4 at this place |
+| `may` BREAK, PLACE, INTERACT, DAMAGE, ENTER | the decision of section 4 at this place, for the block or the kind of being that is named; without a name for a block no flag names, and for an animal |
 | `may_area` | for a box: allowed, denied or mixed with one bit per block. **Counts as editing with a tool:** added players are refused, `no-worldedit` refuses all (23.2) |
 
 - Soulshale asks providers one after the other until one says allowed or denied. **SoulPlots therefore only ever answers "denied" or "no opinion"** and asks to be placed first. So a region of SoulGuard inside a plot world is still heard, and one refusal of either is enough, as with the originals.
@@ -1243,10 +1256,10 @@ Both protect, with different rules: SoulGuard asks regions with priorities, pare
 
 ### 23.4 The WASM build
 
-Soulshale does not let WASM plugins generate worlds or offer services of their own. So the WASM build of SoulPlots
+Soulshale does not let WASM plugins generate worlds. So the WASM build of SoulPlots
 
-- **can:** partial areas with terrain `none` or `all` in ordinary worlds (the ground is written as an edit, not generated), single plots; protection, commands, flags, members, everything that needs no generator.
-- **cannot:** plot worlds. `/plot setup` says so and names the native package; a world that needs our generator does not start. No service for other plugins (22.4), no work on several threads, so large clearing takes longer.
+- **can:** partial areas with terrain `none` or `all` in ordinary worlds (the ground is written as an edit, not generated), single plots; protection, commands, flags, members, everything that needs no generator; answers, placeholders, events and functions for other plugins (22), once the operator has granted `services.provide`.
+- **cannot:** plot worlds. `/plot setup` says so and names the native package; a world that needs our generator does not start. No work on several threads, so large clearing takes longer.
 
 A plugin for plots without plot worlds is of little use. **Decided** (decision 2): keep the code free of anything that hinders WASM, but publish a WASM package only when Soulshale lets WASM plugins describe such a world.
 
@@ -1301,10 +1314,12 @@ All of them are measured on a prepared world, together with a number that shows 
 | No MySQL; own storage; the original's data only imported | nothing in the documentation needs a shared database; a server beside the server costs start time and can fail |
 | Unreadable plot data closes the areas instead of showing plots as free | loss of data: strangers could claim and clear |
 | Daily copies of the storage | loss of data |
+| An explosion that hurts or pushes somebody is seen also where `explosion` is off | Soulshale: hurting and showing are one step; the original shows nothing |
 | A new world under an old name can begin without plots (`new_world_starts_empty`, off; 21.1), and the old one gets its own back. By default plots go by the name of the world as in the original, but the console says once that it is another world | loss of data: plots of a deleted world lie in the new one, and clearing them out takes them from the old one for good. On by default it would leave plots without owners when a world has lost its identity on a move |
 | Clearing, merging and moving go on after a restart | loss of data: half a plot, half a swap |
 | Backups for merged plots | loss of data |
-| What has come to a plot is kept for a day and compared after a crash | loss of data: the server can lose beings it has called saved |
+| Copied, moved and swapped plots stay closed until their ground is on the disk | loss of data: a crash could take a part of the plot, and what was built meanwhile |
+| What has come to a plot is kept for a day and compared after a crash | loss of data: a restored backup or a power cut |
 | Deleted plots can be brought back by admins for 24 hours | loss of data |
 | `unlink` names the blocks that will be lost and makes a backup | loss of data |
 | Expiry leaves out plots whose owner's last visit is unknown | loss of data: after moving over, every plot would be affected |
@@ -1334,7 +1349,8 @@ All of them are measured on a prepared world, together with a number that shows 
 | Areas are not laid over others, and a new world does not take a folder that exists | loss of data |
 | `/plot import`, `/plot regenallroads stop` | additions; moving over |
 | `/plot 3;-2 cluster …`, names for `cluster tp` and `list` in other areas | additions, change nothing else; the console can manage clusters |
-| Compass and trimming come later | Soulshale, until the gaps are closed |
+| The compass comes later | Soulshale, until the gap is closed |
+| `/plot trim` refuses areas that are only a part of their world | loss of data: the ground around them cannot be made again |
 | Commands with a price are refused while no plugin keeps money | loss of data: plots would be given away because another plugin does not start |
 | Payments are written down first, and open ones named after a crash | loss of data |
 | At most 100 comments per box | anybody could fill the storage |
@@ -1377,7 +1393,7 @@ All of them are measured on a prepared world, together with a number that shows 
 
 ### 26.2 Observed on the original
 
-On 2026-12-23 (O17: 2026-12-24), from outside, with scripted players and by reading files the original wrote. PlotSquared 7.6.1 (the makers' published binaries), Paper 26.1.2, WorldEdit 7.4.6, LuckPerms, for prices Vault and EssentialsX. Areas with plot size 20 and roads of 0, 1, 2, 3 and 6 blocks, and with 42 and 7.
+On 2026-12-23 (O17: 2026-12-24, O19: 2026-12-25), from outside, with scripted players and by reading files the original wrote. PlotSquared 7.6.1 (the makers' published binaries), Paper 26.1.2, WorldEdit 7.4.6, LuckPerms, for prices Vault and EssentialsX. Areas with plot size 20 and roads of 0, 1, 2, 3 and 6 blocks, and with 42 and 7.
 
 | | Question | Seen | Section |
 |---|---|---|---|
@@ -1399,8 +1415,9 @@ On 2026-12-23 (O17: 2026-12-24), from outside, with scripted players and by read
 | **O16** | Names of the main command | seven, without `plot2`, `plotz`, `ap` | 2.1 |
 | **O17** | Worlds as plots, on 2026-12-24 | area `*`, a world `X_Z` for each plot, unloaded after 13 to 16 seconds; several commands fail, two end the server | 16.6 |
 | **O18** | Colours of the sign | gold, gray and dark gray, not bold, not glowing; read from the signs in the worlds it saved | 3.2 |
+| **O19** | Pushes, on 2026-12-25 | explosions as in section 6; without `pve` they push nobody, the owner on their own plot neither; `pvp`, `animal-attack`, `hostile-attack` and `invincible` change nothing about TNT; from the road nothing reaches into a plot | 6 |
 
-**Not seen** and still assumptions: everything marked **[A]**, the commands for the console in 2.5, sculk sensors, and buckets of strangers.
+**Not seen** and still assumptions: everything marked **[A]**, the commands for the console in 2.5, a mace swung on the road beside a plot, sculk sensors, and buckets of strangers.
 
 **Seen besides:** when many players claimed plots in chunks that were not loaded, the original held up the server for more than 30 seconds, because it waited for a chunk inside a tick. SoulPlots never waits for a chunk in a tick: the claim holds at once, wall and sign follow when the chunk is there.
 
@@ -1424,10 +1441,10 @@ Each has its place already and needs no rebuild:
 | What | For what |
 |---|---|
 | Augmented worlds and terrain `ore`, `road` in partial areas | generating Vanilla's ground apart from the world, for clearing |
-| `/plot trim`, `auto-trim` | deleting or not saving chosen chunks of a plugin's world |
+| `/plot trim`, *built* | a Soulshale that removes chosen chunks from worlds of a plugin's generator (`soulshale.trim` 1.2) |
+| `auto-trim`, *built* | a Soulshale that leaves chosen chunks out of the saves (`soulshale.chunks` 1.11) |
 | `/plot target` | compass of one player |
-| Riders of animals at the border | movement of riders |
-| Copper golems and jukeboxes that move items over a border | events for both |
+| Jukeboxes that change discs with a chest over a border | an event for them |
 | Changing an imported world's generator without editing settings | a flag for loading a world |
 | Plot worlds in the WASM build | generators for WASM |
 
@@ -1527,7 +1544,7 @@ Open:
 | regenallroads | rgar | | regenallroads | |
 | purge, debug, import | | | | admin |
 | condense | | | | admin |
-| trim *(later)* | | | | admin |
+| trim | | | | admin |
 | template export, import | | yes | | admin |
 | cluster | clusters | yes | cluster, cluster.<command>, cluster.<n>, cluster.resize.expand, .shrink | cluster.<command>.other |
 | database | convert | | database | |

@@ -287,6 +287,11 @@ impl Blank {
         self.biome
     }
 
+    /// The state of air.
+    pub(super) const fn air(&self) -> StateId {
+        self.air
+    }
+
     /// The lowest and the highest layer that is generated. A world has to have both.
     pub const fn heights(&self) -> [i32; 2] {
         self.heights
@@ -705,8 +710,9 @@ pub(crate) mod tests {
             let info = StateInfo {
                 text: name.clone(),
                 facts: facts.map(|fact| fact.1).collect(),
-                map_color: 0,
+                map_color: None,
                 light: 0,
+                opacity: 0,
             };
             states.add_block(&name, state, state, vec![info]).unwrap();
         }

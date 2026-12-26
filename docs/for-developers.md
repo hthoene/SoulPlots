@@ -28,13 +28,26 @@ if services::may(Some(player), Action::Break, world, pos)? {
 }
 ```
 
+**Name what it is about,** or nobody can tell a chest from a door, or a monster from a cow:
+
+```rust
+use soulshale_plugin::services::Subject;
+
+let lever = Subject::new().state(state);
+services::may_subject(Some(player), Action::Interact, lever, world, pos)?;
+let cow = Subject::new().entity_type(Key::of("cow")?);
+services::may_subject(Some(player), Action::Damage(uuid), cow, world, pos)?;
+```
+
+SoulPlots believes what is named and does not look at the world for it. So it does not know whether an animal is tame: it counts as wild.
+
 This works from any thread. It asks whichever protection plugins there are, and without any the answer is yes.
 
 | Question | Answer |
 |---|---|
 | `Break`, `Place` | as if the player broke or placed a block there: who belongs to the plot, its flags, the heights of the area |
-| `Interact` | as if the player used something there. The question does not name the block, so where chests, doors and animals differ, the answer is the stricter one |
-| `Damage` | as if the player hit this being at this place |
+| `Interact` | with a block named, as if the player used it with an empty hand: the flag `use` with this block in it, who belongs to the plot; of doors and beds both halves count. With a being named, as if the player used that: `vehicle-use` for a minecart with a chest, `villager-interact` for a villager. Without either, the block counts as one that no flag names |
+| `Damage` | as if the player hit this being at this place: `pvp` for a player who is online; with the kind named `animal-attack`, `hostile-attack` and `pve` for beings, `vehicle-break` for boats and minecarts, `hanging-break` for frames and paintings. Everything else counts as an animal |
 | `Enter` | whether the plot lets the player in, by whichever way: `denied` and the border of the area |
 
 **A tool that changes many blocks for a player** asks for a whole box with `services::may_area`, also when an edit is small. The answer comes much sooner than block by block, and only there SoulPlots can tell a tool from hands:
@@ -197,7 +210,7 @@ It comes like `soulplots:plot`, whose `all` stands for the clusters of the area 
 | `area`, `world`, `plots` | where |
 | `to-area`, `to-world`, `to-plots` | only with `copy`, `move` and `swap`: the other place |
 
-The plots are free for players again by then. After a crash a work can be told twice.
+The plots are free for players again by then. For `copy`, `move` and `swap` that is once the server has the ground on the disk, up to a minute after it can be seen. After a crash a work can be told twice.
 
 ### `soulplots:crossed`
 
@@ -302,10 +315,8 @@ SoulPlots' WASM build answers `services::may`, `may_area` and placeholders only 
 soulplots = ["services.provide", "commands.watch"]
 ```
 
-Without it plots are protected as before, but nobody who asks gets an answer, SoulEdit included. Placeholders without a player are not answered by this build.
+Without it plots are protected as before, but nobody who asks gets an answer, SoulEdit included.
 
 **A handler of `soulplots:ask` cannot call functions of this build.** They answer `BUSY`, since Soulshale lets nobody into a sandbox that is running already. The native build answers those that change nothing.
 
 **This build does not ask in commands that work beside the tick,** since a sandbox cannot wait there for an answer: making a cluster, putting back a backup, and a new owner or names on the lists of a plot if a player has to be looked up. `soulplots:ask` and `soulplots:ask-fields` stay silent then, and the change happens. The events that tell of it come as always.
-
-**Flags of other plugins are missing after `/wasm reload soulplots` until `/plot reload`,** because Soulshale does not yet let a WASM plugin call others while it is switched on. At the start of the server they are found a moment after the plots are read, so the console can name them in `worlds.toml` as unknown first.

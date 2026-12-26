@@ -323,6 +323,8 @@ settings! {
         /// Whether placing a chest beside one of another plot, and breaking one half of a double chest,
         /// are asked at the other half, too. Matters only without a road between the plots.
         double_chests: bool = false => Switch; mark(normal),
+        /// Whether the smash of a mace pushes only those beside its target whom the player may hurt.
+        mace_pushes: bool = false => Switch; mark(normal),
     }
 }
 
@@ -655,6 +657,7 @@ impl AreaSettings {
                 strict: Strict {
                     pushing_vehicles: self.strict.pushing_vehicles,
                     double_chests: self.strict.double_chests,
+                    mace_pushes: self.strict.mace_pushes,
                 },
                 home: self.home.default,
                 guest_home: self.home.nonmembers,

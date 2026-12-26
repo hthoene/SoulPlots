@@ -3,9 +3,11 @@
 
 mod arrival;
 mod foreign;
+mod landing;
 mod measuring;
 mod schematics;
 mod single;
+mod unowned;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -269,6 +271,7 @@ impl Ground {
             let summary = Summary {
                 end: End::Done,
                 changed: 0,
+                updated: 0,
                 entities: 0,
                 left_out: 0,
                 not_loaded: 0,
@@ -866,7 +869,7 @@ fn after_a_crash_a_plot_stays_locked_for_the_next_work() {
 
     // The first one was done, but not all of it saved.
     let mut done = Work::clone(&works[0].1);
-    (done.is_prepared, done.is_settled) = (true, true);
+    (done.is_prepared, done.stage) = (true, Stage::Settled);
     works[0].1 = Arc::new(done);
     for (number, work) in works {
         ground
@@ -946,7 +949,7 @@ fn records_keep_every_order() {
         prepared.is_prepared = true;
         let settled = Work {
             is_prepared: true,
-            is_settled: true,
+            stage: Stage::Settled,
             at: place("w:a", &[[1, -2], [3, 4]]),
             goal: goal(&[[5, 6]]),
             ..begun.clone()

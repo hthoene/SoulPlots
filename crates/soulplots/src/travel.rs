@@ -13,7 +13,6 @@ use soulkit_server::travel::{End, Journey, Place};
 use soulkit_server::{Texts, travel};
 use soulplots_commands::arrive::{Goal, Trip};
 
-use crate::language::Languages;
 use crate::needs::Handlers;
 use crate::plugin::SoulPlots;
 
@@ -30,7 +29,6 @@ const COLUMN: Search = Search {
 pub struct Travel {
     pub kept: Arc<Kept<SoulPlots>>,
     pub texts: Arc<Texts>,
-    pub languages: Arc<Languages>,
     /// Not kept alive from here, because they have this.
     pub handlers: Weak<Handlers>,
     pub journeys: travel::Travel,

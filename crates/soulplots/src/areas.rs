@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock, Weak};
 use soulkit::message::{Message, Tone};
 use soulkit_api::panel::News;
 use soulkit_server::panel::Pages;
-use soulkit_server::sdk::{Result, World, WorldHandle, scheduler};
+use soulkit_server::sdk::{Result, World, WorldHandle, error, scheduler};
 use soulkit_server::worlds;
 use soulplots_commands::{Changer, Renewed};
 use soulplots_core::flag::Foreign;
@@ -23,6 +23,7 @@ use crate::foreign;
 use crate::needs::Handlers;
 use crate::rights::key;
 use crate::roads::Roads;
+use crate::untouched::Untouched;
 use crate::visit::Visits;
 use crate::works::Works;
 
@@ -88,6 +89,11 @@ impl Areas {
     /// What tells other plugins of plots.
     pub fn events(&self) -> Events {
         self.handlers.events()
+    }
+
+    /// The chunks that are not saved.
+    pub fn untouched(&self) -> &Untouched {
+        self.handlers.untouched()
     }
 
     /// Something else holds for this player.
@@ -206,6 +212,21 @@ impl Areas {
         }
         self.tell(&foreign::SETTINGS_PAGES);
         renewed
+    }
+
+    /// Follows new tags of data packs in the background; see [`Files::read_tags`].
+    pub fn read_tags(&self) -> Result<()> {
+        let areas = self.clone();
+        scheduler::run_async(move || match areas.files.read_tags(&*areas.handlers) {
+            // Works of areas that were closed can go on.
+            Ok(opens) => {
+                if let Some(works) = areas.works.get().filter(|_| opens) {
+                    works.retry();
+                }
+            }
+            Err(e) => error!("the new tags cannot be read, the old ones stay: {e}"),
+        })?;
+        Ok(())
     }
 
     /// Lets settings count that were changed on a page; see [`Files::follow_config`].
