@@ -94,6 +94,8 @@ pub(super) struct State {
     pub(super) is_stopped: bool,
     /// Whether the ground of works is on the disk.
     pub(super) asking: Asking,
+    /// Whether somebody asks about the roads of works that are done.
+    pub(super) asks_roads: bool,
 }
 
 /// What is known about the files of works.
@@ -119,6 +121,8 @@ pub(super) struct Known {
     changed: [Changed; 2],
     /// While its ground is done and not on the disk.
     pub(super) landing: Option<Landing>,
+    /// The chunks with its roads that were handed to the storage once it was done, and when.
+    pub(super) handed: BTreeMap<[i32; 2], Instant>,
     /// The attempt that counts. One in a world that was unloaded does not any more.
     run: Option<Arc<Run>>,
 }
@@ -975,6 +979,9 @@ impl Works {
         };
         self.settle(run.number, &run.work, changed);
         self.lift(&run.work);
+        if run.work.order.changes_joins() {
+            self.ask_roads();
+        }
     }
 
     /// None of the chunks a work has changed is left out of the saves, whatever plots it was for: it would
@@ -1089,16 +1096,28 @@ impl Works {
         };
         let chunks: BTreeSet<_> = chunks.collect();
         let settled: BTreeSet<_> = {
-            let state = self.state();
-            for (number, known) in &state.known {
-                let work = view.works().get(*number);
-                if let Some(work) = work.filter(|_| known.phase == Phase::Running) {
-                    for at in places_in(&view, work, name) {
+            let mut state = self.state();
+            for (number, known) in &mut state.known {
+                let Some(work) = view.works().get(*number) else {
+                    continue;
+                };
+                let here = places_in(&view, work, name);
+                if work.order.changes_joins() {
+                    // Handed over is not on the disk yet: `joined` asks for that.
+                    if known.phase == Phase::Settled && !here.is_empty() {
+                        known.hand_over(work, &chunks);
+                    }
+                } else if known.phase == Phase::Running {
+                    for at in here {
                         known.changed[at].saved(&chunks);
                     }
                 }
             }
-            state.settled().collect()
+            let is_enough = |number: &WorkNo| {
+                let work = view.works().get(*number);
+                work.is_none_or(|work| !work.order.changes_joins())
+            };
+            state.settled().filter(is_enough).collect()
         };
         let concerns = |(number, work): (WorkNo, &Arc<Work>)| {
             let mut places = work.places();
@@ -1107,6 +1126,11 @@ impl Works {
         if view.works().iter().any(concerns) {
             self.chunks_saved(name, &chunks, &settled);
         }
+        self.drop_known();
+    }
+
+    /// Forgets the works that are done and not in the state any more.
+    pub(super) fn drop_known(&self) {
         let view = self.0.areas.get();
         let mut state = self.state();
         state.known.retain(|number, known| {
@@ -1118,7 +1142,12 @@ impl Works {
         }
     }
 
-    fn chunks_saved(&self, name: &str, chunks: &BTreeSet<[i32; 2]>, settled: &BTreeSet<WorkNo>) {
+    pub(super) fn chunks_saved(
+        &self,
+        name: &str,
+        chunks: &BTreeSet<[i32; 2]>,
+        settled: &BTreeSet<WorkNo>,
+    ) {
         let _: std::result::Result<(), Closed> = self.0.areas.change(|view| {
             view.chunks_saved(name, chunks, |number| settled.contains(&number));
             Ok(())
@@ -1231,6 +1260,7 @@ impl State {
             failure: None,
             changed: <[Changed; 2]>::default(),
             landing: None,
+            handed: BTreeMap::new(),
             run: None,
         })
     }

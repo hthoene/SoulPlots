@@ -70,16 +70,27 @@ def test_condense(new_server, report):
     while not is_joined(4, 4) and time.time() < end:
         time.sleep(0.05)
     check(is_joined(4, 4), "the road between 4;4 and 4;5 is gone")
+    log = next(server.folder.glob("plugins/**/plots.log"))
+
+    def wait_until(is_so, what):
+        end = time.time() + 80
+        while not is_so(log.read_text()):
+            if time.time() > end:
+                raise ValueError(what)
+            time.sleep(0.001)
+
+    # Once the work is crossed off nothing makes the road again, so it has to be on the disk by then.
+    server.say("save-all")
+    wait_until(lambda text: '"1":null' in text, "the joined plots wait for ever")
+    server.kill()
+    server.start()
+    ready()
+    check(is_joined(4, 4), "a crash right after that brings no road back")
     says(f"plot condense {AREA} info 2", r"has 5 plots\. They fit within a radius of 3", "Outside of a radius of 2: 4 plots")
     says(f"plot condense {AREA} start 2", "The smallest radius is 3")
     says(f"plot condense {AREA} start 3", "Move 4 plots")
     says("plot confirm", "is being condensed")
-    log = next(server.folder.glob("plugins/**/plots.log"))
-    end = time.time() + 20
-    while log.read_text().count('"order":"move"') < 3:
-        if time.time() > end:
-            raise ValueError("no plot moves")
-        time.sleep(0.01)
+    wait_until(lambda text: text.count('"order":"move"') >= 3, "no plot moves")
     server.kill()
     server.start()
     ready()
