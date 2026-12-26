@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::Path;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
 
 use soulkit::files::Problem;
@@ -18,9 +18,12 @@ use soulkit_protect_server::Wake;
 use soulkit_server::sdk::abi::slots::{GenStepMask, gen_stage, gen_step};
 use soulkit_server::sdk::abi::worlds::world_create_flag as flag;
 use soulkit_server::sdk::slots::{self, ChunkGenerator, GenChunkView, GenWorldView, Populator};
-use soulkit_server::sdk::{self, Error, NewWorld, Result, Vec3, World, WorldHandle};
+use soulkit_server::sdk::{
+    self, Ctx, Error, NewWorld, Owner, Result, Vec3, World, WorldHandle, raw, scheduler,
+};
 use soulkit_server::{Texts, by_target};
 use soulplots_core::blank::{Blank, ores};
+use soulplots_core::import::unchecked;
 use soulplots_core::schematic;
 use soulplots_core::settings::{self, AreaSettings};
 use soulplots_core::view::Terrain;
@@ -31,6 +34,7 @@ use crate::fresh::NewChunks;
 use crate::nature::{Landscape, Landscapes};
 use crate::regions;
 use crate::rights::key;
+use crate::works::makes;
 
 /// What worlds call the generator.
 pub const NAME: &str = "soulplots";
@@ -171,6 +175,92 @@ impl Grounds {
         loaded.notify_all();
     }
 
+    /// A world could not be loaded, and the server has said why. For one that was taken over the
+    /// reason can be its generator.
+    pub fn failed(&self, dimension: &str) {
+        let world = dimension.strip_prefix("minecraft:").unwrap_or(dimension);
+        let areas = self.files().areas();
+        let is_it = |area: &String| {
+            area.eq_ignore_ascii_case(world)
+                && (areas.get(area)).is_some_and(|area| !area.is_partial() && !area.is_augmented())
+        };
+        let taken = unchecked(self.files().home());
+        if let Some(area) = taken.iter().find(|area| is_it(area)) {
+            let what = Message::new("admin.generator.hint").arg(area.clone());
+            self.log(settings::Areas::problem(area, None, what));
+        }
+    }
+
+    /// Loads the world of an area with our generator in place of the one it has, which is another
+    /// plugin's or the server's. Must not run within a tick.
+    pub fn take_over(self: &Arc<Self>, name: &str) -> std::result::Result<(), Message> {
+        let (this, own) = (Arc::clone(self), name.to_owned());
+        let (tell, told) = mpsc::channel();
+        // Everything stands still, so nobody comes in between, and each answer is there at once.
+        let begun = scheduler::run_on(Owner::Exclusive, 0, move |ctx| {
+            let _ = tell.send(this.take_over_now(ctx, &own));
+            Ok(())
+        });
+        let failed = |error: &Error| {
+            let line = Message::new("admin.generator.failed").arg(name.to_owned());
+            line.arg(error.to_string())
+        };
+        begun.map_err(|error| failed(&error))?;
+        match told.recv_timeout(PATIENCE) {
+            Ok(Ok(true)) => Ok(()),
+            Ok(Ok(false)) => Err(Message::new("admin.generator.is-ours").arg(name.to_owned())),
+            Ok(Err(error)) => Err(failed(&error)),
+            Err(_) => Err(Message::new("setup.too-slow").arg(name.to_owned())),
+        }
+    }
+
+    /// `false` if it is ours already.
+    fn take_over_now(&self, ctx: &Ctx<'_>, name: &str) -> Result<bool> {
+        let spawn = self.spawn_of(name)?;
+        let generator = format!("plugin:{NAME}:{name}");
+        let ours = |from| {
+            let world = NewWorld::new(name).generator(&generator).spawn(spawn, 0.0);
+            let world = world.flags(flag::NO_STRUCTURES | flag::EXISTING);
+            world.replace_generator(from).open(ctx).map(drop)
+        };
+        if let Ok(world) = World::find(name) {
+            let has = raw::trim::generator(world.0)?;
+            if makes(&has, name) {
+                return Ok(false);
+            }
+            raw::worlds::unload_now(ctx, world.0, true)?;
+            // Whoever fills the server's own generator is not named in the world's file.
+            let is_servers = has.is_empty() || has.starts_with("chunk-generator:");
+            let taken = ours(if is_servers { "server" } else { &has });
+            if taken.is_err() {
+                // As it was. Why it was refused is what counts.
+                let _ = NewWorld::new(name).flags(flag::EXISTING).open(ctx);
+            }
+            return taken.map(|()| true);
+        }
+        // One that is missing, or the original's, which counts as there while the server runs
+        // plugins for Bukkit.
+        let first = match ours("") {
+            Ok(()) => return Ok(true),
+            Err(error) => error,
+        };
+        let with_id = format!("bukkit:PlotSquared:{name}");
+        let is_taken = ["bukkit:PlotSquared", &with_id]
+            .iter()
+            .any(|from| ours(from).is_ok());
+        if is_taken { Ok(true) } else { Err(first) }
+    }
+
+    /// On the crossing of roads next to the middle of the world.
+    fn spawn_of(&self, area: &str) -> Result<Vec3> {
+        let height = self.blank(area)?.surface(0, 0) + 1;
+        Ok(Vec3 {
+            x: 0.5,
+            y: height.into(),
+            z: 0.5,
+        })
+    }
+
     fn load_world(&self, name: &str) -> Result<()> {
         let areas = self.files().areas();
         if areas.get(name).is_some_and(AreaSettings::is_augmented) {
@@ -178,14 +268,8 @@ impl Grounds {
             self.blank(name)?;
             return NewWorld::new(name).create().map(drop);
         }
-        // On the crossing of roads next to the middle of the world.
-        let height = self.blank(name)?.surface(0, 0) + 1;
+        let spawn = self.spawn_of(name)?;
         let generator = format!("plugin:{NAME}:{name}");
-        let spawn = Vec3 {
-            x: 0.5,
-            y: height.into(),
-            z: 0.5,
-        };
         let world = NewWorld::new(name)
             .generator(&generator)
             .spawn(spawn, 0.0)

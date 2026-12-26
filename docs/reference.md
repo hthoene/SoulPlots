@@ -377,6 +377,14 @@ Shows who else is on the plot you are on.
 - Permission: `soulplots.near`
 - Only for players in the game
 
+### `/plot target <plot>`
+
+Points your compass to a plot, or with nearest to the nearest one that has an owner. It does so until you respawn or change the world.
+
+- `plot` – a plot such as 3;-2, or nearest
+- Permission: `soulplots.target`
+- Only for players in the game
+
 ### `/plot [plot] caps`
 
 Shows how many beings the plot has, and how many it may have.
@@ -863,6 +871,13 @@ Lets works on plots put untouched ground back in an area that was taken over alt
 - `area` – the name of an area or of its world
 - Permission: `soulplots.admin`
 
+### `/plot import generator <area>`
+
+Gives a world that was taken over the generator of SoulPlots. Its chunks stay as they are, and new ones follow the settings of the area.
+
+- `area` – the name of an area or of its world
+- Permission: `soulplots.admin`
+
 ### `/plot reload`
 
 Reads settings, areas and texts again, and tries work on plots that has failed at once. If one of the files has a mistake, all settings stay as they are.
@@ -942,7 +957,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.add` | operators | `/plot add` |
 | `soulplots.add.<number>` | operators | How many players one can add to a plot; `*` for no limit |
 | `soulplots.add.everyone` | operators | Adding `*`, which is everybody |
-| `soulplots.admin` | operators | `/plot template export`, `/plot template import`, `/plot import`, `/plot import areas`, `/plot import agree`, `/plot purge`, `/plot condense`, `/plot trim`, `/plot debugexec`, `/plot debug`, All permissions that begin with soulplots.admin |
+| `soulplots.admin` | operators | `/plot template export`, `/plot template import`, `/plot import`, `/plot import areas`, `/plot import agree`, `/plot import generator`, `/plot purge`, `/plot condense`, `/plot trim`, `/plot debugexec`, `/plot debug`, All permissions that begin with soulplots.admin |
 | `soulplots.admin.alias.remove` | operators | Taking the name of other people's plots away |
 | `soulplots.admin.alias.set` | operators | Naming other people's plots |
 | `soulplots.admin.backup.other` | operators | Backups of other people's plots, and of plots that were given up |
@@ -1128,6 +1143,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.set.flag.other` | operators | Changing flags on other people's plots |
 | `soulplots.set.home` | operators | `/plot sethome` |
 | `soulplots.swap` | operators | `/plot swap` |
+| `soulplots.target` | operators | `/plot target` |
 | `soulplots.teleport.delay.bypass` | operators | Not having to stand still before going to a plot |
 | `soulplots.toggle` | operators | `/plot toggle`, `/plot chat`, `/plot wea` |
 | `soulplots.toggle.chat` | operators | Turning the chat of plots on and off |

@@ -116,7 +116,7 @@ fn pack([x, z]: [i32; 2]) -> i64 {
 }
 
 /// Whether the generator with this id makes the ground of an area.
-fn makes(generator: &str, area: &str) -> bool {
+pub fn makes(generator: &str, area: &str) -> bool {
     let own = generator.strip_prefix("plugin:");
     let own = own.and_then(|own| own.strip_prefix(generator::NAME));
     own.is_some_and(|rest| match rest.strip_prefix(':') {

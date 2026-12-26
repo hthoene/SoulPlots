@@ -218,6 +218,17 @@ impl Server for Around {
         works.trim(area, renews, by)
     }
 
+    fn take_over(&self, area: AreaNo) -> Result<(), Message> {
+        let view = self.areas.get();
+        let area = view.area(area);
+        let (grounds, area) = self
+            .grounds
+            .get()
+            .zip(area)
+            .ok_or_else(|| Message::new("access.closed"))?;
+        grounds.take_over(&area.name)
+    }
+
     fn trimming(&self) -> Option<Trimming> {
         self.areas.works()?.trims().get()
     }

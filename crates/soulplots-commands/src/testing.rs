@@ -164,6 +164,8 @@ struct State {
     /// too old for that.
     trims: Option<Vec<(AreaNo, bool)>>,
     trimming: Option<Trimming>,
+    /// The areas whose worlds got the generator of the plugin.
+    taken: Vec<AreaNo>,
 }
 
 impl Town {
@@ -209,6 +211,7 @@ impl Town {
             report: Vec::new(),
             trims: Some(Vec::new()),
             trimming: None,
+            taken: Vec::new(),
         })));
         town.stand(ANNA, 1, 1);
         town
@@ -447,6 +450,10 @@ impl Town {
             .as_mut()
             .map(std::mem::take)
             .unwrap_or_default()
+    }
+
+    pub fn taken(&self) -> Vec<AreaNo> {
+        self.state().taken.clone()
     }
 
     pub fn is_trimming(&self, done: usize, all: usize) {
@@ -713,6 +720,11 @@ impl Server for Town {
         Ok(2)
     }
 
+    fn take_over(&self, area: AreaNo) -> Result<(), Message> {
+        self.state().taken.push(area);
+        Ok(())
+    }
+
     fn trimming(&self) -> Option<Trimming> {
         self.state().trimming.clone()
     }
@@ -975,6 +987,7 @@ pub fn lines(line: &str, who: &Somebody<SoulPlots>) -> Vec<String> {
         Some(Effect::Measure { spots, answer }) => {
             answer(spots.into_iter().map(measured).collect())
         }
+        Some(Effect::Point { line, .. }) => vec![line],
         Some(Effect::Menu { title, buttons }) => {
             let buttons = buttons.into_iter().map(|button| {
                 let text = format!("{} {} ", button.item, button.line);

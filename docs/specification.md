@@ -568,7 +568,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 >
 > **`/plot near`** · `soulplots.near` **[A]** · rare · player: who is in this plot; vanished players are not shown [RN 6.10.1]. Vanished is whom a plugin hides from everybody by default; hiding from single players does not count **[A]**.
 >
-> **`/plot target <X;Z | nearest>`** · `soulplots.target` · rare · player: the compass points to the plot. *Waits for Soulshale: only a packet can do this for a single player today.*
+> **`/plot target <X;Z | nearest>`** · `soulplots.target` · rare · player: the compass points to the middle of the plot, which has to lie in the world one is in. `nearest` is the nearest plot with an owner besides the one one stands on **[A]**: the documentation does not say which it means, and a free one is always a few steps away. It ends when the player respawns or changes the world, or with `/setworldspawn`. If another plugin points the compass elsewhere, the last one counts.
 >
 > **`/plot caps`** · `[plot]` · `soulplots.caps`, others' plots `soulplots.admin.caps.other` · rare · plot: 7.3.
 >
@@ -783,7 +783,7 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 
 - Every block value is a block bucket. **Which block of a mixture comes where is ours:** fixed by the position, so a chunk that is generated again looks the same. The original's choice cannot be repeated; this shows only where new ground meets old (section 25).
 - A bucket names blocks, their states and tags (`##wool`). Other patterns of SoulEdit, which look at the world or a player, are refused, and so is data of blocks.
-- **Chests, signs and other blocks with data** in a bucket have none in new chunks: such a chest cannot be opened. Soulshale does not make their data for blocks of a generator.
+- **Chests, signs and other blocks with data** in a bucket have only what is usual in new chunks: a chest is empty, a sign has no text.
 - A mistake in an area's settings keeps its world from being loaded: wrong ground would stay for good.
 - Structures, caves, ores and trees do not appear with terrain `none`; with `ore` only the ores do.
 - **Generating must not slow the server down:** section 24.
@@ -1139,7 +1139,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 
 - **Blocks need no conversion:** the world is an ordinary Minecraft world. What matters is the ground that will be generated from now on: chunks never visited, clearing, unlinking. It has to continue the old grid to the block (3.2) and use the same road schematics in the same way (16.3).
 - **Check before the first change:** after the start, up to 64 saved chunks of each new area are compared with what SoulPlots would generate there, the two highest layers of each column of road and of wall, and whether it was higher. An area fits if at most 5 % of the columns of road differ (50 % of the walls where the road has nothing else, as players change these). Until that is known, and as long as it does not fit, clearing, giving up, joining, unlinking and moving plots and making roads is refused there. `/plot import agree <area>` ends that. Of an area inside of a world only chunks that lie in it as a whole are compared: the original has left some at its edge as they were **[O15]**. With the terrain `ALL` there is nothing to compare, with `ROAD` only the roads and walls.
-- **The world's generator:** worlds moved from Paper carry the name of the original as their generator. Soulshale refuses to start a world whose generator is missing, which is right. A world straight from Paper has no generator stored in Soulshale's way, and SoulPlots takes it over by loading it. Where another one is stored, the admin must allow the change in Soulshale's settings (`generation.switch`) for each world; the import prints the command to click, a restart is not needed except for the main world. Our proposal to Soulshale lets the plugin do it.
+- **The world's generator:** worlds moved from Paper carry the name of the original as their generator. Soulshale refuses to start a world whose generator is missing, which is right. A world straight from Paper has no generator stored in Soulshale's way, and SoulPlots takes it over by loading it. Where another one is stored, `/plot import generator <area>` **[A]** replaces it without a restart, always after a question: old chunks stay, new ones come from SoulPlots, and Soulshale refuses `/plot trim` in this world from then on. The main world cannot be unloaded; it needs Soulshale's setting `generation.switch` and a restart, which also keeps `/plot trim` working.
 - Until SoulPlots answers for such a world, nobody can get in; there is no moment without protection.
 
 ### 21.4 Step by step
@@ -1355,7 +1355,6 @@ All of them are measured on a prepared world, together with a number that shows 
 | Areas are not laid over others, and a new world does not take a folder that exists | loss of data |
 | `/plot import`, `/plot regenallroads stop` | additions; moving over |
 | `/plot 3;-2 cluster …`, names for `cluster tp` and `list` in other areas | additions, change nothing else; the console can manage clusters |
-| The compass comes later | Soulshale, until the gap is closed |
 | `/plot trim` refuses areas that are only a part of their world | loss of data: the ground around them cannot be made again |
 | Commands with a price are refused while no plugin keeps money | loss of data: plots would be given away because another plugin does not start |
 | Payments are written down first, and open ones named after a crash | loss of data |
@@ -1369,7 +1368,6 @@ All of them are measured on a prepared world, together with a number that shows 
 | Other names of blocked commands of other plugins are not known | Soulshale, until it names them |
 | `use *` and similar are refused instead of stored as `air` | the original's value does nothing; nobody can rely on it |
 | `%soulplots_server_plot_count%` instead of `%server_plot_count%` | Soulshale: a prefix belongs to one plugin, and `server` would be taken from all others |
-| Plugins hear of entering and leaving only with a setting | speed, until Soulshale says whether anybody listens |
 | Claiming never waits for a chunk | clearly better speed: the original can hold up the server for seconds |
 | *Later,* worlds as plots (16.6): `merge` is refused; `schematic save` and `download` need `plot.size` | the original's `merge` leaves a plot whose `info` fails, its `schematic save` ends the server **[O17]** |
 | *Later:* players sent out of such a world come to the spawn of the main world | the original throws them off the server **[O17]**; a setting brings that back |
@@ -1431,7 +1429,7 @@ On 2026-12-23 (O17: 2026-12-24, O19: 2026-12-25), from outside, with scripted pl
 
 ### 27.1 The first version
 
-Plot worlds, partial areas and single plots with setup, road schematics and generation; claiming, limits, grants; all member commands; all flags of section 7 except those waiting for Soulshale; info, list, visit, home; clear, delete, copy, move, swap, merge, unlink; components, presets, biome, music; done, ratings, likes; plot chat and comments; schematics, download to a folder, backups; expiry by days, purge; economy with buying; border; clean roads; placeholders, protection contract, events; import. With it a normal server using the original can move over.
+Plot worlds, partial areas and single plots with setup, road schematics and generation; claiming, limits, grants; all member commands; all flags of section 7; info, list, visit, home; clear, delete, copy, move, swap, merge, unlink; components, presets, biome, music; done, ratings, likes; plot chat and comments; schematics, download to a folder, backups; expiry by days, purge; economy with buying; border; clean roads; placeholders, protection contract, events; import. With it a normal server using the original can move over.
 
 ### 27.2 Later
 
@@ -1440,17 +1438,12 @@ Each has its place already and needs no rebuild:
 | What | Why not at once |
 |---|---|
 | Limits per chunk for edits with SoulEdit | SoulEdit has to ask about the block, not only the place |
-| Each plot a world of its own (16.6) | rare; planned, not decided. With many plots it also waits for Soulshale: at most 1,024 different worlds between two starts |
+| Each plot a world of its own (16.6) | rare; planned, not decided. At most 1,024 worlds can be loaded at the same time |
 
 **Waits for Soulshale**
 
 | What | For what |
 |---|---|
-| Augmented worlds and terrain `ore`, `road` in partial areas, *built* | a Soulshale that generates ground apart from a world (`soulshale.worldgen` 1.3) and asks populators only for chosen worlds (`soulshale.slots` 1.19) |
-| `/plot trim`, *built* | a Soulshale that removes chosen chunks from worlds of a plugin's generator (`soulshale.trim` 1.2) |
-| `auto-trim`, *built* | a Soulshale that leaves chosen chunks out of the saves (`soulshale.chunks` 1.16) |
-| `/plot target` | compass of one player |
-| Changing an imported world's generator without editing settings | a flag for loading a world |
 | Plot worlds in the WASM build | generators for WASM |
 
 ### 27.3 Left out for good

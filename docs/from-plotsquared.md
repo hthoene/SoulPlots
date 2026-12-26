@@ -32,7 +32,7 @@ If the server is killed in between, nothing is half there: the next start brings
 
 | Situation | What to do |
 |---|---|
-| The console says that a world has another generator | allow the change for this world, `/soulshale config set worlds.minecraft:<world>.generation.switch true`, and start again |
+| The console says that a world has another generator | `/plot import generator <world>`. It asks first: old chunks stay, new ones come from SoulPlots, and `/plot trim` does not work in this world afterwards. The first world of the server cannot change while it runs, and `/plot trim` may matter to you: in both cases use `/soulshale config set worlds.minecraft:<world>.generation.switch true` instead and start again |
 | There are plots in SoulPlots already | the import refuses; `-f` adds the missing ones and replaces none |
 | The old folder is somewhere else | name it: `/plot import <folder>` |
 | The database "still has a file beside it" | PlotSquared was killed while it wrote. Start the old server once more and stop it |
@@ -206,9 +206,8 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 |---|---|
 | `chunk-processor` for edits with SoulEdit | later; until then `max-block-entities` of SoulEdit limits each edit |
 | The settings `worldedit-restrictions`, `per-user-locale` and `default-locale` in `enabled-components`, `always-show-explosions` and `scientific` in `general`, `creature-spawn`, `spawner-spawn` and `cancel-chunk-spawn` in `paper-components` | later. Until then everybody reads the language of their client where there is a file for it |
-| `soulplots.permpack.*` | wait for Soulshale: a permission that is denied cannot be told from one nobody has set |
-| `/plot target` | waits for Soulshale: a compass for a single player |
-| A WASM package | waits for Soulshale: such plugins cannot make worlds |
+| `soulplots.permpack.*` | later |
+| Worlds of plots in the WASM build | wait for Soulshale: such plugins cannot generate worlds |
 
 What works only in part on the present Soulshale: [known limits](for-operators.md#known-limits).
 

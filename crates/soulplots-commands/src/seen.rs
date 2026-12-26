@@ -125,6 +125,10 @@ pub trait Server: Send + Sync {
     /// disk, so only off the tick.
     fn trim(&self, area: AreaNo, renews: bool, by: Option<u128>) -> Result<usize, Message>;
 
+    /// Gives the world of an area the generator of the plugin in place of the one it has, and loads
+    /// it. The chunks that exist stay. Waits for the server, so only off the tick.
+    fn take_over(&self, area: AreaNo) -> Result<(), Message>;
+
     /// What is being trimmed now.
     fn trimming(&self) -> Option<Trimming>;
 

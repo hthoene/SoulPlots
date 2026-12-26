@@ -111,6 +111,11 @@ impl ConcurrentPlugin for SoulPlots {
                 plugin.works.look_at_arrivals();
                 plugin.borders.read_soon(event.world())
             })?;
+        load.on::<event::WorldLoadFailed>()
+            .handle(|plugin, _, event| {
+                plugin.grounds.failed(event.dimension());
+                Ok(())
+            })?;
         load.on::<event::WorldUnload>()
             .priority(Priority::MONITOR)
             .ignore_cancelled()
@@ -277,6 +282,24 @@ fn commands(
                     }
                 }
                 Ok(lines)
+            }
+            Effect::Point {
+                who,
+                world,
+                at: [x, z],
+                line,
+            } => {
+                let to = Location {
+                    world: WorldHandle {
+                        index: world.index,
+                        generation: world.generation,
+                    },
+                    pos: Vec3 { x, y: 64.0, z },
+                    yaw: 0.0,
+                    pitch: 0.0,
+                };
+                Player::new(Uuid::from_u128(who)).set_compass_target(&to)?;
+                Ok(vec![line])
             }
             Effect::Biome { world, at, answer } => {
                 around::tell_biome(&world, at, answer, ask.later())?;

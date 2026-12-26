@@ -36,6 +36,7 @@ mod trim;
 
 pub use runner::{Progress, Works};
 pub use shelf::Shelf;
+pub use trim::makes;
 
 /// The chunk with this number: x stands in the lower half, z in the upper one.
 #[allow(

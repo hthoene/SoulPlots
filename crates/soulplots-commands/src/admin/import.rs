@@ -122,9 +122,7 @@ pub(super) fn take(
             !new.is_partial() && !new.is_augmented()
         });
         if let Some(area) = plan.areas.iter().find(has_world) {
-            let world = area.world.to_ascii_lowercase();
-            let command =
-                format!("/soulshale config set worlds.minecraft:{world}.generation.switch true");
+            let command = format!("`/plot import generator {}`", area.name);
             lines.push(quiet("admin.import.generator").arg(command));
         }
         lines.push(quiet("admin.import.permissions"));

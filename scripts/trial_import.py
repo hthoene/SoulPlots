@@ -140,3 +140,29 @@ def test_import(new_server, wasm, report):
     server.stop()
     start("135 plots in 6 areas")
     server.stop()
+
+    # p1 has the generator of a plugin that is gone, and p2 the server's.
+    for world, old_one in ("p1", "bukkit:PlotSquared"), ("p2", ""):
+        file = next(server.folder.rglob(f"dimensions/minecraft/{world}/level.dat"))
+        text = lambda of: struct.pack(">H", len(of)) + of.encode()
+        data, ours = gzip.decompress(file.read_bytes()), text(f"plugin:soulplots:{world}")
+        look(data.count(ours) == 1, f"{world} has our generator")
+        file.write_bytes(gzip.compress(data.replace(ours, text(old_one))))
+    # As if this were the first start after the import: nobody could compare the world yet.
+    with (own / "unchecked-areas.txt").open("a") as file:
+        file.write("p1\n")
+    start(r"worlds\.p1: This world of plots is not loaded.*/plot import generator p1", "Loaded world p2")
+    for world in "p1", "p2":
+        says(f"plot import generator {world}", "Chunks that exist stay as they are")
+        says("plot confirm", f"World {world} has the generator of SoulPlots now")
+        says(f"execute in minecraft:{world} run forceload add 4000 4000", "force loaded")
+        while "passed" not in server.ask(f"execute in minecraft:{world} if loaded 4000 0 4000", "Test (passed|failed)"):
+            pass
+        for y, block in (63, "air"), (61, "stone"), (-60, "stone"):
+            is_ours = server.ask(f"execute in minecraft:{world} if block 4000 {y} 4000 {block}", "Test (passed|failed)")
+            look("passed" in is_ours, f"new chunks of {world} are ours: {block} at {y}")
+    says("plot import generator p1", "Chunks that exist stay as they are")
+    says("plot confirm", "World p1 has the generator of SoulPlots already")
+    server.stop()
+    start("135 plots in 6 areas", "Loaded world p1", "Loaded world p2")
+    server.stop()
