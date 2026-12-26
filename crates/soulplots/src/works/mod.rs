@@ -6,6 +6,7 @@
 //! | `runner` | [`Works`]: which work begins when, and what follows when it is over |
 //! | `listener` | one running work: progress, what it has changed, its end |
 //! | `landing` | plots that went elsewhere stay locked until their ground is on the disk |
+//! | `joined` | roads between plots that were joined or taken apart stay noted until they are on the disk |
 //! | `condense` | moves the next plots of areas that are being condensed |
 //! | `roads` | making roads anew behind all other works |
 //! | `trim` | removes the chunks of a world no plot needs, on a thread of its own |
@@ -24,6 +25,7 @@ mod comparing;
 mod condense;
 mod counting;
 mod guests;
+mod joined;
 mod landing;
 mod listener;
 mod measuring;
