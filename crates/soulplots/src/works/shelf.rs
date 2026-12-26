@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use souledit_core::history::HistoryError;
 use souledit_world::Tables;
 use soulkit::files::NewFile;
-use soulplots_core::backup::{Backup, Backups, Limits, Why};
+use soulplots_core::backup::{self, Backup, Backups, Limits, Why};
 use soulplots_core::original::Originals;
 use soulplots_core::settings;
 use soulplots_core::view::WorkNo;
@@ -35,7 +35,7 @@ impl Shelf {
     pub fn new(folder: &Path) -> Self {
         Self {
             works: folder.join("works"),
-            backups: Backups::new(folder.join("backups")),
+            backups: Backups::new(folder.join(backup::FOLDER)),
             originals: Originals::of(folder),
             since: folder.join("arrived-since"),
             arrived: AtomicU64::new(0),

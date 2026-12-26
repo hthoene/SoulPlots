@@ -47,7 +47,7 @@ mod rules;
 mod tags;
 
 pub use acting::{Acting, Litter, PerChunk, Spares, Thing};
-pub use areas::{Area, AreaNo, Here, NameTaken, View, WorldKey};
+pub use areas::{Area, AreaNo, Here, Identified, NameTaken, View, WorldKey};
 pub use arrival::Arrival;
 pub use cluster::{Cluster, ClusterError};
 pub use locks::{Locked, Locks, WorkNo};

@@ -119,7 +119,7 @@ The conventions of all plugins (`docs/CONVENTIONS.md`, part 1) hold.
 | `works` | queue of works, locks, progress, going on after a start |
 | `untouched` | chunks left out of the saves, and what brings them back (7.7) |
 | `visit` | players who come and go, on top of the shared `movement`: `felt` (music, border), `said` (titles, greetings, notices), `ways` (bringing out, back and home), `chat` (plot chat, blocked commands), `push` (`forcefield`) |
-| `travel` | trips of commands, with waiting and without holding up the tick for a chunk |
+| `travel` | trips of commands as journeys of `soulkit_server::travel`, and what the player is told |
 | `contract` | placeholders and events; the answers to `may` are in `rights` |
 | `input` | commands, menus, suggestions |
 
@@ -557,11 +557,13 @@ plugins/soulplots/
 5f0c1a2b {"plots":{"plotworld;1;1":{"owner":"…","claimed":1766540000000,"flags":{"pvp":"true"}},"plotworld;2;1":null}}
 ```
 
-- **One line for all changes of a moment:** a checksum and the new content of everything they touch, as JSON; `null` takes away. The last line that names a plot counts. A merge, a sale and a swap change several plots in **one** line: all of it is there or nothing. Besides `plots` there are the kinds `format` (the version), `areas` (size, road and limits) and `clusters` (`<area>;<name>` with owner, corners, helpers and invited players), `works` (7.2) and `orders`, how works of other plugins have ended (16.5).
+- **One line for all changes of a moment:** a checksum and the new content of everything they touch, as JSON; `null` takes away. The last line that names a plot counts. A merge, a sale and a swap change several plots in **one** line: all of it is there or nothing. Besides `plots` there are the kinds `format` (the version), `areas` (size, road and limits) and `clusters` (`<area>;<name>` with owner, corners, helpers and invited players), `identities` (the world of an area, below), `works` (7.2) and `orders`, how works of other plugins have ended (16.5).
 - **Nobody says what has changed.** The storage keeps the state it has written last and compares it with the present one. Both share what is the same, so that this is quick, and nothing can be forgotten.
 - **Written in the background** half a second after the first change, then flushed. No tick waits. After a crash at most this moment is missing. If the disk is full or fails, the console says so and it is tried again; nothing is lost meanwhile.
 - **Reading:** a torn last line, which nobody was told is saved, is cut off, kept in `plots.log.torn` and named on the console. **Anything else that is wrong closes all areas**, not only those that stand in the damaged line: a line that cannot be read may be about any plot, and what players do meanwhile would be lost when an admin puts the mended file back. The file is not touched, the console names each line with its reason and the newest whole copy, and `/plot reload` reads the mended file without a restart. If the file is gone while there are copies, that counts as damage, too.
 - **By hand:** a line without a checksum is accepted. Whoever changes a line deletes the checksum in front. A file that somebody changes while the server runs is kept as `plots.log.changed-1`; the plots in memory count.
+- **Another world under the same name** (`store/belongs.rs`): the kind `identities` holds the UUID of the world for each area. `View::identify` compares it when a world is loaded. If it is another one, the area keeps its plots and notes the new identity, with ` told` behind it as soon as the console has said so, which a real exchange takes away again. With `new_world_starts_empty` it closes the area; `Store::exchange` then gives everything they have the name `<area>@<time>-<uuid>`, brings back what this world had, and opens them. All of that is one line, so after a crash it has happened or not. What is put aside is an area that is not in `worlds.toml`, which every version keeps. Only the folders with backups and the file of a single plot are renamed beside it: before the line on the way out, after it on the way back. `Store::tidy_exchanged` gives a folder whose name the file does not know back to its area. A world that is deleted on purpose is another matter: once SoulWorlds says so (its package SW18), its plots are to be put aside whatever the setting says. Only `View::identify` asks for the setting, not the exchange itself. At the start this happens before the first tick, for worlds that come later in the background.
+- **What SoulWorlds does with worlds** (`plugin/followed.rs`): the event `soulworlds:world-fields` tells it, and a queue in the background follows it in this order. `Store::part` puts aside what is still that of the world that has gone: the identity of the area, or the one behind ` was `, which a world leaves there that has kept the plots by the name. That matters because the next world may be open some ticks before the event comes. Without a next world the identity is `gone`, and `Grounds::load_worlds` leaves such an area alone. `Store::bring_back` gives an area what was put aside for another name, `View::copy` a clone the same plots; areas that are missing get their section first. All of it does nothing if it is so already, because SoulWorlds may tell something twice after a crash: `news.wait` and `news.done` keep its work open until the files are written. `soulworlds:ask-fields` is answered from the `View` alone. The records are SoulPlots' own, by the names of the events: a shared crate would tie the releases of both plugins together.
 - **Flags of other plugins** stand among the others in `flags`, as the text that was set. A work that another plugin has ordered has `id` and `plugin` in its line. Versions without these skip them.
 - **What is not known stays:** fields, flags and kinds of a later version, plots of areas that are no longer in `worlds.toml`, and those outside the limits of their area.
 - **Tidying up:** when more than half of the entries are out of date, the present state is written into a new file piece by piece and swapped; changes meanwhile stand in both.
@@ -1267,7 +1269,7 @@ stateDiagram-v2
 |---|---|---|---|
 | **OW1** Trial | throwaway plugin. How long do opening and unloading hold up the server, empty and with 500 changed chunks? T20. 25, 50, 100, 200 worlds with threads of their own, on a machine nobody else needs. Crash after a folder was moved. Folder copied with beings. Waiting in `PLAYER_PRE_LOGIN` | beta.38 | the questions themselves |
 | **OW2** State | `core/view/areas.rs`, `decide`, `visit`, `settings/worlds.rs`, `blank`; all callers of `world_of` | beta.38, OW1 | every place of a world is the same plot; with `plot.size` beyond it nothing; two worlds of `*`, one unloaded; T3 to T5 before and after |
-| **OW3** Keeper | `plugin/own_worlds/`, `travel`, `generator`, `borders`; settings `own-worlds.*` | OW2 | visit an unloaded world; two at the same moment; unload while somebody is on the way; `most-loaded` with and without players in all of them; loading fails; join after leaving in a plot, in a deleted one, in one that fails to load |
+| **OW3** Keeper | `plugin/own_worlds/`, `travel`, `generator`, `borders`; settings `own-worlds.*`; claims these worlds from SoulWorlds (`soulplots:soulworlds`, its `docs/api.md`) | OW2 | visit an unloaded world; two at the same moment; unload while somebody is on the way; `most-loaded` with and without players in all of them; loading fails; join after leaving in a plot, in a deleted one, in one that fails to load |
 | **OW4** Commands | `commands/{claim,find,member,merge,ground,setup}`: ids, reasons for refusals, sending out | OW2, beside OW3 | each row of the table in 16.6; no plot of `*` reaches code that asks for corners |
 | **OW5** Folders | `plugin/own_worlds/shelf`, `core/work`: `clear`, `delete`, `copy`, `move`, `swap`, `backup`, limits and hours | OW3; gap 16 makes it simpler | cut off after each step of 15.4; backup and back; another disk; folder in use; items counted before and after |
 | **OW6** Setup and import | `/plot setup`, worlds brought in, `core/import`: section `'*'`, names `X_Z` and `X.Z` | OW4 | data written by the original in this mode; a world with ground of its own keeps it |
@@ -1329,7 +1331,7 @@ From PlotSquared's public documentation ([API](https://intellectualsites.gitbook
 
 ### 16.2 Functions
 
-API `soulplots`, version 1.0. A plot is named by `area` and `plot` (`3;-2`); any part of a merged plot stands for the whole.
+API `soulplots`, version 1.2. The events with fields came with 1.1; versions, `plots.saved` and `soulplots:saved` with 1.2. A plot is named by `area` and `plot` (`3;-2`); any part of a merged plot stands for the whole.
 
 | Function | Request | Answer |
 |---|---|---|
@@ -1339,7 +1341,8 @@ API `soulplots`, version 1.0. A plot is named by `area` and `plot` (`3;-2`); any
 | `plot.get` | `area`, `plot` | everything the event `soulplots:plot` has, as fields, and the box of each part; also for a plot without an owner |
 | `plots.list` | `area`, `owner`, `member`, `after`, `count`, `only` | a page of plots |
 | `player.limit` | `player`, `area` | how many plots the player has and may have, and grants; `offline` if they are not in the game |
-| **`plot.change`** | `area`, `plot`; `flags` (text or `null`), `trust`, `add`, `deny`, `remove`, `alias`, `home`, `owner` | what has changed, or a refusal |
+| **`plot.change`** | `area`, `plot`; `flags` (text or `null`), `trust`, `add`, `deny`, `remove`, `alias`, `home`, `owner` | what has changed, or a refusal with `field`: which of the fields is to blame |
+| **`plots.saved`** (1.2) | `plots`: up to 1,000, with versions | for each one `saved`, `waiting`, `failed` or `different`; `all` and `text` for the file |
 | **`plot.claim`** | `player`, `area`; `plot`, or `auto` with `x` and `z`; `free` | `plot`, `paying`; or `exists`, `limit`, `no-money`, `refused-by-plugin` |
 | **`plot.work`** (order) | `id`, `area`, `plot`, `work` and what it needs | `end` if the order is over already |
 | `work.get` | `id` | `state`: `waiting`, `running`, `failing` with the reason and the time of the next try, `ended` with the end |
@@ -1352,6 +1355,15 @@ API `soulplots`, version 1.0. A plot is named by `area` and `plot` (`3;-2`); any
 - **The end of an order** is the event `soulplots:done` with `id`, `plugin`, `end`, `text`, `work`, `area` and `plot`. `soulplots:ground` stays what it is, the news of every work for everybody.
 - **The id of an order is written down with the work,** so that `work.get` still knows it after a crash. A work that cannot write its files goes on trying (7.2); it is `failing`, not ended.
 - **A plot in work** answers changes of its data as for a command.
+
+**Versions** (1.2) have the form of [SoulKit, 13.17](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md#1317-versions-and-whether-a-change-is-saved), which also says why they are made of the content and why saving is asked with them.
+
+- **What is other than in SoulGuard:** `plot.change` is about one plot, so `expects` stands in the request itself and a conflict has no `index`; the answer has the one plot in a list all the same, which `plots.saved` takes as it is. One file has the plots of all areas, so `plots.saved` and `soulplots:saved` name none. Nobody is told as `file`, because `plots.log` is not read again while its plots count.
+- **`foreign/values.rs`** is the only place that says what a value of a plot is and how it looks: answers, versions and conflicts come from it. A flag of another plugin has the same version before its plugin is there, since its text is kept as it is told. `flags` has only those that `plot.get` tells: neither hidden ones nor those nobody has described.
+- **Compared twice:** before other plugins are asked, so that nobody is asked about what will not happen, and under the lock of the change, where nothing can slip in between. A mismatch takes the state along (a copy of a few pointers); what the refusal says is put together afterwards, without the lock.
+- **`changers.rs`** notes for each change which values are different and who it was, by each id of a plot, as merging makes two plots one. A change of more than 1,000 plots makes it forget everything. It rests until a call asks for versions.
+- **`Store::written`** has the plots as the file has them and why the last attempt has failed. Whoever writes the file locks it only to put the new state in, so `plots.saved` can ask it on any thread. The memory is shared with the plots in force. If somebody else has changed the file, nothing counts as saved until the new one is whole.
+- **Homes are read to the last digit** (`float_roundtrip` of `serde_json`), or their version could be another one after a start.
 
 **Later, each as an addition:** clusters, comments, ratings, teleporting, making areas, limits that a plugin decides instead of permissions.
 
@@ -1392,11 +1404,15 @@ As built (SP5):
 |---|---|
 | `crates/soulplots-api` | requests, answers, `Plot`, the events, a function for each call; `Flag<T>`, a flag of a plugin's own with the type of its values, and `add_flags`. Its test writes `docs/api.md` |
 | `soulplots-commands/src/foreign/` | without a server: what a call may do, through the same functions as the commands |
+| `soulplots-commands/src/foreign/behalf.rs` | a plugin in the name of a player: the commands themselves, without the permissions only admins have |
+| `soulplots/src/foreign/agents/` | the functions for AI agents, `soulplots:tools`, by [SoulKit's agreement](https://github.com/hthoene/SoulKit/blob/main/docs/tools.md): for the server through the functions here, for a player through `behalf`; the work a command has begun becomes an order afterwards |
 | `soulplots-core/src/flag/foreign.rs` | the table of foreign flags; values in `More` |
 | `soulplots-core/src/outside/authors.rs` | which plugin has changed a plot, for the key `by` |
 | `soulplots-core/src/work/record.rs` | the id of the order in the line of a work |
 | `soulplots-core/src/work/ended.rs` | how orders have ended |
-| `soulplots/src/foreign/` | `mod`: the functions and what they are offered with. `here`: a place. `list`: areas and plots. `change`: claiming and changing. `caller`: the server as the functions of the commands see it. `orders`: works and their ends. `flags`: takes in the flags of others |
+| `soulplots/src/changers.rs` | who has changed which value |
+| `soulplots/src/foreign/page/` | the pages for a panel, `soulplots:panel`, by [SoulKit's agreement](https://github.com/hthoene/SoulKit/blob/main/docs/panel.md): plots are changed by the commands themselves through `behalf`, on a copy that counts only if all of them agree; works begin as orders and are over once their end is on the disk; settings and areas change through `files` |
+| `soulplots/src/foreign/` | `mod`: the functions and what they are offered with. `here`: a place. `list`: areas and plots. `change`: claiming and changing. `values`: the values of a plot and their versions. `saved`: whether they are on the disk. `caller`: the server as the functions of the commands see it. `orders`: works and their ends. `flags`: takes in the flags of others |
 
 As built (SP2), `soulplots_commands::foreign` has `claim`, `change` and `work`:
 
@@ -1429,7 +1445,7 @@ As built (SP4), with the reasons where it differs from what was planned:
 
 As built (SP6):
 
-- **Events with lines go out through `LineEvent` of SoulKit** (`events.publish`), so the server vouches for SoulPlots as their source, and the crate hears only genuine ones.
+- **Events go out through `BothForms` of SoulKit** (`events.publish`), so the server vouches for SoulPlots as their source, and the crate hears only genuine ones. Each has two names, `soulplots:plot` with lines and `soulplots:plot-fields` with fields (1.1), after [SoulKit, 13.5](https://github.com/hthoene/SoulKit/blob/main/docs/architecture.md#135-encoding). The fields come from the lines, so there is one place that says what an event tells. `soulplots:ask` goes to the listeners with lines first; if one of them cancels it, that is decided.
 - **Without a listener nothing is prepared:** no comparison of old and new plots, no text, no question about a teleport. A call that goes on in the background waits for no tick then.
 - **`by` belongs to the plot, not to the event as a whole.** Changes that meet are told as one comparison, whoever makes them. So the step in which a plugin changes something notes which plots it was (`Authors`), under a number that goes along with the state, and whoever tells takes out what the state has. This is done only while somebody listens to `soulplots:plot`.
 - **`soulplots:ground` has `by`, too,** which was not planned: the plugin stands with the work already.

@@ -75,6 +75,7 @@ impl Store {
         let mut disk = self.disk();
         let now = self.get();
         let is_more = disk.save(&now, reading.now_ms);
+        self.note(&disk, is_more.as_ref().err());
         let checked = is_more.and_then(|_| disk.check(&now, reading));
         self.tell(disk);
         checked

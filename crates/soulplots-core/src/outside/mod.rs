@@ -12,7 +12,7 @@ mod placeholder;
 
 pub use authors::Authors;
 pub use event::{
-    ASK, CLUSTER, CROSSED, GROUND, Lines, PLOT, ask, ask_cluster, changes, cluster_changes,
-    crossing, differences, flags, ground_done, player, players,
+    ASK, Lines, ask, ask_cluster, changes, cluster_changes, crossing, differences, flags,
+    ground_done, player, players,
 };
 pub use placeholder::{Around, Asked, Placeholder, about};

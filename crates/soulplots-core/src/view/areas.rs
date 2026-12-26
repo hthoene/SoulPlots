@@ -50,6 +50,10 @@ struct World {
 
 /// A grid of plots in a world.
 #[derive(Clone, Debug)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each is a fact of its own about the area"
+)]
 pub struct Area {
     /// Its full name: that of its world, or `world:id` for one of several.
     pub name: Arc<str>,
@@ -69,6 +73,18 @@ pub struct Area {
     /// is so, no work puts untouched ground anywhere. For a [single plot](Self::is_single): whether the
     /// ground it had is not in its file yet.
     pub is_unsure: bool,
+    /// The UUID of the world its plots belong to; `None` until such a world was loaded.
+    pub identity: Option<u128>,
+    /// The one they were of until the present one has kept them.
+    pub before: Option<u128>,
+    /// Whether its world was deleted on purpose, and nobody has made another one since.
+    pub is_gone: bool,
+    /// Whether the console has said that another world keeps the plots. Once is enough: a map can be
+    /// copied afresh again and again.
+    pub is_told: bool,
+    /// That of the world that is loaded under this name now, if it is another one. The area is
+    /// closed until its plots are exchanged.
+    pub replaced_by: Option<u128>,
 }
 
 /// Where somebody is: equal as long as they stay in the same plot, or on roads of the same area.
@@ -91,6 +107,15 @@ impl AreaNo {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NameTaken(pub AreaNo);
 
+/// Whose the plots in a world that has just come are.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Identified {
+    /// Areas are closed until their plots are [exchanged](crate::store::Store::exchange).
+    pub is_other: bool,
+    /// These have kept the plots of another world, and nobody was told yet.
+    pub kept: Vec<Arc<str>>,
+}
+
 impl Area {
     /// An open area with the original's default rules.
     pub fn new(name: impl Into<Arc<str>>, world: impl Into<Arc<str>>, plots: Plots) -> Self {
@@ -103,6 +128,11 @@ impl Area {
             clusters: Arc::default(),
             is_open: true,
             is_unsure: false,
+            identity: None,
+            before: None,
+            is_gone: false,
+            is_told: false,
+            replaced_by: None,
         }
     }
 
@@ -115,6 +145,22 @@ impl Area {
     /// Whether it is one plot whose ground was there before it, and is kept in a file.
     pub fn is_single(&self) -> bool {
         self.rules.terrain == Terrain::Kept
+    }
+
+    /// Whether it lies in the world with this name.
+    pub fn is_in(&self, world: &str) -> bool {
+        self.world.eq_ignore_ascii_case(world)
+    }
+
+    /// What the same area of another world is called.
+    pub fn name_in(&self, world: &str) -> String {
+        let id = self.name.get(self.world.len()..).unwrap_or_default();
+        format!("{world}{id}")
+    }
+
+    /// Whether there are plots or clusters in it.
+    pub fn has_any(&self) -> bool {
+        !self.plots.is_empty() || !self.clusters.is_empty()
     }
 
     /// Lets other rules hold. Of a single plot nobody knows then whether its ground is kept.
@@ -180,6 +226,14 @@ impl View {
         all.filter_map(|(number, area)| Some((number, area.as_deref()?)))
     }
 
+    /// Whether no plot of its areas has changed since that moment. A look at each area.
+    pub fn has_same_plots(&self, old: &Self) -> bool {
+        self.areas().all(|(number, area)| {
+            let old = old.area(number);
+            old.map_or(area.plots.is_empty(), |old| area.plots.is_same(&old.plots))
+        })
+    }
+
     /// The flags other plugins have described.
     pub fn foreign(&self) -> &ForeignFlags {
         &self.foreign
@@ -218,10 +272,68 @@ impl View {
         self.worlds[index] = Some(World { key, areas });
     }
 
+    /// The world that has just come has this identity. Its open areas belong to it from now on,
+    /// except those of another world whose rules say that a new one starts empty.
+    pub fn identify(&mut self, key: WorldKey, identity: u128) -> Identified {
+        let mut found = Identified::default();
+        for number in self.world(key).unwrap_or_default().to_vec() {
+            let known = self.area(number).filter(|area| area.is_open);
+            if known.is_none_or(|area| area.identity == Some(identity)) {
+                continue;
+            }
+            let Some(area) = self.area_mut(number) else {
+                continue;
+            };
+            if area.identity.is_some() && area.rules.new_world_starts_empty {
+                (area.is_open, area.replaced_by) = (false, Some(identity));
+                found.is_other = true;
+                continue;
+            }
+            let other = area.identity.replace(identity);
+            area.is_gone = false;
+            if other.is_some() && area.has_any() {
+                area.before = other;
+                if !area.is_told {
+                    area.is_told = true;
+                    found.kept.push(Arc::clone(&area.name));
+                }
+            }
+        }
+        found
+    }
+
+    /// Gives the areas of a copy of the `former` world the same plots and clusters if they have none.
+    /// Answers with the names of the areas and of those they are copies of.
+    pub fn copy(&mut self, former: &str, world: &str) -> Vec<(Arc<str>, Arc<str>)> {
+        let own = self.areas().filter(|(_, area)| area.is_in(former));
+        let own: Vec<_> = own.map(|(_, area)| area.clone()).collect();
+        let mut copied = Vec::new();
+        for from in own {
+            let known = self.find(&from.name_in(world)).map(|(number, _)| number);
+            let Some(area) = known.and_then(|number| self.area_mut(number)) else {
+                continue;
+            };
+            if area.has_any() || !from.has_any() || area.plots.grid() != from.plots.grid() {
+                continue;
+            }
+            area.plots = from.plots;
+            area.clusters = from.clusters;
+            area.is_unsure |= area.is_single();
+            copied.push((Arc::clone(&area.name), from.name));
+        }
+        copied
+    }
+
     /// The world with this index is not loaded any more. Its areas stay, without a world.
     pub fn unload(&mut self, index: u32) {
-        if let Some(world) = self.worlds.get_mut(index as usize) {
-            *world = None;
+        let gone = self.worlds.get_mut(index as usize).and_then(Option::take);
+        for &number in gone.iter().flat_map(|world| &*world.areas) {
+            let waits = self
+                .area(number)
+                .is_some_and(|area| area.replaced_by.is_some());
+            if let Some(area) = self.area_mut(number).filter(|_| waits) {
+                (area.is_open, area.replaced_by) = (true, None);
+            }
         }
     }
 

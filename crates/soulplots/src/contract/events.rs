@@ -1,13 +1,17 @@
 //! SoulPlots' own events, which any plugin can hear by name.
 //!
-//! What a command is about to do, SoulKit asks for the command. The others are prepared here, and
-//! only while somebody listens.
+//! Each has two forms: the lines made in the core, and fields under a second name, for plugins in Java
+//! and other languages. What a command is about to do, SoulKit asks for the command. The others are
+//! prepared here, and only while somebody listens.
 
 use soulkit_protect::State;
 use soulkit_protect_server::movement::{Step, Way};
-use soulkit_server::api::LineEvent;
+use soulkit_server::api::BothForms;
 use soulkit_server::sdk::{Ctx, Result};
-use soulplots_core::outside::{self, ASK, Authors, CLUSTER, CROSSED, GROUND, Lines, PLOT};
+use soulplots_api::{
+    ASK, Asked, CLUSTER, CROSSED, ClusterChanged, Crossing, GROUND, PLOT, PlotChanged, Worked,
+};
+use soulplots_core::outside::{self, Authors, Lines};
 use soulplots_core::view::View;
 use soulplots_core::work::Work;
 
@@ -18,23 +22,28 @@ const TOLD: usize = 100;
 /// The events as the server knows them.
 #[derive(Clone, Copy, Debug)]
 pub struct Events {
-    ask: LineEvent,
-    plot: LineEvent,
-    cluster: LineEvent,
-    ground: LineEvent,
-    crossed: LineEvent,
+    ask: BothForms<Asked>,
+    plot: BothForms<PlotChanged>,
+    cluster: BothForms<ClusterChanged>,
+    ground: BothForms<Worked>,
+    crossed: BothForms<Crossing>,
 }
 
 impl Events {
     /// Belongs into `load`.
     pub fn new() -> Result<Self> {
         Ok(Self {
-            ask: LineEvent::new(ASK)?,
-            plot: LineEvent::new(PLOT)?,
-            cluster: LineEvent::new(CLUSTER)?,
-            ground: LineEvent::new(GROUND)?,
-            crossed: LineEvent::new(CROSSED)?,
+            ask: BothForms::new(&ASK)?,
+            plot: BothForms::new(&PLOT)?,
+            cluster: BothForms::new(&CLUSTER)?,
+            ground: BothForms::new(&GROUND)?,
+            crossed: BothForms::new(&CROSSED)?,
         })
+    }
+
+    /// What is asked before something happens.
+    pub const fn ask(self) -> BothForms<Asked> {
+        self.ask
     }
 
     /// Whether another plugin refuses what is about to happen. For what no command does.

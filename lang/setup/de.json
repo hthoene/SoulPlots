@@ -28,7 +28,6 @@
   "soulplots.setup.ask.wall-height": "Bis zu welcher Höhe geht die Mauer?",
   "soulplots.setup.ask.wall-top": "Liegt überhaupt etwas oben auf der Mauer?",
   "soulplots.setup.ask.world": "In welcher Welt liegt das Gebiet?",
-  "soulplots.setup.at-start": "Das gilt ab dem nächsten Start.",
   "soulplots.setup.back": "Geht zur vorigen Frage zurück.",
   "soulplots.setup.busy": "In diesem Gebiet wird noch gearbeitet. Warte, bis das fertig ist.",
   "soulplots.setup.cancel": "Hört auf. Es wird nichts eingerichtet.",
@@ -141,6 +140,7 @@
   "soulplots.setup.unknown-blocks": "Die Schematics dieses Gebiets haben %s Blöcke, die dieser Server nicht kennt. Stattdessen ist dort Luft.",
   "soulplots.setup.unreadable": "Solange diese Datei Fehler hat, lässt sich kein Gebiet hinzufügen.",
   "soulplots.setup.which-area": "Du bist in keinem Gebiet, und es gibt mehr als eins oder keins. Nenne eins.",
+  "soulplots.setup.world-deleted": "Die Welt dieses Gebiets wurde gelöscht und wird nicht von selbst neu erstellt. Hol sie mit SoulWorlds zurück oder erstell eine Welt mit diesem Namen. Wird das Gebiet nicht mehr gebraucht, lösch seinen Abschnitt",
   "soulplots.setup.world-heights": "Welt %s hat nur von %s bis %s Blöcke.",
   "soulplots.setup.world-there": "Eine Welt %s gibt es schon. Ein Gebiet darin ist von der Art partial.",
   "soulplots.setup.wrong-value": "%s: %s"

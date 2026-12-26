@@ -4,9 +4,10 @@
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
@@ -19,9 +20,9 @@ use soulplots_core::grid::{Plan, PlotId};
 use soulplots_core::plot::Plot;
 use soulplots_core::profile::Profile;
 use soulplots_core::settings::{AreaSettings, Areas, Presets, Settings};
-use soulplots_core::store::Checked;
+use soulplots_core::store::{Checked, Exchanged};
 use soulplots_core::view::{AreaNo, View, WorkNo, WorldKey};
-use soulplots_core::work::{Tables, Work};
+use soulplots_core::work::{Ordered, Tables, Work};
 
 use crate::access::{self, Right, Spot};
 use crate::file::Schematics;
@@ -31,9 +32,9 @@ use crate::setup::Draft;
 /// What commands need of the server around them. The plugin implements it, and tests do.
 pub trait Server: Send + Sync {
     /// Changes the plots in one step. An error changes nothing. The change counts at once and is
-    /// saved soon. `edit` must not ask the server for anything. `by` is the plugin that wants it, if
-    /// it is one, which others are told.
-    fn change(&self, by: Option<&Arc<str>>, edit: Edit<'_>) -> Result<(), Message>;
+    /// saved soon. `edit` must not ask the server for anything. `by` is who wants it, which others
+    /// are told.
+    fn change(&self, by: &Changer, edit: Edit<'_>) -> Result<(), Message>;
 
     /// The plots as they are now, which can be ahead of [`Seen::view`].
     fn newest(&self) -> Arc<View>;
@@ -175,6 +176,10 @@ pub trait Server: Send + Sync {
     /// Compares the file of the plots with what is known here.
     fn check(&self) -> io::Result<Checked>;
 
+    /// Gives an area, and those beside it in its world, the plots that were put aside last because
+    /// another world came under the name. What they have now is put aside. Touches files.
+    fn take_back(&self, area: AreaNo) -> io::Result<Vec<Exchanged>>;
+
     /// The time in milliseconds since 1970.
     fn now_ms(&self) -> i64;
 
@@ -280,11 +285,78 @@ pub struct Seen {
     pub settings: Arc<Settings>,
     /// The server, through which plots are changed.
     pub server: Arc<dyn Server>,
-    /// The other plugin that acts here, if nobody has typed anything.
-    pub by: Option<Arc<str>>,
+    /// Who acts here.
+    pub by: Changer,
+    /// What is changed instead of the plots, to see what would come of it.
+    pub trial: Option<Arc<Trial>>,
+    /// The order whose work begins here, if no other one is named.
+    pub order: Option<Arc<Ordered>>,
+}
+
+/// Plots nobody else sees: a copy that commands can change without changing anything. Works begin in
+/// it, too, and never run.
+#[derive(Debug)]
+pub struct Trial(Mutex<Arc<View>>);
+
+impl Trial {
+    /// Begins with this state.
+    pub const fn new(view: Arc<View>) -> Self {
+        Self(Mutex::new(view))
+    }
+
+    /// The state as it is by now.
+    pub fn view(&self) -> Arc<View> {
+        Arc::clone(&self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn change<R>(&self, edit: impl FnOnce(&mut View) -> Result<R, Message>) -> Result<R, Message> {
+        let mut view = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut next = View::clone(&view);
+        let result = edit(&mut next)?;
+        *view = Arc::new(next);
+        Ok(result)
+    }
+}
+
+/// Somebody who changes plots.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Changer {
+    /// Somebody who has typed something.
+    Sender(Sender),
+    /// Another plugin.
+    Plugin(Arc<str>),
+    /// SoulPlots by itself, such as when nobody has used a plot for long.
+    Own,
+}
+
+impl Changer {
+    /// The other plugin, if it is one.
+    pub const fn plugin(&self) -> Option<&Arc<str>> {
+        match self {
+            Self::Plugin(plugin) => Some(plugin),
+            Self::Sender(_) | Self::Own => None,
+        }
+    }
 }
 
 impl Seen {
+    /// The plots, settings and server as they are for this one.
+    pub const fn new(
+        view: Arc<View>,
+        settings: Arc<Settings>,
+        server: Arc<dyn Server>,
+        by: Changer,
+    ) -> Self {
+        Self {
+            view,
+            settings,
+            server,
+            by,
+            trial: None,
+            order: None,
+        }
+    }
+
     /// Changes plots and gives what `edit` answers. It gets the newest state, which can be ahead of
     /// [`Self::view`], so whatever was checked before has to be checked again in it. An error
     /// changes nothing, whatever `edit` has done until then.
@@ -292,9 +364,12 @@ impl Seen {
         &self,
         edit: impl FnOnce(&mut View) -> Result<R, Message>,
     ) -> Result<R, Message> {
+        if let Some(trial) = &self.trial {
+            return trial.change(edit);
+        }
         let mut edit = Some(edit);
         let mut result = None;
-        self.server.change(self.by.as_ref(), &mut |view| {
+        self.server.change(&self.by, &mut |view| {
             if let Some(edit) = edit.take() {
                 result = Some(edit(view)?);
             }

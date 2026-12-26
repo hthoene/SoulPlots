@@ -7,6 +7,7 @@ use soulkit::testing::Somebody;
 use soulplots_core::flag::{Foreign, Kind};
 use soulplots_core::grid::{PlotId, Side};
 use soulplots_core::plot::{Home, Role};
+use soulplots_core::view::View;
 use soulplots_core::work::{Component, Order, Ordered};
 
 use super::*;
@@ -217,7 +218,7 @@ fn a_change_is_made_as_a_whole_and_says_what_is_different() {
     town.describe([flag("tax", false), flag("shop-data", true)]);
     let set = |changes: &Changes| {
         let server = server(&town);
-        let changed = change(&server, &by(None), spot(&town, 1, 1), changes);
+        let changed = change(&server, &by(None), spot(&town, 1, 1), changes, &|_| true);
         (changed.map_err(|why| why.word), server.plugins.heard())
     };
     let text = |name: &str, text: &str| (name.to_owned(), Some(text.to_owned()));
@@ -281,6 +282,55 @@ fn a_change_is_made_as_a_whole_and_says_what_is_different() {
     };
     assert_eq!(set(&far).0, Err(Word::Unfit));
     assert_eq!(town.show(1, 1).unwrap(), plot);
+}
+
+#[test]
+fn nothing_changes_that_was_not_seen_and_a_refusal_names_its_field() {
+    let town = Town::new();
+    town.plot(1, 1, ANNA);
+    town.plot(2, 1, ANNA);
+    town.change(2, 1, |plot| plot.set_alias(Some("inn")).unwrap());
+    let before = town.view();
+    let try_it = |changes: &Changes, refuses: &str, is_seen: &dyn Fn(&View) -> bool| {
+        let mut server = server(&town);
+        server.plugins.refuse = vec![refuses.to_owned()];
+        let changed = change(&server, &by(None), spot(&town, 1, 1), changes, is_seen);
+        let why = changed.unwrap_err();
+        (why.word, why.field, server.plugins.heard().len())
+    };
+    let flag = |name: &str, value: &str| Changes {
+        flags: vec![(name.to_owned(), Some(value.to_owned()))],
+        ..Changes::default()
+    };
+    let alias = |name: &str| Changes {
+        alias: Some(Some(name.to_owned())),
+        ..Changes::default()
+    };
+    // Somebody was faster before the call, or while others were asked.
+    let pvp = flag("pvp", "true");
+    assert_eq!(try_it(&pvp, "nobody", &|_| false), (Word::Changed, None, 0));
+    let looks = std::cell::Cell::new(0);
+    let once = |_: &View| looks.replace(looks.get() + 1) == 0;
+    assert_eq!(try_it(&pvp, "nobody", &once), (Word::Changed, None, 1));
+
+    let of = |people: Players, owner| Changes {
+        deny: people,
+        owner,
+        ..Changes::default()
+    };
+    for (changes, word, field) in [
+        (flag("nonsense", "1"), Word::NotFound, "flags.nonsense"),
+        (flag("pvp", "perhaps"), Word::Unreadable, "flags.pvp"),
+        (pvp, Word::RefusedByPlugin, "flags.pvp"),
+        (alias("a b"), Word::Unreadable, "alias"),
+        (alias("inn"), Word::Exists, "alias"),
+        (of(known(&[BEN]), None), Word::RefusedByPlugin, "deny"),
+        (of(known(&[]), Some(BEN)), Word::RefusedByPlugin, "owner"),
+    ] {
+        let (is, named, _) = try_it(&changes, "what=", &|_| true);
+        assert_eq!((is, named.as_deref()), (word, Some(field)));
+    }
+    assert!(town.view().has_same_plots(&before));
 }
 
 #[test]
@@ -420,4 +470,75 @@ fn others_learn_how_many_plots_somebody_may_have() {
     // The plugin has every permission, but it is not about the plugin.
     assert_eq!(told(BEN).map(|limit| limit.most), Ok(Some(0)));
     assert_eq!(told(CLEO), Err(Word::Offline));
+}
+
+/// Runs a command of Anna's for a plugin: what she is told, or why not. A question begins with `?`.
+fn for_anna(town: &Town, words: [&str; 3], is_agreed: bool) -> Result<Vec<String>, String> {
+    let server = server(town);
+    let anna = Behalf::new(&server, &shop(), ANNA);
+    let grid = soulplots_core::grid::Grid::new(10, 4, None).unwrap();
+    let [x, z] = grid.middle(PlotId::new(-1, -1));
+    let world = "minecraft:overworld".to_owned();
+    let anna = anna.standing(world, soulkit::pos::BlockPos::new(x, 0, z));
+    let text = |line: &soulkit::message::Message| english().text(line);
+    match anna.run(words, is_agreed) {
+        Ok(said) => Ok(said.lines.iter().map(text).collect()),
+        Err(Stopped::Ask(what)) => Err(format!("? {}", text(&what))),
+        Err(Stopped::Refused(why)) => Err(text(&why.text)),
+    }
+}
+
+#[test]
+fn for_a_player_the_commands_run_with_their_own_rights() {
+    let town = Town::new();
+    town.plot(1, 1, ANNA);
+    town.plot(4, 4, BEN);
+    let trust = |plot| for_anna(&town, [plot, "trust", "Ben"], false);
+    assert!(trust("world;1;1").unwrap_err().contains("soulplots.trust"));
+    town.permit(ANNA, "soulplots.trust");
+    assert!(trust("world;1;1").unwrap_err().ends_with("trust.1."));
+    town.permit(ANNA, &format!("soulplots.trust.{}", 1));
+    assert_eq!(trust("world;1;1").map(drop), Ok(()));
+    assert_eq!(town.list(1, 1, Role::Trusted), [BEN]);
+    // What only admins may does not go over.
+    for node in ["soulplots.admin", "soulplots.admin.command.trust"] {
+        town.permit(ANNA, node);
+    }
+    assert!(trust("world;4;4").is_err());
+    assert_eq!(town.list(4, 4, Role::Trusted), []);
+
+    town.permit(ANNA, "soulplots.auto");
+    permit_plots(&town, ANNA, 1);
+    let auto = || for_anna(&town, ["", "auto", ""], false);
+    assert!(auto().unwrap_err().ends_with("plot.2."));
+    permit_plots(&town, ANNA, 2);
+    assert!(auto().is_ok());
+    assert_eq!(town.view().plots_of(ANNA).count(), 2);
+}
+
+#[test]
+fn for_a_player_what_is_lost_is_asked_and_others_are_not_agreed_for() {
+    let town = Town::new();
+    town.plot(1, 1, ANNA);
+    town.plot(2, 1, BEN);
+    let nodes = [
+        "soulplots.clear",
+        "soulplots.merge",
+        "soulplots.merge.other",
+        "soulplots.confirm.bypass",
+    ];
+    for node in nodes {
+        town.permit(ANNA, node);
+    }
+    let clear = ["world;1;1", "clear", ""];
+    let asked = for_anna(&town, clear, false).unwrap_err();
+    assert!(asked.starts_with("? "), "{asked}");
+    let merge = for_anna(&town, ["world;1;1", "merge", "east"], true);
+    assert!(merge.unwrap_err().contains("has to agree"));
+    assert_eq!(town.done(), []);
+    assert!(for_anna(&town, clear, true).is_ok());
+    let id = PlotId::new(1, 1);
+    let view = town.view();
+    assert!(view.area(town.area()).unwrap().locks.by(id).is_some());
+    assert_eq!(town.done(), [Order::Clear]);
 }

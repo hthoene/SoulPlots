@@ -12,9 +12,9 @@ use soulkit_protect::State;
 use super::*;
 use crate::flag::Reading;
 use crate::grid::{Grid, Limits, PlotId, Side};
-use crate::plot::Plot;
+use crate::plot::{Home, Plot};
 use crate::set::PlotNo;
-use crate::view::{Rules, View, WorkNo};
+use crate::view::{Identified, Rules, View, WorkNo, WorldKey};
 use crate::work::{Ended, Left, Ordered};
 
 const DAY: i64 = 86_400_000;
@@ -391,10 +391,23 @@ fn a_disk_that_fails_loses_nothing() {
     fs::create_dir(file(&folder)).unwrap();
     trial.claim("a", id(1, 1), 7).unwrap();
     assert!(trial.store.save(0).is_err() && !trial.store.is_saved());
+    let reason = trial.store.written().problem.unwrap();
+    assert!(!reason.contains("busy"), "{reason}");
+    assert_eq!(plots(&trial.store.written().view).len(), 0);
+    // Only the pause before the next attempt, which is no reason.
     assert!(trial.store.save(1).is_err());
+    assert_eq!(trial.store.written().problem, Some(reason));
     fs::remove_dir(file(&folder)).unwrap();
     trial.claim("a", id(2, 1), 7).unwrap();
+    assert!(
+        !trial
+            .store
+            .get()
+            .has_same_plots(&trial.store.written().view)
+    );
     trial.save(LATER);
+    let written = trial.store.written();
+    assert!(written.problem.is_none() && trial.store.get().has_same_plots(&written.view));
     assert_eq!(plots(&open(&folder).store.get()).len(), 2);
     assert_eq!(trial.said().len(), 1);
     // Neither a new file nor a copy can be made; the line is written all the same.
@@ -419,6 +432,29 @@ fn a_disk_that_fails_loses_nothing() {
     assert!(trial.store.is_saved());
     let lines = fs::read_to_string(file(&folder)).unwrap().lines().count();
     assert!(lines < 10, "{lines}");
+}
+
+#[test]
+fn homes_come_back_to_the_last_digit() {
+    let folder = folder("store-homes");
+    let trial = open(&folder);
+    let mut random = Rng::new(9);
+    for x in 0..200 {
+        let at = [(); 3].map(|()| f64::from(random.below(u32::MAX)) / 4_294_967.291);
+        let turn = f32::from(u16::try_from(random.below(65_536)).unwrap()) / 364.1;
+        let plot = trial.claim("a", id(x, 1), 7).unwrap();
+        let home = Home {
+            at,
+            yaw: turn,
+            pitch: -turn,
+        };
+        let edit = |plot: &mut Plot| plot.edit_more(|more| more.home = Some(home));
+        trial
+            .edit("a", |plots| plots.change(plot, edit).unwrap())
+            .unwrap();
+    }
+    trial.save(0);
+    assert_eq!(plots(&open(&folder).store.get()), plots(&trial.store.get()));
 }
 
 #[test]
@@ -774,4 +810,280 @@ fn an_admin_gets_copies_files_to_read_and_a_comparison() {
             "{part}: {wrong:?}"
         );
     }
+}
+
+/// The world `a` is there with this identity and starts empty if it is another one. Answers
+/// whether its plots have to be put aside.
+fn arrives(trial: &Trial, identity: u128) -> bool {
+    comes(trial, identity, true).is_other
+}
+
+fn comes(trial: &Trial, identity: u128, starts_empty: bool) -> Identified {
+    let key = WORLD;
+    let arrived: Result<_, Closed> = trial.store.change(&(), |view| {
+        view.unload(key.index);
+        view.load(key, "a");
+        let number = view.find("a").unwrap().0;
+        let rules = &mut view.area_mut(number).unwrap().rules;
+        Arc::make_mut(rules).new_world_starts_empty = starts_empty;
+        Ok(view.identify(key, identity))
+    });
+    arrived.unwrap()
+}
+
+const WORLD: WorldKey = WorldKey {
+    index: 3,
+    generation: 1,
+};
+
+/// The owners in the area `a`.
+fn owners(trial: &Trial) -> Vec<u128> {
+    let view = trial.store.get();
+    let area = view.find("a").unwrap().1;
+    let mut owners: Vec<_> = area
+        .plots
+        .iter()
+        .flat_map(|(_, plot)| plot.owners().collect::<Vec<_>>())
+        .collect();
+    owners.sort_unstable();
+    owners
+}
+
+#[test]
+fn a_new_world_under_an_old_name_has_plots_of_its_own() {
+    let folder = folder("store-worlds");
+    let reading = Reading {
+        now_ms: DAY,
+        ..Reading::default()
+    };
+    let trial = open(&folder);
+    // As the version before has left it: nothing says whose the plots are.
+    let plot = trial.claim("a", id(1, 1), 7).unwrap();
+    trial.claim("a", id(2, 2), 8).unwrap();
+    trial.claim("b", id(1, 1), 9).unwrap();
+    let backups = |name: &str| {
+        folder
+            .join(crate::backup::FOLDER)
+            .join(crate::backup::folder_name(name))
+    };
+    fs::create_dir_all(backups("a")).unwrap();
+    fs::write(backups("a").join("one"), "old").unwrap();
+    assert!(!arrives(&trial, 1));
+    let begun: Result<_, Closed> = trial.store.change(&(), |view| {
+        let number = view.find("a").unwrap().0;
+        view.delete(number, plot, Some(7)).map_err(|_| Closed)
+    });
+    begun.unwrap();
+    trial.save(DAY);
+
+    // Closed until its plots are exchanged.
+    assert!(arrives(&trial, 2));
+    assert_eq!(trial.claim("a", id(3, 3), 5), Err(Closed));
+    let done = trial.store.exchange(&(), 2, &reading).unwrap();
+    let aside = done[0].aside.clone().unwrap();
+    assert!(aside.starts_with("a@19700102-000000-"), "{aside}");
+    assert_eq!((done.len(), &done[0].back), (1, &None));
+    assert_eq!(
+        (owners(&trial), trial.store.get().works().iter().count()),
+        (vec![], 0)
+    );
+    assert!(!backups("a").exists() && backups(&aside).join("one").exists());
+    assert_eq!(plots(&trial.store.get()).len(), 1, "that of b stays");
+    trial.claim("a", id(1, 1), 5).unwrap();
+    trial.save(DAY);
+
+    // Over a restart, and back. Nothing says that plots are left over.
+    let trial = open(&folder);
+    assert!(trial.loaded.is_empty(), "{:?}", trial.loaded);
+    trial.store.tidy_exchanged().unwrap();
+    assert!(backups(&aside).exists());
+    assert!(!arrives(&trial, 2));
+    assert_eq!(owners(&trial), [5]);
+    assert!(arrives(&trial, 1));
+    let done = trial.store.exchange(&(), 1, &reading).unwrap();
+    assert_eq!(done[0].back.as_deref(), Some(&*aside));
+    assert_eq!(
+        (owners(&trial), trial.store.get().works().iter().count()),
+        (vec![8], 1)
+    );
+    assert!(backups("a").join("one").exists());
+    let text = fs::read_to_string(file(&folder)).unwrap();
+    assert!(
+        trial.store.check(&reading).unwrap().wrong.is_empty(),
+        "{text}"
+    );
+
+    // The same world with another identity: one command, and the same one changes it back.
+    let reading = Reading {
+        now_ms: 2 * DAY,
+        ..Reading::default()
+    };
+    let trial = open(&folder);
+    assert!(arrives(&trial, 3));
+    trial.store.exchange(&(), 3, &reading).unwrap();
+    assert_eq!(owners(&trial), []);
+    let (number, _) = trial.store.get().find("a").unwrap();
+    let day = std::cell::Cell::new(2);
+    let take_back = || {
+        day.set(day.get() + 1);
+        let reading = Reading {
+            now_ms: day.get() * DAY,
+            ..Reading::default()
+        };
+        trial.store.take_back(&(), number, &reading).unwrap()
+    };
+    assert_eq!(take_back()[0].aside, None);
+    assert_eq!(owners(&trial), [8]);
+    assert_eq!(take_back().len(), 1);
+    assert_eq!(owners(&trial), [5]);
+    assert_eq!(take_back().len(), 1);
+    assert_eq!(owners(&trial), [8]);
+    let trial = open(&folder);
+    assert!(!arrives(&trial, 3));
+    assert_eq!(
+        (owners(&trial), trial.store.get().works().iter().count()),
+        (vec![8], 1)
+    );
+}
+
+#[test]
+fn plots_stay_with_the_name_unless_a_world_starts_empty() {
+    let folder = folder("store-worlds-kept");
+    let reading = Reading {
+        now_ms: DAY,
+        ..Reading::default()
+    };
+    let trial = open(&folder);
+    let quiet = Identified::default();
+    assert_eq!(comes(&trial, 1, false), quiet);
+    assert_eq!(comes(&trial, 2, false), quiet, "nothing to keep");
+    trial.claim("a", id(1, 1), 7).unwrap();
+    let kept = Identified {
+        kept: vec!["a".into()],
+        ..Identified::default()
+    };
+    assert_eq!(comes(&trial, 3, false), kept);
+    trial.save(DAY);
+
+    // A map that is copied afresh for each start.
+    for world in [3, 4, 5] {
+        let trial = open(&folder);
+        assert!(trial.loaded.is_empty(), "{:?}", trial.loaded);
+        assert_eq!(comes(&trial, world, false), quiet);
+        assert_eq!(owners(&trial), [7]);
+        trial.save(DAY);
+    }
+
+    // The setting changes nothing about the world that is there.
+    let trial = open(&folder);
+    assert_eq!(comes(&trial, 5, true), quiet);
+    assert!(comes(&trial, 6, true).is_other);
+    // Not exchanged yet when the setting is switched off.
+    assert_eq!(comes(&trial, 6, false), quiet);
+    assert_eq!(owners(&trial), [7]);
+    assert!(comes(&trial, 8, true).is_other);
+    trial.store.exchange(&(), 8, &reading).unwrap();
+    assert_eq!(owners(&trial), []);
+    trial.claim("a", id(1, 1), 9).unwrap();
+    // Nothing comes back by itself, and nothing is lost.
+    assert_eq!(comes(&trial, 6, false), kept);
+    assert_eq!(owners(&trial), [9]);
+    let (number, _) = trial.store.get().find("a").unwrap();
+    trial.store.take_back(&(), number, &reading).unwrap();
+    assert_eq!(owners(&trial), [7]);
+}
+
+#[test]
+fn plots_of_two_worlds_survive_whenever_the_server_stops() {
+    let folder = folder("store-worlds-crash");
+    let trial = open(&folder);
+    trial.claim("a", id(1, 1), 7).unwrap();
+    arrives(&trial, 1);
+    trial.save(DAY);
+    let before = fs::read(file(&folder)).unwrap();
+    let old = folder.join(crate::backup::FOLDER).join("a");
+    fs::create_dir_all(&old).unwrap();
+    arrives(&trial, 2);
+    let reading = Reading {
+        now_ms: DAY,
+        ..Reading::default()
+    };
+    let done = trial.store.exchange(&(), 2, &reading).unwrap();
+    let after = fs::read(file(&folder)).unwrap();
+    assert!(after.starts_with(&before), "one line more");
+    let aside = folder.join(crate::backup::FOLDER);
+    let aside = aside.join(crate::backup::folder_name(
+        done[0].aside.as_deref().unwrap(),
+    ));
+    assert!(aside.exists());
+    // Whatever part of the line is there, the plots are those of one of both worlds.
+    for end in (before.len()..=after.len()).step_by(7).chain([after.len()]) {
+        fs::write(file(&folder), &after[..end]).unwrap();
+        let again = open(&folder);
+        again.store.tidy_exchanged().unwrap();
+        let is_done = end >= after.len() - 1;
+        assert_eq!(old.exists(), !is_done, "{end}");
+        assert_eq!(aside.exists(), is_done, "{end}");
+        assert_eq!(arrives(&again, 2), !is_done, "{end}");
+        let owner: &[u128] = if is_done { &[] } else { &[7] };
+        assert_eq!(owners(&again), owner, "{end}");
+        if !old.exists() {
+            continue;
+        }
+        fs::rename(&old, &aside).unwrap();
+    }
+}
+
+#[test]
+fn plots_go_and_come_back_with_a_world_that_was_deleted_on_purpose() {
+    let folder = folder("store-worlds-purpose");
+    let reading = Reading {
+        now_ms: DAY,
+        ..Reading::default()
+    };
+    let trial = open(&folder);
+    comes(&trial, 1, false);
+    trial.claim("a", id(1, 1), 7).unwrap();
+    let is_gone = |trial: &Trial| trial.store.get().find("a").unwrap().1.is_gone;
+    let part = |trial: &Trial, gone, next| trial.store.part(&(), "A", gone, next, &reading);
+
+    // Told twice, as after a crash. A new world under the name has nothing of it.
+    let aside = part(&trial, 1, None).unwrap()[0].aside.clone().unwrap();
+    assert!(aside.ends_with(&soulkit::uuid::write(1)), "{aside}");
+    assert_eq!(part(&trial, 1, None).unwrap(), []);
+    let trial = open(&folder);
+    assert!(trial.loaded.is_empty(), "{:?}", trial.loaded);
+    assert!(is_gone(&trial) && owners(&trial).is_empty());
+
+    // A copy under this name leaves the plots where they are.
+    let bring = |trial: &Trial, whose, is_copy| {
+        let store = &trial.store;
+        let done = store.bring_back(&(), "a", ("a", whose), is_copy, &reading);
+        done.unwrap().len()
+    };
+    assert_eq!((bring(&trial, 5, false), bring(&trial, 1, true)), (0, 1));
+    assert_eq!((owners(&trial), is_gone(&trial)), (vec![7], false));
+    comes(&trial, 2, false);
+    part(&trial, 2, None).unwrap();
+    comes(&trial, 1, false);
+    assert_eq!(owners(&trial), []);
+    assert_eq!((bring(&trial, 1, false), bring(&trial, 1, false)), (1, 0));
+    assert_eq!(owners(&trial), [7]);
+
+    // Another world takes its place and is there before anybody hears of it.
+    assert_eq!(comes(&trial, 2, false).kept.len(), 1);
+    trial.save(DAY);
+    let trial = open(&folder);
+    let done = part(&trial, 1, Some((2, "a"))).unwrap();
+    assert!(done[0].aside.is_some() && done[0].back.is_some());
+    assert_eq!(comes(&trial, 2, false), Identified::default());
+    assert_eq!(owners(&trial), [7], "those of the copy");
+    let wrong = trial.store.check(&reading).unwrap().wrong;
+    assert!(wrong.is_empty(), "{wrong:?}");
+
+    let copied: Result<_, Closed> = trial.store.change(&(), |view| {
+        let copied = view.copy("a", "b");
+        Ok((copied.len(), view.copy("a", "b").len()))
+    });
+    assert_eq!(copied.unwrap(), (1, 0));
 }

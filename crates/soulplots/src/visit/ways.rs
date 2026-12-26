@@ -1,7 +1,6 @@
 //! Taking players to where they may be, and to their own plot.
 
 use soulkit::message::{Message, Tone};
-use soulkit_protect_server::Follows as _;
 use soulkit_protect_server::movement::Place;
 use soulkit_server::sdk::event::RespawnLocationEvent;
 use soulkit_server::sdk::{Ctx, Owner, Player, Uuid, World, error, scheduler};
@@ -25,8 +24,8 @@ impl Visits {
 
     /// Brings a player to the road before a plot that denies them.
     pub(super) fn bring_out(&self, player: u128, place: &Place, plot: PlotNo) {
-        let online = self.kept().players.get(player);
-        if online.is_none_or(|online| online.own.trip.is_on_its_way()) {
+        let travel = self.travel.get();
+        if travel.is_none_or(|travel| travel.journeys.is_on_the_way(player)) {
             return;
         }
         let view = self.view();
@@ -116,11 +115,8 @@ impl Visits {
     }
 
     fn take(&self, trip: Trip) {
-        let Some(travel) = self.travel.get() else {
-            return;
-        };
-        if let Err(error) = travel.go(trip) {
-            error!("a player stays where they are: {error}");
+        if let Some(travel) = self.travel.get() {
+            travel.go(trip);
         }
     }
 }

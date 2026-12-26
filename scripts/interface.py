@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The interface for other plugins (docs/api.md) between real plugins on real servers: SoulPlots, and
-the example Market, which uses it, each as native and as WASM build.
+the example Market, which uses it, each as native and as WASM build, and a plugin in Java, which
+JAVA_HOME switches on: a JDK of version 25 or newer.
 
 usage: interface.py [native-native | wasm-native | native-wasm | wasm-wasm | crash-here | crash-away]...
 
@@ -16,7 +17,9 @@ import re
 import subprocess
 import sys
 import threading
+import time
 
+import java
 import tester
 from project import ROOT
 from server import CACHE, Server, report, server_program
@@ -44,11 +47,14 @@ TAXED = f"{AREA}flags = {{ market-tax = 9 }}\n"
 class Trial(Server):
     """A server with both plugins, and what has gone wrong on it."""
 
-    def __init__(self, pair, files=FILES):
+    def __init__(self, pair, files=FILES, broker=None):
         self.pair, self.failed = pair, []
         self.ours_wasm, self.market_wasm = (build == "wasm" for build in pair.split("-"))
         market = ROOT / "dist" / f"market.{'wasm' if self.market_wasm else 'soul'}"
-        super().__init__(self.ours_wasm, trial=f"-interface-{pair}", files=files, beside={market: {}}, examples=["rights", "purses", "neighbour"])
+        # Java beside each build of SoulPlots, once.
+        self.has_java = broker and not self.market_wasm
+        beside = [market, *([java.layer(), broker] if self.has_java else [])]
+        super().__init__(self.ours_wasm, trial=f"-interface-{pair}", files=files, beside=dict.fromkeys(beside, {}), examples=["rights", "purses", "neighbour"])
         self.data = self.folder / ("plugins/wasm" if self.ours_wasm else "plugins") / "soulplots"
 
     def check(self, is_right, what):
@@ -136,6 +142,7 @@ def trial(server, program):
     changes(server)
     flags(server)
     events(server)
+    versions(server)
     orders(server)
     ends(server)
 
@@ -200,6 +207,16 @@ def changes(server):
     server.olga.go(117, 108)
     server.olga.go(117, 120)
     server.expect("a step onto a plot", "market hears: into 5;5", start)
+    if server.has_java:
+        server.expect("Java hears the step", f"broker hears: {OLGA} from .* to 5;5 by ", start)
+        for right in ("create", "1"):
+            server.try_it("a permission", f"neighbour grant Olga soulplots.cluster.{right}", "neighbour: soulplots")
+        start = len(server.lines)
+        server.olga.do("/plot cluster create town 50;50 51;51")
+        # A sandbox cannot wait for an answer from beside the tick, so it does not ask there.
+        if not server.ours_wasm:
+            server.expect("Java is asked about a cluster", "broker lets go a cluster: cluster-create .*town", start)
+        server.expect("Java hears of it", f"broker hears: made cluster town from 50;50 to 51;51 of {OLGA}", start)
     server.olga.leave()
 
 
@@ -219,7 +236,7 @@ def flags(server):
     start = len(server.lines)
     market("something of its own", "change 5;5 flag.market-note=paid", r"Change: \[\] changed")
     market("what it comes to", "stall 5;5", r'Stall: a sale costs 7, sells \["axe", "hoe", "bow"\], note Some\("paid"\)')
-    server.expect_not("nobody hears of that", "hears: changed 5;5", start)
+    server.expect_not("nobody hears of that", r"hears: changed 5;5 .*\[flag.market-note", start)
     try_it("nobody sets it by hand", "plot world;5;5 flag set market-note mine", "(?i)market-note")
     market("as wrong as by hand", "change 5;5 flag.market-tax=much", "SoulPlots refuses, unreadable: ")
     market("so it is as before", "stall 5;5", r'note Some\("paid"\)')
@@ -257,11 +274,130 @@ def events(server):
     asked = [line for line in server.lines[start:] if "heard soulplots:plot: change=changed" in line]
     server.check([line.endswith("|by=market") for line in asked] == [True, False], "only the plugin is named")
     server.market("work on the ground", "work 5;5 do=set component=floor blocks=stone", r"heard soulplots:ground: work=set\|.*\|by=market")
+    if server.has_java:
+        try_java(server)
+
+
+def try_java(server):
+    """The same events as a plugin in Java hears them, and what it does with functions."""
+    try_it = server.try_it
+    flag = "plot world;5;5 flag set pvp"
+    set_it = r"broker hears: changed 5;5 \{.*pvp=false.*\}, different \[flag.pvp\], by"
+    server.market("Java hears a change", "change 5;5 flag.pvp=false", "broker lets go 5;5: flag .*value=false", f"{set_it} market")
+    try_it("Java guards a plot", "broker guard 5;5", "broker guard: 5;5")
+    start = len(server.lines)
+    try_it("and keeps it", f"{flag} true", "broker keeps 5;5: flag .*pvp", "does not allow")
+    server.expect_not("so nothing has changed", "hears: changed 5;5", start)
+    try_it("Java lets go", "broker guard nothing", "broker guard: nothing")
+    try_it("lines come first", "neighbour refuse what=flag", "neighbour: refuses")
+    start = len(server.lines)
+    try_it("somebody else refuses", f"{flag} true", "does not allow")
+    try_it("nobody refuses", "neighbour refuse", "neighbour: refuses")
+    server.expect_not("so Java is not asked", "broker (keeps|lets go)", start)
+    try_it("by hand", f"{flag} true", r"broker hears: changed 5;5 \{.*pvp=true.*\}, different \[flag.pvp\], by null")
+    try_it("Java changes a plot", "broker name 5;5 brokers", r"broker name: \{differs=\[alias\]\}", r"broker hears: changed 5;5 .*\[alias\], by (?i:broker)")
+    try_it("Java reads a plot", "broker owners 5;5", rf"broker owners: \[{NOBODY}\]")
+    try_it("Java works on a plot", "broker clear 5;5", "broker clear: ", r"broker hears: clear is done on \[5;5\]")
+
+
+def version(server, field):
+    """The version of a value of 5;5, as Market reads it."""
+    line = server.ask(f"market show 5;5 versions {HERE}", "market Show: .*owners=")
+    found = re.search(rf" {re.escape(field)}=(\w+)", line)
+    return found[1] if found else "none"
+
+
+def swap(server, value, seen):
+    """Market sets `pvp` of 5;5, which it has seen with this version, and hears the new one."""
+    line = server.ask(f"market change 5;5 flag.pvp={value} seen.flags.pvp={seen} {HERE}", r"market Change: \[flag.pvp\] changed, now")
+    return re.search(r"flags\.pvp=(\w+)", line)[1]
+
+
+def pvp_is_on(server):
+    return 'pvp Some("true")' in server.ask(f"market show 5;5 {HERE}", "market Show: 5;5 is ")
+
+
+def flip(server):
+    """Market gives `pvp` of 5;5 the other value. The versions before and after."""
+    now = version(server, "flags.pvp")
+    return now, swap(server, "false" if pvp_is_on(server) else "true", now)
+
+
+def wait_saved(server, now):
+    end = time.monotonic() + 15
+    while "Saved: saved, everything: true" not in server.ask(f"market saved 5;5 seen.flags.pvp={now} {HERE}", "market Saved: "):
+        if time.monotonic() > end:
+            sys.exit("a flag is not saved")
+        time.sleep(0.1)
+
+
+def full_disk(server):
+    """The file cannot be written until what this answers is deleted: somebody has touched it, so a new one
+    has to be made, and whatever goes there finds a full disk. A sandbox may not even open it."""
+    wait_saved(server, version(server, "flags.pvp"))
+    file = server.data / "plots.log"
+    with open(file, "a") as end:
+        end.write("\n")
+    full = server.data / "plots.log.part"
+    full.symlink_to("/dev/full")
+    return full
+
+
+def versions(server):
+    """Two callers change the same plot, and whether that is on the disk."""
+    market, try_it, pvp = server.market, server.try_it, "flags.pvp"
+    server.say(f"market change 5;5 flag.pvp=true {HERE}")
+    start = len(server.lines)
+    seen, tnt = version(server, pvp), version(server, "flags.explosion")
+    new = swap(server, "false", seen)
+    refused = rf'conflict: .*; {pvp} is Some\(Text\("false"\)\), version {new}, by '
+    market("the second one of two", f"change 5;5 flag.pvp=true seen.{pvp}={seen}", refused + "plugin market")
+    market("another flag", f"change 5;5 flag.explosion=true seen.flags.explosion={tnt}", r"Change: \[flag.explosion\] changed, now ")
+    market("it waits for the disk", f"saved 5;5 seen.{pvp}={new}", "Saved: (waiting|saved), ")
+    server.expect("it is on the disk", "market hears: the plots are saved: true", start)
+    wait_saved(server, new)
+    market("not the one before", f"saved 5;5 seen.{pvp}={seen}", "Saved: different, ")
+    try_it("by a command", "plot world;5;5 flag set pvp true", r"market hears: changed 5;5 \[flag.pvp\], by nobody else")
+    market("which is a conflict", f"change 5;5 flag.pvp=true seen.{pvp}={new}", rf"conflict: .*version {seen}, by console")
+    market("the field to blame", f"change 5;5 flag.nonsense=1 seen.nonsense={new}", "failed: .*expects.nonsense")
+    if server.has_java:
+        start = len(server.lines)
+        look = server.ask(f"broker look 5;5 {pvp}", "broker look: ").split()[-1]
+        server.check(look == seen, "Java sees the same version")
+        try_it("Java changes it", f"broker swap 5;5 pvp false {look}", rf"broker swap: changed, now .*{pvp}={new}")
+        try_it("Java is too late", f"broker swap 5;5 pvp false {look}", rf"(?i)broker swap: refused, conflict .*id=broker.*{new}")
+        server.expect("Java hears of the disk", "broker hears: the plots are saved: true", start)
+        wait_saved(server, new)
+        try_it("Java asks for the disk", f"broker saved 5;5 {pvp} {new}", r"broker saved: \{all=true, plots=\[saved\]")
+
+    full = full_disk(server)
+    start = len(server.lines)
+    _, now = flip(server)
+    server.expect("the disk is full", "market hears: the plots are saved: false .*plots.log", start)
+    market("which can be asked, too", f"saved 5;5 seen.{pvp}={now}", r"Saved: failed, everything: false\. .*plots.log")
+    full.unlink(missing_ok=True)
+    server.expect("there is room again", "market hears: the plots are saved: true", start, 20)
+    market("and it is saved", f"saved 5;5 seen.{pvp}={now}", "Saved: saved, everything: true")
+
+
+def lost(server):
+    """The server is killed before a change is on the disk."""
+    full = full_disk(server)
+    start = len(server.lines)
+    now, new = flip(server)
+    server.expect("it cannot be saved", "market hears: the plots are saved: false", start)
+    server.kill()
+    full.unlink(missing_ok=True)
+    server.start()
+    server.market("the change is lost", f"saved 5;5 seen.flags.pvp={new}", "Saved: different, everything: true")
+    server.market("the one before is there", f"saved 5;5 seen.flags.pvp={now}", "Saved: saved, everything: true")
 
 
 def ends(server):
     market = server.market
+    lost(server)
     crash(server)
+    is_on = pvp_is_on(server)
     market("flags after a crash", "stall 5;5", "Stall: a sale costs 8, sells .*axe.*, note Some")
     market("those of areas", "stall 6;6", "Stall: a sale costs 9, ")
     server.expect_not("they are known before the plots", "Nobody on this server knows this flag", 0)
@@ -274,6 +410,9 @@ def ends(server):
     server.api("enabled = true")
     # The native build makes the ground of worlds, so it stays as long as the server runs.
     if server.ours_wasm:
+        _, new = flip(server)
+        is_on = not is_on
+        # A plugin that is switched off saves first.
         server.turn(False)
         market("without SoulPlots", "at 9,70,40", "no SoulPlots: ")
         start = len(server.lines)
@@ -281,7 +420,8 @@ def ends(server):
         server.expect("flags are found again", ADDS, start)
         server.expect_not("again before the plots", "Nobody on this server knows this flag", start)
         market("with their values", "stall 5;5", "Stall: a sale costs 8, sells .*axe.*, note Some")
-    market("with it again", "at 117,70,117", "At: plot 5;5 of world, owned, pvp is Some..true")
+        market("saved at the end", f"saved 5;5 seen.flags.pvp={new}", "Saved: saved, everything: true")
+    market("with it again", "at 117,70,117", f"At: plot 5;5 of world, owned, pvp is Some..{str(is_on).lower()}")
     # In the sandbox 50 ms are the end of a call.
     market("cost", f"cost {200 if server.market_wasm else 20_000}", "market Cost: .* µs a call")
     report("   ", f"{server.pair}: load {os.getloadavg()[0]:.0f} on {os.cpu_count()} processors")
@@ -304,6 +444,9 @@ def main():
             subprocess.run([ROOT / "scripts/package.sh"], check=True, env=os.environ | {"PLUGIN": plugin})
         subprocess.run(["cargo", "build", "--locked", "-p", "soulplots", "--examples"], check=True, cwd=ROOT)
     program = tester.build(ROOT, CACHE) / "player"
+    broker = java.plugin(ROOT / "examples/market/java") if java.is_there() else None
+    if not broker:
+        report("without JAVA_HOME there is no plugin in Java")
     failed = {pair: ["it did not come to its end"] for pair in pairs}
 
     def one(pair):
@@ -313,7 +456,7 @@ def main():
                 act(Middle(server))
                 server.stop()
             else:
-                server = Trial(pair)
+                server = Trial(pair, broker=broker)
                 trial(server, program)
             failed[pair] = server.failed
         except (SystemExit, Exception) as end:

@@ -807,6 +807,7 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 |---|---|---|
 | `natural_mob_spawning`, `mob_spawner_spawning` | false | mobs appear by themselves; from spawners |
 | `misc_spawn_unowned` | false | things (frames, armour stands) may appear on unowned plots |
+| `new_world_starts_empty` | false | another world under a known name begins without plots (21.1); our own addition |
 | `event.spawn.egg`, `.breeding`, `.custom` | false, false, true | spawn eggs, breeding, beings made by plugins |
 | `world.gamemode` | creative | game mode of the area; `none` leaves everybody their own |
 | `world.border`, `border_size` | false, 1 | section 8 |
@@ -954,6 +955,8 @@ The original can let players claim whole worlds: `enabled-components.worlds`, of
 > **`/plot debugallowunsafe`** · `soulplots.debugallowunsafe` · rare · player: until switched off, one may act in a plot while work is running on it **[A]**. It ends with leaving, too.
 >
 > **`/plot database`**: 21.4.
+>
+> **`/plot takeback <area>`** · `soulplots.admin.command.takeback` · rare · any: brings back plots that were put aside because another world came under the name with `new_world_starts_empty` (21.1). Our own addition.
 
 ### 17.7 Clean roads
 
@@ -1081,6 +1084,8 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 - **What was answered is kept:** a claim, a member, a flag is on disk within one second, without the tick waiting for it. After a crash the storage is whole; what is lost is at most the last second.
 - Daily copies, the last seven are kept (difference, section 25).
 - Data of areas whose world is not loaded stays untouched.
+- **Plots go by the name of a world,** as in the original. Beside them stands the identity (UUID) of the world they belong to. If a world with another one is loaded under the name, it keeps the plots, its identity is noted, and the console says so once for an area. With `new_world_starts_empty` (16.4) it begins without plots instead; those of the old one are put aside with clusters, works and backups, and are back when that world is. `/plot takeback` brings them back in any case: what was put aside last, for all areas of the world that were exchanged at that moment, in exchange for what they have now. Nothing is deleted, and switching the setting changes nothing for the world that is there (addition, section 25).
+- **What SoulWorlds does on purpose is followed whatever that setting says** (addition): the plots of a deleted world go aside, those of a restored one come back, also under another name, a copy gets the same areas, plots and clusters, and a world that takes the place of another one has its own. The world of an area that was deleted this way is not made anew at the start. SoulPlots refuses new ground while plots in the world have owners, and new ground, copying and exchanging while a work runs there.
 - `/plot database export` writes everything into one readable file, so nobody is locked in.
 
 ### 21.2 What is taken over
@@ -1175,14 +1180,14 @@ All of the original's [PH], with our prefix, and with the old one as long as no 
 Before and after, where a plugin may refuse the first: claim, automatic claim (also with the plots chosen), merge, automatic merge, unlink, change of owner, delete, clear, copy, move, swap, paste of a schematic, backup, component and biome, flag set or removed, denied, trusted, added, removed from the lists, teleport to a plot with its cause, rating, marking as done, buying. Only after: entering, leaving, a being removed from the road (with 17.7) [EV].
 
 - Our addition: before and after everything that changes a cluster. Setting its home is only told afterwards.
-- There are five of them, `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and `soulplots:crossed`, with lines `key=value` as in SoulGuard: [For developers](for-developers.md).
+- There are five of them, `soulplots:ask`, `soulplots:plot`, `soulplots:cluster`, `soulplots:ground` and `soulplots:crossed`, with lines `key=value` as in SoulGuard. Each has a second name with `-fields` at its end, under which it says the same with fields, for plugins in Java and other languages: [For developers](for-developers.md).
 - Others are asked last, when all rules of SoulPlots are met, and before any payment. Kicking, the name and the home of a plot are not asked.
 - What happened afterwards is told by comparing the plots before and after, so no change can be forgotten, whoever made it.
 - Entering and leaving is told only while another plugin has a handler for it, which Soulshale knows.
 
 ### 22.4 Functions
 
-Native, WASM and Java plugins call them through the server [API]: areas, plot at a place, what flags come to, plots of a player, all data of a plot, how many somebody may claim; claim, set flags, name, home and owner, add and remove members; clear, give up, join, take apart, copy, move and swap plots, paste schematics, set blocks and biomes. The [reference for authors](api.md) describes them, section 16 of the [architecture plan](architecture.md#16-the-interface-for-other-plugins-pl25) the reasons.
+Native, WASM and Java plugins call them through the server [API]: areas, plot at a place, what flags come to, plots of a player, all data of a plot, how many somebody may claim; claim, set flags, name, home and owner, add and remove members, on request only if all that is still as the caller has seen it; clear, give up, join, take apart, copy, move and swap plots, paste schematics, set blocks and biomes. The [reference for authors](api.md) describes them, section 16 of the [architecture plan](architecture.md#16-the-interface-for-other-plugins-pl25) the reasons.
 
 Plugins add flags of their own with type, default and help, at any time, also hidden ones that only keep something for them. SoulPlots keeps and shows them like its own and does nothing with them. Their values stay in the files when the plugin is gone. [For developers](for-developers.md#flags-of-your-own) says how.
 
@@ -1310,6 +1315,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | Unreadable plot data closes the areas instead of showing plots as free | loss of data: strangers could claim and clear |
 | Daily copies of the storage | loss of data |
 | An explosion that hurts or pushes somebody is seen also where `explosion` is off | Soulshale: hurting and showing are one step; the original shows nothing |
+| A new world under an old name can begin without plots (`new_world_starts_empty`, off; 21.1), and the old one gets its own back. By default plots go by the name of the world as in the original, but the console says once that it is another world | loss of data: plots of a deleted world lie in the new one, and clearing them out takes them from the old one for good. On by default it would leave plots without owners when a world has lost its identity on a move |
 | Clearing, merging and moving go on after a restart | loss of data: half a plot, half a swap |
 | Backups for merged plots | loss of data |
 | Copied, moved and swapped plots stay closed until their ground is on the disk | loss of data: a crash could take a part of the plot, and what was built meanwhile |

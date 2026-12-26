@@ -20,6 +20,32 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - **Tags of data packs follow `/reload`:** flags and settings such as `use = "#mine:shops"` have the new blocks at once, without a restart. A tag that is gone stays in the flag and counts again once it is back; until then the rest of the list goes on counting, and the console names the tag once.
 - `/plot trim <world>` removes all chunks of a world of plots that no claimed plot needs, so that its files become smaller; they are made again when somebody comes. It asks before, goes on beside the game, and leaves each chunk whole after a crash. With `regenerate`, free ground that shares a chunk with a plot is made anew as well. **It needs a Soulshale with `soulshale.trim` 1.2;** on others it says so and changes nothing.
 - `chunk-processor.auto-trim = true` leaves chunks no claimed plot needs out of the saves as long as nobody has changed anything in them, so that files of plot worlds stay small. They are made again when somebody comes. It is off, as with PlotSquared, and needs `enabled-components.chunk-processor = true`, the native build and a **Soulshale with `soulshale.chunks` 1.11**; on others the console says that it does nothing. Read [what it does and does not see](docs/for-operators.md#switching-things-off-keeping-an-eye-on-it) first.
+- **SoulPlots in a browser,** with [SoulPanel](https://github.com/hthoene/SoulPanel), as a draft: a page with all plots, one with the settings, one with what differs in single areas, and one with the rules for plots that expire. Members, flags and names of plots can be changed there, and plots cleared, joined, taken apart, filled, moved, given away and deleted, with the permissions of the commands and a question before anything is lost. Such work is called done once that is on the disk. Changed settings count at once, as after `/plot reload`. If somebody else was faster, both values are shown, and a file that was edited by hand is not written over. Without SoulPanel nothing changes. [What each page does](docs/for-operators.md#in-a-browser).
+- **What waits for a restart waits as a whole:** `queue.max-iteration-time` and `schematics.paste-on-top` counted in part right after `/plot reload`. `/plot reload` names all such settings in one line.
+- **A new world under an old name can begin without plots.** With `new_world_starts_empty = true`, for one area or in `[area-defaults]` for all, another world that is loaded under a known name no longer has the plots of the old one, such as after deleting a world and making it anew. They are put aside with their backups, clusters and works, and are back once the old world is. Nothing is deleted. By default plots stay with the name of the world, as before; the console says once that it is another world.
+- **Plots follow what [SoulWorlds](https://github.com/hthoene/SoulWorlds) does with a world.** A copy gets the same areas and plots. A world that is deleted takes its plots with it, whatever `new_world_starts_empty` says, and has them again once it is restored, also under another name. SoulPlots refuses new ground for a world as long as plots there have owners, and does not make a deleted world anew at the next start.
+- **`/plot takeback <area>`** brings back plots that were put aside, such as when it was the same world after all. It needs the permission `soulplots.admin.command.takeback`.
+- **AI agents can look after plots.** With a plugin that lets agents onto the server, such as SoulMCP, they look up plots, claim them, change members, flags and names, and clear, delete, join and take apart plots. A person agrees before anything is lost. For a player an agent does only what that player could do with `/plot`, never what only admins may. Nothing runs without such a plugin. [For operators](docs/for-operators.md#ai-agents).
+- Nothing has to be converted. Version 0.1.0 can still read `plots.log`; it takes plots that were put aside for those of areas it does not know, and keeps them.
+
+For authors of plugins. What other plugins use already stays as it is.
+
+- **Functions for AI agents** in the interface `soulplots:tools`. [The interface](docs/api.md#for-ai-agents) describes them.
+- **Events with fields:** `soulplots:ask-fields`, `soulplots:plot-fields`, `soulplots:cluster-fields`, `soulplots:ground-fields` and `soulplots:crossed-fields` say the same as the events without `-fields`, which have lines of text. Plugins in Java hear only these: the library they use passes on no events with lines.
+- The crate `soulplots-api` has the event about clusters, too.
+- `examples/market/java` is a plugin in Java that hears the events, keeps a plot as it is, changes and clears one. The interface `soulplots` has version 1.2.
+- **Two plugins that change the same plot no longer overwrite each other unnoticed.** `plot.get` and `plots.list` give each value a version if asked, and `plot.change` takes them back in `expects`. If one of them is another by now, nothing changes, and the refusal `conflict` names each value, what it is now, its version and who has changed it: a plugin, a player or the console. Another flag of the same plot is no conflict.
+- **Whether a change is on the disk:** the event `soulplots:saved` tells when the plots were written or could not be, and the function `plots.saved` says it of single values, also after SoulPlots was loaded anew or the server has crashed.
+- A refusal of `plot.change` names the field in `field` if one is to blame, such as `flags.pvp`.
+- In Rust `Which` and `List` have the new field `versions`; `Which::of` makes one without it.
+
+Trips to plots, such as `/plot home` and `/plot visit`, go through SoulKit's `Travel` now. For players this changes:
+
+- Whoever dies on the way stays where they come back to life.
+- If the ground at the plot does not load within 20 seconds, the trip ends with "You could not be taken there." Before, it went on without an end.
+- Fire coral and firefly bushes no longer count as fire, so one arrives at a home among them instead of above.
+
+The items in the menus of `/plot rate`, `/plot music` and `/plot components` have texts in the player's language now. Before, some showed keys such as `soulplots.flag.music.none`. The example in `components.toml` was called `&6Oak wall` there: colours are written as `<gold>`, as everywhere. Change it if your file has it.
 
 ## 0.1.0
 

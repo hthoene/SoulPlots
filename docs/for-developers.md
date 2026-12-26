@@ -79,7 +79,27 @@ For all questions:
 
 ## Events
 
-Events of a plugin have a name and some bytes. SoulPlots' bytes are UTF-8, a line `key=value` for each value. In a value `\n` stands for the end of a line and `\\` for `\`. Players are UUIDs, plots their ids such as `3;-2`. Skip keys you do not know, since later versions can add some.
+Each event has two names. `soulplots:plot` has lines of text, and `soulplots:plot-fields` says the same with fields, as functions answer. **Listen to one of the two,** or you hear everything twice.
+
+| You write in | Listen to |
+|---|---|
+| Rust | the crate's `ASK`, `PLOT`, `CLUSTER`, `GROUND` and `CROSSED`, which read either one: `PLOT.listen(load, …)` |
+| Java | the names with `-fields`. The library [Open Bukkit Plugin APIs](https://central.sonatype.com/artifact/org.openbukkit/openbukkit-plugin-apis) passes on no others |
+| another language | either one; [the reference](api.md#other-events) lists the fields |
+
+```java
+PluginApis.of(this).on("soulplots:ask-fields", event -> {
+    if (event.data().text("what").equals("claim")) {
+        event.setCancelled(true);
+    }
+});
+```
+
+If somebody cancels `soulplots:ask`, that is decided, and the listeners of `soulplots:ask-fields`, who come second, are not asked. `examples/market/java` is a whole plugin in Java.
+
+The tables below are about the lines. The fields have the same names and hold numbers, lists and records instead of text; what `soulplots:ask` says beyond its first table stands in the field `more`.
+
+The bytes of the names without `-fields` are UTF-8, a line `key=value` for each value. In a value `\n` stands for the end of a line and `\\` for `\`. Players are UUIDs, plots their ids such as `3;-2`. Skip keys you do not know, since later versions can add some.
 
 ```rust
 load.on_custom("soulplots:ask")?.handle(|_, _, event| {
@@ -217,7 +237,28 @@ if let Some(place) = soulplots_api::plot_at(ctx, world, pos)? {
 }
 ```
 
-This is Rust with the crate `soulplots-api` of this repository, which has the events above as types, too. `examples/market` is a whole plugin that uses it.
+This is Rust with the crate `soulplots-api` of this repository, which has the events above as types, too. `examples/market` is a whole plugin that uses it, and `examples/market/java` one in Java, where `PluginApis.of(this).find("soulplots", 1).call("plot.change", …)` does the same.
+
+If somebody decides by what they see, such as an admin in a menu, say what they have seen: read with versions, and change only what is still so. If somebody else was faster, the call is refused with `conflict`, which names the value there is now and who has changed it. [The reference](api.md#changing-only-what-you-have-seen) has the steps.
+
+```rust
+use soulplots_api::{CHANGE, Change, GET, SOULPLOTS, Which};
+
+let plot = SOULPLOTS.call(ctx, &GET, Which::of("plotworld", "3;-2").with_versions())?;
+// … somebody looks at it and decides …
+let change = Change::of("plotworld", "3;-2").flag("pvp", "true").expect("flags.pvp", plot.version("flags.pvp"));
+match SOULPLOTS.call(ctx, &CHANGE, change.with_versions()) {
+    // `plots` has the new versions, for the next change and for `plots.saved`.
+    Ok(changed) => keep(changed.plots),
+    Err(fault) => {
+        for conflict in fault.refused().map(|no| no.conflicts()).unwrap_or_default() {
+            tell(conflict.field, conflict.value, conflict.by);
+        }
+    }
+}
+```
+
+Saving happens by itself half a second later, once for many changes. Whoever has to know it listens to `soulplots:saved` and asks `plots.saved`.
 
 A work on the ground answers at once and ends later:
 
@@ -277,3 +318,5 @@ soulplots = ["services.provide", "commands.watch"]
 Without it plots are protected as before, but nobody who asks gets an answer, SoulEdit included.
 
 **A handler of `soulplots:ask` cannot call functions of this build.** They answer `BUSY`, since Soulshale lets nobody into a sandbox that is running already. The native build answers those that change nothing.
+
+**This build does not ask in commands that work beside the tick,** since a sandbox cannot wait there for an answer: making a cluster, putting back a backup, and a new owner or names on the lists of a plot if a player has to be looked up. `soulplots:ask` and `soulplots:ask-fields` stay silent then, and the change happens. The events that tell of it come as always.

@@ -10,6 +10,7 @@ use soulkit::command::run::Answer;
 use soulkit::message::Message;
 use soulplots_core::flag::{Kind, MAX_BYTES, MAX_ENTRIES, Reading, StateTable, Value, Wrong};
 use soulplots_core::plot::{AnyFlag, NotSet, Plot};
+use soulplots_core::view::View;
 
 use crate::access::{self, Spot};
 use crate::{Asker, Command, SoulPlots, ask, look};
@@ -18,6 +19,14 @@ soulkit::area! { Command: overview, set, add, remove, list, info, music }
 
 /// For the plots of others.
 const OTHER: &str = "soulplots.set.flag.other";
+
+/// All flags players can set, each with what it does and which values it takes.
+pub fn described(view: &View) -> impl Iterator<Item = (AnyFlag, Message, Message)> {
+    kind::settable(view).map(|flag| {
+        let texts = (about::text(&flag), kind::explain(flag.kind()));
+        (flag, texts.0, texts.1)
+    })
+}
 
 /// What reading values needs of the server.
 pub struct Values {

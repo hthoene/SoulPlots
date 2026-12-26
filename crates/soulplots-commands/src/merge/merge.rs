@@ -172,12 +172,12 @@ pub fn beside(
         return answer;
     }
     // The state the command began with does not know the new owner.
-    let own = Seen {
-        view: seen.server.newest(),
-        settings: Arc::clone(&seen.settings),
-        server: Arc::clone(&seen.server),
-        by: seen.by.clone(),
-    };
+    let own = Seen::new(
+        seen.server.newest(),
+        Arc::clone(&seen.settings),
+        Arc::clone(&seen.server),
+        seen.by.clone(),
+    );
     let right = Right::of_new_owner(player, ADMIN, before);
     match join(&WithOwn { caller, own }, spot, right) {
         Ok(None) => answer,
@@ -332,8 +332,16 @@ impl Merge {
         pay::run(
             caller,
             deal,
-            move |caller| caller.own().change(|view| self.make(view)),
-            move |caller, (_, lots), more| {
+            move |caller| {
+                let mut lots = 0;
+                begin::change(caller, None, |view| {
+                    let (work, count) = self.make(view)?;
+                    lots = count;
+                    Ok(work)
+                })?;
+                Ok(lots)
+            },
+            move |caller, lots, more| {
                 let line = Message::new("merge.done").arg(begin::name(caller, spot));
                 let line = line.arg(lots);
                 Ok(pay::with(line.into(), more))

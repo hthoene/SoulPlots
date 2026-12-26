@@ -13,6 +13,7 @@ use soulkit::files::{self, NewFile, Problem};
 use soulkit::message::{Message, Tone};
 use soulkit::records::Rest;
 
+use super::belongs::Whose;
 use super::day::date;
 use super::line::Line;
 use super::{COPIES, FILE, kind, record};
@@ -130,6 +131,12 @@ impl Disk {
         }
     }
 
+    /// What stands in the file; `None` if it was not read, or as long as somebody else's is in its
+    /// place.
+    pub fn in_file(&self) -> Option<&Arc<View>> {
+        self.saved.as_ref().filter(|_| !self.is_foreign)
+    }
+
     /// Whether there is nothing to write.
     pub fn is_saved(&self, now: &Arc<View>) -> bool {
         let is_same = |saved: &Arc<View>| {
@@ -183,30 +190,66 @@ impl Disk {
             self.rewriting = None;
         }
         if count > 0 && !self.is_foreign {
-            let Some(mut text) = new.line.finish() else {
-                return Ok(());
-            };
-            if self.seen.is_none() {
-                text.insert_str(0, &header());
-                self.things = 1;
-            }
-            if self.lacks_end {
-                text.insert(0, '\n');
-            }
-            self.append(&text)?;
-            self.lacks_end = false;
-            self.things += count;
+            self.add_line(new.line)?;
             self.shapes = new.shapes;
-            let today = date(now_ms);
-            let has_plots = |view: &View| view.areas().any(|(_, area)| !area.plots.is_empty());
-            if self.copies > 0 && self.copied_on != today && has_plots(saved) {
-                // As it was before the first change of the day.
-                self.to_copy.get_or_insert_with(|| Arc::clone(saved));
-                self.copied_on = today;
-            }
+            // As it was before the first change of the day.
+            self.copy_today(saved, now_ms);
         }
         self.settle(saved, now, &new.gone)?;
         self.saved = Some(Arc::clone(now));
+        Ok(())
+    }
+
+    /// Lets these plots become the copy of the day unless there is one.
+    pub fn copy_today(&mut self, view: &Arc<View>, now_ms: i64) {
+        let today = date(now_ms);
+        let has_plots = view.areas().any(|(_, area)| !area.plots.is_empty());
+        if self.copies > 0 && self.copied_on != today && has_plots {
+            self.to_copy.get_or_insert_with(|| Arc::clone(view));
+            self.copied_on = today;
+        }
+    }
+
+    /// Writes areas that have exchanged their plots, together with what `more` says of others that
+    /// are not in the view, all of it or nothing.
+    pub fn write_exchange(&mut self, now: &Arc<View>, more: Line, now_ms: i64) -> io::Result<()> {
+        let Some(saved) = self.saved.clone() else {
+            return Err(ErrorKind::InvalidData.into());
+        };
+        if self.is_foreign || self.look()? != self.seen {
+            // The next attempt to save writes it anew.
+            self.is_foreign = true;
+            return Err(ErrorKind::ResourceBusy.into());
+        }
+        let mut new = self.difference(&self.shapes, &saved, now)?;
+        new.line.add(more);
+        if new.line.count > 0 {
+            self.add_line(new.line)?;
+            self.shapes = new.shapes;
+        }
+        // One that has been begun does not know it.
+        self.rewriting = None;
+        self.settle(&saved, now, &[])?;
+        self.copy_today(&saved, now_ms);
+        self.saved = Some(Arc::clone(now));
+        Ok(())
+    }
+
+    fn add_line(&mut self, line: Line) -> io::Result<()> {
+        let count = line.count;
+        let Some(mut text) = line.finish() else {
+            return Ok(());
+        };
+        if self.seen.is_none() {
+            text.insert_str(0, &header());
+            self.things = 1;
+        }
+        if self.lacks_end {
+            text.insert(0, '\n');
+        }
+        self.append(&text)?;
+        self.lacks_end = false;
+        self.things += count;
         Ok(())
     }
 
@@ -238,8 +281,15 @@ impl Disk {
             self.rests.remove(name);
         }
         for (number, area) in saved.areas() {
+            let key = (kind::IDENTITIES.to_owned(), area.name.to_string());
             if now.area(number).is_some() {
+                // Left by an earlier area with this name.
+                self.others.remove(&key);
                 continue;
+            }
+            if let Some(identity) = Whose::of(area).map(Whose::write) {
+                self.others.insert(key, identity.into());
+                self.rewriting = None;
             }
             for (_, plot) in area.plots.iter() {
                 let name = name(area, plot.id());
@@ -303,6 +353,12 @@ impl Disk {
             }
         }
         for (number, area) in new.areas() {
+            let whose = Whose::of(area);
+            if old.area(number).map(Whose::of) != Some(whose)
+                && let Some(whose) = whose
+            {
+                line.put(kind::IDENTITIES, &area.name, Some(&whose.write()));
+            }
             let old = old.area(number).map(|area| &area.clusters);
             if old.is_some_and(|old| Arc::ptr_eq(old, &area.clusters)) {
                 continue;
@@ -424,8 +480,14 @@ impl Disk {
                 line
             })
         });
+        let identities = view.areas().filter_map(|(_, area)| {
+            let mut line = Line::default();
+            let whose = Whose::of(area)?;
+            line.put(kind::IDENTITIES, &area.name, Some(&whose.write()));
+            Some(line)
+        });
         let mut things = 1;
-        for line in areas.chain(others).chain(clusters) {
+        for line in areas.chain(others).chain(identities).chain(clusters) {
             things += line.count;
             write(&mut file, line)?;
         }
@@ -612,7 +674,7 @@ pub(super) fn name(area: &Area, id: PlotId) -> String {
     format!("{};{id}", area.name)
 }
 
-fn put_work(line: &mut Line, number: WorkNo, work: &Work) -> io::Result<()> {
+pub(super) fn put_work(line: &mut Line, number: WorkNo, work: &Work) -> io::Result<()> {
     let content = work.write();
     let content = content.map_err(|error| io::Error::new(ErrorKind::InvalidData, error))?;
     line.put(kind::WORKS, &number.0.to_string(), Some(&content));

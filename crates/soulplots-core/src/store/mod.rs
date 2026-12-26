@@ -8,6 +8,7 @@
 //! | `line` | one line: things with their new content and a checksum |
 //! | `record` | a plot as JSON |
 //! | `fault` | what can be wrong |
+//! | `belongs` | which world plots belong to, and putting those of another one aside |
 //! | `day` | the date in the name of a copy |
 //! | `extra` | what an admin asks for: another copy, a readable file, comparing file and memory |
 //!
@@ -18,6 +19,7 @@
 //! **What belongs into the same line** as a change of plots, such as the work that follows it, has
 //! to be part of the view, and gets a kind of its own in `disk`.
 
+mod belongs;
 mod day;
 mod disk;
 mod extra;
@@ -29,9 +31,10 @@ mod record;
 #[cfg(test)]
 mod tests;
 
+pub use belongs::Exchanged;
 pub use extra::Checked;
 use fault::Fault;
-pub use keep::{Closed, Store};
+pub use keep::{Closed, Store, Written};
 pub use load::{Plan, Planned};
 pub(crate) use record::HomeRecord;
 
@@ -56,4 +59,7 @@ mod kind {
     pub const ORDERS: &str = "orders";
     /// Clusters by area and name, `plotworld;market`.
     pub const CLUSTERS: &str = "clusters";
+    /// The identity of the world an area lies in, as a UUID, so that a new world of the same name
+    /// does not get its plots.
+    pub const IDENTITIES: &str = "identities";
 }

@@ -17,6 +17,7 @@ OPEN = {"number": 7, "at_ms": 5, "from": None, "to": None, "amount": 12.5, "comm
 PAYING = {
     "worlds.toml": f'{AREA} = {{ claim = "100 * {{plots}}", merge = 30, sell = 40 }}\nplot.auto_merge = true\n',
     "payments.log": json.dumps(OPEN) + "\n",
+    "lang/en_gb.json": json.dumps({"soulplots.flag.music.none": "Silence", "soulplots.ground.components.price": "%s, please"}),
 }
 NOBODY = "Nobody can pay here right now. No plugin on this server knows anything about money. .*"
 NOT_YOURS = "Plot 1;1 is not yours. You would need the permission soulplots.admin.command.{}."
@@ -228,11 +229,32 @@ class Paying(Commands):
         self.types(anna, "grant add Greg", ".*", ".*: 1")
         self.types(greg, "4;5 claim", r"This costs \$400, and you have \$70.")
         self.types(greg, "grant check", ".*: 1")
+        self.menus(greg)
         self.menu(greg)
         for player in players:
             player.leave()
         left = json.loads(next(self.server.folder.glob("plugins/**/payments-open.log")).read_text())
         self.check(left == OPEN, f"it is kept: {left}")
+
+    def menus(self, greg):
+        for language, nothing, price in (("en_us", "No music", "Costs $100"), ("en_gb", "Silence", "$100, please")):
+            greg.do(f"speak {language}")
+            self.shows(greg, "1;2 rate", "0 of 8", "8 of 8")
+            self.shows(greg, "2;1 music", "cat", nothing)
+            self.shows(greg, "2;1 components", "Oak wall", "Wood around your plot.", price)
+
+    def shows(self, player, line, *wanted):
+        """Whether the items of a menu have these texts, as finished ones: a client knows no key of a
+        plugin, and the server leaves the texts of items as they are."""
+        start = len(player.heard)
+        player.do(f"/plot {line}")
+        player.wait_for("items", start)
+        items = [heard.split(" ", 2)[2] for heard in player.heard[start:] if heard.startswith(("name ", "lore "))]
+        keys = [text for text in items if '"translate"' in text]
+        self.check(not keys, f"/plot {line}: no item shows a key: {keys[:2]}")
+        texts = [words(json.loads(text)) for text in items]
+        self.check(set(wanted) <= set(texts), f"/plot {line}: {texts}")
+        player.do("close")
 
     def menu(self, greg):
         for line, answer in (
@@ -244,6 +266,15 @@ class Paying(Commands):
             greg.do(line)
             greg.wait_for(answer, start)
         self.check(True, "a click on a menu rates")
+
+
+def words(component):
+    """What a text says, without its looks."""
+    if isinstance(component, str):
+        return component
+    if isinstance(component, list):
+        return "".join(map(words, component))
+    return component.get("text", "") + words(component.get("extra", []))
 
 
 def commands(trial):

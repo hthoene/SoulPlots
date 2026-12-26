@@ -23,6 +23,31 @@ pub struct Refusal {
     pub word: Word,
     /// The same for a log, or for the player it is about.
     pub text: Message,
+    /// The field of the call that is to blame, if it is one.
+    pub field: Option<Box<str>>,
+}
+
+impl Refusal {
+    /// Whether somebody lacks a permission, or the plot is not theirs.
+    pub fn is_about_rights(&self) -> bool {
+        fn is_it(text: &Message) -> bool {
+            match &text.content {
+                Content::Key(key, _) => matches!(&**key, "access.missing" | "access.not-yours"),
+                Content::Parts(parts) => parts.iter().any(is_it),
+                _ => false,
+            }
+        }
+        is_it(&self.text)
+    }
+
+    /// This field is to blame.
+    pub(super) fn of(field: impl Into<Box<str>>, text: Message) -> Self {
+        let field = Some(field.into());
+        Self {
+            field,
+            ..text.into()
+        }
+    }
 }
 
 /// The reasons.
@@ -147,6 +172,7 @@ impl From<Message> for Refusal {
         Self {
             word: Word::of(&text),
             text,
+            field: None,
         }
     }
 }

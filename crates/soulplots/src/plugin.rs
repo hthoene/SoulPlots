@@ -8,13 +8,14 @@ use soulkit::command::{Caller as _, Sender};
 use soulkit_protect::State;
 use soulkit_protect_server::movement::{self, Walks};
 use soulkit_protect_server::{Kept, Wake, handler as shared};
+use soulkit_server::api::Tell;
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, data_dir};
 use soulkit_server::{Kit, PlayerData, players};
-use soulplots_commands::{COMMANDS, Effect, Seen, Server};
+use soulplots_api::SAVED;
+use soulplots_commands::{COMMANDS, Changer, Effect, Seen, Server};
 use soulplots_core::import::Staged;
 use soulplots_core::profile::Profile;
-use soulplots_core::settings;
 use soulplots_core::view::View;
 
 use crate::areas::Areas;
@@ -25,6 +26,7 @@ use crate::contract::{self, Events};
 use crate::expiry::Expiry;
 use crate::exports::Archive;
 use crate::files::Files;
+use crate::followed::{self, Queue};
 use crate::foreign::{self, Orders};
 use crate::generator::Grounds;
 use crate::library::Library;
@@ -61,6 +63,8 @@ pub struct SoulPlots {
     pub(crate) server: Arc<Around>,
     /// What other plugins have ordered.
     pub(crate) orders: Orders,
+    /// What SoulWorlds has done to worlds.
+    pub(crate) followed: Arc<Queue>,
 }
 
 impl ConcurrentPlugin for SoulPlots {
@@ -68,7 +72,6 @@ impl ConcurrentPlugin for SoulPlots {
         let folder = data_dir()?;
         // First, so that everything below reads what an import has brought.
         let notes = Staged::of(&folder).begin();
-        let (settings, problems) = settings::load(&folder);
         let mut wake = Wake::default();
         shared::register(load, &mut wake)?;
         handler::register(load, &mut wake)?;
@@ -91,7 +94,8 @@ impl ConcurrentPlugin for SoulPlots {
         let borders = Borders::default();
         Borders::follow(load)?;
         menu::follow(load)?;
-        let (files, problems) = Files::open(folder, settings, problems, state);
+        followed::listen(load)?;
+        let (files, problems) = Files::open(folder, state, Tell::while_heard(SAVED)?);
         let settings = files.settings();
         contract::register(&rights, &files, &players)?;
         let areas = Areas::new(files, handlers);
@@ -128,7 +132,7 @@ impl ConcurrentPlugin for SoulPlots {
         // The commands need the texts, which need the commands' kit.
         let (travel, archive) = (Arc::new(OnceLock::new()), Arc::new(OnceLock::new()));
         let to_come = Arc::new(OnceLock::new());
-        let flags = foreign::register(load, &areas)?;
+        let (flags, link) = foreign::register(load, &areas)?;
         let server = Arc::new(Around {
             areas: areas.clone(),
             players: players.clone(),
@@ -142,13 +146,16 @@ impl ConcurrentPlugin for SoulPlots {
             op_permissions: settings.op_permissions,
         });
         let kit = commands(&areas, &server, &travel, &archive);
-        let kit = Arc::new(kit.familiar(familiar));
+        let kit = Arc::new(kit.familiar(familiar).asks(events.ask()));
         let wait = settings.messages.repeat_after_ms;
         kit.texts().repeat_after(Duration::from_millis(wait.into()));
+        let journeys = soulkit_server::Travel::new();
+        journeys.load(load)?;
         travel.get_or_init(|| Travel {
             kept: Arc::clone(&rights.kept),
             texts: Arc::clone(kit.texts()),
             handlers: areas.handlers(),
+            journeys,
         });
         let visits = Visits {
             rights: rights.clone(),
@@ -185,7 +192,7 @@ impl ConcurrentPlugin for SoulPlots {
         );
         areas.follow_with(works.clone());
         archive.get_or_init(|| Archive::new(works.clone(), Arc::clone(&grounds)));
-        Ok(Self {
+        let this = Self {
             kit,
             rights,
             areas,
@@ -198,7 +205,10 @@ impl ConcurrentPlugin for SoulPlots {
             till,
             server,
             orders,
-        })
+            followed: Arc::default(),
+        };
+        link.get_or_init(|| foreign::Link::of(&this));
+        Ok(this)
     }
 
     fn enable(&self, ctx: &Ctx<'_>) -> Result<()> {
@@ -223,7 +233,7 @@ impl ConcurrentPlugin for SoulPlots {
         movement::disable(&self.visits, ctx);
         self.works.stop();
         self.rights.untouched.end(ctx);
-        self.areas.files().disable();
+        self.areas.files().disable(ctx);
         self.orders.finish(ctx);
         self.players.finish();
         Ok(())
@@ -244,16 +254,20 @@ fn commands(
     Kit::with(
         "soulplots",
         COMMANDS,
-        move |_| Seen {
-            view: files.plots(),
-            settings: files.settings(),
-            server: Arc::clone(&server),
-            by: None,
+        move |sender| {
+            Seen::new(
+                files.plots(),
+                files.settings(),
+                Arc::clone(&server),
+                Changer::Sender(sender),
+            )
         },
         move |effect, ask| match effect {
             Effect::Travel { lines, trips } => {
                 if let Some(travel) = travel.get() {
-                    trips.into_iter().try_for_each(|trip| travel.go(trip))?;
+                    for trip in trips {
+                        travel.go(trip);
+                    }
                 }
                 Ok(lines)
             }

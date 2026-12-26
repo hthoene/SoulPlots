@@ -918,6 +918,13 @@ Writes all plots into a readable file, makes a copy of them that stays, or compa
 - `what` – one of: export, backup, check
 - Permission: `soulplots.database`
 
+### `/plot takeback <area>`
+
+Brings back the plots of an area that were put aside because another world has the name now, such as after a move or from a backup.
+
+- `area` – the name of an area or of its world
+- Permission: `soulplots.admin.command.takeback`
+
 ### `/plot debugallowunsafe`
 
 Lets you change plots while work is running on them, until you type it again or leave.
@@ -972,6 +979,7 @@ As shipped nobody has any of them by themselves. "operators" holds only with
 | `soulplots.admin.command.setowner` | operators | `/plot setowner` |
 | `soulplots.admin.command.setup` | operators | `/plot setup` |
 | `soulplots.admin.command.swap` | operators | Swapping other people's plots |
+| `soulplots.admin.command.takeback` | operators | `/plot takeback` |
 | `soulplots.admin.command.trust` | operators | Trusting players on other people's plots |
 | `soulplots.admin.command.unlink` | operators | Unlinking other people's plots |
 | `soulplots.admin.components.other` | operators | Using `/plot components` on other people's plots |
@@ -1290,13 +1298,13 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 
 | Setting | Default | What it does |
 |---|---|---|
-| `op-permissions` | `false` | Whether operators have all permissions of SoulPlots as long as a plugin for permissions says nothing about them. false: they need them like everybody else. Takes effect after a restart. |
+| `op-permissions` | `false` | Whether operators have all permissions of SoulPlots as long as a plugin for permissions says nothing about them. false: they need them like everybody else. **Counts after a restart.** |
 
 ### `[commands]`
 
 | Setting | Default | What it does |
 |---|---|---|
-| `familiar-names` | `true` | Whether /plot also answers to /plots and /p. A name another plugin has already taken stays with it. Takes effect after a restart. |
+| `familiar-names` | `true` | Whether /plot also answers to /plots and /p. A name another plugin has already taken stays with it. **Counts after a restart.** |
 
 ### `[enabled-components]`
 
@@ -1314,7 +1322,7 @@ SoulPlots' settings. A wrong value is reported with its line, and its default st
 | `kill-road-vehicles` | `false` | The same for boats and minecarts without a player. What lies in their chests goes with them. |
 | `kill-owned-road-mobs` | `false` | Whether that includes tamed and leashed mobs. |
 | `kill-named-road-mobs` | `false` | Whether that includes mobs with a name of their own. |
-| `kill-road-interval-ticks` | `10` | Ticks between two such looks at the roads. |
+| `kill-road-interval-ticks` | `10` | Ticks between two such looks at the roads. Unit: ticks. |
 | `external-placeholders` | `true` | Whether placeholders are filled in: those of SoulPlots, such as %soulplots_currentplot_owner%, in the texts of other plugins, and those of other plugins in greetings, farewells and titles of plots. |
 
 ### `[chunk-processor]`
@@ -1348,13 +1356,13 @@ Permissions such as soulplots.plot.5 say how many plots a player can have, and s
 | Setting | Default | What it does |
 |---|---|---|
 | `global` | `false` | Whether the plots of all areas count together. false: each area by itself. |
-| `max-plots` | `127` | The highest number that is looked for in such a permission. More is only possible without a limit, with \* instead of the number. |
+| `max-plots` | `127` | The highest number that is looked for in such a permission. More is only possible without a limit, with \* instead of the number. Unit: plots. |
 
 ### `[claim]`
 
 | Setting | Default | What it does |
 |---|---|---|
-| `max-auto-area` | `4` | How many plots /plot auto 2,2 can claim at once, at most. |
+| `max-auto-area` | `4` | How many plots /plot auto 2,2 can claim at once, at most. Unit: plots. |
 
 ### `[single-plots]`
 
@@ -1362,7 +1370,7 @@ Plots that /plot area single makes of what a player has selected.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `max-size` | `1000` | How many blocks one can have along each side. All ground in it is written into a file. |
+| `max-size` | `1000` | How many blocks one can have along each side. All ground in it is written into a file. Unit: blocks. |
 
 ### `[done]`
 
@@ -1407,7 +1415,7 @@ Plots their owner has marked with /plot done.
 | `on-delete` | `false` | The same for /plot delete. |
 | `on-login` | `false` | Whether players come to their own first plot whenever they join the server. |
 | `on-death` | `false` | The same when they come back to life. |
-| `delay` | `0` | Seconds one has to stand still before a command takes one to a plot. Not for players with the permission soulplots.teleport.delay.bypass. |
+| `delay` | `0` | Seconds one has to stand still before a command takes one to a plot. Not for players with the permission soulplots.teleport.delay.bypass. Unit: seconds. |
 | `per-world-visit` | `false` | Whether plots of several worlds are counted world by world instead of by age alone, as in /plot home 2. |
 | `visit-merged-owners` | `true` | Whether a merged plot is found by the names of all of its owners. false: only by that of the owner of its lowest id. |
 
@@ -1417,7 +1425,7 @@ Whoever clears, deletes or unlinks a plot or gives it away is asked first, and a
 
 | Setting | Default | What it does |
 |---|---|---|
-| `confirmation-timeout-seconds` | `20` | Seconds until a question does not count any more. |
+| `confirmation-timeout-seconds` | `20` | Seconds until a question does not count any more. Unit: seconds. |
 
 ### `[titles]`
 
@@ -1426,9 +1434,9 @@ The title players see when they enter a plot. The flag titles of a plot decides 
 | Setting | Default | What it does |
 |---|---|---|
 | `display-titles` | `true` | Whether plots show one. |
-| `titles-fade-in` | `10` | Ticks until it is there. A second has 20. |
-| `titles-stay` | `50` | Ticks it stays. |
-| `titles-fade-out` | `20` | Ticks until it is gone. |
+| `titles-fade-in` | `10` | Ticks until it is there. A second has 20. Unit: ticks. |
+| `titles-stay` | `50` | Ticks it stays. Unit: ticks. |
+| `titles-fade-out` | `20` | Ticks until it is gone. Unit: ticks. |
 | `titles-as-actionbar` | `false` | Whether it is written above the hotbar instead of in the middle of the screen. |
 | `display-default-on-server-plot` | `false` | Whether plots of the server show one, too, if they have none of their own (plot-title). |
 
@@ -1447,8 +1455,8 @@ Plots with the flag forcefield push strangers away from everybody who belongs to
 
 | Setting | Default | What it does |
 |---|---|---|
-| `radius` | `5.0` | How near a stranger can come, in blocks. |
-| `strength` | `0.5` | How hard they are pushed, in blocks per tick. |
+| `radius` | `5.0` | How near a stranger can come, in blocks. Unit: blocks. |
+| `strength` | `0.5` | How hard they are pushed, in blocks per tick. Unit: blocks per tick. |
 
 ### `[timeformat]`
 
@@ -1465,7 +1473,7 @@ How the time is written at which a plot was claimed.
 |---|---|---|
 | `prefix` | `"SoulPlots"` | The name in front of messages to players; its colours are in the section "colors". Or a whole beginning with colours of its own, such as "\<gold>Name\</gold> \<gray>:". "": none. |
 | `default-language` | `"en_us"` | What players read whose own language has no texts, as its file is called: "de". |
-| `repeat-after-ms` | `5000` | After how many thousandths of a second a player reads the same line again at the earliest if nothing else came in between: refusals and answers to commands. Another line and answers of several lines come at once. 0: every time. Takes effect after a restart. |
+| `repeat-after-ms` | `5000` | After how many thousandths of a second a player reads the same line again at the earliest if nothing else came in between: refusals and answers to commands. Another line and answers of several lines come at once. 0: every time. Unit: ms. **Counts after a restart.** |
 
 ### `[general]`
 
@@ -1481,10 +1489,10 @@ How plots are cleared, deleted, joined and changed. That runs in the background,
 | Setting | Default | What it does |
 |---|---|---|
 | `notify-progress` | `true` | Whether players are told how far their work is. |
-| `notify-wait` | `5000` | Milliseconds until the first such message. |
-| `notify-interval` | `5000` | Milliseconds between two of them. |
-| `max-iteration-time` | `10` | Milliseconds of a tick that all works in a world may take together. When ticks are slow, they take less. Takes effect after a restart. |
-| `disk-warning` | `120` | Plots that were copied, moved or swapped stay closed until the server has their ground on the disk, usually for less than a minute. After so many seconds the console names those that still wait, and again each time that has doubled. |
+| `notify-wait` | `5000` | Milliseconds until the first such message. Unit: ms. |
+| `notify-interval` | `5000` | Milliseconds between two of them. Unit: ms. |
+| `max-iteration-time` | `10` | Milliseconds of a tick that all works in a world may take together. When ticks are slow, they take less. Unit: ms. **Counts after a restart.** |
+| `disk-warning` | `120` | Plots that were copied, moved or swapped stay closed until the server has their ground on the disk, usually for less than a minute. After so many seconds the console names those that still wait, and again each time that has doubled. Unit: seconds. |
 
 ### `[colors]`
 
@@ -1509,7 +1517,7 @@ The colours of messages, and those of signs. Signs that hang already get another
 
 | Setting | Default | What it does |
 |---|---|---|
-| `daily-copies` | `7` | How many daily copies of plots.log are kept in the folder copies. 0: none are made. |
+| `daily-copies` | `7` | How many daily copies of plots.log are kept in the folder copies. 0: none are made. Unit: copies. |
 
 ### `[backup]`
 
@@ -1519,11 +1527,11 @@ Backups of plots: their blocks with contents, biomes and beings. Players bring t
 |---|---|---|
 | `automatic-backups` | `true` | Whether one is made before a plot is cleared, deleted or unlinked, and before /plot set. |
 | `backup-limit` | `3` | How many are kept for each plot. The oldest one goes. |
-| `most-days` | `0` | Days until a backup is deleted. 0: never because of its age. |
+| `most-days` | `0` | Days until a backup is deleted. 0: never because of its age. Unit: days. |
 | `delete-on-unclaim` | `true` | Whether backups go when their plot is deleted or loses its owner. false: whoever claims it next can bring them back. |
-| `keep-deleted-hours` | `24` | Hours for which admins with the permission soulplots.admin.backup.other can still bring them back then. 0: they are deleted at once. |
-| `keep-arrived-hours` | `24` | Hours for which the ground of a plot that was copied, moved, swapped or brought back is kept beside that, as it came. If the server crashes within that time, SoulPlots looks whether something of it is missing, and says so on the console. 0: not at all. |
-| `arrived-megabytes` | `1024` | How many megabytes that may take for all plots together. The oldest ones go. |
+| `keep-deleted-hours` | `24` | Hours for which admins with the permission soulplots.admin.backup.other can still bring them back then. 0: they are deleted at once. Unit: hours. |
+| `keep-arrived-hours` | `24` | Hours for which the ground of a plot that was copied, moved, swapped or brought back is kept beside that, as it came. If the server crashes within that time, SoulPlots looks whether something of it is missing, and says so on the console. 0: not at all. Unit: hours. |
+| `arrived-megabytes` | `1024` | How many megabytes that may take for all plots together. The oldest ones go. Unit: MB. |
 
 ### `[schematics]`
 
@@ -1531,12 +1539,12 @@ Files with buildings: .schem and .nbt.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `paste-on-top` | `true` | Whether a schematic begins at the height of the plot's floor. false: at the lowest layer that is not bedrock. One as tall as the whole area begins at its bottom in any case. |
-| `paste-road-on-top` | `true` | Whether schematics of roads begin at the height of the plots' floor, or of the road if that is lower. false: at the lowest layer that is not bedrock, so that they need the whole road below its surface. Takes effect after a restart. |
-| `use-wall-in-road-schem-height` | `false` | Whether the wall counts for that as well if it is lower. Takes effect after a restart. |
+| `paste-on-top` | `true` | Whether a schematic begins at the height of the plot's floor. false: at the lowest layer that is not bedrock. One as tall as the whole area begins at its bottom in any case. **Counts after a restart.** |
+| `paste-road-on-top` | `true` | Whether schematics of roads begin at the height of the plots' floor, or of the road if that is lower. false: at the lowest layer that is not bedrock, so that they need the whole road below its surface. **Counts after a restart.** |
+| `use-wall-in-road-schem-height` | `false` | Whether the wall counts for that as well if it is lower. **Counts after a restart.** |
 | `paste-mismatches` | `true` | Whether schematics can be put on plots that have not their size. What is beyond the plot is left out. |
-| `max-megabytes` | `64` | Megabytes a schematic may take in the memory, and those of an area's roads together. |
-| `upgrade-megabytes` | `200` | Megabytes of memory that the server may need at the same time to upgrade schematics and backups of older versions of the game. 200 are enough for the largest chest, sign or being that it takes, one with 2 MB of data. With less, the largest ones lose their data. |
+| `max-megabytes` | `64` | Megabytes a schematic may take in the memory, and those of an area's roads together. Unit: MB. |
+| `upgrade-megabytes` | `200` | Megabytes of memory that the server may need at the same time to upgrade schematics and backups of older versions of the game. 200 are enough for the largest chest, sign or being that it takes, one with 2 MB of data. With less, the largest ones lose their data. Unit: MB. |
 
 ### `[paths]`
 
@@ -1555,7 +1563,7 @@ What /plot download tells the player.
 | Setting | Default | What it does |
 |---|---|---|
 | `address` | `""` | Where a web server offers the folder of downloads, such as "https://example.org/plots/". The name of the file, which nobody can guess, comes behind it. "": the name of the file is told alone. |
-| `keep-days` | `30` | Days until files in that folder are deleted. 0: never. |
+| `keep-days` | `30` | Days until files in that folder are deleted. 0: never. Unit: days. |
 
 ### `[auto-clear-defaults]`
 
@@ -1563,13 +1571,13 @@ Which plots expire, once enabled-components.plot-expiry is on. A plot expires wh
 
 | Setting | Default | What it does |
 |---|---|---|
-| `days` | `90` | Days since the last of its owners was online. |
+| `days` | `90` | Days since the last of its owners was online. Unit: days. |
 | `worlds` | `["*"]` | The worlds in which this holds; "\*": all of them. |
-| `skip-account-age-days` | `-1` | Plots of owners who came to the server for the first time at least so many days ago do not expire. -1: the age of an account does not matter. |
+| `skip-account-age-days` | `-1` | Plots of owners who came to the server for the first time at least so many days ago do not expire. -1: the age of an account does not matter. Unit: days. `-1`: none. |
 | `delete-if-owner-is-unknown` | `false` | Whether owners the server knows neither a name nor any data of count as away. Leave this off after moving to another server without the data of the players, or every plot expires. |
-| `required-plots` | `-1` | Plots expire only while an area has more plots than this, the oldest first. -1: always. |
+| `required-plots` | `-1` | Plots expire only while an area has more plots than this, the oldest first. -1: always. `-1`: none. |
 | `confirmation` | `true` | Whether staff with the permission soulplots.admin.command.autoclear decide about each one on entering it. false: the plots are deleted by themselves, with everything on them. |
-| `threshold` | `-1` | Only expired plots with less work in them than this go: the sum of what is measured with the weights in calibration. /plot debugexec analyze shows it for a plot. -1: every expired plot goes, whatever is built on it, and nothing is measured. |
+| `threshold` | `-1` | Only expired plots with less work in them than this go: the sum of what is measured with the weights in calibration. /plot debugexec analyze shows it for a plot. -1: every expired plot goes, whatever is built on it, and nothing is measured. `-1`: none. |
 
 ### `[auto-clear-defaults.calibration]`
 
@@ -1612,6 +1620,7 @@ What shapes the ground (plot, wall, road, and the heights of generation) cannot 
 | `natural_mob_spawning` | `false` | Whether animals and monsters appear by themselves. |
 | `mob_spawner_spawning` | `false` | Whether spawners make beings. |
 | `misc_spawn_unowned` | `false` | Whether item frames, armour stands and the like can be put up on plots nobody owns. |
+| `new_world_starts_empty` | `false` | Whether another world that is loaded under a known name begins without plots, such as one that was deleted and made anew. Those of the old one are put aside then, and are back once it is; /plot takeback brings them back, too. Otherwise plots go by the name of the world. |
 | `flags` | `{}` | Flags for all plots that do not say otherwise, such as { pvp = true, use = "stone_button" }. |
 
 ### `[area-defaults.generator]`
@@ -1631,8 +1640,8 @@ Blocks are given as one, as several in equal parts ("stone,andesite"), or by wei
 
 | Setting | Default | What it does |
 |---|---|---|
-| `size` | `42` | Blocks along each side of a plot. |
-| `depth` | `0` | Blocks along the sides from north to south, if there are not as many. 0: there are. Only for "single", whose north-west corner is road.offset. |
+| `size` | `42` | Blocks along each side of a plot. Unit: blocks. |
+| `depth` | `0` | Blocks along the sides from north to south, if there are not as many. 0: there are. Only for "single", whose north-west corner is road.offset. Unit: blocks. |
 | `height` | `62` | The height of the floor. |
 | `filling` | `"minecraft:stone"` | The blocks below the floor. |
 | `floor` | `"minecraft:grass_block"` | The blocks of the floor. |
@@ -1660,7 +1669,7 @@ The outermost line of the road around each plot.
 |---|---|---|
 | `block` | `"minecraft:quartz_block"` | The blocks from the bottom up to the height. |
 | `height` | `62` | The height of its surface. |
-| `width` | `7` | Blocks from one plot to the next, walls included. 0: no roads and no walls. |
+| `width` | `7` | Blocks from one plot to the next, walls included. 0: no roads and no walls. Unit: blocks. |
 | `flags` | `{}` | Flags for the roads. Without them nothing is permitted there. |
 
 ### `[area-defaults.road.offset]`
@@ -1682,7 +1691,7 @@ Where the grid begins, in blocks: 0, 0 is the outer corner of the road around pl
 | `max_height` | `320` | The highest layer where players may build. |
 | `gamemode` | `"creative"` | The game mode of everybody in the area: "survival", "creative", "adventure" or "spectator". Whoever leaves gets back the one they had. "none": everybody keeps their own. Not for players with the permission soulplots.gamemode.bypass. |
 | `border` | `false` | Whether the world ends somewhere: it grows with the plots that are claimed. Players with the permission soulplots.admin.border.bypass can go further. |
-| `border_size` | `1` | How many plots there are between the farthest one that has an owner and the end. |
+| `border_size` | `1` | How many plots there are between the farthest one that has an owner and the end. Unit: plots. |
 
 ### `[area-defaults.home]`
 
@@ -1762,6 +1771,7 @@ What shapes the ground (plot, wall, road, and the heights of generation) cannot 
 | `natural_mob_spawning` | `false` | Whether animals and monsters appear by themselves. |
 | `mob_spawner_spawning` | `false` | Whether spawners make beings. |
 | `misc_spawn_unowned` | `false` | Whether item frames, armour stands and the like can be put up on plots nobody owns. |
+| `new_world_starts_empty` | `false` | Whether another world that is loaded under a known name begins without plots, such as one that was deleted and made anew. Those of the old one are put aside then, and are back once it is; /plot takeback brings them back, too. Otherwise plots go by the name of the world. |
 | `flags` | `{}` | Flags for all plots that do not say otherwise, such as { pvp = true, use = "stone_button" }. |
 
 ### `[generator]`
@@ -1781,8 +1791,8 @@ Blocks are given as one, as several in equal parts ("stone,andesite"), or by wei
 
 | Setting | Default | What it does |
 |---|---|---|
-| `size` | `42` | Blocks along each side of a plot. |
-| `depth` | `0` | Blocks along the sides from north to south, if there are not as many. 0: there are. Only for "single", whose north-west corner is road.offset. |
+| `size` | `42` | Blocks along each side of a plot. Unit: blocks. |
+| `depth` | `0` | Blocks along the sides from north to south, if there are not as many. 0: there are. Only for "single", whose north-west corner is road.offset. Unit: blocks. |
 | `height` | `62` | The height of the floor. |
 | `filling` | `"minecraft:stone"` | The blocks below the floor. |
 | `floor` | `"minecraft:grass_block"` | The blocks of the floor. |
@@ -1810,7 +1820,7 @@ The outermost line of the road around each plot.
 |---|---|---|
 | `block` | `"minecraft:quartz_block"` | The blocks from the bottom up to the height. |
 | `height` | `62` | The height of its surface. |
-| `width` | `7` | Blocks from one plot to the next, walls included. 0: no roads and no walls. |
+| `width` | `7` | Blocks from one plot to the next, walls included. 0: no roads and no walls. Unit: blocks. |
 | `flags` | `{}` | Flags for the roads. Without them nothing is permitted there. |
 
 ### `[road.offset]`
@@ -1832,7 +1842,7 @@ Where the grid begins, in blocks: 0, 0 is the outer corner of the road around pl
 | `max_height` | `320` | The highest layer where players may build. |
 | `gamemode` | `"creative"` | The game mode of everybody in the area: "survival", "creative", "adventure" or "spectator". Whoever leaves gets back the one they had. "none": everybody keeps their own. Not for players with the permission soulplots.gamemode.bypass. |
 | `border` | `false` | Whether the world ends somewhere: it grows with the plots that are claimed. Players with the permission soulplots.admin.border.bypass can go further. |
-| `border_size` | `1` | How many plots there are between the farthest one that has an owner and the end. |
+| `border_size` | `1` | How many plots there are between the farthest one that has an owner and the end. Unit: plots. |
 
 ### `[home]`
 

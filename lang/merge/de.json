@@ -7,6 +7,7 @@
   "soulplots.merge.nobody-there": "Kein Besitzer von Plot %s ist da, um zuzustimmen.",
   "soulplots.merge.not-joined": "Es ist nicht mit deinen Plots daneben verbunden.",
   "soulplots.merge.not-merged": "Plot %s ist mit keinem anderen verbunden.",
+  "soulplots.merge.others-asked": "Das Plot daneben gehört jemand anderem, und das geht nur mit Zustimmung. Fragen kannst nur du, mit /plot merge.",
   "soulplots.merge.server": "Der Server",
   "soulplots.merge.single": "Das ist ein einzelnes Plot. Daneben ist nichts, womit es sich verbinden lässt.",
   "soulplots.merge.sure": "%s möchte Plot %s mit deinem Plot %s verbinden. Alle Besitzer könnten auf beiden bauen, sie leeren und wieder trennen. Stimmst du zu?",

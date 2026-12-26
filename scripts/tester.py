@@ -7,7 +7,7 @@ import pathlib
 import shutil
 import subprocess
 
-REV = "cc7bd259d7f25bf967bc8eb7f2b61b1b50b17c00"
+REV = "dd336544028f064fed8430562699fc3b1ed63cde"
 
 
 def source(cache):

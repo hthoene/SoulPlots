@@ -2,9 +2,7 @@
 //! asked for says [`soulplots_commands::foreign`].
 
 use std::cell::OnceCell;
-use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
 
 use soulkit::command::Caller;
 use soulkit::command::caller::{About, OnlinePlayer, Sender, View, WorldName};
@@ -13,19 +11,17 @@ use soulkit::files::Problem;
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulkit_api::Refused;
-use soulkit_server::sdk::{Ctx, Error, Owner, Result, error, has_handlers, raw, scheduler};
-use soulkit_server::{Texts, by_target, who, worlds};
+use soulkit_server::sdk::{Ctx, Error, Result, error, scheduler};
+use soulkit_server::{Texts, who, worlds};
 use soulplots_commands::arrive::Trip;
 use soulplots_commands::foreign::{Job, Refusal};
-use soulplots_commands::{Seen, Server, SoulPlots as Commands};
+use soulplots_commands::{Changer, Seen, Server, SoulPlots as Commands};
 use soulplots_core::view;
 
+use crate::contract::Events;
 use crate::files::Files;
 use crate::plugin::SoulPlots;
 use crate::travel::Travel;
-
-/// How long the background waits until other plugins are asked. The sandbox lets nothing wait.
-const PATIENCE: Option<Duration> = by_target(Some(Duration::from_secs(5)), None);
 
 /// A call of another plugin, or what is left of one in the background.
 pub struct Call<'a> {
@@ -43,21 +39,14 @@ pub struct Around {
     files: Files,
     server: Arc<dyn Server>,
     texts: Arc<Texts>,
+    events: Events,
 }
 
 impl<'a> Call<'a> {
     /// Of the plugin `by`, with the context of the call.
     pub fn new(plugin: &SoulPlots, ctx: Option<&'a Ctx<'a>>, by: &str) -> Self {
-        let around = Around {
-            by: by.into(),
-            travel: Arc::clone(&plugin.visits.travel),
-            files: plugin.areas.files().clone(),
-            server: plugin.server.clone(),
-            texts: Arc::clone(plugin.kit.texts()),
-        };
-        around.call(ctx)
+        Around::of(plugin, by).call(ctx)
     }
-
     /// The plots as this call sees them.
     pub fn view(&self) -> Arc<view::View> {
         Arc::clone(&self.own().view)
@@ -69,16 +58,24 @@ impl<'a> Call<'a> {
             return;
         };
         for trip in trips {
-            // The plot is changed all the same.
-            if let Err(problem) = travel.go(trip) {
-                error!("a player stays on a plot they should leave: {problem}");
-            }
+            travel.go(trip);
+        }
+    }
+
+    /// Tells players something.
+    pub fn tell(&self, lines: Vec<(u128, Message)>) {
+        for (player, line) in lines {
+            self.around.texts.send(Sender::Player(player), vec![line]);
         }
     }
 
     /// Why nothing was done, for the plugin that calls.
     pub fn refused(&self, refusal: &Refusal) -> Refused {
-        Refused::new(refusal.word.name().into(), self.text(&refusal.text))
+        let refused = Refused::new(refusal.word.name().into(), self.text(&refusal.text));
+        match &refusal.field {
+            Some(field) => refused.with("field", field.to_string()),
+            None => refused,
+        }
     }
 
     /// A text for a log.
@@ -88,6 +85,24 @@ impl<'a> Call<'a> {
 }
 
 impl Around {
+    /// For the plugin `by`.
+    pub fn of(plugin: &SoulPlots, by: &str) -> Self {
+        Self {
+            by: by.into(),
+            travel: Arc::clone(&plugin.visits.travel),
+            files: plugin.areas.files().clone(),
+            server: plugin.server.clone(),
+            texts: Arc::clone(plugin.kit.texts()),
+            events: plugin.visits.events,
+        }
+    }
+
+    /// The same for another plugin, without the context of a call.
+    pub fn with(&self, by: &str) -> Call<'static> {
+        let by = by.into();
+        Self { by, ..self.clone() }.call(None)
+    }
+
     pub const fn files(&self) -> &Files {
         &self.files
     }
@@ -168,11 +183,13 @@ impl Caller<Commands> for Call<'_> {
 
     fn own(&self) -> &Seen {
         let Around { files, server, .. } = &self.around;
-        self.own.get_or_init(|| Seen {
-            view: files.plots(),
-            settings: files.settings(),
-            server: Arc::clone(server),
-            by: Some(Arc::clone(&self.around.by)),
+        self.own.get_or_init(|| {
+            Seen::new(
+                files.plots(),
+                files.settings(),
+                Arc::clone(server),
+                Changer::Plugin(Arc::clone(&self.around.by)),
+            )
         })
     }
 
@@ -184,35 +201,14 @@ impl Caller<Commands> for Call<'_> {
         Vec::new()
     }
 
-    fn is_refused(&self, event: &str, data: &[u8]) -> bool {
-        let refused = raw::events::kind_of(event).and_then(|kind| {
-            // Nobody waits for a tick in which nobody is asked.
-            if !has_handlers(kind)? {
-                return Ok(false);
-            }
-            match self.ctx {
-                Some(ctx) => raw::events::publish(ctx, 0, kind, data),
-                None => ask_from_afar(kind, data.to_vec()),
-            }
-        });
+    fn is_refused(&self, _: &str, data: &[u8]) -> bool {
+        // The only event the functions of the commands ask with.
+        let ask = self.around.events.ask();
+        let lines = str::from_utf8(data).map_err(|error| Error::msg(error.to_string()));
+        let refused = lines.and_then(|lines| ask.ask(self.ctx, lines));
         refused.unwrap_or_else(|error| {
-            error!("other plugins are not asked about {event}: {error}");
+            error!("other plugins are not asked about {}: {error}", ask.name());
             false
         })
     }
-}
-
-/// Asks other plugins from the background, where there is no context, and waits for the answer.
-fn ask_from_afar(kind: u32, data: Vec<u8>) -> Result<bool> {
-    let Some(patience) = PATIENCE else {
-        return Ok(false);
-    };
-    let (answer, waits) = sync_channel(1);
-    scheduler::run_on(Owner::Global, 0, move |ctx| {
-        // Fails only if nobody waits any more.
-        let _ = answer.send(raw::events::publish(ctx, 0, kind, &data)?);
-        Ok(())
-    })?;
-    let answer = waits.recv_timeout(patience);
-    answer.map_err(|_| Error::msg("the server does not answer"))
 }

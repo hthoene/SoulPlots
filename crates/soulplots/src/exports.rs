@@ -234,6 +234,7 @@ impl Archive {
                 limit: None,
                 generate: !is_road,
                 allowed: None,
+                forbidden: None,
                 breaker: None,
                 payment: None,
                 updates: None,

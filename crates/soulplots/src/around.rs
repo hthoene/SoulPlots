@@ -19,8 +19,8 @@ use soulkit_server::{PlayerData, Reply, worlds};
 use soulplots_api::NewFlags;
 use soulplots_commands::access::Spot;
 use soulplots_commands::{
-    Bank, BeingsAnswer, BiomeAnswer, Change, Draft, Edit, LoadedWorld, Renewed, Running, Saved,
-    Schematics, Server, Stand, Trimming,
+    Bank, BeingsAnswer, BiomeAnswer, Change, Changer, Draft, Edit, LoadedWorld, Renewed, Running,
+    Saved, Schematics, Server, Stand, Trimming,
 };
 use soulplots_core::backup::Backup;
 use soulplots_core::blank::Levels;
@@ -30,7 +30,7 @@ use soulplots_core::grid::{Plan, PlotId};
 use soulplots_core::profile::Profile;
 use soulplots_core::set::Place;
 use soulplots_core::settings::{self, AreaSettings, Presets};
-use soulplots_core::store::Checked;
+use soulplots_core::store::{Checked, Exchanged};
 use soulplots_core::view::{AreaNo, Here, View, WorkNo, WorldKey};
 use soulplots_core::work::Tables;
 
@@ -79,7 +79,7 @@ impl fmt::Debug for Around {
 }
 
 impl Server for Around {
-    fn change(&self, by: Option<&Arc<str>>, edit: Edit<'_>) -> Result<(), Message> {
+    fn change(&self, by: &Changer, edit: Edit<'_>) -> Result<(), Message> {
         self.areas.change_by(by, edit)
     }
 
@@ -327,6 +327,10 @@ impl Server for Around {
 
     fn check(&self) -> io::Result<Checked> {
         self.areas.files().check()
+    }
+
+    fn take_back(&self, area: AreaNo) -> io::Result<Vec<Exchanged>> {
+        self.areas.take_back(area)
     }
 
     fn now_ms(&self) -> i64 {

@@ -28,7 +28,6 @@
   "soulplots.setup.ask.wall-height": "Up to which height does the wall go?",
   "soulplots.setup.ask.wall-top": "Is there anything on top of the wall at all?",
   "soulplots.setup.ask.world": "In which world does the area lie?",
-  "soulplots.setup.at-start": "This counts from the next start on.",
   "soulplots.setup.back": "Goes back to the question before.",
   "soulplots.setup.busy": "Work is still running in this area. Wait until it is done.",
   "soulplots.setup.cancel": "Stops. Nothing is set up.",
@@ -141,6 +140,7 @@
   "soulplots.setup.unknown-blocks": "The schematics of this area have %s blocks this server does not know. There is air instead.",
   "soulplots.setup.unreadable": "No area can be added as long as this file has mistakes.",
   "soulplots.setup.which-area": "You are in no area, and there is more than one or none. Name one.",
+  "soulplots.setup.world-deleted": "The world of this area was deleted and is not made anew by itself. Bring it back with SoulWorlds, or make a world with this name; if the area is not needed any more, delete its section",
   "soulplots.setup.world-heights": "World %s has blocks from %s to %s only.",
   "soulplots.setup.world-there": "There is a world %s already. An area inside of it is of the kind partial.",
   "soulplots.setup.wrong-value": "%s: %s"

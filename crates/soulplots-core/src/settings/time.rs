@@ -12,9 +12,9 @@ settings! {
     /// How the time is written at which a plot was claimed.
     pub struct TimeFormat {
         /// yyyy, MM and dd stand for the date, HH, mm and ss for the time.
-        time_format: String = "MM/dd/yyyy HH:mm".to_owned() => Text,
+        time_format: String = "MM/dd/yyyy HH:mm".to_owned() => Text; mark(normal),
         /// GMT, or how far a zone is ahead of it, such as GMT+2 or GMT-3:30.
-        time_zone: Zone = Zone::GMT => ZoneRule,
+        time_zone: Zone = Zone::GMT => ZoneRule; mark(normal),
     }
 }
 

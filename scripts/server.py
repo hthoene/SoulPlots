@@ -19,7 +19,8 @@ usage: server.py run [--wasm]                     starts it with its console; `s
                                                   untouched
        server.py measure [--wasm] <command>...    tick time and peak memory after each command
 
-Builds the packages first; SKIP_BUILD=1 uses those in dist/, such as the ones of a release. With
+Builds the packages first; SKIP_BUILD=1 uses those in dist/, such as the ones of a release. `test` and
+`tricks` run several servers side by side, fewer on a busy machine and SERVERS=<n> at most. With
 SOULGUARD=<folder with its packages> SoulGuard is tried beside it, with SOULEDIT=<folder with its
 packages> players edit plots with SoulEdit. The server is the release of Soulshale the plugin needs, or
 the program SERVER names. LAYER names a folder with the WebAssembly layer to use instead of the one that
@@ -27,18 +28,13 @@ comes with the server; the WASM build needs one after 0.1.4. By starting the ser
 (https://aka.ms/MinecraftEULA). `measure` needs Linux.
 """
 
-import atexit
-import concurrent.futures
 import functools
 import hashlib
-import json
 import os
 import pathlib
 import platform
-import random
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import threading
@@ -55,6 +51,8 @@ from trial_analysis import test_analysis
 from trial_chunks import test_chunks
 from trial_clusters import test_clusters
 from trial_condense import test_condense
+from side_by_side import claimed, compiled_once, free_port, launched, share_out, unpacked_once
+from trial_identity import test_identity
 from trial_import import test_import
 from trial_players import test_players
 from trial_schematics import test_schematics
@@ -98,9 +96,6 @@ STOP_SECONDS = 60
 # On a loaded machine a server stands still for a while. So much longer than expected is waited for
 # what has to come.
 PATIENCE = 4
-# So many trials run side by side, some of them with several servers. With more, one waits for the other
-# until the limits of the trials are over.
-AT_ONCE = 5
 
 
 @functools.cache
@@ -145,15 +140,6 @@ description = "Is there for tests."
 """
 
 
-def free_port():
-    """One below those the system gives to connections, such as the players'."""
-    while True:
-        port = random.randrange(10000, 32000)
-        with socket.socket() as free:
-            if free.connect_ex(("127.0.0.1", port)):
-                return port
-
-
 class Server:
     """A running server; its console output is kept in console.log and in `lines`."""
 
@@ -162,8 +148,8 @@ class Server:
 
     def __init__(self, wasm, console=False, trial="", files=None, beside=None, examples=(), under=(), has_plugin=True, properties=""):
         """Servers side by side are a `trial` each. `files` are those of the plugin by name, such as
-        config.toml. `beside` are packages of other plugins with their files, native or WASM whatever the
-        build of this one is. `examples` are the names of those in crates/soulplots/examples that are
+        config.toml. `beside` are packages of other plugins with their files, native, WASM or Java
+        whatever the build of this one is, or whole folders. `examples` are the names of those in crates/soulplots/examples that are
         there too, or libraries from elsewhere. `under` is a command that starts the server.
         `properties` are more lines of server.properties."""
         kind = ("wasm" if wasm else "native") + trial
@@ -172,14 +158,17 @@ class Server:
         self.is_wasm = wasm or any(package.suffix == ".wasm" for package in both)
         self.under = under
         self.folder = TARGET / "server" / kind
-        # Minecraft's data stays unpacked for the next start, everything else is new.
-        for entry in self.folder.glob("*"):
-            if entry.name != "cache":
-                shutil.rmtree(entry) if entry.is_dir() else entry.unlink()
+        claimed(self.folder).close()
+        # Everything is new but Minecraft's data, which is unpacked once for all servers.
+        shutil.rmtree(self.folder, ignore_errors=True)
+        unpacked_once(self.folder, CACHE, GAME)
         sandbox = self.folder / "plugins" / "wasm"
         (sandbox if self.is_wasm else sandbox.parent).mkdir(parents=True)
         for package, files in both.items():
             plugins = sandbox if package.suffix == ".wasm" else sandbox.parent
+            if package.is_dir():
+                shutil.copytree(package, plugins / package.name)
+                continue
             shutil.copy(package, plugins)
             for name, text in {"": "", **files}.items():
                 file = plugins / package.stem / name
@@ -200,26 +189,20 @@ class Server:
             folder.mkdir()
             shutil.copy(library, folder)
             (folder / "plugin.toml").write_text(MANIFEST.format(name=name))
-        self.port = 25565 if console else free_port()
+        self.port = 25565 if console else free_port(CACHE)
         (self.folder / "eula.txt").write_text("eula=true\n")
         (self.folder / "server.properties").write_text(f"server-port={self.port}\n{SETTINGS}{properties}")
         self.start(console)
 
     def start(self, console=False):
         """Starts it with everything as it is, also after `stop`."""
+        with compiled_once(self.folder / "plugins/wasm", TARGET / "server/compiled"):
+            self.launch(console)
+
+    def launch(self, console):
         self.lines = []
         self.news = threading.Condition()
-        self.process = subprocess.Popen(
-            [*self.under, server_program()],
-            cwd=self.folder,
-            stdin=None if console else subprocess.PIPE,
-            stdout=None if console else subprocess.PIPE,
-            stderr=None if console else subprocess.STDOUT,
-            text=True,
-            errors="replace",
-        )
-        # After a mistake it would go on writing into the folder the next test uses.
-        atexit.register(self.process.kill)
+        self.process = launched(self.folder, [*self.under, server_program()], console)
         if not console:
             threading.Thread(target=self.read, daemon=True).start()
             self.wait_for(r"Done \(", START_SECONDS)
@@ -295,8 +278,6 @@ def test(builds):
     os.environ["SOULSHALE_PERFORMANCE__THREADS__COMPUTE_NICE"] = "0"
     # Plots that went elsewhere are closed until the next commit. This is the shortest pause there is.
     os.environ["SOULSHALE_STORAGE__COMMIT_INTERVAL"] = "5"
-    # Side by side: most of the time is the start of the servers.
-    failed = []
     player = tester.build(ROOT, CACHE) / "player"
 
     def rights(wasm):
@@ -369,6 +350,11 @@ def test(builds):
         start = lambda files: Server(wasm, trial="-worlds", files=files)
         test_worlds(start, lambda ok, what: report(ok, build, what))
 
+    def identity(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda files: Server(wasm, trial="-identity", files=files, examples=["neighbour"])
+        test_identity(start, lambda ok, what: report(ok, build, what))
+
     def templates(wasm):
         build = "WASM" if wasm else "native"
         start = lambda files: Server(wasm, trial="-templates", files=files)
@@ -387,22 +373,20 @@ def test(builds):
         start = lambda files: Server(wasm, trial="-import", files=files)
         test_import(start, wasm, lambda what: report("ok ", build, what))
 
-    def one(trial, wasm):
-        try:
-            trial(wasm)
-        except (SystemExit, Exception) as end:
-            failed.append(end)
-            report("FAILED", "WASM:" if wasm else "native:", end)
+    def one(kind, _, tasks):
+        for _, trial in tasks:
+            trial(kind.startswith("WASM"))
 
-    # The longest first. Only the native build has plot worlds.
+    # Only the native build has plot worlds.
     trials = [(works, False), (schematics, False), (purge, False), (areas, False), (areas, True)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
-    trials += [(trial, wasm) for trial in (visits, rights, admins, condense, analysis, chunks, clusters, worlds, templates, neighbour, single, imports, test_build, test_files) for wasm in (False, True)]
-    with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
-        for trial, wasm in trials:
-            if wasm in builds:
-                pool.submit(one, trial, wasm)
+    trials += [(trial, wasm) for trial in (visits, rights, admins, condense, analysis, chunks, clusters, worlds, identity, templates, neighbour, single, imports, test_build, test_files) for wasm in (False, True)]
+    # Each on servers of its own.
+    kinds = {f"{'WASM' if wasm else 'native'} {trial.__name__}": {trial.__name__: trial} for trial, wasm in trials if wasm in builds}
+    failed = share_out(kinds, one, TARGET / "server/took-test.json")
+    for kind, _, error in failed:
+        report("FAILED", f"{kind}:", error)
     if failed:
         sys.exit(1)
 

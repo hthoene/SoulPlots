@@ -1,28 +1,71 @@
-# SoulPlots
+<p align="center">
+  <img src="docs/assets/logo.svg" width="112" alt="SoulPlots logo">
+</p>
 
-Plots for [Soulshale](https://soulshale.org) servers, as a native plugin written in Rust. It replaces PlotSquared with the commands, flags and settings its users know, and takes over existing plots. It is not connected to PlotSquared or IntellectualSites.
+<h1 align="center">SoulPlots</h1>
+
+<p align="center">
+  <b>Plots for Soulshale servers.</b><br>
+  Worlds in which every player gets a place of their own, in a native plugin written in Rust. Takes over existing plots.
+</p>
+
+<p align="center">
+  <a href="https://github.com/hthoene/SoulPlots/releases"><img src="https://img.shields.io/github/v/release/hthoene/SoulPlots?sort=semver&label=release&color=e2ac3f" alt="Latest release"></a>
+  <a href="https://github.com/hthoene/soulshale/releases"><img src="https://img.shields.io/badge/Soulshale-newer%20than%200.1.0--beta.39-e2ac3f" alt="Needs a Soulshale newer than 0.1.0-beta.39"></a>
+  <img src="https://img.shields.io/badge/Minecraft-26.4.1-62b47a" alt="Minecraft 26.4.1">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache 2.0"></a>
+</p>
+
+<p align="center">
+  <a href="https://soulshale.org"><img src="https://img.shields.io/badge/website-soulshale.org-e2ac3f" alt="Website of Soulshale"></a>
+  <a href="docs/reference.md"><img src="https://img.shields.io/badge/docs-in%20this%20repository-e2ac3f" alt="Documentation"></a>
+  <a href="https://discord.soulshale.org"><img src="https://img.shields.io/badge/Discord-join-5865f2?logo=discord&logoColor=white" alt="Discord"></a>
+</p>
+
+<p align="center">
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#first-steps">First steps</a> ·
+  <a href="#speed">Speed</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="#help">Help</a>
+</p>
 
 > [!WARNING]
 > **SoulPlots is still very untested, and its further development is not guaranteed.** It was made so that Soulshale servers have a replacement for an important plugin, PlotSquared. If somebody makes a better fork, that fork could become the new standard.
 
+> **Built with AI.** SoulPlots is developed with AI. A person decides what is built and what is released, and every change has to pass the automatic checks first.
+
+## What it does
+
+A plot world is divided into squares with roads between them. Players claim a square, build on it, and decide who else may. SoulPlots replaces PlotSquared with the commands, flags and settings its users know, but is not connected to it or to IntellectualSites.
+
+```text
+/plot auto
+SoulPlots » Plot 3;-1 is yours now.
+```
+
 - **Plot worlds** with plots, roads and walls of any size and any blocks, or with roads from a schematic.
 - **Players claim plots,** build alone or with friends, join plots, and keep out whom they do not want.
-- **Flags** say for each plot what strangers may do and what happens there: doors and buttons, fighting, mobs, redstone, fluids, growth, game mode, time, weather, music, greetings and more.
-- **Clear, copy, move, swap, merge** without holding up the server. A backup is made before anything is cleared, and work that a crash has cut off goes on by itself.
-- **Schematics, ratings, comments, plot chat, prices** and plots that expire when their owners stay away.
 - **Nothing is protected by halves:** pistons, water, explosions, hoppers, mobs and players' edits with SoulEdit end at the edge of the plot.
+- **Clear, copy, move, swap, merge** without holding up the server. A backup is made before anything is cleared, and work that a crash has cut off goes on by itself.
+- **Flags** say for each plot what strangers may do and what happens there: doors and buttons, fighting, mobs, redstone, fluids, growth, game mode, time, weather, music, greetings and more.
+- **Schematics, ratings, comments, plot chat, prices** and plots that expire when their owners stay away.
 
-**State:** 0.1.0 is the first version. [What is not there yet](docs/from-plotsquared.md#not-there-yet)
+### Good to know
 
-**Java plugins that need PlotSquared** do not find it with SoulPlots. More in [changing over from PlotSquared](docs/from-plotsquared.md).
+| What | How it is |
+|---|---|
+| **Not there yet** | some rare commands and settings: [the whole list](docs/from-plotsquared.md#not-there-yet) |
+| **After a crash of the server** | part of a plot that was just moved, or whose biome was just changed, can be missing: [known limits](docs/for-operators.md#known-limits) |
+| **Java plugins that need PlotSquared** | do not find it with SoulPlots: [changing over](docs/from-plotsquared.md) |
 
 ## Install
 
-SoulPlots needs a [Soulshale](https://github.com/hthoene/soulshale/releases) newer than 0.1.0-beta.39; it does not start on beta.39. It runs on Linux and macOS (x86_64 and ARM64) and on Windows (x86_64).
+1. Check that the server is a [Soulshale](https://github.com/hthoene/soulshale/releases) newer than 0.1.0-beta.39; SoulPlots does not start on 0.1.0-beta.39.
+2. Download `soulplots.soul` from the [releases](https://github.com/hthoene/SoulPlots/releases), copy it into `plugins/` and restart the server.
 
-Copy `soulplots.soul` into `plugins/` and restart the server.
-
-There is no WASM package: such plugins cannot make worlds yet. Read the [known limits](docs/for-operators.md#known-limits).
+It runs on Linux and macOS (x86_64 and ARM64) and on Windows (x86_64). There is no WASM package: such plugins cannot make worlds yet.
 
 ## First steps
 
@@ -43,60 +86,56 @@ After the first start `plugins/soulplots` holds `config.toml` and `worlds.toml`.
 6. **Allow something:** `/plot flag set use #buttons` opens buttons to everybody, `/plot flag set greeting Welcome!` greets. `/plot flag list` shows all flags.
 7. **Start over:** `/plot clear` puts the ground back, `/plot backup load 1` brings back what was there. Players are asked before and agree with `/plot confirm`; whoever has all permissions, as you now, is **not** asked.
 
-`/plot setup` makes further plot worlds without a restart, one question after the other, and `/plot area create world:town` puts plots into a part of an ordinary world. `/plot area single shop` makes one plot of what you have selected with SoulEdit and leaves what stands there.
-
 Players need permissions, too, such as `soulplots.plot.2` for two plots: [a set for players](docs/for-operators.md#a-set-for-players). `/plot help` lists what you can do.
 
-## More
+**More plot worlds:** `/plot setup` makes them without a restart, one question after the other. `/plot area create world:town` puts plots into a part of an ordinary world. `/plot area single shop` makes one plot of what you have selected with SoulEdit and leaves what stands there.
 
-| | |
+**Settings** are in `plugins/soulplots/config.toml`, those of single worlds in `worlds.toml`, each with its default and what it does. To change a text or add a language, put it into `plugins/soulplots/lang/<language>.json`. `/plot reload` reads all of it again.
+
+## Speed
+
+| What | Measured |
+|---|---:|
+| Clear a plot of 42 × 42, built 18 blocks high | **0.5 to 0.8 s** |
+| Merge two plots | about 0.3 s |
+| Memory for 100,000 plots with three members and three flags each | 25 MB |
+
+<sub>24 Dec 2026, Soulshale 0.1.0-beta.38, on a busy machine, so the times are upper bounds. [All targets and conditions](docs/architecture.md#138-the-whole-server-pl18).</sub>
+
+## Documentation
+
+| Page | What is in it |
 |---|---|
-| [Reference](docs/reference.md) | all commands, permissions, flags, placeholders and settings |
-| [Changing over from PlotSquared](docs/from-plotsquared.md) | step by step, permissions, settings, what is different and what is missing |
-| [For server operators](docs/for-operators.md) | who may do what, storage, damaged files, backups, SoulEdit and SoulGuard, known limits |
-| [For developers](docs/for-developers.md) | what other plugins can ask, read and hear |
-| [For authors of other plugins](docs/api.md) | reading, claiming, changing and working on plots, and flags of their own, from Rust, WASM or Java |
-| [Known tricks](docs/known-tricks.md) | how players got around protection, and what SoulPlots does about it |
+| [Reference](docs/reference.md) | All commands, permissions, flags, placeholders and settings |
+| [Changing over from PlotSquared](docs/from-plotsquared.md) | Step by step, permissions, settings, what is different and what is missing |
+| [For server operators](docs/for-operators.md) | Who may do what, storage, damaged files, backups, SoulEdit and SoulGuard, known limits |
+| [Known tricks](docs/known-tricks.md) | How players got around protection, and what SoulPlots does about it |
+| [For developers](docs/for-developers.md) | What other plugins can ask, read and hear |
+| [For authors of other plugins](docs/api.md) | Reading, claiming, changing and working on plots, and flags of their own, from Rust, WASM or Java |
+| [Changelog](CHANGELOG.md) | What each version has brought |
 
-Settings are in `plugins/soulplots/config.toml`, those of single worlds in `worlds.toml`, each with its default and what it does. To change a text or add a language, put it into `plugins/soulplots/lang/<language>.json`. `/plot reload` reads all of it again.
+These pages describe `main`. The events with fields, which plugins in Java can hear, come after 0.1.0.
 
-## Build
+## More for your server
 
-You need [Rust](https://rustup.rs) (the toolchain of `rust-toolchain.toml` installs itself), git, bash and Python 3.11 or newer.
+| | Plugin | What it brings |
+|---|---|---|
+| <img src="https://raw.githubusercontent.com/hthoene/SoulEdit/main/docs/assets/logo.svg" width="32" alt=""> | [SoulEdit](https://github.com/hthoene/SoulEdit) | World editing: selections, brushes, schematics and undo |
+| <img src="https://raw.githubusercontent.com/hthoene/SoulGuard/main/docs/assets/logo.svg" width="32" alt=""> | [SoulGuard](https://github.com/hthoene/SoulGuard) | Region protection: who may build, use and fight where |
+| <img src="https://raw.githubusercontent.com/hthoene/SoulMCP/main/docs/assets/logo.svg" width="32" alt=""> | [SoulMCP](https://github.com/hthoene/SoulMCP) | AI agents such as Claude Code and Codex look after your server, on your terms |
 
-```sh
-scripts/package.sh --native   # dist/soulplots.soul for this system
-scripts/release.sh            # dist/release/: for all systems, licences, checksums, notes (Linux)
-scripts/server.py run         # a test server with the plugin
-```
+All of them work alone and know each other. More plugins: [soulshale.org/plugins](https://soulshale.org/plugins).
 
-## Develop
+## Help
 
-```sh
-scripts/quick-check.sh        # before every push; needs cargo-deny (cargo install --locked cargo-deny)
-scripts/check.sh              # everything, with both packages
-scripts/server.py test        # both builds on a real server
-scripts/server.py tricks      # the known tricks one by one, on a real server
-scripts/server.py trim        # /plot trim, on a Soulshale with soulshale.trim 1.2 (SERVER=…)
-scripts/server.py untouched   # chunk-processor.auto-trim, on a Soulshale with soulshale.chunks 1.11
-scripts/server.py costs       # what plots cost a server
-scripts/interface.py          # the interface for other plugins, with examples/market
-```
+- [Report a problem](https://github.com/hthoene/SoulPlots/issues) or tell us what is missing
+- [Discord](https://discord.soulshale.org): questions and news about Soulshale and its plugins
 
-- [Conventions](docs/CONVENTIONS.md): the rules for code, texts and changes
-- [Architecture](docs/architecture.md): crates, how a decision is made, how something new is added
-- [Specification](docs/specification.md): what every command, flag and setting does
+## Developing SoulPlots
 
-| Crate | Holds |
-|---|---|
-| `soulplots-core` | plots, rules, the ground, settings, files; knows no server |
-| `soulplots-commands` | the commands; knows no server |
-| `soulplots-api` | for other plugins: the functions and events of SoulPlots, and flags of their own |
-| `soulplots` | the plugin |
+[Building and changing SoulPlots](docs/building.md) has the commands, the crates, and how something new is added. The [specification](docs/specification.md) says what every command, flag and setting does, the [architecture](docs/architecture.md) how a decision is made, and the [conventions](docs/CONVENTIONS.md) hold the rules for code, texts and changes.
 
 What protects places comes from [SoulKit](https://github.com/hthoene/SoulKit), the engine that changes the ground from [SoulEdit](https://github.com/hthoene/SoulEdit), as libraries: neither SoulGuard nor SoulEdit has to be on the server.
-
-A new command is one file in `crates/soulplots-commands/src/<area>/`, its name in the list of that folder, and its texts in `lang/<area>/en_us.json`. [How a flag, a setting or another part is added](docs/architecture.md#128-growing-how-something-new-is-added). `UPDATE_REFERENCE=1 cargo test --package=soulplots-commands reference` writes `docs/reference.md` again; the check fails while it is out of date.
 
 ## Licence
 

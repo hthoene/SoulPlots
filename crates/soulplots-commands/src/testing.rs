@@ -27,7 +27,7 @@ use soulplots_core::profile::Profile;
 use soulplots_core::schematic::Name;
 use soulplots_core::set::Plots;
 use soulplots_core::settings::{AreaSettings, Areas, Presets, Settings};
-use soulplots_core::store::Checked;
+use soulplots_core::store::{Checked, Exchanged};
 use soulplots_core::view::{Area, AreaNo, Rules, Terrain, View, WorkNo, WorldKey};
 use soulplots_core::work::{Order, Tables};
 
@@ -35,8 +35,8 @@ use crate::access::Spot;
 use crate::arrive::Trip;
 use crate::seen::Trouble;
 use crate::{
-    Bank, COMMANDS, Change, Draft, Edit, Effect, Export, Found, LoadedWorld, Renewed, Running,
-    Saved, Schematics, Seen, Server, SoulPlots, Stand, Trimming, Unpaid,
+    Bank, COMMANDS, Change, Changer, Draft, Edit, Effect, Export, Found, LoadedWorld, Renewed,
+    Running, Saved, Schematics, Seen, Server, SoulPlots, Stand, Trimming, Unpaid,
 };
 
 /// Who types.
@@ -152,6 +152,7 @@ struct State {
     /// The works that have failed.
     troubles: Vec<Trouble>,
     checked: Checked,
+    exchanged: Vec<Exchanged>,
     is_unsafe: bool,
     /// Those of every plot.
     backups: Vec<Backup>,
@@ -195,6 +196,7 @@ impl Town {
             renewed: Renewed::default(),
             found: None,
             troubles: Vec::new(),
+            exchanged: Vec::new(),
             checked: Checked {
                 plots: 5,
                 copies: 2,
@@ -400,6 +402,10 @@ impl Town {
         }];
     }
 
+    pub fn takes_back(&self, exchanged: Vec<Exchanged>) {
+        self.state().exchanged = exchanged;
+    }
+
     pub fn checks(&self, checked: Checked) {
         self.state().checked = checked;
     }
@@ -418,7 +424,7 @@ impl Town {
     pub fn lies_in(&self, folder: &Path) {
         let mut state = self.state();
         state.areas = Areas::read(folder, &AreaSettings::default(), &[]);
-        state.folder = folder.to_owned();
+        state.folder = folder.to_path_buf();
     }
 
     /// How many lines the last report had.
@@ -466,9 +472,11 @@ impl Town {
         done.map(|work| work.order.clone()).collect()
     }
 
-    /// Ends one work.
+    /// Ends one work, with the order behind it if there is one.
     pub fn end(&self, work: WorkNo) {
-        self.state().view.end_work(work).unwrap();
+        let view = &mut self.state().view;
+        view.end_order(work, None);
+        view.end_work(work).unwrap();
     }
 
     /// The plot with this id.
@@ -486,12 +494,12 @@ impl Town {
     /// Anna with all permissions.
     pub fn anna(&self) -> Somebody<SoulPlots> {
         let state = self.state();
-        let mut anna = Somebody::player(Seen {
-            view: Arc::new(state.view.clone()),
-            settings: Arc::new(state.settings.clone()),
-            server: Arc::new(self.clone()),
-            by: None,
-        });
+        let mut anna = Somebody::player(Seen::new(
+            Arc::new(state.view.clone()),
+            Arc::new(state.settings.clone()),
+            Arc::new(self.clone()),
+            Changer::Sender(Sender::Player(ANNA)),
+        ));
         if let Some((_, view)) = anna.body {
             anna.body = state.at.get(&ANNA).map(|at| (*at, view));
         }
@@ -532,7 +540,7 @@ impl Town {
 }
 
 impl Server for Town {
-    fn change(&self, _: Option<&Arc<str>>, edit: Edit<'_>) -> Result<(), Message> {
+    fn change(&self, _: &Changer, edit: Edit<'_>) -> Result<(), Message> {
         let is_stopping = self.state().is_stopping;
         assert!(!is_stopping, "the server stops");
         let mut state = self.state();
@@ -797,6 +805,10 @@ impl Server for Town {
 
     fn check(&self) -> io::Result<Checked> {
         Ok(self.state().checked.clone())
+    }
+
+    fn take_back(&self, _: AreaNo) -> io::Result<Vec<Exchanged>> {
+        Ok(self.state().exchanged.clone())
     }
 
     fn now_ms(&self) -> i64 {

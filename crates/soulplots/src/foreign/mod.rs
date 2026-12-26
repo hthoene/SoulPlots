@@ -6,20 +6,28 @@
 //! | `here` | what is at a place |
 //! | `list` | areas and plots with everything they have |
 //! | `change` | from what a plugin sends to what the commands do |
+//! | `values` | the single values of a plot and their versions |
+//! | `saved` | whether changes are on the disk |
 //! | `orders` | works, from their order to the news that they are over |
 //! | `flags` | which flags other plugins add |
+//! | `agents` | the functions for AI agents |
+//! | `page` | the pages for a panel |
 //! | `caller` | the server, as those functions of the commands see it |
 
+mod agents;
 mod caller;
 mod change;
 mod flags;
 mod here;
 mod list;
 mod orders;
+mod page;
+mod saved;
 #[cfg(test)]
 mod tests;
+mod values;
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use soulkit_api::{Reason, Refused};
 use soulkit_server::api::{Extensions, Gate, offer};
@@ -38,13 +46,15 @@ use crate::plugin::SoulPlots;
 use crate::rights::key;
 use caller::Call;
 pub use orders::Orders;
+pub use page::{Link, PLOTS_PAGE, SETTINGS_PAGES, tell};
+pub use values::Field;
 
 /// Offers the functions and listens for plugins that add flags, which are the answer. Belongs into
-/// `load`.
+/// `load`. The other answer is to be filled as soon as the plugin is there.
 pub fn register(
     load: &mut Load<SoulPlots, Concurrent>,
     areas: &Areas,
-) -> Result<Extensions<api::NewFlags>> {
+) -> Result<(Extensions<api::NewFlags>, Arc<OnceLock<Link>>)> {
     let files = areas.files().clone();
     let gate = Arc::new(Gate::new(
         move || files.settings(),
@@ -65,9 +75,11 @@ pub fn register(
             Ok(list::areas(&plugin.areas.get(), &levels, &id))
         })
         .function(&api::GET, |plugin, _, _, which| {
+            follow(plugin, which.versions);
             list::one(&plugin.areas.get(), &which)
         })
         .function(&api::LIST, |plugin, _, _, list| {
+            follow(plugin, list.versions);
             list::some(&plugin.areas.get(), &list)
         })
         .function(&api::LIMIT, |plugin, ctx, call, asked| {
@@ -80,7 +92,14 @@ pub fn register(
             Ok(api::Limit::new(count(limit.has), most, limit.grants))
         })
         .function(&api::CHANGE, |plugin, ctx, call, change| {
-            change::change(&Call::new(plugin, Some(ctx), call.caller()), change)
+            follow(plugin, change.versions);
+            let caller = Call::new(plugin, Some(ctx), call.caller());
+            change::change(&caller, plugin.areas.changers(), change)
+        })
+        .function(&api::ARE_SAVED, |plugin, _, _, asked| {
+            // First: what is on the disk in it counts in the newer one as well, or no more.
+            let written = plugin.areas.files().written();
+            saved::are_saved(&plugin.areas.get(), &written, &asked.plots)
         })
         .function(&api::CLAIM, |plugin, ctx, call, claim| {
             change::claim(&Call::new(plugin, Some(ctx), call.caller()), &claim)
@@ -93,7 +112,17 @@ pub fn register(
             orders::progress(plugin, call.caller(), order.id)
         })
         .register()?;
-    flags::listen(load, areas, &gate)
+    agents::register(load, &gate)?;
+    let (pages, link) = page::register(load, areas, &gate)?;
+    areas.show_with(pages);
+    Ok((flags::listen(load, areas, &gate)?, link))
+}
+
+/// Remembers from now on who changes what, if somebody gets versions. Before the plots are read.
+fn follow(plugin: &SoulPlots, has_versions: bool) {
+    if has_versions {
+        plugin.areas.changers().follow();
+    }
 }
 
 /// The loaded world with this id.

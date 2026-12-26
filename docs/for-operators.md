@@ -9,6 +9,8 @@
 - [Money](#money)
 - [Together with SoulEdit and SoulGuard](#together-with-souledit-and-soulguard)
 - [Other plugins that use plots](#other-plugins-that-use-plots)
+- [In a browser](#in-a-browser)
+- [AI agents](#ai-agents)
 - [Stricter than PlotSquared](#stricter-than-plotsquared)
 - [Known limits](#known-limits)
 - [After a crash](#after-a-crash)
@@ -195,6 +197,23 @@ Each line is a checksum and what has changed, in plain JSON. The last line that 
 
 **The file is gone** while there are copies: the areas are closed as well. Put a copy in its place; to begin without any plots, take away the folder `copies` too.
 
+### A new world under an old name
+
+Plots go by the name of their world. If you delete a world and make another one with the same name, it has the plots of the old one. The same holds for a world you have moved, and for a map that is copied afresh from a template: their plots keep their owners.
+
+Each world also has an identity, a UUID in its folder that the server makes. SoulPlots notes it, and says on the console when another world has come under a known name and keeps the plots: once for each area, not again for each copy.
+
+**To let new worlds begin empty,** set `new_world_starts_empty = true` for an area in `worlds.toml`, or in `[area-defaults]` of `config.toml` for all. If another world is loaded under a known name then, SoulPlots puts everything the old one had aside: plots, clusters, works that are still to do, the backups, and the ground of a single plot. The area begins without plots. Once the old world is there again, such as from a backup, it gets its own back by itself. Nothing is deleted.
+
+What is put aside stays in `plots.log` under a name such as `plotworld@20261225-201500-<uuid>`, with the time and the old identity.
+
+- **When the identity changes although it is the same world:** some ways of copying a world leave its identity out (`data/paper/metadata.dat`, in older worlds `uid.dat`). With the setting on its plots are put aside then, too, and **what is built there has no owner until you bring them back**. The console says so and names the command: `/plot takeback <area>`. After moving worlds by hand, look at the console at the first start.
+- **`/plot takeback <area>`** takes what was put aside last, for all areas of the world that lost their plots at that moment. What they have now is put aside in exchange, so the same command goes back. It works whatever the setting says, needs the permission `soulplots.admin.command.takeback` and waits until no work is left in the world.
+- **With [SoulWorlds](https://github.com/hthoene/SoulWorlds) nobody has to guess,** so this holds whatever the setting says: `/worlds delete` puts plots, clusters, works and backups aside with the world, and `/worlds restore` brings them back. Under another name, and for a clone, the areas of the world get sections of their own in `worlds.toml` with the same settings and schematics. A clone has the same plots and clusters; the backups of its plots begin anew. A world that is not there any more on purpose is not made anew at the next start, though its section stays: delete that if you do not need the area any more.
+- **What SoulPlots refuses there:** `/worlds regen` while plots in the world have owners, since what they have built would be gone; and `regen`, `clone` and an exchange by `restore` as long as SoulPlots is changing ground in the world. An earlier state of the same world leaves the plots as they are now.
+- **A world you make anew on purpose,** such as every month, with the setting on: its old plots stay in `plots.log`, a few hundred bytes for each. The old backups in `backups/` you can delete yourself.
+- **Switching the setting on or off** moves nothing by itself: it counts from the next other world on. What was put aside stays there until you bring it back.
+
 **To edit it by hand,** stop the server first. If it changes while the server runs, the plots in memory count, and the changed file is kept beside it.
 
 `/plot database check` compares the file with the plots in memory and reads all copies. `/plot database export` writes everything into one readable file.
@@ -211,7 +230,7 @@ There are three kinds, and you need all of them:
 
 - **Back up worlds and `plugins/soulplots` together,** best with the server stopped. `plots.log` from another day than the world shows plots as free on which somebody has built, or the other way round.
 - **Take the whole folder.** With it, works that were cut off go on after the start.
-- **Moving to another server:** copy worlds, folder and the data of the players (`playerdata`). Without the latter nobody knows when owners were online last; their plots do not expire then.
+- **Moving to another server:** copy worlds, as whole folders if `new_world_starts_empty` is on (or their plots are [put aside](#a-new-world-under-an-old-name)), SoulPlots' folder and the data of the players (`playerdata`). Without the latter nobody knows when owners were online last; their plots do not expire then.
 - **A backup of a plot** has blocks with contents, biomes and beings, not members and flags. That of a merged plot fits as long as the plot has the same shape.
 
 ## Money
@@ -253,6 +272,36 @@ Plugins can read plots, claim them for players, change what they have and work o
 - **Plugins in the WASM build** need `/wasm grant <plugin> plugins.call.soulplots` first.
 
 The [reference for authors](api.md) lists all functions.
+
+## In a browser
+
+**This is a draft** and can still change. With [SoulPanel](https://github.com/hthoene/SoulPanel) SoulPlots has four pages there. Without it nothing runs.
+
+| Page | What it does |
+|---|---|
+| Plots | all plots with an owner, with search by id, name, owner and member and filters by area, people, flags and state; changes trusted, added and denied players, flags and the name, and has a button for each work |
+| Areas | what differs in single areas, from `worlds.toml`. Everything else is shown as it comes from `[area-defaults]` |
+| Settings | everything in `config.toml` but the sections below `auto-clear` |
+| Rules for plots that expire | these sections: one for each rule, made and removed there |
+
+- **Who may change plots:** whoever may do it with commands. A player needs the same permissions as for `/plot trust`, `/plot flag set` and the others, on plots of others those for admins, and has to be in the game, since the server knows their permissions only then. The console may do everything. For AI agents the plugin that lets them in decides. Limits, prices and the flag `hide-info` count as in the game.
+- **Work on the ground:** clear, join, take apart, fill a part, set the biome, paste a schematic, copy, move, swap, give away, take the owners away and delete. The page names plot and owner and asks before anything is lost, also players with `soulplots.confirm.bypass`. The work goes on if the browser is closed or the server crashes, and is called done once its end is in `plots.log`. It counts for `api.max-open-orders`.
+- **Who may change settings:** SoulPanel decides that by how much power a setting gives. No command changes settings, so there is no permission of SoulPlots for it.
+- **A change of a setting counts at once,** as after `/plot reload`, and what that would refuse is refused there. Some wait for the next start, and the page says so.
+- **The ground of an area is shown, but locked:** size, heights, blocks and biome of a world that exists stay as they are. In the settings below `area-defaults` they can be changed, for areas that are made later.
+- **Files edited by hand are not written over.** What you have written into `config.toml` or `worlds.toml` stays there, and the page shows it next to what is in force until `/plot reload`.
+- **Not there:** claiming plots, making and removing areas, homes of plots, clusters, ratings, comments, backups, `components.toml`, the texts, and plots that were put aside.
+- **To switch it off:** `denied-plugins = ["soulpanel"]` in the section `[api]` of `config.toml`.
+
+## AI agents
+
+A plugin that lets AI agents onto the server, such as [SoulMCP](https://github.com/hthoene/SoulMCP), finds functions of SoulPlots with which they look up plots, claim them for players, change who may build there, flags and names, and clear, delete, join and take apart plots. SoulPlots needs no setting for it; without such a plugin nothing runs.
+
+- **Who may:** that plugin decides which agents may read, change and destroy. An agent that acts for nobody in particular may change any plot, as the console may.
+- **Clearing, deleting and taking apart** cannot be undone by an agent, so a person has to agree first. If `automatic-backups` is on, there are backups as after the commands.
+- **For a player** who has allowed it an agent does what they could do themself with `/plot`: with their permissions, how many plots they can have, and prices. **Rights of admins do not count,** and whoever is to be joined with somebody else's plot has to ask them in the game. With `op-permissions = true` nobody can tell what an operator has only as one, so an agent changes nothing for operators then.
+- **Limits:** `api.max-open-orders`, together with everything else that plugin orders.
+- **Switching it off:** `api.denied-plugins = ["soulmcp"]`. All other functions are closed to that plugin then as well.
 
 ## Stricter than PlotSquared
 

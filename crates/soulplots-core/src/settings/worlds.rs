@@ -1,5 +1,7 @@
 //! The areas of `worlds.toml`: what shapes their ground, and the rules that hold in them.
 
+mod edit;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
@@ -7,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use soulkit::config::{
-    self, Choice, Id, List, Named, Rule, Section as _, Switch, Table, Text, Whole,
+    self, Choice, Id, List, Named, Own, Rule, Section as _, Shape, Switch, Table, Text, Whole,
 };
 use soulkit::files::{self, Problem};
 use soulkit::message::{Message, Tone};
@@ -21,6 +23,7 @@ use crate::grid::{Grid, GridError, Limits, MAX_SIZE, Plan, PlotId};
 use crate::schematic::Name;
 use crate::store::Planned;
 use crate::view::{Arrival, Chat, OnClaim, Origins, Rules, Strict, Terrain};
+pub use edit::{Edit, Stored, is_ground};
 
 /// The name of the file.
 const FILE: &str = "worlds.toml";
@@ -78,10 +81,11 @@ const LIMITS: [&str; 2] = ["generator.min", "generator.max"];
 const DEPTH: &str = "plot.depth";
 /// All other settings and tables of an area. They can change at any time, and a mistake in one
 /// does no harm to the ground. Any other key may be a mistyped one of the ground.
-const RULES: [&str; 20] = [
+const RULES: [&str; 21] = [
     "natural_mob_spawning",
     "mob_spawner_spawning",
     "misc_spawn_unowned",
+    "new_world_starts_empty",
     "flags",
     "home",
     "event",
@@ -108,13 +112,17 @@ settings! {
     #[underscores]
     pub struct AreaSettings {
         /// Whether animals and monsters appear by themselves.
-        natural_mob_spawning: bool = false => Switch,
+        natural_mob_spawning: bool = false => Switch; mark(careful),
         /// Whether spawners make beings.
-        mob_spawner_spawning: bool = false => Switch,
+        mob_spawner_spawning: bool = false => Switch; mark(careful),
         /// Whether item frames, armour stands and the like can be put up on plots nobody owns.
-        misc_spawn_unowned: bool = false => Switch,
+        misc_spawn_unowned: bool = false => Switch; mark(normal),
+        /// Whether another world that is loaded under a known name begins without plots, such as one that
+        /// was deleted and made anew. Those of the old one are put aside then, and are back once it is;
+        /// /plot takeback brings them back, too. Otherwise plots go by the name of the world.
+        new_world_starts_empty: bool = false => Switch; mark(careful),
         /// Flags for all plots that do not say otherwise, such as { pvp = true, use = "stone_button" }.
-        flags: BTreeMap<String, String> = BTreeMap::new() => FLAGS,
+        flags: BTreeMap<String, String> = BTreeMap::new() => FLAGS; mark(power),
         generator: Generation,
         plot: PlotGround,
         wall: WallGround,
@@ -136,14 +144,14 @@ settings! {
         /// "normal" for a world of its own, which has the name of the area. "partial" for some plots in
         /// a world that is there already; such an area is called [worlds."world:name"]. "single" for one plot
         /// in such a world, which /plot area single makes; the ground it had is kept in a file.
-        r#type: AreaKind = AreaKind::Normal => AreaKind::ALL,
+        r#type: AreaKind = AreaKind::Normal => AreaKind::ALL; mark(careful),
         /// "none": the ground is what the settings below say. "all": it stays as the world has it, and
         /// the plots are only borders in it. Only for "partial".
-        terrain: Terrain = Terrain::None => TERRAIN,
+        terrain: Terrain = Terrain::None => TERRAIN; mark(careful),
         /// The lowest plot of a "partial" area.
-        min: PlotId = PlotId::new(1, 1) => PlotRule,
+        min: PlotId = PlotId::new(1, 1) => PlotRule; mark(careful),
         /// Its highest plot.
-        max: PlotId = PlotId::new(1, 1) => PlotRule,
+        max: PlotId = PlotId::new(1, 1) => PlotRule; mark(careful),
     }
 }
 
@@ -154,28 +162,28 @@ settings! {
     #[underscores]
     pub struct PlotGround {
         /// Blocks along each side of a plot.
-        size: u32 = 42 => Whole(1, MAX_SIZE),
+        size: u32 = 42 => Whole(1, MAX_SIZE); mark(careful) unit "blocks",
         /// Blocks along the sides from north to south, if there are not as many. 0: there are. Only for
         /// "single", whose north-west corner is road.offset.
-        depth: u32 = 0 => Whole(0, MAX_SIZE),
+        depth: u32 = 0 => Whole(0, MAX_SIZE); mark(careful) unit "blocks",
         /// The height of the floor.
-        height: i32 = 62 => HEIGHT,
+        height: i32 = 62 => HEIGHT; mark(careful),
         /// The blocks below the floor.
-        filling: String = "minecraft:stone".to_owned() => Text,
+        filling: String = "minecraft:stone".to_owned() => Text; mark(careful),
         /// The blocks of the floor.
-        floor: String = "minecraft:grass_block".to_owned() => Text,
+        floor: String = "minecraft:grass_block".to_owned() => Text; mark(careful),
         /// Whether the lowest layer of the whole area is bedrock.
-        bedrock: bool = true => Switch,
+        bedrock: bool = true => Switch; mark(careful),
         /// The biome of the whole area.
-        biome: String = "minecraft:forest".to_owned() => Text,
+        biome: String = "minecraft:forest".to_owned() => Text; mark(careful),
         /// Whether a plot is joined with those of the same owner beside it as soon as it is claimed, for
         /// economy.prices.merge and with at most as many as the player may join. If that is refused, the
         /// plot is claimed all the same.
-        auto_merge: bool = false => Switch,
+        auto_merge: bool = false => Switch; mark(careful),
         /// Whether a sign at the corner of each claimed plot names its owner.
-        create_signs: bool = true => Switch,
+        create_signs: bool = true => Switch; mark(normal),
         /// The block of that sign, one that hangs on a wall.
-        sign_material: String = "minecraft:oak_wall_sign".to_owned() => Id,
+        sign_material: String = "minecraft:oak_wall_sign".to_owned() => Id; mark(normal),
     }
 }
 
@@ -184,15 +192,15 @@ settings! {
     #[underscores]
     pub struct WallGround {
         /// The blocks from the bottom up to the height.
-        filling: String = "minecraft:stone".to_owned() => Text,
+        filling: String = "minecraft:stone".to_owned() => Text; mark(careful),
         /// Up to where the wall is filled.
-        height: i32 = 62 => HEIGHT,
+        height: i32 = 62 => HEIGHT; mark(careful),
         /// The blocks on top of it while nobody owns the plot.
-        block: String = "minecraft:stone_slab".to_owned() => Text,
+        block: String = "minecraft:stone_slab".to_owned() => Text; mark(careful),
         /// The same as soon as somebody owns it.
-        block_claimed: String = "minecraft:sandstone_slab".to_owned() => Text,
+        block_claimed: String = "minecraft:sandstone_slab".to_owned() => Text; mark(normal),
         /// Whether there is anything on top of it.
-        place_top_block: bool = true => Switch,
+        place_top_block: bool = true => Switch; mark(careful),
     }
 }
 
@@ -200,13 +208,13 @@ settings! {
     #[underscores]
     pub struct RoadGround {
         /// The blocks from the bottom up to the height.
-        block: String = "minecraft:quartz_block".to_owned() => Text,
+        block: String = "minecraft:quartz_block".to_owned() => Text; mark(careful),
         /// The height of its surface.
-        height: i32 = 62 => HEIGHT,
+        height: i32 = 62 => HEIGHT; mark(careful),
         /// Blocks from one plot to the next, walls included. 0: no roads and no walls.
-        width: u32 = 7 => Whole(0, MAX_SIZE),
+        width: u32 = 7 => Whole(0, MAX_SIZE); mark(careful) unit "blocks",
         /// Flags for the roads. Without them nothing is permitted there.
-        flags: BTreeMap<String, String> = BTreeMap::new() => FLAGS,
+        flags: BTreeMap<String, String> = BTreeMap::new() => FLAGS; mark(power),
         offset: RoadOffset,
     }
 }
@@ -216,9 +224,9 @@ settings! {
     #[underscores]
     pub struct RoadOffset {
         /// To the east.
-        x: i32 = 0 => OFFSET,
+        x: i32 = 0 => OFFSET; mark(careful),
         /// To the south.
-        z: i32 = 0 => OFFSET,
+        z: i32 = 0 => OFFSET; mark(careful),
     }
 }
 
@@ -226,22 +234,22 @@ settings! {
     #[underscores]
     pub struct WorldGround {
         /// The lowest layer that is generated.
-        min_gen_height: i32 = -64 => HEIGHT,
+        min_gen_height: i32 = -64 => HEIGHT; mark(careful),
         /// The highest layer that may be generated.
-        max_gen_height: i32 = 319 => HEIGHT,
+        max_gen_height: i32 = 319 => HEIGHT; mark(careful),
         /// The lowest layer where players may build.
-        min_height: i32 = -63 => BUILDING,
+        min_height: i32 = -63 => BUILDING; mark(careful),
         /// The highest layer where players may build.
-        max_height: i32 = 320 => BUILDING,
+        max_height: i32 = 320 => BUILDING; mark(careful),
         /// The game mode of everybody in the area: "survival", "creative", "adventure" or "spectator".
         /// Whoever leaves gets back the one they had. "none": everybody keeps their own. Not for
         /// players with the permission soulplots.gamemode.bypass.
-        gamemode: Option<GameMode> = Some(GameMode::Creative) => MODES,
+        gamemode: Option<GameMode> = Some(GameMode::Creative) => MODES; mark(careful),
         /// Whether the world ends somewhere: it grows with the plots that are claimed. Players with the
         /// permission soulplots.admin.border.bypass can go further.
-        border: bool = false => Switch,
+        border: bool = false => Switch; mark(careful),
         /// How many plots there are between the farthest one that has an owner and the end.
-        border_size: u32 = 1 => Whole(0, 1_000_000),
+        border_size: u32 = 1 => Whole(0, 1_000_000); mark(careful) unit "plots",
     }
 }
 
@@ -250,10 +258,10 @@ settings! {
     #[underscores]
     pub struct AreaChat {
         /// Whether players can turn it on for themselves, with /plot toggle chat.
-        enabled: bool = true => Switch,
+        enabled: bool = true => Switch; mark(normal),
         /// Whether it is on for everybody. Not for players with the permission
         /// soulplots.admin.chat.bypass.
-        forced: bool = false => Switch,
+        forced: bool = false => Switch; mark(careful),
     }
 }
 
@@ -264,9 +272,9 @@ settings! {
     #[underscores]
     pub struct HomeSettings {
         /// For its owner and members.
-        default: Arrival = Arrival::Side => ArrivalRule,
+        default: Arrival = Arrival::Side => ArrivalRule; mark(normal),
         /// For everybody else.
-        nonmembers: Arrival = Arrival::Side => ArrivalRule,
+        nonmembers: Arrival = Arrival::Side => ArrivalRule; mark(normal),
     }
 }
 
@@ -276,14 +284,14 @@ settings! {
     pub struct ClaimSettings {
         /// Whether each plot gets a schematic when it is claimed. Not those of /plot auto 2,2, which are
         /// joined at once.
-        on_claim: bool = false => Switch,
+        on_claim: bool = false => Switch; mark(careful),
         /// That schematic.
-        file: String = String::new() => Text,
+        file: String = String::new() => Text; mark(careful),
         /// Whether players can choose one of those below with /plot claim <schematic>. Each needs the
         /// permission soulplots.claim.<schematic>.
-        specify_on_claim: bool = false => Switch,
+        specify_on_claim: bool = false => Switch; mark(careful),
         /// The schematics to choose from.
-        schematics: Vec<String> = Vec::new() => List(Text, 1000),
+        schematics: Vec<String> = Vec::new() => List(Text, 1000); mark(careful),
     }
 }
 
@@ -299,11 +307,11 @@ settings! {
     #[underscores]
     pub struct SpawnEvents {
         /// From spawn eggs, also out of dispensers.
-        egg: bool = false => Switch,
+        egg: bool = false => Switch; mark(careful),
         /// By breeding.
-        breeding: bool = false => Switch,
+        breeding: bool = false => Switch; mark(careful),
         /// Made by plugins.
-        custom: bool = true => Switch,
+        custom: bool = true => Switch; mark(careful),
     }
 }
 
@@ -311,12 +319,12 @@ settings! {
     /// Switches that close gaps PlotSquared has as well.
     pub struct StrictSettings {
         /// Whether walking into a boat or minecart moves it only if one may use it (vehicle-use).
-        pushing_vehicles: bool = false => Switch,
+        pushing_vehicles: bool = false => Switch; mark(normal),
         /// Whether placing a chest beside one of another plot, and breaking one half of a double chest,
         /// are asked at the other half, too. Matters only without a road between the plots.
-        double_chests: bool = false => Switch,
+        double_chests: bool = false => Switch; mark(normal),
         /// Whether the smash of a mace pushes only those beside its target whom the player may hurt.
-        mace_pushes: bool = false => Switch,
+        mace_pushes: bool = false => Switch; mark(normal),
     }
 }
 
@@ -417,6 +425,10 @@ impl<T: Copy + PartialEq> Rule for Names<T> {
     fn write(&self, value: &T) -> String {
         format!("\"{}\"", self.of(*value))
     }
+
+    fn shape(&self) -> Shape {
+        Shape::words(self.all())
+    }
 }
 
 /// The rule for a [`PlotId`].
@@ -470,6 +482,10 @@ impl Rule for FlagText {
 
     fn write(&self, value: &String) -> String {
         Text.write(value)
+    }
+
+    fn shape(&self) -> Shape {
+        Text.shape()
     }
 }
 
@@ -647,6 +663,7 @@ impl AreaSettings {
                 guest_home: self.home.nonmembers,
                 prices: self.economy.prices().map(Arc::new),
                 joins_claimed: self.plot.auto_merge,
+                new_world_starts_empty: self.new_world_starts_empty,
                 schematic: Arc::new(OnClaim {
                     always: (schematic.on_claim && !schematic.file.is_empty())
                         .then(|| schematic.file.clone()),
@@ -1023,6 +1040,7 @@ impl Areas {
             let Some(next) = new.file.worlds.get(name) else {
                 wait(name, "setup.stays");
                 worlds.change(name, |own| *own = area.clone());
+                says(&mut worlds, name, self.own(name), |_| true);
                 continue;
             };
             let kept = next.on_ground_of(area);
@@ -1030,6 +1048,8 @@ impl Areas {
                 wait(name, "setup.ground-later");
             }
             worlds.change(name, |own| *own = kept);
+            says(&mut worlds, name, self.own(name), is_ground);
+            says(&mut worlds, name, new.own(name), |key| !is_ground(key));
         }
         for name in new.names() {
             if self.file.worlds.get(name).is_none() {
@@ -1053,6 +1073,19 @@ impl Areas {
             ..Problem::of(FILE, what)
         }
     }
+}
+
+/// Notes that an area says these settings itself, also those that are as they would be anyway.
+fn says(
+    worlds: &mut Named<AreaSettings>,
+    name: &str,
+    own: Option<Own>,
+    is_meant: impl Fn(&str) -> bool,
+) {
+    let own = own.unwrap_or_default();
+    let keys: Vec<_> = own.iter().map(|(key, _)| key).collect();
+    let keys: Vec<_> = keys.into_iter().filter(|key| is_meant(key)).collect();
+    worlds.pin(name, &keys);
 }
 
 /// Whether two areas have blocks in common.

@@ -13,20 +13,20 @@ settings! {
     /// Plots their owner has marked with /plot done.
     pub struct Done {
         /// Whether only such plots can be rated.
-        required_for_ratings: bool = false => Switch,
+        required_for_ratings: bool = false => Switch; mark(normal),
         /// Whether they count towards the number of plots a player can have.
-        counts_towards_limit: bool = true => Switch,
+        counts_towards_limit: bool = true => Switch; mark(careful),
         /// Whether nobody can build any more on them.
-        restrict_building: bool = false => Switch,
+        restrict_building: bool = false => Switch; mark(careful),
         /// Whether players can download only such plots.
-        required_for_download: bool = false => Switch,
+        required_for_download: bool = false => Switch; mark(normal),
     }
 }
 
 settings! {
     pub struct Claim {
         /// How many plots /plot auto 2,2 can claim at once, at most.
-        max_auto_area: u32 = 4 => Whole(1, 1000),
+        max_auto_area: u32 = 4 => Whole(1, 1000); mark(careful) unit "plots",
     }
 }
 
@@ -34,7 +34,7 @@ settings! {
     /// Plots that /plot area single makes of what a player has selected.
     pub struct SinglePlots {
         /// How many blocks one can have along each side. All ground in it is written into a file.
-        max_size: u32 = 1000 => Whole(1, 10_000),
+        max_size: u32 = 1000 => Whole(1, 10_000); mark(careful) unit "blocks",
     }
 }
 
@@ -42,7 +42,7 @@ settings! {
     pub struct Comments {
         /// How many comments each of the three boxes of a plot holds. The oldest one of a full box goes
         /// when another comes.
-        max_per_box: u32 = 100 => Whole(1, 1000),
+        max_per_box: u32 = 100 => Whole(1, 1000); mark(normal),
     }
 }
 
@@ -50,28 +50,28 @@ settings! {
     pub struct Ratings {
         /// Whether players say with /plot like and /plot dislike what they think of a plot, instead of
         /// giving points with /plot rate.
-        use_likes: bool = false => Switch,
+        use_likes: bool = false => Switch; mark(normal),
         /// What is rated, such as ["Idea", "Style"]: a menu asks for one after the other, each from 0 to
         /// 8 points. Without any, /plot rate takes a number from 1 to 10.
-        categories: Vec<String> = Vec::new() => List(Text, MAX_CATEGORIES),
+        categories: Vec<String> = Vec::new() => List(Text, MAX_CATEGORIES); mark(normal),
         /// The item in the menu for 0 points.
-        block_0: String = wool("brown") => Id,
+        block_0: String = wool("brown") => Id; mark(normal),
         /// The same for 1 point.
-        block_1: String = wool("red") => Id,
+        block_1: String = wool("red") => Id; mark(normal),
         /// For 2 points.
-        block_2: String = wool("orange") => Id,
+        block_2: String = wool("orange") => Id; mark(normal),
         /// For 3 points.
-        block_3: String = wool("yellow") => Id,
+        block_3: String = wool("yellow") => Id; mark(normal),
         /// For 4 points.
-        block_4: String = wool("lime") => Id,
+        block_4: String = wool("lime") => Id; mark(normal),
         /// For 5 points.
-        block_5: String = wool("cyan") => Id,
+        block_5: String = wool("cyan") => Id; mark(normal),
         /// For 6 points.
-        block_6: String = wool("blue") => Id,
+        block_6: String = wool("blue") => Id; mark(normal),
         /// For 7 points.
-        block_7: String = wool("purple") => Id,
+        block_7: String = wool("purple") => Id; mark(normal),
         /// For 8 points.
-        block_8: String = wool("magenta") => Id,
+        block_8: String = wool("magenta") => Id; mark(normal),
     }
 }
 
@@ -100,7 +100,7 @@ settings! {
     #[underscores]
     pub struct AreaEconomy {
         /// Whether plots cost something here. It also needs enabled-components.economy in config.toml.
-        r#use: bool = false => Switch,
+        r#use: bool = false => Switch; mark(careful),
         prices: AreaPrices,
     }
 }
@@ -111,11 +111,11 @@ settings! {
     #[underscores]
     pub struct AreaPrices {
         /// What a plot costs.
-        claim: Price = Price::fixed(100.0) => PriceRule,
+        claim: Price = Price::fixed(100.0) => PriceRule; mark(careful),
         /// What joining costs, for each plot that is joined.
-        merge: Price = Price::fixed(100.0) => PriceRule,
+        merge: Price = Price::fixed(100.0) => PriceRule; mark(careful),
         /// What its owner gets for each plot given up.
-        sell: Price = Price::fixed(100.0) => PriceRule,
+        sell: Price = Price::fixed(100.0) => PriceRule; mark(careful),
     }
 }
 

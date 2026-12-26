@@ -16,6 +16,9 @@ const ENDING: &str = "ground";
 const SCHEMATIC: &str = "schem";
 const HOUR_MS: i64 = 3_600_000;
 
+/// The folder with all backups, in that of the plugin.
+pub const FOLDER: &str = "backups";
+
 /// The folder with all backups.
 #[derive(Clone, Debug)]
 pub struct Backups(PathBuf);
