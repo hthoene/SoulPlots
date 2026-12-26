@@ -414,7 +414,7 @@ fn work_is_over_once_that_is_on_the_disk() {
     let begun = press("1-asked", true);
     assert!(matches!(begun, Ok(Outcome::Order(_))), "{begun:?}");
     let far = || console.order(Order::new("1-asked")).unwrap();
-    assert_eq!(far().end, None);
+    assert_eq!((far().end, far().cancel), (None, Some(false)));
     // The same plugin after a crash.
     let again = pages_of(&square);
     let again = reader(&again, Who::new(Asks::Console));
