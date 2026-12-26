@@ -614,6 +614,7 @@ impl Shared {
             let settings = self.settings.read();
             texts.use_palette(settings.colors.palette());
             texts.use_name(&settings.messages.prefix);
+            texts.use_default_language(&settings.messages.default_language);
         }
     }
 

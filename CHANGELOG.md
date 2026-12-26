@@ -5,6 +5,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 ## Unreleased
 
 - **Needs a Soulshale newer than 0.1.0-beta.39.** On beta.39 this version does not start.
+- The new setting `messages.default-language` says what players read whose own language has no texts, such as `de` for `lang/de.json`.
 - **Moving plots is safe even if the server crashes.** Copied, moved and swapped plots stay closed, and SoulPlots keeps them in files of its own, until the server has blocks, contents and beings on the disk, usually for less than a minute. A crash before that costs nothing: the work is done once more. If the server does not write, after `/save-off` for example, the console names the plots (`queue.disk-warning`). A neighbour's redstone clock in the same chunk makes it longer ([known limits](docs/for-operators.md#known-limits)).
 - **Riders are asked at every border** like walking players, on horses and all other animals too, and also those who sit behind somebody. Whoever may not go on gets off, but not over more than three blocks of air: there the mount just stops.
 - **Whom explosions push follows the flags as with PlotSquared.** TNT, creepers and the like hurt and push everybody on a plot with `pve`, whoever has lit them and also without `explosion` or `pvp`; players in creative mode are pushed only with both `pve` and `explosion`. A wind charge pushes players only with `explosion` and `pvp`, also the one who has thrown it, and beings where the thrower may hurt them.

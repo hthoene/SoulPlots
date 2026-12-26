@@ -1464,6 +1464,7 @@ How the time is written at which a plot was claimed.
 | Setting | Default | What it does |
 |---|---|---|
 | `prefix` | `"SoulPlots"` | The name in front of messages to players; its colours are in the section "colors". Or a whole beginning with colours of its own, such as "\<gold>Name\</gold> \<gray>:". "": none. |
+| `default-language` | `"en_us"` | What players read whose own language has no texts, as its file is called: "de". |
 | `repeat-after-ms` | `5000` | After how many thousandths of a second a player reads the same line again at the earliest if nothing else came in between: refusals and answers to commands. Another line and answers of several lines come at once. 0: every time. Takes effect after a restart. |
 
 ### `[general]`
