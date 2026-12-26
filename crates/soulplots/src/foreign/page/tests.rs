@@ -10,7 +10,7 @@ use soulkit::files::Problem;
 use soulkit::testing::{English, folder};
 use soulkit_api::panel::testing::Trial;
 use soulkit_api::panel::{
-    Apply, Asked, Asks, Change, Changed, Counts, End, List, Options, Order, Origin, Outcome,
+    Apply, Asked, Asks, Block, Change, Changed, Counts, End, List, Options, Order, Origin, Outcome,
     Owner as _, Person as Who, Press, Reader,
 };
 use soulkit_api::{Fault, Reason, Refused};
@@ -392,6 +392,56 @@ fn a_new_owner_is_chosen_by_name_and_nobody_is_everybody() {
     assert_eq!(proposed(NEW_OWNER, ""), named(&["Anna", "Ben"]));
     assert_eq!(proposed(NEW_OWNER, "cleo"), named(&["Cleo"]));
     assert_eq!(proposed("trusted", "ever"), named(&["Everybody"]));
+}
+
+#[test]
+fn a_button_that_says_it_asks_always_does() {
+    let square = square();
+    square.town.plot(1, 2, ANNA);
+    let pages = pages_of(&square);
+    let console = reader(&pages, Who::new(Asks::Console));
+    let promised = |block: &Block| block.get::<bool>("asks") == Some(true);
+    let view = square.town.view();
+    let buttons = super::works::buttons(&view);
+    assert_eq!(buttons.iter().filter(|block| !promised(block)).count(), 2);
+    let ben = object::uuid(BEN);
+    let typed = [
+        ("merge-way", "south"),
+        ("set-part", "floor"),
+        ("set-blocks", "stone"),
+        ("biome-name", "minecraft:plains"),
+        ("paste-name", "house"),
+        ("copy-to", "9;9"),
+        ("move-to", "9;9"),
+        ("swap-to", "2;1"),
+        (NEW_OWNER, &ben),
+    ];
+    // Joined plots, so that one can be taken apart.
+    let joined = console.press({
+        let mut press = Press::new("join", PAGE, "merge");
+        (press.object, press.asked) = (Some(name(&square, "1;1")), true);
+        press.values.insert("merge-way".into(), "south".into());
+        press
+    });
+    assert!(joined.is_ok(), "{joined:?}");
+    for (work, _) in square.town.view().works().iter() {
+        square.town.end(work);
+    }
+    for button in buttons.iter().filter(|block| promised(block)) {
+        let mut press = Press::new(button.id(), PAGE, button.id());
+        press.object = Some(name(&square, "1;1"));
+        for field in button.blocks() {
+            let path = field.path().unwrap();
+            let value = typed.iter().find(|(name, _)| *name == path).unwrap().1;
+            press.values.insert(path.into(), value.into());
+        }
+        let asked = console.press(press);
+        assert!(
+            matches!(asked, Ok(Outcome::Ask(_))),
+            "{}: {asked:?}",
+            button.id()
+        );
+    }
 }
 
 #[test]

@@ -121,12 +121,23 @@ impl Deed {
     fn button(&self) -> Block {
         let button = Block::button(self.id, self.title).help(self.help);
         let button = button.mark(self.mark.clone());
+        let button = if self.always_asks() {
+            button.with("asks", true)
+        } else {
+            button
+        };
         match self.id {
             "unlink" => button.when(only("merged", true)),
             "finish" => button.when(only("finished", false)),
             "continue" => button.when(only("finished", true)),
             _ => button,
         }
+    }
+
+    /// Whether nothing is ever done before a question: its own, or that of the command, which nobody
+    /// is spared who asks through a page.
+    fn always_asks(&self) -> bool {
+        !matches!(self.id, "finish" | "continue")
     }
 
     /// What stands behind the command.
