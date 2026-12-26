@@ -19,14 +19,14 @@ soulplots-core = { path = "crates/soulplots-core" }
 soulplots-commands = { path = "crates/soulplots-commands" }
 soulplots-api = { path = "crates/soulplots-api" }
 # What all plugins share. It brings the SDK of Soulshale and the WASM guest along.
-soulkit = { git = "https://github.com/hthoene/SoulKit", rev = "f96e2ee4ee9ee0e07b3b7cf4ef7be6b545db2c96", default-features = false }
-soulkit-server = { git = "https://github.com/hthoene/SoulKit", rev = "f96e2ee4ee9ee0e07b3b7cf4ef7be6b545db2c96" }
-soulkit-api = { git = "https://github.com/hthoene/SoulKit", rev = "f96e2ee4ee9ee0e07b3b7cf4ef7be6b545db2c96" }
+soulkit = { git = "https://github.com/hthoene/SoulKit", rev = "964a2ea4fff9db73b77d6f5a179553fecdff9165", default-features = false }
+soulkit-server = { git = "https://github.com/hthoene/SoulKit", rev = "964a2ea4fff9db73b77d6f5a179553fecdff9165" }
+soulkit-api = { git = "https://github.com/hthoene/SoulKit", rev = "964a2ea4fff9db73b77d6f5a179553fecdff9165" }
 # Protecting places, shared with SoulGuard.
-soulkit-protect = { git = "https://github.com/hthoene/SoulKit", rev = "f96e2ee4ee9ee0e07b3b7cf4ef7be6b545db2c96" }
-soulkit-protect-server = { git = "https://github.com/hthoene/SoulKit", rev = "f96e2ee4ee9ee0e07b3b7cf4ef7be6b545db2c96" }
+soulkit-protect = { git = "https://github.com/hthoene/SoulKit", rev = "964a2ea4fff9db73b77d6f5a179553fecdff9165" }
+soulkit-protect-server = { git = "https://github.com/hthoene/SoulKit", rev = "964a2ea4fff9db73b77d6f5a179553fecdff9165" }
 # Counts memory in tests and benchmarks.
-alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "f96e2ee4ee9ee0e07b3b7cf4ef7be6b545db2c96" }
+alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "964a2ea4fff9db73b77d6f5a179553fecdff9165" }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 crc32fast = "1.5.6"
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
@@ -34,8 +34,8 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["raw_value"] }
 # SoulEdit's engine changes the ground. It has to name the same version of SoulKit. A commit until
 # SoulEdit's first release has a tag.
-souledit-core = { git = "https://github.com/hthoene/SoulEdit", rev = "639e77a27a291e40cbdf139fe1ddc44c23690cd8" }
-souledit-world = { git = "https://github.com/hthoene/SoulEdit", rev = "639e77a27a291e40cbdf139fe1ddc44c23690cd8" }
+souledit-core = { git = "https://github.com/hthoene/SoulEdit", rev = "daad3161cca4636bc7d60cc27d5ec31ce0bca2bc" }
+souledit-world = { git = "https://github.com/hthoene/SoulEdit", rev = "daad3161cca4636bc7d60cc27d5ec31ce0bca2bc" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

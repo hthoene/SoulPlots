@@ -4,6 +4,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use souledit_core::common::state::StateTable;
+use soulkit::span;
 
 use super::BlockList;
 
@@ -269,26 +270,9 @@ fn interval(text: &str) -> Option<Value> {
 
 /// The milliseconds of a time such as `5w3h`.
 fn span_ms(text: &str) -> Option<i64> {
-    let (mut sum, mut number) = (0_i64, None::<i64>);
-    for letter in text.chars() {
-        if let Some(digit) = letter.to_digit(10) {
-            let so_far = number.unwrap_or(0).checked_mul(10)?;
-            number = Some(so_far.checked_add(digit.into())?);
-            continue;
-        }
-        let seconds = match letter.to_ascii_lowercase() {
-            's' => 1,
-            'm' => 60,
-            'h' => 3600,
-            'd' => 86_400,
-            'w' => 604_800,
-            'y' => 31_536_000,
-            _ => return None,
-        };
-        let part = number.take()?.checked_mul(seconds * 1000)?;
-        sum = sum.checked_add(part)?;
-    }
-    (number.is_none() && sum > 0).then_some(sum)
+    let length = span::read(text).ok()?;
+    let ms = i64::try_from(length.as_millis()).ok()?;
+    (ms > 0).then_some(ms)
 }
 
 impl fmt::Display for Value {
@@ -376,6 +360,7 @@ mod tests {
             (flag::FEED, "10 3", "10 3"),
             (flag::KEEP, "true", "true"),
             (flag::KEEP, "1d2h", "94600000"),
+            (flag::KEEP, "2H1D", "94600000"),
             (flag::KEEP, "77", "77"),
         ] {
             let value = read(flag, text).unwrap();
@@ -396,6 +381,8 @@ mod tests {
             (flag::HEAL, "1 2 3"),
             (flag::KEEP, "false"),
             (flag::KEEP, "5w3"),
+            (flag::KEEP, "0s"),
+            (flag::KEEP, "2mo"),
             (flag::KEEP, "99999999999999999999d"),
             (flag::PLOT_TITLE, "hello"),
             (flag::PLOT_TITLE, r#""a" "b" "c""#),
