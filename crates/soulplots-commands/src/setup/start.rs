@@ -106,6 +106,9 @@ pub const COMMAND: Command = Command::new(
     "soulplots.admin.command.setup",
     |given, call| {
         let typed = Input::read(given)?.answer;
+        if let Some(later) = make::once_blocks_are_read(call) {
+            return Ok(later);
+        }
         let player = call.player()?;
         let known = draft::get(call.own(), player).setup;
         let has_begun = known.is_some();

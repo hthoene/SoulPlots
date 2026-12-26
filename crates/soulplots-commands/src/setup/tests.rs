@@ -446,3 +446,21 @@ fn an_area_becomes_a_template_and_another_area() {
     let (_, new) = written.split_once("[worlds.meadows.plot]").unwrap();
     assert!(new.contains("size = 20"), "{written}");
 }
+
+#[test]
+fn the_first_area_waits_for_the_blocks() {
+    let first = |lines_of: &[&str]| {
+        let town = Town::new();
+        town.clear_world();
+        town.forget_blocks();
+        for line in lines_of {
+            let told = lines(line, &town.anna());
+            assert!(!told[0].contains("cannot be read"), "{line}: {told:?}");
+        }
+        town.written()
+    };
+    let written = first(&["/plot area create fields main=dirt"]);
+    assert!(written.contains("[worlds.fields"), "{written}");
+    first(&["/plot area create world:a", "/plot area create pos1"]);
+    first(&["/plot setup", "/plot setup 0"]);
+}

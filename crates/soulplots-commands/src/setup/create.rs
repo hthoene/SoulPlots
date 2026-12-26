@@ -72,6 +72,9 @@ pub const COMMAND: Command = Command::new(
     "soulplots.area.create",
     |given, call| {
         let wanted = Input::read(given)?.wanted.unwrap_or_default();
+        if let Some(later) = make::once_blocks_are_read(call) {
+            return Ok(later);
+        }
         let words: Vec<&str> = wanted.split_whitespace().collect();
         match words[..] {
             [] => Err(Message::new("setup.create.how").into()),

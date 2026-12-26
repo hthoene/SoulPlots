@@ -124,6 +124,10 @@ pub fn english() -> English {
 #[derive(Clone)]
 pub struct Town(Arc<Mutex<State>>);
 
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "they have nothing to do with each other"
+)]
 struct State {
     view: View,
     settings: Settings,
@@ -136,6 +140,8 @@ struct State {
     denied: Vec<(u128, String)>,
     /// It crashes with the next change.
     is_stopping: bool,
+    /// No area has needed the blocks of the server yet.
+    lacks_blocks: bool,
     profiles: BTreeMap<u128, Profile>,
     /// What everybody has; `None` if nobody knows about money.
     purses: Option<BTreeMap<u128, f64>>,
@@ -197,6 +203,7 @@ impl Town {
             permitted: Vec::new(),
             denied: Vec::new(),
             is_stopping: false,
+            lacks_blocks: false,
             profiles: BTreeMap::new(),
             purses: None,
             payments: Vec::new(),
@@ -373,6 +380,11 @@ impl Town {
     pub fn deny(&self, player: u128, nodes: &[&str]) {
         let denied = nodes.iter().map(|node| (player, (*node).to_owned()));
         self.state().denied = denied.collect();
+    }
+
+    /// The blocks of the server are not read until somebody waits for them.
+    pub fn forget_blocks(&self) {
+        self.state().lacks_blocks = true;
     }
 
     /// Whether the server stops right before the next change.
@@ -660,6 +672,9 @@ impl Server for Town {
     fn know(&self, _: &str) {}
 
     fn states(&self) -> Option<Arc<StateTable>> {
+        if self.state().lacks_blocks {
+            return None;
+        }
         let mut builder = StateTableBuilder::new(DataVersion(1));
         let names = ["air", "stone", "dirt", "oak_sign"];
         // What the ground of an area consists of by itself.
@@ -703,6 +718,7 @@ impl Server for Town {
     }
 
     fn read_tables(&self) -> Option<Tables> {
+        self.state().lacks_blocks = false;
         self.tables()
     }
 

@@ -22,6 +22,9 @@ pub const COMMAND: Command = Command::new(
     "soulplots.area.single",
     |given, call| {
         let own = make::read_name(&Input::read(given)?.name)?;
+        if let Some(later) = make::once_blocks_are_read(call) {
+            return Ok(later);
+        }
         let (seen, player) = (call.own(), call.player()?);
         let (world, [one, two]) = match seen.server.selection(player) {
             Some(Selection::Area {

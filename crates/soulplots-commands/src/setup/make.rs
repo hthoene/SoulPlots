@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use soulkit::command::confirm::Question;
-use soulkit::command::run::Call;
+use soulkit::command::run::{self, Call};
 use soulkit::command::{Answer, Failure, Outcome};
 use soulkit::message::Message;
 use soulplots_core::blank::Blank;
@@ -45,6 +45,20 @@ pub fn read_name(text: &str) -> Result<String, Message> {
 /// Something wrong with one setting, as a sentence.
 pub fn wrong(key: &str, what: Message) -> Message {
     Message::new("setup.wrong-value").arg(key).arg(what)
+}
+
+/// Runs a command that names blocks once more off the tick if this server has had no area yet: its
+/// blocks are read for the first one only, and that takes too long for a tick.
+pub fn once_blocks_are_read(call: &Call<'_, SoulPlots>) -> Option<Outcome<SoulPlots>> {
+    if call.own().server.tables().is_some() {
+        return None;
+    }
+    let (command, line) = (call.command(), call.line().to_owned());
+    Some(Outcome::later(move |caller: Asker<'_>| {
+        let tables = caller.own().server.read_tables();
+        tables.ok_or_else(|| Message::new("ground.no-names"))?;
+        Ok(run::run(command, &line, caller))
+    }))
 }
 
 /// The setting that describes no ground on this server, with the reason.

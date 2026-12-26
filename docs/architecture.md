@@ -681,7 +681,7 @@ From section 24.2 of the specification, on the reference machine. What was measu
 
 | | Target | Measured by |
 |---|---|---|
-| **T1** No area in any loaded world | no handler awake except worlds, joining and leaving; no task; below 1 MB. **Memory missed: 3.17 MB** (13.10) | count in a test; server |
+| **T1** No area in any loaded world | no handler awake except worlds, joining and leaving; no task; below 1 MB. **Memory met: 0.54 MB** (13.10) | count in a test; server |
 | **T2** Areas exist, nobody online | below 0.05 ms per tick | server, 1,000 loaded chunks |
 | **T3** Find the plot at a block | below 50 ns with 10 and with 100,000 plots, for blocks around 100 players; below 200 ns for blocks chosen at random in the whole world, where the processor's caches do not help | benchmark |
 | **T4** One question, from the handler's first line to its answer | 0.3 µs on average, 1 µs at most; no memory requested. Times are open, instructions are in 13.10 | benchmark with recorded events; counting allocator |
@@ -1074,7 +1074,7 @@ The plugin's release build on Soulshale beta.38, 2026-12-24, on the shared machi
 | The largest single plot, 1000 × 1000 | stated only | its ground written down in 11 to 24 s, laid again in 19 to 55 s; whole ticks of 13 to 20 ms in the median; the server thread runs 11 ms at most per tick, 17 ms in one of 8,092; single ticks of up to 1.3 s belong to the machine, see below; the server grew by 9 MiB at most; 1.0 MiB on the disk, on flat ground | 42 to 114 |
 
 - **T14, memory:** the server grew from 218 to at most 361 MiB during the import. Ticks stayed below 0.5 ms in the median.
-- **T1, memory:** about half of it are the tables of all blocks that works need, the rest commands, texts and settings. They are read at the start, area or not.
+- **T1, memory:** about half of it are the tables of all blocks that works need, the rest commands, texts and settings. They were read at the start then, area or not; since 13.10 only with the first area.
 - **T9:** T7 and T9 take equally long, so it is waiting for ticks, not work.
 
 **Long ticks while a large single plot is laid again are the machine's.** The first measurement had 423 ms at P99 of 100 ticks, load 74 to 81. A probe then wrote down every tick, and every 4 ms what each thread of the server did. Servers side by side, load 61 to 91:
@@ -1208,9 +1208,12 @@ Clearing a plot of 256 × 256, with memory at its peak above that before:
 | **T8** new, in turns with old | 5.6 s | 7.15 s | 5.7 s | 15 to 41 |
 | **T8** new, ten times | 5.3 s | 6.3 s | 5.7 s | 16 to 23 |
 | **T8** new with the change below, in turns with new | 4.6 s | 5.3 s | 5.5 s | 15 to 24 |
+| **T8** old, ten times once more | 4.9 s | 5.15 s | 5.3 s | 13 to 65 |
+| **T8** new with all changes of this section, in turns with old | 4.6 s | 4.9 s | 5.2 s | 13 to 43 |
 | **T7** filled, 4 × 6 times, old | 0.38 s | 0.62 to 0.78 s | | about 31 |
 | **T7** filled, 4 × 6 times, new | 0.56 s | 0.65 to 0.75 s | | about 34 |
 
+- **T8 is no slower than in 0.2.0.** The last two rows are the direct comparison; their difference is smaller than that between single runs.
 - **What the marks of finished works cost** (7.2): 0.45 million instructions for the 9 chunks of T7, 0.07 % of what the whole server does meanwhile. For the 1,089 chunks of T8 they are 7 to 9 ms of processor time, 1.3 ms in the fullest tick. But 64 a tick took 15 ticks, 0.7 s in which the plot was not free.
 - **Changed: 256 chunks a tick get their mark,** so T8 should wait about 5 ticks for them (calculated from the number of chunks, not measured by itself). T7 still waits one or two ticks.
 - **Our share of a tick** during T8: 10.1 to 10.6 ms of processor time in the longest slice, with `max-iteration-time` at 10. On the clock 10.2 to 10.5 ms in the median, 20 to 31 ms at P99, which is waiting for a core. The limit is overrun by the end of the piece of work in hand.
@@ -1220,10 +1223,13 @@ Clearing a plot of 256 × 256, with memory at its peak above that before:
 
 | | Old | New |
 |---|---|---|
-| **T1** No area | 3.11 MB | 3.17 MB |
+| **T1** No area | 3.11 MB | 3.17 MB, after the change below 0.54 MB |
+| One empty area | not measured | 1.90 MB, after the change |
 | **T13** 100,000 plots, more than without | 27.4 MB | 27.4 MB |
 
-- **T1 was 1.75 MB on beta.39** (0.1.0). Of what is asked for now, 1.00 MB are the tables of all blocks and 0.86 MB the pages for SoulPanel, which are built at the start even without SoulPanel. **Proposal:** SoulKit builds the pages at the first question for them. That alone does not reach 1 MB; the tables would have to wait for the first area as well.
+- **T1 was 1.75 MB on beta.39** (0.1.0). Of the 3.17 MB, 1.00 MB were the tables of all blocks and 0.86 MB the pages for SoulPanel, both made at the start whether somebody needed them or not.
+- **Changed: the pages are put together at the first question for them** (SoulKit). That question takes about 2 ms longer, once.
+- **Changed: the tables are read with the first area.** With an area in the settings that is at the start, as before. The commands that make the first one, and `/plot import`, read them beside the game before they go on. Only a world that another plugin makes with our generator while the server runs reads them on the server's thread, about 50 ms, once; no event handler ever does.
 
 **Sets of permissions:** a player who joins with all three costs 0.22 million instructions, with `basic` alone 0.09 million, without any 0.01 million. This runs in the background, and the whole join takes 226 to 252 million. In memory the server needs 26 KiB more per player with all three (200 players, measured once), and the plugin about 2 kB, below what could be measured safely.
 

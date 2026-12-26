@@ -83,8 +83,8 @@ struct Shared {
     store: Store,
     /// What follows when the changes up to now are on the disk.
     waiting: Mutex<Vec<Saved>>,
-    /// Read when the first area needs them, else in the background. Their tags are those of the
-    /// data packs as they were loaded last.
+    /// Read when the first area needs them: a server without any does without. Their tags are those of
+    /// the data packs as they were loaded last.
     tables: State<Option<Tables>>,
     /// One reads them at a time.
     reading_tables: Mutex<()>,
@@ -297,20 +297,6 @@ impl Files {
         let state = StateId::new(state)?;
         let tables = Option::as_ref(&tables)?;
         Some(states_with_data(&tables.states).contains(state))
-    }
-
-    /// Reads the blocks of the server in the background if no area has needed them yet: too long
-    /// for a command, and WASM plugins are stopped for it. Belongs into `enable`.
-    pub fn read_blocks(&self) -> Result<()> {
-        if self.known_tables().is_none() {
-            let files = self.clone();
-            scheduler::run_async(move || {
-                if let Err(e) = files.tables() {
-                    error!("the blocks of the server cannot be read: {e}");
-                }
-            })?;
-        }
-        Ok(())
     }
 
     /// The blocks of the server; `None` while they are not read. Never waits.

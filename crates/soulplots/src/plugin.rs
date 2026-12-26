@@ -238,7 +238,7 @@ impl ConcurrentPlugin for SoulPlots {
         self.works.look();
         self.works.compare_ground();
         self.works.look_at_arrivals();
-        self.areas.files().read_blocks()
+        Ok(())
     }
 
     fn disable(&self, ctx: &Ctx<'_>) -> Result<()> {
