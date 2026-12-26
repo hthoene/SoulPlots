@@ -41,7 +41,7 @@ If the server is killed in between, nothing is half there: the next start brings
 
 ## The ground
 
-What you and your players have built stays as it is. Areas inside of a world count only where they lie; that world keeps its generator. Only chunks nobody has visited, and plots that are cleared or given up, are made anew, and they have to fit. After the start SoulPlots compares some old roads and walls with what it would make. If they look different, the console says so, and **clearing, giving up, joining, unlinking and moving plots and making roads is refused in this area.** Mostly the settings in `worlds.toml` differ from those the world was made with: mend them and start again. If it is meant to be so, type `/plot import agree <area>`.
+What you and your players have built stays as it is. Areas inside of a world count only where they lie; that world keeps its generator. Only chunks nobody has visited, and plots that are cleared or given up, are made anew, and they have to fit. Areas of the terrain `ALL` are never made anew until you switch on [`generator.restore_terrain`](for-operators.md#plot-worlds-and-their-rules). After the start SoulPlots compares some old roads and walls with what it would make. If they look different, the console says so, and **clearing, giving up, joining, unlinking and moving plots and making roads is refused in this area.** Mostly the settings in `worlds.toml` differ from those the world was made with: mend them and start again. If it is meant to be so, type `/plot import agree <area>`.
 
 ## What is not taken over
 
@@ -49,7 +49,6 @@ What you and your players have built stays as it is. Areas inside of a world cou
 |---|---|
 | Plots in MySQL | see step 2 |
 | Backups of plots | are in `/plot backup list` of the plots that come over, as long as they belong to the same player |
-| Areas of the type `AUGMENTED`, and `PARTIAL` ones with the terrain `ORE` or `ROAD` | not there yet; their plots are left out and named |
 | `components.yml` | not taken over: describe your blocks in `components.toml` |
 | `templates/` | not taken over: how PlotSquared packs them is not documented. Export the areas here again |
 | Rules of `auto-clear` with a `threshold` | SoulPlots counts blocks in its own way, so the same number can spare other plots. The rule keeps threshold and weights, but staff are asked about each plot. `/plot debugexec analyze` shows the numbers |
@@ -209,7 +208,6 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 | The settings `worldedit-restrictions`, `per-user-locale` and `default-locale` in `enabled-components`, `always-show-explosions` and `scientific` in `general`, `creature-spawn`, `spawner-spawn` and `cancel-chunk-spawn` in `paper-components` | later. Until then everybody reads the language of their client where there is a file for it |
 | `soulplots.permpack.*` | wait for Soulshale: a permission that is denied cannot be told from one nobody has set |
 | `/plot target` | waits for Soulshale: a compass for a single player |
-| Plots laid over a world of another generator (`augmented`), terrain `road` and `ore` | wait for Soulshale: the untouched ground of such a world |
 | A WASM package | waits for Soulshale: such plugins cannot make worlds |
 
 What works only in part on the present Soulshale: [known limits](for-operators.md#known-limits).

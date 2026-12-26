@@ -147,17 +147,23 @@ Words used throughout: a **plot area** is a grid of plots in a world. An **unown
 | Kind | What it is | First version |
 |---|---|---|
 | `normal` | a whole world made of plots, without end | yes |
-| `partial` | a rectangle of plots inside an ordinary world, or several of them | yes, with terrain `none` and `all` |
-| `augmented` | a whole world of another generator, with plots laid over it | *later* |
+| `partial` | a rectangle of plots inside an ordinary world, or several of them | yes; terrain `none` and `all` in 0.1.0, `ore` and `road` after it |
+| `augmented` | a whole world of another generator, with plots laid over it | after 0.1.0, for the server's own generators |
 | single plot | one box in an ordinary world is one plot, made from a selection (`type = "single"`) | yes |
 | worlds as plots | each plot is a world of its own (16.6) | *later* |
 
 The first three names are the original's area types [JD]. Its **terrain** says what lies inside: `none` (only what the settings say), `ore` (the same with Vanilla's ores), `road` (Vanilla's landscape with roads through it), `all` (Vanilla's landscape, plots are only borders) [JD].
 
 - A world can hold several `partial` areas. Each has a name, an own set of settings, and a lowest and highest plot id. Areas in one world must not overlap **[A]**.
-- An area has a full name: the world, or `world:id` for areas inside a world [C]. Whoever names `world:id` in `/plot area create` means `partial`.
+- An area has a full name: the world, or `world:id` for areas inside a world [C]. Whoever names `world:id` in `/plot area create` means `partial`. With `type=augmented` the name may be a world that is there already.
 - **Nothing outside of a partial area changes,** neither blocks nor beings nor biomes. Its box ends with its outermost cells, each with its half of the road.
-- **Terrain `all`** leaves the ground as it is, for good: there are no walls, roads and signs, `merge` and `unlink` change only the data, `clear` and `regen` are refused, and `delete` gives the plot up with everything on it. `move` and the commands for roads are refused as well; `copy`, `swap`, `backup` and schematics work, as they bring their own ground. Ground nobody has written down cannot be made again until Soulshale gives us Vanilla's (section 11 of the plan).
+- **Terrain `ore`** has the blocks of the settings, and in the filling of its plots, below the floor, the ores the world has at the same places: blocks whose names end in `_ore`, ancient debris and the blocks of raw ore in veins **[A]**. Roads, walls and what a schematic has laid stay without them **[A]**.
+- **Terrain `road`** leaves the plots as the world makes them. Roads and walls are whole columns of the settings, so a road cuts through a mountain and crosses a sea at its height; what the landscape has in these columns is gone **[A]**. The road between merged plots becomes landscape, and `unlink` brings it back. `plot.schem` is not laid **[A]**.
+- **Terrain `all`:** there are no walls, roads and signs, `merge` and `unlink` change only the data, and the commands for roads are refused.
+- **What comes back on `clear` and `delete`** in an area with a landscape is what the generator of the world makes there, without what was built before the area existed. For the terrain `all` the setting `generator.restore_terrain` decides. It is on for areas made by command, whose question says so, and off for those in files, so that an area of 0.1.0 or one taken over never loses its ground without a word: then `clear`, `move` and `regen` are refused as before, and `delete` leaves everything on the plot (difference, section 25).
+- **Chests and other containers of the landscape come back empty,** and the villagers and animals of structures do not come back: clearing a plot again and again would give things each time (difference, section 25).
+- **An `augmented` area** is a world of the server's own generator. Roads are put into new chunks. **Chunks that were made before the area existed stay as they are,** without roads, until `/plot regenallroads` lays them there; a world that is loaded while it becomes an area gets roads in new chunks from the next time on that it is loaded. Biomes are those of the world, except in partial areas with the terrain `none` and `ore`, which have `plot.biome`.
+- **A partial area with the terrain `road`** gets only its roads and walls when it is made; its plots stay as they are. `/plot area regen` makes its plots anew as well.
 
 ### 3.2 The grid
 
@@ -732,7 +738,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 > **`/plot setup`** (`create`) · `soulplots.admin.command.setup` · common · player
 
-- A guided setup: kind of area, for partial areas its name and lowest and highest plot id, terrain, then the values of 16.2 one after the other, at last the world's name. Each step shows the default and takes `/plot setup <value>`; `back` and `cancel` are possible. At the end the world exists and the player stands in it [I]. The original asks for the generator first [I]; there is only ours, so this question is left out.
+- A guided setup: kind of area, for partial areas its name and lowest and highest plot id, for these and augmented ones the terrain, then the values of 16.2 one after the other, at last the world's name. Each step shows the default and takes `/plot setup <value>`; `back` and `cancel` are possible. At the end the world exists and the player stands in it [I]. The original asks for the generator first [I]; there is only ours, so this question is left out.
 - An answer that does not fit is explained, and the question stays open. The answers of a player are kept until they leave the game.
 - For a partial area the last step asks whether everything between its ends may give way; then its ground is made as a work in the background (2.8). It goes on after a crash.
 - **Refused:** an area whose name exists, one that overlaps another, heights the world does not have, and a new world whose folder exists already. A name whose plots are still in the storage, because its section was taken out of `worlds.toml`, is refused, too: the old plots would come back at the next start.
@@ -742,7 +748,7 @@ All take `[plot]` in front. For other people's plots: `soulplots.admin.command.<
 
 > **`/plot area create [world[:id]] [key=value …]`** (`world`) · `soulplots.area.create` · rare · player for partial areas, otherwise any
 
-- Keys: `size`, `gap`, `height`, `type`, `terrain`, `main`, `floor`, `wall`, `border`; for `type` and `terrain` also the numbers older guides show [FO]. For partial areas the command then asks for two corners (`/plot area create pos1`, `pos2`) and a confirmation [FO]. The rectangle is widened to whole plots: plot 1;1 begins at the lowest corner, which `road.offset` keeps, and the road before it lies outside of the corners. `height` holds for plot, wall and road. `/plot area create selection` takes the corners from SoulEdit's selection **(addition)**.
+- Keys: `size`, `gap`, `height`, `type`, `terrain`, `restore` (an addition: whether clearing brings back the landscape with `terrain=all`), `main`, `floor`, `wall`, `border`; for `type` and `terrain` also the numbers older guides show [FO]. For partial areas the command then asks for two corners (`/plot area create pos1`, `pos2`) and a confirmation [FO]. The rectangle is widened to whole plots: plot 1;1 begins at the lowest corner, which `road.offset` keeps, and the road before it lies outside of the corners. `height` holds for plot, wall and road. `/plot area create selection` takes the corners from SoulEdit's selection **(addition)**.
 - `/plot area` alone lists these commands **(`soulplots.area`, [A])**.
 
 > **`/plot area <list [page] | info [area] | tp <area> | regen>`** · `soulplots.area.list`, `.info`, `.tp`, `.regen` · rare · any, `tp` and `regen` player
@@ -779,7 +785,7 @@ Settings of the area in `worlds.toml`, with the original's names and defaults [W
 - A bucket names blocks, their states and tags (`##wool`). Other patterns of SoulEdit, which look at the world or a player, are refused, and so is data of blocks.
 - **Chests, signs and other blocks with data** in a bucket have none in new chunks: such a chest cannot be opened. Soulshale does not make their data for blocks of a generator.
 - A mistake in an area's settings keeps its world from being loaded: wrong ground would stay for good.
-- Structures, caves, ores and trees do not appear with terrain `none`.
+- Structures, caves, ores and trees do not appear with terrain `none`; with `ore` only the ores do.
 - **Generating must not slow the server down:** section 24.
 - **Heights other than Vanilla's** need a data pack for the world, on Soulshale as on Paper.
 
@@ -1093,7 +1099,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 
 | From | To | Notes |
 |---|---|---|
-| `config/worlds.yml` | `worlds.toml` | worlds of plots, and areas of the type `PARTIAL` with the terrain `NONE` or `ALL`: below `areas` of their world, each is called `<name>-<lowest plot>-<highest plot>` and has what the world says where it says nothing itself **[O15]**. `AUGMENTED` and the terrains `ORE` and `ROAD` are named and left out with their plots, until such areas can be made. So is an area where another one lies already |
+| `config/worlds.yml` | `worlds.toml` | worlds of plots, and areas of the type `AUGMENTED` and `PARTIAL` with each terrain: the latter below `areas` of their world, each is called `<name>-<lowest plot>-<highest plot>` and has what the world says where it says nothing itself **[O15]**. `restore_terrain` is off, so that ground with the terrain `ALL` is never made anew until the operator wants it. An area with an unknown terrain is named and left out with its plots, and so is one where another one lies already |
 | `config/settings.yml` | ours | 20.2; the rest is listed |
 | `config/components.yml` | `components.toml` | the list `presets`. Ours have names, made from those in the menu, with a number in front if the order would change. They take the place of our example; entries somebody has made here stay. One whose component or blocks do not exist here is left out and named |
 | `storage.db` (SQLite, with or without a prefix for its tables [ST]) | our storage | plots, owners, added, trusted, denied, flags, names, homes, merged directions, ratings, comments, clusters, grants, time of claiming; read as described below **[O15]** |
@@ -1132,7 +1138,7 @@ SoulGuard's other `strict` settings are not needed here: a thing acts only insid
 ### 21.3 Worlds
 
 - **Blocks need no conversion:** the world is an ordinary Minecraft world. What matters is the ground that will be generated from now on: chunks never visited, clearing, unlinking. It has to continue the old grid to the block (3.2) and use the same road schematics in the same way (16.3).
-- **Check before the first change:** after the start, up to 64 saved chunks of each new area are compared with what SoulPlots would generate there, the two highest layers of each column of road and of wall, and whether it was higher. An area fits if at most 5 % of the columns of road differ (50 % of the walls where the road has nothing else, as players change these). Until that is known, and as long as it does not fit, clearing, giving up, joining, unlinking and moving plots and making roads is refused there. `/plot import agree <area>` ends that. Of an area inside of a world only chunks that lie in it as a whole are compared: the original has left some at its edge as they were **[O15]**. With the terrain `ALL` there is nothing to compare.
+- **Check before the first change:** after the start, up to 64 saved chunks of each new area are compared with what SoulPlots would generate there, the two highest layers of each column of road and of wall, and whether it was higher. An area fits if at most 5 % of the columns of road differ (50 % of the walls where the road has nothing else, as players change these). Until that is known, and as long as it does not fit, clearing, giving up, joining, unlinking and moving plots and making roads is refused there. `/plot import agree <area>` ends that. Of an area inside of a world only chunks that lie in it as a whole are compared: the original has left some at its edge as they were **[O15]**. With the terrain `ALL` there is nothing to compare, with `ROAD` only the roads and walls.
 - **The world's generator:** worlds moved from Paper carry the name of the original as their generator. Soulshale refuses to start a world whose generator is missing, which is right. A world straight from Paper has no generator stored in Soulshale's way, and SoulPlots takes it over by loading it. Where another one is stored, the admin must allow the change in Soulshale's settings (`generation.switch`) for each world; the import prints the command to click, a restart is not needed except for the main world. Our proposal to Soulshale lets the plugin do it.
 - Until SoulPlots answers for such a world, nobody can get in; there is no moment without protection.
 
@@ -1257,7 +1263,7 @@ Both protect, with different rules: SoulGuard asks regions with priorities, pare
 
 Soulshale does not let WASM plugins generate worlds. So the WASM build of SoulPlots
 
-- **can:** partial areas with terrain `none` or `all` in ordinary worlds (the ground is written as an edit, not generated), single plots; protection, commands, flags, members, everything that needs no generator; answers, placeholders, events and functions for other plugins (22), once the operator has granted `services.provide`.
+- **can:** partial areas in ordinary worlds (the ground is written as an edit, not generated), single plots; protection, commands, flags, members, everything that needs no generator; answers, placeholders, events and functions for other plugins (22), once the operator has granted `services.provide`.
 - **cannot:** plot worlds. `/plot setup` says so and names the native package; a world that needs our generator does not start. No work on several threads, so large clearing takes longer.
 
 A plugin for plots without plot worlds is of little use. **Decided** (decision 2): keep the code free of anything that hinders WASM, but publish a WASM package only when Soulshale lets WASM plugins describe such a world.
@@ -1344,7 +1350,8 @@ All of them are measured on a prepared world, together with a number that shows 
 | `/plot setup` does not ask for a generator | there is only one |
 | `/plot components <preset>`, `/plot music <disc>` and `/plot area create selection` | additions; what a click on a menu does can also be typed |
 | New ground inside of a world is confirmed even with `soulplots.confirm.bypass` | loss of data: a whole piece of a world would be gone by one mistyped line |
-| Terrain `ore` and `road`, augmented worlds; clearing with terrain `all` | Soulshale, until Vanilla's ground can be had apart from the world |
+| Augmented worlds of a generator of another plugin that does not work apart from its world: only terrain `none` and `all` | Soulshale: such a generator cannot be asked for ground again |
+| Containers of the landscape come back empty and beings of structures do not come back; `generator.restore_terrain` decides whether terrain `all` is ever made anew | things for nothing; loss of data |
 | Areas are not laid over others, and a new world does not take a folder that exists | loss of data |
 | `/plot import`, `/plot regenallroads stop` | additions; moving over |
 | `/plot 3;-2 cluster …`, names for `cluster tp` and `list` in other areas | additions, change nothing else; the console can manage clusters |
@@ -1439,7 +1446,7 @@ Each has its place already and needs no rebuild:
 
 | What | For what |
 |---|---|
-| Augmented worlds and terrain `ore`, `road` in partial areas | generating Vanilla's ground apart from the world, for clearing |
+| Augmented worlds and terrain `ore`, `road` in partial areas, *built* | a Soulshale that generates ground apart from a world (`soulshale.worldgen` 1.3) and asks populators only for chosen worlds (`soulshale.slots` 1.19) |
 | `/plot trim`, *built* | a Soulshale that removes chosen chunks from worlds of a plugin's generator (`soulshale.trim` 1.2) |
 | `auto-trim`, *built* | a Soulshale that leaves chosen chunks out of the saves (`soulshale.chunks` 1.16) |
 | `/plot target` | compass of one player |

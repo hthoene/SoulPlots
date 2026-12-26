@@ -4,14 +4,16 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use souledit_core::common::section::{BlockSet, SectionContent};
+use souledit_core::common::shared::Failure;
 use souledit_core::common::state::StateId;
 use souledit_core::op::{ColumnOperation, Reach};
 use souledit_core::world::OldWorld;
 use soulkit::pos::{BlockBox, BlockIndex, BlockPos, ChunkPos};
 
+use super::natural::Ground;
 use super::sign::Signs;
 use super::site::{Column, Columns, Scope, Site, around};
-use crate::blank::{Blank, Cover, Levels, columns as single, layers};
+use crate::blank::{Cover, Levels, columns as single, layers};
 
 /// Walls are continued across roads up to this width; wider ones get the blocks of the settings.
 /// The engine keeps as many old blocks around each chunk.
@@ -25,7 +27,7 @@ pub(super) const HEIGHTS: [i32; 2] = [-2048, 2047];
 #[derive(Debug)]
 pub(super) struct Repaint {
     site: Arc<Site>,
-    blank: Arc<Blank>,
+    ground: Arc<Ground>,
     scope: Scope,
     /// All walls of the plots get new tops, because they have an owner now, or none any more.
     is_renewed: bool,
@@ -40,7 +42,7 @@ pub(super) struct Repaint {
 impl Repaint {
     pub fn new(
         site: Arc<Site>,
-        blank: Arc<Blank>,
+        ground: Arc<Ground>,
         [scope, tops]: [Scope; 2],
         continues_walls: bool,
         signs: Signs,
@@ -49,7 +51,7 @@ impl Repaint {
         chunks.extend(site.chunks(tops));
         let mut heights = HEIGHTS;
         if scope == Scope::Signs {
-            let Levels { wall, floor, .. } = blank.levels();
+            let Levels { wall, floor, .. } = ground.blank().levels();
             heights = [wall.min(floor) + 1, wall.max(floor) + 1];
         }
         chunks.extend(signs.chunks());
@@ -64,7 +66,7 @@ impl Repaint {
         };
         Self {
             site,
-            blank,
+            ground,
             scope,
             is_renewed: tops == Scope::Walls,
             beside,
@@ -86,6 +88,12 @@ impl Repaint {
         }
     }
 
+    /// The columns of a chunk that get their untouched ground.
+    pub fn written(&self, at: ChunkPos) -> BlockSet {
+        let columns = self.site.columns(at);
+        columns.pick(|column| Self::is_whole(self.scope, *column))
+    }
+
     /// Gives each new wall the blocks of the nearest one that was there before.
     fn continue_walls(
         &self,
@@ -94,6 +102,7 @@ impl Repaint {
         old: &dyn OldWorld,
         new: &mut [SectionContent],
     ) {
+        let blank = self.ground.blank();
         let first = at.section(0).bounds().min();
         let is_old = |column: &Column| column.was == Cover::Wall && column.now == Cover::Wall;
         for block in BlockIndex::all().take(16 * 16) {
@@ -114,7 +123,7 @@ impl Repaint {
                 let Some(old) = old.section(from.section()) else {
                     continue;
                 };
-                let mut wall = layers(to, self.blank.levels().lowest, self.blank.levels().wall + 1);
+                let mut wall = layers(to, blank.levels().lowest, blank.levels().wall + 1);
                 wall.intersect(&single(|at| at == block.get()));
                 for block in wall.iter() {
                     let y = to.block(block).y;
@@ -145,10 +154,13 @@ impl ColumnOperation for Repaint {
         }
     }
 
+    fn failure(&self) -> Option<&Failure> {
+        self.ground.failure()
+    }
+
     fn compute(&self, at: ChunkPos, old: &dyn OldWorld, new: &mut [SectionContent]) {
         let columns = self.site.columns(at);
         let is_whole = |column: &Column| Self::is_whole(self.scope, *column);
-        let whole = columns.pick(is_whole);
         let covers = Cover::ALL.map(|cover| {
             let set = columns.pick(|column| is_whole(column) && column.now == cover);
             (cover, set)
@@ -156,8 +168,9 @@ impl ColumnOperation for Repaint {
         // The body and top of the walls that are built, and the tops of those that stay.
         let walls = [false, true].map(|is_claimed| {
             let wall = |column: &Column| {
+                let has_wall = self.ground.has_roads();
                 let is_ours = column.is_beside || (column.is_in_area && self.scope == Scope::Area);
-                column.now == Cover::Wall && is_ours && column.is_claimed == is_claimed
+                column.now == Cover::Wall && has_wall && is_ours && column.is_claimed == is_claimed
             };
             let is_built = |column: &Column| match self.scope {
                 Scope::Whole | Scope::Area => true,
@@ -169,23 +182,19 @@ impl ColumnOperation for Repaint {
                 columns.pick(|column| self.is_renewed && wall(column) && !is_built(column));
             (is_claimed, built, topped)
         });
+        self.ground.lay(at, &covers, new);
+        let blank = self.ground.blank();
         for section in &mut *new {
             let place = at.section(section.y);
-            for (cover, set) in &covers {
-                self.blank.fill_as(*cover, place, set, section);
-            }
             for (is_claimed, built, topped) in &walls {
-                self.blank.fill_wall(*is_claimed, place, built, section);
-                self.blank.fill_top(*is_claimed, place, topped, section);
-            }
-            if !whole.is_empty() {
-                section.biomes_mut().fill_set(&whole, self.blank.biome());
+                blank.fill_wall(*is_claimed, place, built, section);
+                blank.fill_top(*is_claimed, place, topped, section);
             }
         }
         if self.beside > 0 {
             self.continue_walls(at, &columns, old, new);
         }
-        self.signs.put(at, &columns, &self.blank, old, new);
+        self.signs.put(at, &columns, blank, old, new);
     }
 }
 

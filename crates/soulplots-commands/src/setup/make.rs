@@ -9,7 +9,7 @@ use soulkit::message::Message;
 use soulplots_core::blank::Blank;
 use soulplots_core::grid::{Limits, PlotId};
 use soulplots_core::settings::AreaSettings;
-use soulplots_core::view::{AreaNo, View};
+use soulplots_core::view::{AreaNo, Terrain, View};
 use soulplots_core::work::WorkError;
 
 use super::draft::{self, Draft};
@@ -63,9 +63,19 @@ pub fn check_ground(
 pub fn check(caller: Asker<'_>, name: &str, settings: &AreaSettings) -> Result<(), Message> {
     let server = &caller.own().server;
     check_ground(caller, name, settings).map_err(|(key, what)| wrong(key, what))?;
-    if settings.is_partial() {
-        let (world, _) = name.rsplit_once(':').unwrap_or((name, ""));
-        let world = server.loaded_world(world).ok_or_else(|| no_world(world))?;
+    if settings.is_natural() && !settings.is_partial() && !settings.is_augmented() {
+        return Err(Message::new("setup.only-partial"));
+    }
+    if !settings.is_partial() && !server.makes_worlds() {
+        return Err(Message::new("setup.no-worlds"));
+    }
+    let inside = server.loaded_world(settings.world_of(name));
+    if settings.is_partial() || (settings.is_augmented() && inside.is_some()) {
+        let world = inside.ok_or_else(|| no_world(settings.world_of(name)))?;
+        let needs_landscape = settings.is_augmented() || settings.is_natural();
+        if needs_landscape && !settings.is_wild() && !server.has_landscape(world.key) {
+            return Err(Message::new("setup.no-landscape").arg(world.name));
+        }
         let [lowest, highest] = world.heights;
         let heights = &settings.world;
         if !settings.is_wild()
@@ -74,18 +84,29 @@ pub fn check(caller: Asker<'_>, name: &str, settings: &AreaSettings) -> Result<(
             let what = Message::new("setup.world-heights").arg(world.name);
             return Err(what.arg(lowest).arg(highest));
         }
-        if settings.extent().is_none() {
+        if settings.is_partial() && settings.extent().is_none() {
             return Err(Message::new("setup.no-plots"));
         }
-    } else {
-        if !server.makes_worlds() {
-            return Err(Message::new("setup.no-worlds"));
-        }
-        if server.loaded_world(name).is_some() {
-            return Err(Message::new("setup.world-there").arg(name));
-        }
+    } else if inside.is_some() {
+        return Err(Message::new("setup.world-there").arg(name));
     }
     server.areas().refusal(name, settings).map_or(Ok(()), Err)
+}
+
+/// Settings somebody has asked for, before others go over them: in a landscape that stays as it is,
+/// clearing brings it back unless they say otherwise.
+pub fn restoring(mut settings: AreaSettings) -> AreaSettings {
+    settings.generator.restore_terrain = true;
+    settings
+}
+
+/// The same once all is said: where it means nothing, or no landscape can come back, it is off.
+pub fn settled(caller: Asker<'_>, name: &str, mut settings: AreaSettings) -> AreaSettings {
+    let server = &caller.own().server;
+    let world = server.loaded_world(settings.world_of(name));
+    let can_restore = world.is_none_or(|world| server.has_landscape(world.key));
+    settings.generator.restore_terrain &= settings.is_wild() && can_restore;
+    settings
 }
 
 pub fn no_world(name: &str) -> Message {
@@ -107,14 +128,15 @@ pub fn sure(
     question(call.own(), name, settings).map_or(Ok(()), |question| call.confirm(question))
 }
 
-/// That question; `None` for a world of its own, which destroys nothing.
+/// That question; `None` for a whole world, in which nothing changes that is there.
 pub fn question(seen: &Seen, name: &str, settings: &AreaSettings) -> Option<Question> {
     let (plan, grid) = (settings.extent()?, settings.grid().ok()?);
     let limits = grid.limits();
-    let key = if settings.is_wild() {
-        "setup.sure-wild"
-    } else {
-        "setup.sure"
+    let key = match settings.generator.terrain {
+        Terrain::All if settings.generator.restore_terrain => "setup.sure-restored",
+        Terrain::All => "setup.sure-wild",
+        Terrain::Road => "setup.sure-road",
+        _ => "setup.sure",
     };
     let what = Message::new(key)
         .arg(name)
@@ -155,11 +177,20 @@ pub fn make(name: String, settings: AreaSettings) -> Outcome<SoulPlots> {
 /// The same, where it is off the tick already.
 pub fn made(caller: Asker<'_>, name: &str, settings: &AreaSettings) -> Answer<SoulPlots> {
     let (seen, by) = (caller.own(), begin::who(caller));
+    let is_there = !settings.is_partial() && seen.server.loaded_world(name).is_some();
     seen.server.add_area(name, settings)?;
     if let Some(player) = by {
         draft::change(seen, player, |draft| *draft = Draft::default());
     }
     let shown = Message::from(name);
+    if is_there {
+        let key = if settings.is_wild() {
+            "setup.made"
+        } else {
+            "setup.made-later"
+        };
+        return Ok(Message::new(key).arg(click(name)).into());
+    }
     if !settings.is_partial() {
         let line = Message::new("setup.made").arg(shown.clone());
         let trip = by.map(|player| Trip {
@@ -170,15 +201,24 @@ pub fn made(caller: Asker<'_>, name: &str, settings: &AreaSettings) -> Answer<So
         });
         return Ok(begin::answer(line, trip.into_iter().collect()));
     }
-    let key = if settings.is_wild() {
+    let is_road = settings.generator.terrain == Terrain::Road;
+    let key = if settings.is_wild() || (is_road && settings.road.width == 0) {
         "setup.made"
     } else {
         seen.change(|view| {
             let (area, _) = view.find(name).ok_or_else(access::no_area)?;
-            let begun = view.make_ground(area, by);
+            let begun = if is_road {
+                view.lay_roads(area, by).map(drop)
+            } else {
+                view.make_ground(area, by).map(drop)
+            };
             begun.map_err(|why| refused(&why))
         })?;
-        "setup.made-ground"
+        if is_road {
+            "setup.made-roads"
+        } else {
+            "setup.made-ground"
+        }
     };
     Ok(Message::new(key).arg(click(name)).into())
 }

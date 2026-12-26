@@ -36,9 +36,9 @@ pub const COMMAND: Command =
     .takes(Input::PARAMS)
     .text("ground.clear");
 
-/// On the world's own ground nobody knows what it was like before.
+/// Where the setting `generator.restore_terrain` is off, nobody knows what the ground was like before.
 fn is_possible(caller: Asker<'_>, spot: Spot) -> Result<(), Message> {
-    if access::area(&caller.own().view, spot)?.is_wild() {
+    if access::area(&caller.own().view, spot)?.keeps_ground() {
         return Err(Message::new("access.wild"));
     }
     Ok(())

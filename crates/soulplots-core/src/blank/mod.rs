@@ -17,6 +17,7 @@
 //! | makes a chunk | [`Blank::write`], then [`Blank::contents`] and [`Blank::beings`] |
 //! | puts back what was there | [`Blank::fill`] |
 //! | builds a wall anew | [`Blank::fill_wall`], [`Blank::fill_top`] |
+//! | puts roads and plots into a natural chunk | [`Blank::settle`] |
 //! | changes which plots are joined | [`Blank::fill_as`]: a road between joined plots is [`Cover::Plot`] |
 
 mod bucket;
@@ -36,7 +37,7 @@ pub use design::{BEING, Base, Designs, Misfit};
 pub(crate) use design_tests::clip;
 #[cfg(test)]
 pub(crate) use ground::tests::{tables, tables_of};
-pub use ground::{Blank, Cover, Levels};
+pub use ground::{Blank, Cover, Levels, ores};
 pub(crate) use ground::{columns, layers};
 
 use crate::grid::{GridError, MAX_SIZE};

@@ -24,7 +24,7 @@ pub const COMMAND: Command = Command::new(
         let caller = call.caller();
         let spot = access::spot(caller, Input::read(given)?.plot)?;
         let right = access::manage(caller, spot, "soulplots.admin.command.delete")?;
-        let [sure, begun] = if access::area(&call.own().view, spot)?.is_wild() {
+        let [sure, begun] = if access::area(&call.own().view, spot)?.keeps_ground() {
             ["claim.delete.sure-wild", "claim.delete.begun-wild"]
         } else {
             ["claim.delete.sure", "claim.delete.begun"]

@@ -673,6 +673,7 @@ impl Server for Town {
                 "minecraft:forest",
             ])),
             entity_types: Arc::new([]),
+            placeable: Arc::default(),
         })
     }
 
@@ -749,6 +750,10 @@ impl Server for Town {
         !self.state().is_wasm
     }
 
+    fn has_landscape(&self, _: WorldKey) -> bool {
+        !self.state().is_wasm
+    }
+
     fn add_area(&self, name: &str, settings: &AreaSettings) -> Result<(), Message> {
         let mut state = self.state();
         let state = &mut *state;
@@ -767,6 +772,8 @@ impl Server for Town {
         } else {
             settings.generator.terrain
         };
+        rules.restores_terrain = settings.generator.restore_terrain;
+        rules.is_augmented = settings.is_augmented();
         rules.floor = settings.is_single().then_some(settings.plot.height);
         area.follow(&Arc::new(rules));
         state.view.insert(area).unwrap();

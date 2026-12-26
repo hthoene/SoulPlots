@@ -131,7 +131,7 @@ impl View {
         asked: Asked,
     ) -> Result<WorkNo, WorkError> {
         let place = self.open(from.0)?;
-        if !place.is_wild() && get(&place.plots, from.1)?.is_merged() {
+        if !place.keeps_ground() && get(&place.plots, from.1)?.is_merged() {
             return Err(WorkError::Merged);
         }
         self.bring_plot(from, to, asked)
@@ -145,7 +145,7 @@ impl View {
         asked: Asked,
     ) -> Result<WorkNo, WorkError> {
         self.check_alike(from.0, to.0)?;
-        if self.open(from.0)?.is_wild() {
+        if self.open(from.0)?.keeps_ground() {
             return Err(WorkError::Wild);
         }
         let source = self.source(from)?;

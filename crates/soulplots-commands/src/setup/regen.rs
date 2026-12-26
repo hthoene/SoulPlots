@@ -21,7 +21,7 @@ pub const COMMAND: Command = Command::new(
         let Some(plan) = grid.extent() else {
             return Err(Message::new("setup.regen.endless").into());
         };
-        if area.is_wild() {
+        if area.keeps_ground() {
             return Err(Message::new("access.wild").into());
         }
         if area.is_single() && area.is_unsure {

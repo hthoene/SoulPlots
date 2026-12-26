@@ -5,6 +5,7 @@ mod arrival;
 mod foreign;
 mod landing;
 mod measuring;
+mod natural;
 mod schematics;
 mod single;
 mod unowned;
@@ -217,6 +218,7 @@ impl Ground {
             continues_walls: true,
             sign: &sign,
             schematic: self.schematic.clone(),
+            heights: Some([0, 31]),
             original: Kept::open(&self.originals().path("w:a"), &self.tables)
                 .ok()
                 .map(|kept| (Arc::new(kept), 77)),
@@ -1415,6 +1417,7 @@ fn what_unlinking_destroys_is_counted() {
             tables: &ground.tables,
             continues_walls: true,
             schematic: None,
+            heights: None,
             original: None,
             sign: &|_| SignText::default(),
         };

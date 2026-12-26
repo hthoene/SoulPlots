@@ -19,6 +19,7 @@ use super::begin::lots;
 use super::job::{Job, JobError, height};
 use super::kept::{self, Kept};
 use super::laying::{Laying, far_around};
+use super::natural::Ground;
 use super::repaint::{HEIGHTS, Repaint, inside};
 use super::sign::Signs;
 use super::site::{Scope, Site};
@@ -86,7 +87,7 @@ pub(super) fn compare(
     let nothing = [Scope::Signs; 2];
     let around = Repaint::new(
         Arc::clone(&site),
-        Arc::clone(&blank),
+        Ground::plain(&blank),
         nothing,
         false,
         Signs::default(),
@@ -108,6 +109,7 @@ pub(super) fn compare(
             found: comparison.clone(),
         })),
         size,
+        wanted: Vec::new(),
     };
     Ok((job, comparison))
 }
@@ -127,7 +129,7 @@ impl Area {
             return Ok(None);
         };
         let site = Arc::new(Site::new(&self.plots, &lots(plot)));
-        let is_wild = self.is_wild() || self.is_single();
+        let is_wild = self.is_wild() || self.is_single() || self.is_natural();
         compare(site, kept, blank, is_wild, false).map(Some)
     }
 }
@@ -138,7 +140,7 @@ struct Comparing {
     laying: Laying,
     site: Arc<Site>,
     blank: Arc<Blank>,
-    /// Nobody knows how its untouched ground looks.
+    /// How its untouched ground looks is not in the settings.
     is_wild: bool,
     found: Comparison,
 }

@@ -193,7 +193,7 @@ impl View {
     ) -> Result<WorkNo, WorkError> {
         self.leave_condensing(area);
         let place = self.open(area)?;
-        if place.is_wild() {
+        if place.keeps_ground() {
             return Err(WorkError::Wild);
         }
         if place.is_unsure {

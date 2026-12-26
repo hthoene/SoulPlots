@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use souledit_core::common::biome::BiomeId;
 use souledit_core::common::section::{BlockSet, SectionContent};
-use souledit_core::common::state::{Block, StateId};
+use souledit_core::common::state::{Block, StateId, StateSet, StateTable};
 use souledit_core::common::tables::Tables;
 use souledit_core::parse::Context;
 use souledit_core::pattern::Pattern;
@@ -16,6 +16,7 @@ use super::design::{Base, Designs, Laid, Misfit};
 use super::{BlankError, bucket};
 use crate::grid::{Grid, Plan, PlotId};
 use crate::settings::AreaSettings;
+use crate::view::Terrain;
 
 /// The narrowest road with room for a sign between the walls.
 const SIGN_ROAD: i32 = 3;
@@ -557,6 +558,65 @@ impl Blank {
         }
     }
 
+    /// The blocks of `set` that are filling below the floor of a plot, in columns without a
+    /// schematic. Those are where [`Terrain::Ore`] keeps ores.
+    pub(crate) fn filling(&self, at: SectionPos, set: &BlockSet) -> BlockSet {
+        let mut filling = layers(at, self.levels.lowest, self.levels.floor - 1);
+        filling.intersect(set);
+        if let Some(laid) = self.laid.as_ref().filter(|_| !filling.is_empty()) {
+            let mut own = laid.columns(at.chunk());
+            own.intersect(&self.columns(at.chunk())[Cover::Plot as usize]);
+            filling.subtract(&own);
+        }
+        filling
+    }
+
+    /// Puts what the settings say into a chunk the generator of the world has made, in the order of
+    /// [`write`](Self::write). What stays of it `terrain` decides. Doing it twice changes nothing more.
+    pub fn settle(
+        &self,
+        chunk: ChunkPos,
+        lowest: i32,
+        (terrain, ores): (Terrain, &StateSet),
+        blocks: &mut [u32],
+    ) {
+        if matches!(terrain, Terrain::All | Terrain::Kept) {
+            return;
+        }
+        let mut own = vec![u32::from(self.air.get()); blocks.len()];
+        self.write(chunk, lowest, &mut own);
+        let covers = self.covers(chunk);
+        let designed = self.laid.as_ref().map(|laid| laid.columns(chunk));
+        let stays = |column: usize| match terrain {
+            Terrain::Road => covers[column] == Cover::Plot,
+            Terrain::Ore => {
+                let at = BlockIndex::at(
+                    i32::try_from(column % 16).unwrap_or(0),
+                    0,
+                    i32::try_from(column / 16).unwrap_or(0),
+                );
+                covers[column] == Cover::Plot
+                    && !designed
+                        .as_ref()
+                        .is_some_and(|designed| designed.contains(at))
+            }
+            _ => false,
+        };
+        let stays: [bool; LAYER] = array::from_fn(stays);
+        let is_ore = |state: u32| StateId::new(state).is_some_and(|state| ores.contains(state));
+        let heights = lowest..;
+        let layers = blocks.as_chunks_mut::<LAYER>().0.iter_mut();
+        for ((y, layer), own) in heights.zip(layers).zip(own.as_chunks::<LAYER>().0) {
+            let has_ores = (self.levels.lowest..self.levels.floor).contains(&y);
+            for ((block, own), stays) in layer.iter_mut().zip(own).zip(stays) {
+                let stays = stays && (terrain == Terrain::Road || (has_ores && is_ore(*block)));
+                if !stays {
+                    *block = *own;
+                }
+            }
+        }
+    }
+
     /// What the columns of a chunk belong to, x first.
     fn covers(&self, chunk: ChunkPos) -> [Cover; LAYER] {
         let axis = |number: usize, section: i32| -> [i32; 16] {
@@ -576,6 +636,21 @@ impl Blank {
         let covers = self.covers(chunk);
         Cover::ALL.map(|cover| columns(|at| covers[at] == cover))
     }
+}
+
+/// The blocks that count as ores for [`Terrain::Ore`].
+pub fn ores(states: &StateTable) -> StateSet {
+    let mut ores = StateSet::default();
+    let is_ore = |block: &Block| {
+        let name = block.name();
+        name.ends_with("_ore") || name.ends_with(":ancient_debris")
+    };
+    for state in states.states() {
+        if states.block_of(state).is_some_and(is_ore) {
+            ores.insert(state);
+        }
+    }
+    ores
 }
 
 /// Whole columns of a section: those of the numbers, x first, for which `is_in` says so.
@@ -696,6 +771,7 @@ pub(crate) mod tests {
             "andesite",
             "sandstone_slab",
             "oak_wall_sign",
+            "coal_ore",
         ];
         for (number, name) in (0..).zip(names) {
             let name = format!("minecraft:{name}");
@@ -715,6 +791,7 @@ pub(crate) mod tests {
             states: Arc::new(states.finish().unwrap()),
             biomes: Arc::new(BiomeTable::new(["minecraft:plains", "minecraft:forest"])),
             entity_types: Arc::new([]),
+            placeable: Arc::default(),
         }
     }
 

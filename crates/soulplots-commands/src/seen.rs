@@ -149,6 +149,9 @@ pub trait Server: Send + Sync {
     /// Whether the plugin can make worlds of plots.
     fn makes_worlds(&self) -> bool;
 
+    /// Whether the generator of a loaded world can make its landscape again, apart from the world.
+    fn has_landscape(&self, world: WorldKey) -> bool;
+
     /// Adds an area, which the settings name from then on, and makes its world if it has one of its
     /// own. Touches files and waits for the world, so only off the tick. After an error the area
     /// is not there, unless the error says otherwise.

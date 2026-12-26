@@ -569,12 +569,12 @@ impl View {
     pub fn keep_backup(&mut self, number: WorkNo) {
         let area = self.works.get(number).map(|work| &work.at.area);
         let area = area.and_then(|area| self.find(area));
-        let is_wild = area.is_some_and(|(_, area)| area.is_wild());
+        let keeps = area.is_some_and(|(_, area)| area.keeps_ground());
         self.edit_work(number, |work| {
             let destroys = match work.order {
                 Order::Set { .. } => true,
                 // On the world's own ground these change nothing.
-                _ => work.order.destroys() && !is_wild,
+                _ => work.order.destroys() && !keeps,
             };
             if destroys || work.order == Order::Save {
                 (work.has_backup, work.is_prepared) = (true, false);

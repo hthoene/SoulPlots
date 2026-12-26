@@ -11,7 +11,10 @@ fn a_world_comes_from_answers_and_defaults() {
     let typed = |line: &str| lines(line, &town.anna());
     let asked = typed("/plot setup");
     assert_eq!(asked[0], "Setting up an area · question 1 of 19");
-    assert!(asked[2].ends_with("normal, partial"), "{asked:?}");
+    assert!(
+        asked[2].ends_with("normal, augmented, partial"),
+        "{asked:?}"
+    );
     let asked = typed("/plot setup 0");
     assert!(asked[1].starts_with("How many blocks long"), "{asked:?}");
     assert_eq!(asked[2], "As it is now: 42");
@@ -66,7 +69,7 @@ fn an_area_inside_a_world_is_asked_for_its_place_and_confirmed() {
     for answer in ["town", "-1;0", "2;1"] {
         typed(&format!("/plot setup {answer}"));
     }
-    assert!(typed("/plot setup ore")[0].contains("cannot do \"ore\" yet"));
+    assert!(typed("/plot setup ores")[0].contains("road"));
     typed("/plot setup none");
     typed("/plot setup defaults");
     assert_eq!(typed("/plot setup moon"), ["No world moon is loaded."]);
@@ -102,7 +105,7 @@ fn one_line_and_two_corners_make_an_area() {
         typed("/plot world create world:a size=0"),
         ["size: Must be a whole number from 1 to 1000000."]
     );
-    let told = typed("/plot world create world:a size=10 gap=0 terrain=3 height=70");
+    let told = typed("/plot world create world:a size=10 gap=0 terrain=3 height=70 restore=false");
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(typed("/plot area create pos2")[0].starts_with("The first corner is missing"));
     town.put(ANNA, 25, 9);
@@ -138,7 +141,7 @@ fn one_line_and_two_corners_make_an_area() {
         let plot = soulplots_core::plot::Plot::new(PlotId::new(1, 1), ANNA, 0);
         area.plots.insert(plot).unwrap();
     });
-    assert!(typed("/plot clear")[0].starts_with("The ground of this area cannot be put back."));
+    assert!(typed("/plot clear")[0].starts_with("The ground of this area is not put back"));
     assert!(typed("/plot area regen")[0].starts_with("The ground of this area"));
     assert_eq!(
         typed("/plot delete"),
@@ -147,12 +150,99 @@ fn one_line_and_two_corners_make_an_area() {
 }
 
 #[test]
+fn only_roads_are_laid_into_a_landscape() {
+    let town = Town::new();
+    town.clear_world();
+    town.select("cuboid minecraft:overworld 0,0,0 27,5,13");
+    let typed = |line: &str| lines(line, &town.anna());
+    typed("/plot area create world:a size=10 gap=4 terrain=road");
+    let told = confirmed("/plot area create selection", &town.anna());
+    assert!(told[0].contains("The plots stay as they are."), "{told:?}");
+    assert_eq!(
+        told.last().unwrap(),
+        "The area world:a is there. Its roads are being laid."
+    );
+    assert_eq!(
+        town.view().find("world:a").unwrap().1.rules.terrain,
+        Terrain::Road
+    );
+    let done = town.done();
+    let is_road = |order: &Order| matches!(order, Order::Roads { .. });
+    assert!(
+        done.iter().any(is_road) && done.iter().all(is_road),
+        "{done:?}"
+    );
+}
+
+#[test]
+fn a_landscape_comes_back_unless_the_area_was_made_without() {
+    let town = Town::new();
+    town.clear_world();
+    town.select("cuboid minecraft:overworld 0,0,0 19,5,9");
+    let typed = |line: &str| lines(line, &town.anna());
+    typed("/plot area create world:a size=10 gap=0 terrain=all");
+    let told = confirmed("/plot area create selection", &town.anna());
+    assert!(
+        told[0].contains("the landscape of the world comes back"),
+        "{told:?}"
+    );
+    assert!(
+        town.written().contains("restore_terrain = true"),
+        "{}",
+        town.written()
+    );
+    assert_eq!(town.done(), []);
+    let (number, _) = town.view().find("world:a").unwrap();
+    town.put(ANNA, 5, 5);
+    town.change_in(number, |area| {
+        let plot = soulplots_core::plot::Plot::new(PlotId::new(1, 1), ANNA, 0);
+        area.plots.insert(plot).unwrap();
+    });
+    assert!(
+        typed("/plot area info")[3..]
+            .contains(&"Clearing a plot brings back the landscape.".to_owned())
+    );
+    confirmed("/plot clear", &town.anna());
+    assert_eq!(town.done(), [Order::Clear]);
+}
+
+#[test]
+fn a_whole_world_can_have_a_landscape() {
+    let town = Town::new();
+    town.clear_world();
+    let typed = |line: &str| lines(line, &town.anna());
+    let told = typed("/plot area create fields type=augmented terrain=road size=9");
+    assert_eq!(told, ["The area fields is there."]);
+    let (_, area) = town
+        .view()
+        .find("fields")
+        .map(|(n, a)| (n, a.rules.clone()))
+        .unwrap();
+    assert!(area.is_augmented && area.terrain == Terrain::Road);
+    town.edit(|area| area.name = "other".into());
+    // One that is loaded already changes with its next start.
+    let told = typed("/plot area create world type=augmented terrain=ore");
+    assert!(
+        told[0].starts_with("The area world is there. New chunks"),
+        "{told:?}"
+    );
+    // It is asked for its ground, but for no place in the world.
+    let asked = typed("/plot setup augmented");
+    assert!(
+        asked[1].starts_with("What ground does it have?"),
+        "{asked:?}"
+    );
+}
+
+#[test]
 fn a_new_world_needs_the_native_build_and_a_free_name() {
     let town = Town::new();
     let typed = |line: &str| lines(line, &town.console());
     assert_eq!(
-        typed("/plot area create fields type=augmented"),
-        ["type: SoulPlots cannot do \"augmented\" yet."]
+        typed("/plot area create fields terrain=ore"),
+        [
+            "Only an area of the kind \"augmented\" or \"partial\" can have something of a landscape."
+        ]
     );
     assert!(typed("/plot area create world:a")[0].contains("player"));
     assert_eq!(

@@ -43,7 +43,7 @@ use crate::handler::caps;
 use crate::library::Library;
 use crate::rights::{Rights, key};
 use crate::works::Works;
-use crate::{files, nodes, regions};
+use crate::{files, nature, nodes, regions};
 
 /// The plugin for selections, with its placeholder.
 const SELECTION: (&str, &str) = ("souledit", "selection");
@@ -280,6 +280,13 @@ impl Server for Around {
 
     fn makes_worlds(&self) -> bool {
         generator::IS_POSSIBLE
+    }
+
+    fn has_landscape(&self, world: WorldKey) -> bool {
+        nature::is_known(WorldHandle {
+            index: world.index,
+            generation: world.generation,
+        })
     }
 
     fn add_area(&self, name: &str, settings: &AreaSettings) -> Result<(), Message> {

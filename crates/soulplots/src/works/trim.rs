@@ -166,10 +166,16 @@ impl Works {
         };
         let generator = trim::generator(world).map_err(failed)?;
         // Up to beta.39 the server does not say so of a world that was made since its start.
-        if generator.is_empty() && self.grounds().is_asked(&name) {
+        let is_augmented = view.area(area).is_some_and(|area| area.rules.is_augmented);
+        if !is_augmented && generator.is_empty() && self.grounds().is_asked(&name) {
             return Err(unsupported());
         }
-        if !makes(&generator, &name) {
+        let is_same = if is_augmented {
+            generator.is_empty() && self.grounds().has_roads(&name)
+        } else {
+            makes(&generator, &name)
+        };
+        if !is_same {
             let line = Message::new("admin.trim.other-ground");
             return Err(line.arg(name.to_string()));
         }

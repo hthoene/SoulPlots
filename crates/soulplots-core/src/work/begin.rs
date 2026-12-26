@@ -39,6 +39,9 @@ impl From<ChangeError> for WorkError {
     }
 }
 
+/// Blocks along each side of the part of an area whose roads are made at once.
+const PART: i32 = 512;
+
 pub(super) type Lots = Vec<(PlotId, Joins)>;
 
 pub(super) fn lots(plot: &Plot) -> Lots {
@@ -99,7 +102,7 @@ impl View {
         by: Option<u128>,
     ) -> Result<WorkNo, WorkError> {
         let (place, lots) = self.idle(area, plot)?;
-        if place.is_wild() {
+        if place.keeps_ground() {
             return Err(WorkError::Wild);
         }
         place
@@ -113,7 +116,7 @@ impl View {
     /// stay joined.
     pub fn make_ground(&mut self, area: AreaNo, by: Option<u128>) -> Result<WorkNo, WorkError> {
         let place = self.open(area)?;
-        if place.is_wild() {
+        if place.keeps_ground() {
             return Err(WorkError::Wild);
         }
         if let Some(work) = place.locks.any() {
@@ -327,6 +330,22 @@ impl View {
             self.begin(area, order, Vec::new(), Vec::new(), by)?;
         }
         Ok(parts.len())
+    }
+
+    /// Lays the roads and walls of an area that has an end into the landscape. What is on its plots
+    /// stays.
+    pub fn lay_roads(&mut self, area: AreaNo, by: Option<u128>) -> Result<usize, WorkError> {
+        let extent = self.open(area)?.plots.grid().extent();
+        let extent = extent.ok_or(WorkError::Inside)?;
+        let [low, high] = [extent.min, extent.max].map(|at| at.map(|at| at.div_euclid(PART)));
+        let parts = (low[0]..=high[0]).flat_map(|x| {
+            (low[1]..=high[1]).map(move |z| [x, z].map(|at| at.saturating_mul(PART)))
+        });
+        let parts = parts.map(|corner| Plan {
+            min: [0, 1].map(|axis| corner[axis].max(extent.min[axis])),
+            max: [0, 1].map(|axis| corner[axis].saturating_add(PART - 1).min(extent.max[axis])),
+        });
+        self.make_roads(area, &parts.collect::<Vec<_>>(), 0, by)
     }
 
     /// Forgets all roads of an area that still have to be made, but those that are being made now.

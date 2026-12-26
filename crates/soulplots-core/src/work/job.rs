@@ -20,6 +20,7 @@ use super::blocks::{UnusableBlocks, parse_blocks};
 use super::component::{SetBiome, SetComponent};
 use super::kept::{self, Keeper, Kept};
 use super::laying::{Arriving, Beings, Laying, Others};
+use super::natural::{Ground, Wanted};
 use super::pasting::Pasting;
 use super::repaint::{HEIGHTS, Repaint};
 use super::roads::{self, RoadBeings, Roads};
@@ -31,7 +32,7 @@ use super::{Order, Place, SignText, Stage, Work};
 use crate::blank::{Base, Blank, Cover};
 use crate::grid::{Plan, PlotId};
 use crate::plot::{Lot, Plot};
-use crate::view::Area;
+use crate::view::{Area, Terrain};
 
 /// What works are made with.
 pub struct Materials<'a> {
@@ -45,6 +46,9 @@ pub struct Materials<'a> {
     pub sign: &'a dyn Fn(&Plot) -> SignText,
     /// What [`Order::Paste`] puts on the plots, and where it begins.
     pub schematic: Option<(Arc<Clipboard>, Base)>,
+    /// The lowest and the highest layer of the world, if its generator can be asked. Areas that have
+    /// something of the landscape need it.
+    pub heights: Option<[i32; 2]>,
     /// The ground a single plot had before, if the work [puts it back](Work::restores_original), and
     /// what new ids of its beings are made of.
     pub original: Option<(Arc<Kept>, u64)>,
@@ -115,6 +119,84 @@ pub struct Job {
     pub beings: Option<Box<dyn EntityOperation>>,
     /// How many blocks it looks at, about.
     pub size: u64,
+    /// What the generator of the world has to make first.
+    pub wanted: Vec<Wanted>,
+}
+
+/// A part of a [`Job`] that is done in one go. They follow each other in any order but for the beings,
+/// which go and come with the last one.
+#[derive(Debug)]
+pub struct Part {
+    /// The blocks and biomes.
+    pub blocks: Box<dyn ColumnOperation>,
+    /// The beings that go and come.
+    pub beings: Option<Box<dyn EntityOperation>>,
+    /// How many blocks it looks at, about.
+    pub size: u64,
+    /// What has to be generated before.
+    pub wanted: Option<Wanted>,
+}
+
+impl Job {
+    /// Its parts: one for all of it, or for each square of generated ground one, so that only few of
+    /// these are in memory.
+    pub fn into_parts(self) -> Vec<Part> {
+        let Self {
+            blocks,
+            mut beings,
+            size,
+            wanted,
+        } = self;
+        if wanted.is_empty() {
+            return vec![Part {
+                blocks,
+                beings,
+                size,
+                wanted: None,
+            }];
+        }
+        let blocks: Arc<dyn ColumnOperation> = Arc::from(blocks);
+        let mut rest: BTreeSet<_> = blocks
+            .chunks()
+            .into_iter()
+            .flatten()
+            .map(place_of)
+            .collect();
+        let count = wanted.len() as u64;
+        let mut parts = Vec::with_capacity(wanted.len() + 1);
+        for wanted in wanted {
+            let chunks: BTreeSet<_> = wanted.chunks.iter().copied().map(place_of).collect();
+            rest = &rest - &chunks;
+            parts.push(Part {
+                blocks: Box::new(Only {
+                    blocks: Arc::clone(&blocks),
+                    chunks,
+                }),
+                beings: None,
+                size: size / count,
+                wanted: Some(wanted),
+            });
+        }
+        if !rest.is_empty() {
+            parts.push(Part {
+                blocks: Box::new(Only {
+                    blocks,
+                    chunks: rest,
+                }),
+                beings: None,
+                size: 0,
+                wanted: None,
+            });
+        }
+        if let Some(last) = parts.last_mut() {
+            last.beings = beings.take();
+        }
+        parts
+    }
+}
+
+const fn place_of(chunk: ChunkPos) -> [i32; 2] {
+    [chunk.x, chunk.z]
 }
 
 impl fmt::Debug for Materials<'_> {
@@ -128,7 +210,7 @@ impl fmt::Debug for Materials<'_> {
 /// The same operation in some of its chunks.
 #[derive(Debug)]
 struct Only {
-    blocks: Box<dyn ColumnOperation>,
+    blocks: Arc<dyn ColumnOperation>,
     chunks: BTreeSet<[i32; 2]>,
 }
 
@@ -202,6 +284,7 @@ impl Work {
             found: Vec::new(),
         };
         Ok(Some(Job {
+            wanted: Vec::new(),
             size: site.count(Scope::Whole) * height(with.blank, HEIGHTS),
             blocks: Box::new(Saving::new(site, Arc::clone(with.blank), !goes_on, keeper)),
             beings: Some(Box::new(staying)),
@@ -238,8 +321,11 @@ impl Work {
                 return Ok(Some(self.roads(area, with, part, height, chunks)));
             }
             (&Order::Unowned { part }, _) => {
-                let ground = Unowned::new(&area.plots, Arc::clone(with.blank), part, chunks);
+                let whole = Ground::new(area, with);
+                let ground = Unowned::new(&area.plots, Arc::clone(&whole), part, chunks);
+                let all = ground.chunks().unwrap_or_default();
                 return Ok(Some(Job {
+                    wanted: whole.plan(all, |chunk| ground.free(chunk)),
                     size: ground.size(),
                     beings: Some(Box::new(UnownedBeings {
                         ground: ground.clone(),
@@ -268,12 +354,12 @@ impl Work {
                 | Order::Swap { seed }
                 | Order::Load { seed, .. }),
                 _,
-            ) => self.brings(which, place, seed, area, with, open)?,
-            _ => Some(self.whole_job(area, with)?),
+            ) => self.brings(which, place, seed, (area, with), open, chunks.as_ref())?,
+            _ => Some(self.whole_job(area, with, chunks.as_ref())?),
         };
         Ok(job.map(|mut job| {
             if let Some(chunks) = chunks {
-                let blocks = job.blocks;
+                let blocks = Arc::from(job.blocks);
                 job.blocks = Box::new(Only { blocks, chunks });
             }
             job
@@ -309,11 +395,15 @@ impl Work {
         let blocks: Box<dyn ColumnOperation> = Box::new(pasting);
         Ok(Job {
             blocks: match chunks {
-                Some(chunks) => Box::new(Only { blocks, chunks }),
+                Some(chunks) => Box::new(Only {
+                    blocks: Arc::from(blocks),
+                    chunks,
+                }),
                 None => blocks,
             },
             beings,
             size,
+            wanted: Vec::new(),
         })
     }
 
@@ -344,12 +434,15 @@ impl Work {
             .collect();
         let signs = sign_texts(&place, area, with);
         let site = Arc::new(Site::new(&area.plots, &lots));
+        // Hills stand over them.
+        let height = (area.rules.terrain != Terrain::Road).then_some(height);
         let roads = Roads::new(site, Arc::clone(with.blank), part, height, signs, chunks);
         let beings = roads.has_beings().then(|| RoadBeings {
             roads: roads.clone(),
             found: Vec::new(),
         });
         Job {
+            wanted: Vec::new(),
             size: roads.size(),
             blocks: Box::new(roads),
             beings: beings.map(|beings| Box::new(beings) as _),
@@ -387,10 +480,17 @@ impl Work {
         let blank = Arc::clone(with.blank);
         let nothing = [Scope::Signs; 2];
         let signs = Signs::default();
-        let around = Repaint::new(Arc::clone(&site), Arc::clone(&blank), nothing, false, signs);
+        let around = Repaint::new(
+            Arc::clone(&site),
+            Ground::plain(&blank),
+            nothing,
+            false,
+            signs,
+        );
         let laying = Laying::new(around, Arc::clone(&site), blank, Arc::clone(kept), [0, 0]);
         let chunks = self.is_settled().then(|| place.left.all());
         Ok(Job {
+            wanted: Vec::new(),
             size: site.count(Scope::Whole) * height(with.blank, HEIGHTS),
             blocks: Box::new(laying),
             beings: Some(Box::new(Beings::new(site, who, chunks))),
@@ -412,9 +512,9 @@ impl Work {
         which: Which,
         place: &Place,
         seed: u64,
-        area: &Area,
-        with: &Materials<'_>,
+        (area, with): (&Area, &Materials<'_>),
         open: OpenKept<'_>,
+        only: Option<&BTreeSet<[i32; 2]>>,
     ) -> Result<Option<Job>, JobError> {
         let site = Arc::new(Site::new(&area.plots, &place.lots));
         let blank = Arc::clone(with.blank);
@@ -438,7 +538,9 @@ impl Work {
             }
             _ => who.others = self.others(),
         }
-        let around = Repaint::new(Arc::clone(&site), Arc::clone(&blank), scopes, false, signs);
+        let ground = Ground::new(area, with);
+        let around = Repaint::new(Arc::clone(&site), Arc::clone(&ground), scopes, false, signs);
+        let wanted = generated(&ground, &around, only);
         let size = site.count(Scope::Whole) * height(with.blank, HEIGHTS);
         let blocks: Box<dyn ColumnOperation> = match from {
             None => Box::new(around),
@@ -455,13 +557,20 @@ impl Work {
             blocks,
             beings: Some(Box::new(Beings::new(site, who, chunks))),
             size,
+            wanted,
         }))
     }
 
-    fn whole_job(&self, area: &Area, with: &Materials<'_>) -> Result<Job, UnusableBlocks> {
+    fn whole_job(
+        &self,
+        area: &Area,
+        with: &Materials<'_>,
+        only: Option<&BTreeSet<[i32; 2]>>,
+    ) -> Result<Job, UnusableBlocks> {
         let plots = &area.plots;
         // Its plots are only borders. What a player asks for with their own blocks is done.
-        let is_wild = area.is_wild();
+        let returns = matches!(self.order, Order::Ground | Order::Clear | Order::Delete);
+        let is_wild = area.is_wild() && (area.keeps_ground() || !returns);
         let [scope, tops] = match self.order {
             _ if is_wild => [Scope::Signs; 2],
             Order::Ground => [Scope::Area, Scope::Signs],
@@ -502,6 +611,7 @@ impl Work {
                     levels,
                 }),
                 beings: None,
+                wanted: Vec::new(),
             }),
             Order::Biome(name) => {
                 let biome = with.tables.biomes.find(name);
@@ -510,6 +620,7 @@ impl Work {
                     size: site.count(Scope::Whole) * height(HEIGHTS),
                     blocks: Box::new(SetBiome { site, biome }),
                     beings: None,
+                    wanted: Vec::new(),
                 })
             }
             order => {
@@ -538,12 +649,13 @@ impl Work {
                 } else {
                     sign_texts(&self.at, area, with)
                 };
-                let blank = Arc::clone(with.blank);
+                let ground = Ground::new(area, with);
                 let scopes = [scope, tops];
                 let continues = with.continues_walls && *order == Order::Merge;
-                let blocks = Box::new(Repaint::new(site, blank, scopes, continues, signs));
+                let around = Repaint::new(site, Arc::clone(&ground), scopes, continues, signs);
                 Ok(Job {
-                    blocks,
+                    wanted: generated(&ground, &around, only),
+                    blocks: Box::new(around),
                     beings,
                     size,
                 })
@@ -571,6 +683,17 @@ impl Work {
         let first = self.at.lots.first().map(|lot| grid.middle(lot.0));
         middle.filter(own).or(first).unwrap_or_default()
     }
+}
+
+/// What has to be generated before roads and plots are made in some of their chunks, or in all.
+fn generated(ground: &Ground, around: &Repaint, only: Option<&BTreeSet<[i32; 2]>>) -> Vec<Wanted> {
+    if !ground.is_generated() {
+        return Vec::new();
+    }
+    let chunks = around.chunks();
+    let mut chunks = chunks.unwrap_or_else(|| around.bounds().chunks().collect());
+    chunks.retain(|&chunk| only.is_none_or(|only| only.contains(&place_of(chunk))));
+    ground.plan(chunks, |chunk| around.written(chunk))
 }
 
 /// The ids of all beings in a file.

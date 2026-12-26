@@ -81,7 +81,8 @@ const LIMITS: [&str; 2] = ["generator.min", "generator.max"];
 const DEPTH: &str = "plot.depth";
 /// All other settings and tables of an area. They can change at any time, and a mistake in one
 /// does no harm to the ground. Any other key may be a mistyped one of the ground.
-const RULES: [&str; 21] = [
+const RULES: [&str; 22] = [
+    "generator.restore_terrain",
     "natural_mob_spawning",
     "mob_spawner_spawning",
     "misc_spawn_unowned",
@@ -141,13 +142,21 @@ settings! {
     /// Where the area lies.
     #[underscores]
     pub struct Generation {
-        /// "normal" for a world of its own, which has the name of the area. "partial" for some plots in
-        /// a world that is there already; such an area is called [worlds."world:name"]. "single" for one plot
+        /// "normal" for a world of its own, which has the name of the area. "augmented" for a whole world
+        /// of the server's own generator, also with the name of the area: new chunks get what the terrain
+        /// below says, and those that are there already stay as they are. "partial" for some plots in a
+        /// world that is there already; such an area is called [worlds."world:name"]. "single" for one plot
         /// in such a world, which /plot area single makes; the ground it had is kept in a file.
         r#type: AreaKind = AreaKind::Normal => AreaKind::ALL; mark(careful),
-        /// "none": the ground is what the settings below say. "all": it stays as the world has it, and
-        /// the plots are only borders in it. Only for "partial".
+        /// "none": the ground is what the settings below say. "ore": the same, with the ores the world
+        /// has there below the floor of the plots. "road": plots have the landscape of the world, with
+        /// the roads and walls of the settings through it. "all": all of it stays as the world has it, and
+        /// the plots are only borders in it. Everything but "none" is only for "augmented" and "partial".
         terrain: Terrain = Terrain::None => TERRAIN; mark(careful),
+        /// Only for the terrain "all": whether clearing and deleting a plot bring back the landscape as the
+        /// generator of the world makes it. Otherwise what is there stays, since nobody knows whether the
+        /// landscape was built by hand. Areas made with a command have this on.
+        restore_terrain: bool = false => Switch; mark(careful),
         /// The lowest plot of a "partial" area.
         min: PlotId = PlotId::new(1, 1) => PlotRule; mark(careful),
         /// Its highest plot.
@@ -345,6 +354,8 @@ pub enum AreaKind {
     /// All of it. The world consists of plots without end.
     #[default]
     Normal,
+    /// All of it, in a landscape the server itself generates.
+    Augmented,
     /// Some plots in it.
     Partial,
     /// One plot in it, with the ground that was there.
@@ -354,43 +365,41 @@ pub enum AreaKind {
 impl AreaKind {
     /// Those one can choose, with the original's number for each.
     pub const NAMES: Names<Self> = Names(&[
-        ("normal", Some(Self::Normal)),
-        ("augmented", None),
-        ("partial", Some(Self::Partial)),
+        ("normal", Self::Normal),
+        ("augmented", Self::Augmented),
+        ("partial", Self::Partial),
     ]);
     /// All of them. A single plot has a command of its own.
     pub const ALL: Names<Self> = Names(&[
-        ("normal", Some(Self::Normal)),
-        ("augmented", None),
-        ("partial", Some(Self::Partial)),
-        ("single", Some(Self::Single)),
+        ("normal", Self::Normal),
+        ("augmented", Self::Augmented),
+        ("partial", Self::Partial),
+        ("single", Self::Single),
     ]);
 }
 
 /// The original's names for the [`Terrain`] of an area, each at the place of its number.
 pub const TERRAIN: Names<Terrain> = Names(&[
-    ("none", Some(Terrain::None)),
-    ("ore", None),
-    ("road", None),
-    ("all", Some(Terrain::All)),
+    ("none", Terrain::None),
+    ("ore", Terrain::Ore),
+    ("road", Terrain::Road),
+    ("all", Terrain::All),
 ]);
 
-/// Names the original has, with what they mean here; `None` if SoulPlots cannot do it yet. In a
-/// file it is a rule for them.
+/// Names the original has, with what they mean here. In a file it is a rule for them.
 #[derive(Clone, Copy, Debug)]
-pub struct Names<T: 'static>(&'static [(&'static str, Option<T>)]);
+pub struct Names<T: 'static>(&'static [(&'static str, T)]);
 
 impl<T: Copy + PartialEq> Names<T> {
     /// Those that can be chosen.
     pub fn all(self) -> impl Iterator<Item = &'static str> {
-        let known = self.0.iter().filter(|(_, value)| value.is_some());
-        known.map(|(name, _)| *name)
+        self.0.iter().map(|(name, _)| *name)
     }
 
     /// The name of a value.
     pub fn of(self, value: T) -> &'static str {
         let mut all = self.0.iter();
-        let found = all.find(|(_, known)| *known == Some(value));
+        let found = all.find(|(_, known)| *known == value);
         found.map_or("", |(name, _)| name)
     }
 
@@ -398,14 +407,11 @@ impl<T: Copy + PartialEq> Names<T> {
     pub fn parse(self, text: &str) -> Result<T, Message> {
         let mut all = self.0.iter();
         let found = all.find(|(name, _)| name.eq_ignore_ascii_case(text));
-        match found {
-            Some((_, Some(value))) => Ok(*value),
-            Some((name, None)) => Err(Message::new("setup.name-later").arg(*name)),
-            None => {
-                let names: Vec<_> = self.all().map(|name| format!("\"{name}\"")).collect();
-                Err(Message::new("common.not-in-list").arg(names.join(", ")))
-            }
+        if let Some((_, value)) = found {
+            return Ok(*value);
         }
+        let names: Vec<_> = self.all().map(|name| format!("\"{name}\"")).collect();
+        Err(Message::new("common.not-in-list").arg(names.join(", ")))
     }
 
     /// The same, or the number older guides show.
@@ -492,7 +498,12 @@ impl Rule for FlagText {
 impl AreaSettings {
     /// Whether it is some plots in a world that is there without it.
     pub fn is_partial(&self) -> bool {
-        self.generator.r#type != AreaKind::Normal
+        matches!(self.generator.r#type, AreaKind::Partial | AreaKind::Single)
+    }
+
+    /// Whether it is a whole world the server itself generates.
+    pub fn is_augmented(&self) -> bool {
+        self.generator.r#type == AreaKind::Augmented
     }
 
     /// Whether it is one plot whose ground was there before it.
@@ -503,6 +514,11 @@ impl AreaSettings {
     /// Whether the ground is the world's own.
     pub fn is_wild(&self) -> bool {
         !self.is_single() && self.generator.terrain == Terrain::All
+    }
+
+    /// Whether something of the landscape stays that the world has without the area.
+    pub fn is_natural(&self) -> bool {
+        !self.is_single() && self.generator.terrain != Terrain::None
     }
 
     /// The name of the world an area with this name lies in.
@@ -555,7 +571,10 @@ impl AreaSettings {
     /// These rules with the ground of another area.
     fn on_ground_of(&self, other: &Self) -> Self {
         Self {
-            generator: other.generator.clone(),
+            generator: Generation {
+                restore_terrain: self.generator.restore_terrain,
+                ..other.generator.clone()
+            },
             plot: PlotGround {
                 auto_merge: self.plot.auto_merge,
                 create_signs: self.plot.create_signs,
@@ -643,6 +662,8 @@ impl AreaSettings {
                 } else {
                     self.generator.terrain
                 },
+                restores_terrain: self.generator.restore_terrain,
+                is_augmented: self.is_augmented(),
                 floor: self.is_single().then_some(self.plot.height),
                 bedrock: (self.plot.bedrock && !self.is_wild()).then_some(world.min_gen_height),
                 done_restricts_building: common.done_restricts_building,
@@ -787,7 +808,7 @@ impl Areas {
         let areas: Vec<_> = file.worlds.iter().collect();
         for (at, (name, area)) in areas.iter().enumerate() {
             if !area.is_partial() {
-                if area.is_wild() {
+                if area.is_natural() && !area.is_augmented() {
                     refuse(
                         name,
                         "generator.terrain",
@@ -1224,11 +1245,12 @@ mod tests {
             partial("world:f", "9;9", "8;10"),
             "[worlds.plain]\n[worlds.wild]\ngenerator.terrain = \"all\"\n".to_owned(),
             "[worlds.ores]\ngenerator.terrain = \"ore\"\n".to_owned(),
+            "[worlds.hills]\ngenerator = { type = \"augmented\", terrain = \"road\" }\n".to_owned(),
         ]
         .concat();
         let areas = parse(&text);
         let known = areas.names().filter(|name| areas.is_ground_known(name));
-        assert_eq!(known.collect::<Vec<_>>(), ["other:d", "plain"]);
+        assert_eq!(known.collect::<Vec<_>>(), ["hills", "other:d", "plain"]);
         // `world:f` lies nowhere, so it may be where `world:c` is.
         assert!(!areas.is_ground_known("world:c"));
         let areas = parse(&text.replace("9;9", "8;8"));
@@ -1265,7 +1287,7 @@ mod tests {
             ("plot.size", "5\nplot.height = 3"),
             ("plot.size", "big"),
             ("plot.bedrock", "7"),
-            ("generator.terrain", "ore"),
+            ("generator.terrain", "ores"),
             ("generator.type", "strange"),
         ] {
             assert!(area.with(key, typed).is_err(), "{key} = {typed}");
@@ -1273,7 +1295,8 @@ mod tests {
         assert_eq!(AreaKind::NAMES.parse_numbered("2"), Ok(AreaKind::Partial));
         assert!(AreaKind::NAMES.parse("single").is_err());
         assert_eq!(TERRAIN.parse_numbered("3"), Ok(Terrain::All));
-        assert!(TERRAIN.parse_numbered("1").is_err());
+        assert_eq!(TERRAIN.parse_numbered("1"), Ok(Terrain::Ore));
+        assert_eq!(AreaKind::NAMES.parse_numbered("1"), Ok(AreaKind::Augmented));
     }
 
     #[test]

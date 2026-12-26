@@ -113,7 +113,9 @@ pub(super) fn take(
     } else {
         lines.push(Message::new("admin.import.at-start"));
         let quiet = |key| Message::new(key).tone(Tone::Quiet);
-        let has_world = |area: &&NewArea| area.settings.as_ref().is_some_and(|new| !new.is_partial());
+        let has_world = |area: &&NewArea| area.settings.as_ref().is_some_and(|new| {
+            !new.is_partial() && !new.is_augmented()
+        });
         if let Some(area) = plan.areas.iter().find(has_world) {
             let world = area.world.to_ascii_lowercase();
             let command =

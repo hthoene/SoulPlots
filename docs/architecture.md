@@ -367,7 +367,25 @@ Normal case: a plot world with a region of SoulGuard around the spawn, or plots 
 - **Single plots** are areas of one cell, whose sides can differ and which has no road, so `cells` answers for them like for all others. A work of its own (`note`) reads their ground into `originals/<area>.ground`, in the format of backups. `clear`, `delete`, `move` and `regen` lay that file instead of `blank`. While `is_unsure` holds for the area, because the file is missing or about other blocks, none of them begins. That is looked at off the tick, after a start and after each `reload`.
 - **An area that is added while the server runs** is written into `worlds.toml` first, together with everything that shapes its ground, then put into the state. For a world of its own the command waits in the background until Soulshale has loaded it, at most 30 seconds.
 
-**Not possible yet:** terrain `road` and `ore`, augmented worlds. They need Vanilla's ground apart from the world (section 11). `blank` then gets a second source for the columns below; nothing else changes.
+**Landscapes:** the terrains `ore`, `road` and `all`, and augmented worlds, have a second source for their columns, the generator of the world.
+
+```mermaid
+flowchart LR
+  subgraph New chunks
+    G[Generator of the server] --> P[Populator: Blank::settle] --> L[ChunkLoad: settle once more]
+  end
+  subgraph Works
+    A[Area apart from the world, 16 x 16 chunks] --> C[Clipboard, 64 MB, then a file] --> B[Ground::lay per section]
+  end
+```
+
+- **New chunks of augmented worlds** get their roads in a populator after the last step of the generator. Soulshale asks once for each world, before its first chunk, whether it is wanted there, so other worlds are not slowed down. `Blank::settle` lays what the settings say and leaves what belongs to the landscape. Doing it twice changes nothing more.
+- **Once more when the chunk is loaded:** the features of chunks beside it come later and reach over the edge, such as the leaves of a tree over a road. The handler for `CHUNK_LOAD` compares and sets only what is wrong, without dropping what was in chests.
+- **Works ask before they write** (`work/natural.rs`). A job says which columns of which chunks it needs, in squares of 16 × 16 chunks, or of 4 × 4 if it is small. Before the blocks of a square change, SoulEdit's engine generates it on threads of its own in an area apart from the world (`souledit_world::Generator`, the same as for its command to regenerate) into a clipboard, which goes to a file in `temp/ground` once all of them take more than 64 MB. Then `Ground::lay` answers for each section like `Blank`. If generating fails, nothing of the square changes, and the work is tried again.
+- **Without our own roads:** the server calls our populator for such an area as well and does not tell what it is for. The area is therefore generated on a thread that carries a mark, and the populator does nothing there.
+- **After a crash** the work begins again with the chunks that are not done. The generator makes the same ground each time, but for about 0.1 % of the blocks at the edges of a square (up to 3 % in dense forest), where features depend on the order of the chunks.
+- **`trim`** works for augmented worlds as well, `auto-trim` leaves them alone: a chunk that is made again beside one that stayed can have half a tree at its edge.
+- **The analysis of plots** still compares with the ground of the settings. A landscape therefore counts as work, and `threshold` spares such plots rather than deleting one too many. The question before `unlink` names no number of blocks there: the landscape would have to be generated first.
 
 ---
 
@@ -690,7 +708,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **4** | Beings that entered another block, in one batch | PL9, PL16 | no: caps are counted again now and then; mobs that got out stay unnoticed |
 | **5** | *Closed after beta.39* with `soulshale.trim` 1.2: `trim::remove_chosen` deletes chosen chunks of a world whose generator the plugin registered. `remove` is no help: by its rules it deletes claimed plots of plain blocks | PL23 | no: `/plot trim` uses it, and says so on an older server |
 | **6** | *Closed* with `soulshale.chunks` 1.16, `save_chunk_from_first_change`: the server itself saves a chunk once something in it changes (7.7) | PL23 | no |
-| **7** | Populators only for chosen worlds | later | augmented worlds would slow down all others |
+| **7** | *Closed after beta.40* with `soulshale.slots` 1.19, `PopulatorSpec::applies`: populators only for chosen worlds | PL24 | no: augmented worlds use it |
 | **8** | A generator that is described instead of called, a grid of ready columns the server repeats; possible for WASM, too | WASM | the WASM package only: native meets T6 with arrays **[PL2]** |
 | **9** | **New, a bug:** chests and signs a generator writes in the terrain steps never get their data; the chest cannot be opened or filled | PL13 | no: we set them when the chunk is loaded (section 6) |
 | **10** | **New:** the populate step copies 3 × 3 chunks for every chunk, also where the plugin has nothing to do | none | no: we do not use it |
@@ -710,7 +728,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | | Package | Until then |
 |---|---|---|
 | A biome that can be read from any thread | PL17 | the placeholder looks it up in the background |
-| Vanilla's ground apart from the world | later | no augmented worlds, no terrain `road`, `ore` |
+| Vanilla's ground apart from the world, *there after beta.40* with `soulshale.worldgen` 1.3 | PL24 | used for works in landscapes (section 6) |
 | The dispenser whose bone meal grows something | PL9 | the block in front of it counts as its place |
 | Which other names a command has | PL10 | `blocked-cmds` knows all names of `/plot` and the names with a plugin in front |
 | A renderer for chat that can remember something, such as the plot | PL10 | plot chat is sent as lines of its own, so it is not signed |
@@ -785,7 +803,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL21** Managing clusters, *done* | M3 |
 | **PL22** `condense`, limits per chunk, analysis of plots, `download world`, import of backups and templates, *done*; `uuidconvert` is left out | M3; each on its own |
 | **PL23** `trim` and `auto-trim`, *done* | `soulshale.chunks` 1.16 for `auto-trim` (7.7) |
-| **PL24** Augmented worlds, terrain `road` and `ore` | Vanilla's ground apart from the world, gap 7 |
+| **PL24** Augmented worlds, terrain `road` and `ore`, *done* | nothing, after beta.40 |
 | **PL25** Functions and flags for other plugins: section 16, packages SP1 to SP6, all built, *done* | nothing, in beta.39; telling a chest from a door when another plugin asks: `soulshale.services` 1.3 |
 | **PL26** WASM package | gap 8 |
 | **PL27** Each plot a world of its own: plan in section 15, packages OW1 to OW8 | the decision to build it; gap 15 before a release |
@@ -857,7 +875,7 @@ PL1 is short; the types of PL3 land right after it. With fewer developers the or
 | **Command** | one file in `commands/<area>/`, one word in the list there |
 | **Setting** | one entry of `settings!`, for the server or for areas (8.3) |
 | **Work** | one file in `core/work/`: which cells it locks, its steps, the content of a section. Queue, locks, budget, progress, crash safety and backups come with it |
-| **Kind of terrain** | one source of columns in `core/blank/` |
+| **Kind of terrain** | one case in `Blank::settle` for new chunks and one in `Ground::lay` for works; a test compares both |
 | **Placeholder** | one entry of a list in `core/outside/placeholder.rs`; the reference follows |
 | **Something other plugins are asked** | `ask::others` in the command, a row in `docs/for-developers.md` |
 | **Action of the shared protection** | the compiler asks each plugin for its answer |

@@ -10,6 +10,7 @@ use souledit_core::world::OldWorld;
 use soulkit::pos::{BlockBox, BlockIndex, ChunkPos};
 
 use super::Materials;
+use super::natural::Ground;
 use super::repaint::Repaint;
 use super::sign::Signs;
 use super::site::{Scope, Site};
@@ -18,7 +19,8 @@ use crate::grid::Joins;
 use crate::plot::Plot;
 use crate::view::Area;
 
-/// Counts the blocks between the joined lots of a plot that untouched ground does not have there.
+/// Counts the blocks between the joined lots of a plot that untouched ground does not have there. Only
+/// for areas whose ground is all in the settings.
 /// It changes nothing.
 #[derive(Debug)]
 pub struct Losses {
@@ -35,10 +37,15 @@ impl Losses {
         let lots = plot.lots().iter().map(|lot| (lot.id(), Joins::default()));
         let site = Arc::new(Site::new(&area.plots, &lots.collect::<Vec<_>>()));
         let scopes = [Scope::Changed, Scope::Signs];
-        let blank = Arc::clone(with.blank);
         let count = Arc::new(AtomicU64::new(0));
         let losses = Self {
-            untouched: Repaint::new(Arc::clone(&site), blank, scopes, false, Signs::default()),
+            untouched: Repaint::new(
+                Arc::clone(&site),
+                Ground::plain(with.blank),
+                scopes,
+                false,
+                Signs::default(),
+            ),
             site,
             air: with.tables.states.with_fact(Fact::Air).clone(),
             count: Arc::clone(&count),

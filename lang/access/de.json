@@ -23,7 +23,7 @@
   "soulplots.access.too-many-members": "So viele Mitglieder kann ein Plot nicht haben.",
   "soulplots.access.unowned": "Plot %s hat keinen Besitzer.",
   "soulplots.access.which-area": "Es gibt mehrere Gebiete. Stell den Namen von einem davor: %s",
-  "soulplots.access.wild": "Das Gelände dieses Gebiets lässt sich nicht wiederherstellen. Es ist das der Welt, und niemand weiß, wie es vorher war.",
+  "soulplots.access.wild": "Das Gelände dieses Gebiets wird nicht wiederhergestellt: Niemand weiß, ob seine Landschaft von Hand gebaut ist. generator.restore_terrain in worlds.toml ändert das.",
   "soulplots.access.work.biome": "es bekommt ein anderes Biom",
   "soulplots.access.work.clear": "sein Gelände wird wiederhergestellt",
   "soulplots.access.work.copy": "es wird kopiert",

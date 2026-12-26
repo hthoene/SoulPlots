@@ -253,6 +253,7 @@ impl<R: Rules> OfAreas<R> {
         };
         let kind = match area.generator.r#type {
             AreaKind::Normal => "a whole world",
+            AreaKind::Augmented => "a whole world with a landscape",
             AreaKind::Partial => "a part of a world",
             AreaKind::Single => "a single plot",
         };

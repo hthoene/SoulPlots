@@ -11,6 +11,7 @@
 //! | `job` | [`Job`]: what the engine has to do for a work |
 //! | `site` | which columns belong to what, before and after |
 //! | `repaint` | gives ground back what belongs there |
+//! | `natural` | untouched ground with something of the landscape, which is generated first |
 //! | `component` | [`Component`]s of a plot, and its biome |
 //! | `sign` | signs of claimed plots |
 //! | `blocks` | the blocks somebody names for a component |
@@ -57,6 +58,7 @@ mod likeness;
 mod list;
 mod losses;
 mod measuring;
+mod natural;
 mod pasting;
 mod record;
 mod repaint;
@@ -77,12 +79,13 @@ pub use blocks::{UnusableBlocks, parse_blocks, states_of, states_with_data};
 pub use component::Component;
 pub use condense::{Condensed, Next, Outside};
 pub use ended::Ended;
-pub use job::{Job, JobError, Materials, OpenKept, Which};
+pub use job::{Job, JobError, Materials, OpenKept, Part, Which};
 pub use kept::{Keeper, Kept};
 pub use likeness::Likeness;
 pub use list::{Left, Order, Ordered, Place, Stage, Work, Works};
 pub use losses::Losses;
 pub use measuring::{Measured, Measuring};
+pub use natural::Wanted;
 pub use record::BadRecord;
 pub use roads::roads_beside;
 pub use shape::PlotShape;

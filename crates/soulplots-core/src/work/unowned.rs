@@ -4,15 +4,17 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use souledit_core::common::section::{BlockSet, SectionContent};
+use souledit_core::common::shared::Failure;
 use souledit_core::engine::RecordError;
 use souledit_core::op::{ColumnOperation, EntityOperation, Reach, Within};
 use souledit_core::world::{Entity, OldWorld};
 use soulkit::pos::{BlockBox, BlockPos, ChunkPos};
 
+use super::natural::Ground;
 use super::repaint::HEIGHTS;
 use super::roads::lots_near;
 use super::site::Site;
-use crate::blank::{Blank, Cover, columns};
+use crate::blank::{Cover, columns};
 use crate::grid::{Grid, Plan, PlotId};
 use crate::set::Plots;
 
@@ -23,7 +25,7 @@ const BESIDE: i32 = 2;
 #[derive(Clone, Debug)]
 pub(super) struct Unowned {
     site: Arc<Site>,
-    blank: Arc<Blank>,
+    ground: Arc<Ground>,
     part: Plan,
     /// What belongs to claimed plots, and stays.
     owned: Arc<[Plan]>,
@@ -55,7 +57,7 @@ fn has(plan: &Plan, x: i32, z: i32) -> bool {
 impl Unowned {
     pub fn new(
         plots: &Plots,
-        blank: Arc<Blank>,
+        ground: Arc<Ground>,
         part: Plan,
         only: Option<BTreeSet<[i32; 2]>>,
     ) -> Self {
@@ -64,7 +66,7 @@ impl Unowned {
         Self {
             owned: owned.collect(),
             site: Arc::new(Site::new(plots, &lots)),
-            blank,
+            ground,
             part,
             only,
         }
@@ -73,7 +75,7 @@ impl Unowned {
     /// How many blocks are written at most.
     pub fn size(&self) -> u64 {
         let along = |axis: usize| u64::from(self.part.max[axis].abs_diff(self.part.min[axis])) + 1;
-        along(0) * along(1) * super::job::height(&self.blank, HEIGHTS)
+        along(0) * along(1) * super::job::height(self.ground.blank(), HEIGHTS)
     }
 
     fn is_asked(&self, chunk: ChunkPos) -> bool {
@@ -89,7 +91,7 @@ impl Unowned {
     }
 
     /// The columns of a chunk that belong to nobody, as blocks of any of its sections.
-    fn free(&self, chunk: ChunkPos) -> BlockSet {
+    pub fn free(&self, chunk: ChunkPos) -> BlockSet {
         let bounds = chunk.section(0).bounds();
         let (first, last) = (bounds.min(), bounds.max());
         let all = Plan {
@@ -123,6 +125,10 @@ impl ColumnOperation for Unowned {
         }
     }
 
+    fn failure(&self) -> Option<&Failure> {
+        self.ground.failure()
+    }
+
     fn compute(&self, at: ChunkPos, _: &dyn OldWorld, new: &mut [SectionContent]) {
         let (all, free) = (self.site.columns(at), self.free(at));
         let covers = Cover::ALL.map(|cover| {
@@ -130,15 +136,15 @@ impl ColumnOperation for Unowned {
             set.intersect(&free);
             (cover, set)
         });
+        self.ground.lay(at, &covers, new);
+        if !self.ground.has_roads() {
+            return;
+        }
         for section in &mut *new {
             let place = at.section(section.y);
-            for (cover, set) in &covers {
-                self.blank.fill_as(*cover, place, set, section);
-                if *cover == Cover::Wall {
-                    self.blank.fill_wall(false, place, set, section);
-                }
+            for (_, set) in covers.iter().filter(|(cover, _)| *cover == Cover::Wall) {
+                self.ground.blank().fill_wall(false, place, set, section);
             }
-            section.biomes_mut().fill_set(&free, self.blank.biome());
         }
     }
 }
@@ -159,7 +165,7 @@ impl EntityOperation for UnownedBeings {
     }
 
     fn added(&mut self) -> Result<Vec<Entity>, RecordError> {
-        let Unowned { part, blank, .. } = &self.ground;
-        Ok(blank.beings(part, |at| self.ground.is_free(at)))
+        let Unowned { part, ground, .. } = &self.ground;
+        Ok(ground.blank().beings(part, |at| self.ground.is_free(at)))
     }
 }

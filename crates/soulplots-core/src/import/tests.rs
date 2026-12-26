@@ -17,7 +17,7 @@ use crate::grid::PlotId;
 use crate::plot::{Plot, Role, Standing};
 use crate::settings::{self, Areas, Presets, Settings};
 use crate::store::{Closed, Plan as StorePlan, Store};
-use crate::view::View;
+use crate::view::{Terrain, View};
 use crate::work::shape_at;
 
 const FILE: &[u8] = include_bytes!("tests/original.db");
@@ -31,7 +31,8 @@ worlds:
     flags: {pvp: true, explosion: maybe}
   p6: {plot: {size: 20, height: 62}, road: {width: 6}, economy: {use: true, prices: {claim: 30}}}
   pw: {plot: {size: 42}, road: {width: 7}}
-  old: {generator: {type: AUGMENTED}}
+  old: {generator: {type: AUGMENTED, terrain: ROAD}}
+  odd: {generator: {type: AUGMENTED, terrain: LAVA}}
   world:
     generator: {plugin: PlotSquared, type: PARTIAL, terrain: NONE}
     plot: {size: 16, floor: andesite}
@@ -151,8 +152,7 @@ fn everything_waits_for_the_next_start_and_is_there_then() {
             "nonsense",
             "auto-clear.task1",
             "worlds.p2.flags.explosion",
-            "worlds.old",
-            "worlds.world.areas.ores-1;1-2;2",
+            "worlds.odd",
             "worlds.world.areas.odd",
             "worlds.world:more",
         ]
@@ -238,6 +238,11 @@ fn areas_inside_of_a_world_lie_where_they_were() {
     assert_eq!((yard.plot.size, &*yard.plot.floor), (16, "andesite"));
     assert_eq!(yard.flags["pvp"], "true");
     assert!(wild.is_wild() && wild.flags.is_empty());
+    // Nobody has allowed that its ground is ever put back.
+    assert!(!wild.generator.restore_terrain);
+    let [ores, old] = ["world:ores", "old"].map(|name| areas.get(name).unwrap());
+    assert_eq!(ores.generator.terrain, Terrain::Ore);
+    assert!(old.is_augmented() && old.generator.terrain == Terrain::Road);
     assert_eq!(wild.generator.min, PlotId::new(-3, -3));
 
     // What is here already is not laid over.

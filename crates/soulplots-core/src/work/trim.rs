@@ -65,7 +65,7 @@ impl View {
         if place.is_single() || place.plots.grid().extent().is_some() || beside.any(is_beside) {
             return Err(WorkError::Inside);
         }
-        if place.is_wild() {
+        if place.keeps_ground() {
             return Err(WorkError::Wild);
         }
         if place.is_unsure {

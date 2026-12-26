@@ -10,13 +10,15 @@ usage: server.py run [--wasm]                     starts it with its console; `s
        server.py trim                             /plot trim, also when the server is killed in between.
                                                   Needs a Soulshale that removes chunks of plot worlds,
                                                   with any other one it has to say so and do nothing
+       server.py landscape [works] [crash]        areas with the landscape of their world: new chunks, works, and a
+                                                  crash. Needs a Soulshale that generates apart from the world
        server.py untouched                        chunk-processor.auto-trim: what is saved and what is not when
                                                   chunks unload and when the server stops or is killed. Needs
                                                   a Soulshale with soulshale.chunks 1.16; SOULEDIT=<folder>
                                                   tries it with SoulEdit too
        server.py costs [<name>...]                what plots cost, for the targets of docs/architecture.md:
                                                   idle, claims, works, import, single, beside, town,
-                                                  untouched
+                                                  untouched, landscape
        server.py measure [--wasm] <command>...    tick time and peak memory after each command
 
 Builds the packages first; SKIP_BUILD=1 uses those in dist/, such as the ones of a release. `test` and
@@ -54,6 +56,7 @@ from trial_condense import test_condense
 from side_by_side import claimed, compiled_once, free_port, launched, share_out, unpacked_once
 from trial_identity import test_identity
 from trial_import import test_import
+from trial_landscape import test_landscape
 from trial_players import test_players
 from trial_schematics import test_schematics
 from trial_setup import test_setup
@@ -537,7 +540,7 @@ def measure(wasm, commands):
 
 def main():
     match sys.argv[1:]:
-        case ["run" | "test" | "tricks" | "trim" | "untouched" | "costs" | "measure" as mode, *rest]:
+        case ["run" | "test" | "tricks" | "trim" | "landscape" | "untouched" | "costs" | "measure" as mode, *rest]:
             wasm = "--wasm" in rest
             commands = [a for a in rest if a not in ("--native", "--wasm")]
         case _:
@@ -562,6 +565,8 @@ def main():
         try_tricks(start, CACHE, ROOT, builds, commands)
     elif mode == "trim":
         test_trim(lambda name, files: Server(False, trial=f"-{name}", files=files), report)
+    elif mode == "landscape":
+        test_landscape(lambda name, files, more: Server(False, trial=f"-{name}", files=files, properties=more), tester.build(ROOT, CACHE) / "player", report, commands)
     elif mode == "untouched":
         editor = os.environ.get("SOULEDIT")
         beside = {pathlib.Path(editor) / "souledit.soul": {}} if editor else {}

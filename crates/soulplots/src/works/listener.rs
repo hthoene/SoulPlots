@@ -1,14 +1,16 @@
 //! A work while it runs: its edits, and what they have changed.
 
 use std::collections::BTreeSet;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
+use souledit_core::clipboard::Clipboard;
 use souledit_core::common::nbt::{Compound, Limits, Tag};
 use souledit_core::common::section::{BlockEntity, SectionContent};
 use souledit_core::engine::{
     Change, End, EntityChange, EntityTruth, Progress, RecordError, Recorder, Summary,
 };
+use souledit_core::op::Trouble;
 use souledit_core::world::Entity;
 use souledit_world::Listener;
 use soulkit::command::Sender;
@@ -64,6 +66,30 @@ pub struct Follow {
     pub run: Arc<Run>,
     /// When to tell the player the next time; `None` for never.
     pub next: Option<Duration>,
+    /// Which edit of the work it is, and of how many.
+    pub part: [usize; 2],
+    /// The ground that is generated for it.
+    pub made: Option<Made>,
+}
+
+/// Ground that is generated right before an edit.
+#[derive(Debug)]
+pub struct Made {
+    /// Why there is none.
+    pub trouble: Arc<OnceLock<Trouble>>,
+    /// Where it is.
+    pub ground: Arc<Clipboard>,
+}
+
+impl Made {
+    /// Why nothing was changed, if so.
+    fn failure(&self) -> Option<String> {
+        if let Some(trouble) = self.trouble.get() {
+            return Some(format!("the ground cannot be generated: {trouble:?}"));
+        }
+        let missing = self.ground.content().err()?;
+        Some(format!("the generated ground is not there: {missing:?}"))
+    }
 }
 
 impl Run {
@@ -181,7 +207,10 @@ impl Listener for Follow {
             return;
         }
         self.next = Some(running + self.run.works.pause());
+        // Each part of a large work is an edit of its own.
+        let [before, all] = self.part.map(|part| part as u64);
         let percent = progress.done * 100 / progress.chunks.max(1);
+        let percent = (before * 100 + percent) / all.max(1);
         let what = Message::new(if self.run.work.order == Order::Ground {
             "work.progress-area"
         } else {
@@ -203,7 +232,10 @@ impl Listener for Follow {
             End::Done if summary.not_loaded > 0 && roads::part(&self.run.work).is_none() => {
                 Over::Failed(format!("{} chunks could not be loaded", summary.not_loaded))
             }
-            End::Done => Over::Done,
+            End::Done => match self.made.as_ref().and_then(Made::failure) {
+                Some(why) => Over::Failed(why),
+                None => Over::Done,
+            },
             End::Stopped => Over::Stopped,
             End::Failed(failure) => Over::Failed(failure.to_string()),
             End::Cancelled | End::LimitReached => Over::Failed("cancelled".to_owned()),

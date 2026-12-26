@@ -145,6 +145,22 @@ impl Area {
         self.rules.terrain == Terrain::All
     }
 
+    /// Whether nothing brings back what its plots were like, as nobody knows it: they are only
+    /// borders, and the setting `generator.restore_terrain` is off.
+    pub fn keeps_ground(&self) -> bool {
+        self.is_wild() && !self.rules.restores_terrain
+    }
+
+    /// Whether the generator of its world is asked what its untouched ground looks like.
+    pub fn is_natural(&self) -> bool {
+        match self.rules.terrain {
+            Terrain::None => self.rules.is_augmented,
+            Terrain::Ore | Terrain::Road => true,
+            Terrain::All => self.rules.restores_terrain,
+            Terrain::Kept => false,
+        }
+    }
+
     /// Whether it is one plot whose ground was there before it, and is kept in a file.
     pub fn is_single(&self) -> bool {
         self.rules.terrain == Terrain::Kept

@@ -15,18 +15,20 @@ use soulkit::message::{Message, Tone};
 use soulkit::pos::ChunkPos;
 use soulkit_protect::State;
 use soulkit_protect_server::Wake;
-use soulkit_server::sdk::abi::slots::{GenStepMask, gen_step};
+use soulkit_server::sdk::abi::slots::{GenStepMask, gen_stage, gen_step};
 use soulkit_server::sdk::abi::worlds::world_create_flag as flag;
-use soulkit_server::sdk::slots::{self, ChunkGenerator, GenChunkView, GenWorldView};
+use soulkit_server::sdk::slots::{self, ChunkGenerator, GenChunkView, GenWorldView, Populator};
 use soulkit_server::sdk::{self, Error, NewWorld, Result, Vec3, World, WorldHandle};
 use soulkit_server::{Texts, by_target};
-use soulplots_core::blank::Blank;
+use soulplots_core::blank::{Blank, ores};
 use soulplots_core::schematic;
 use soulplots_core::settings::{self, AreaSettings};
+use soulplots_core::view::Terrain;
 
 use crate::areas::Areas;
 use crate::files::Files;
 use crate::fresh::NewChunks;
+use crate::nature::{Landscape, Landscapes};
 use crate::regions;
 use crate::rights::key;
 
@@ -45,6 +47,8 @@ pub struct Grounds {
     blanks: Mutex<BTreeMap<String, Arc<State<Blank>>>>,
     /// The areas whose ground a world has got from here, by their names in lower case.
     asked: Mutex<BTreeSet<String>>,
+    /// What new chunks of worlds get that the server itself generates.
+    landscapes: Landscapes,
     /// Tells of each world that is loaded.
     loaded: (Mutex<()>, Condvar),
     /// Hears of new chunks if schematics have something for them.
@@ -71,6 +75,7 @@ impl Grounds {
             texts: Arc::clone(texts),
             blanks: Mutex::default(),
             asked: Mutex::default(),
+            landscapes: Landscapes::default(),
             loaded: Default::default(),
             new_chunks,
         });
@@ -79,6 +84,15 @@ impl Grounds {
             slots::Generator::named(NAME)
                 .standalone_chunks()
                 .register(move |world| asked.generator(world))?;
+            let (asked, settles) = (Arc::clone(&grounds), Arc::clone(&grounds));
+            Populator::at(gen_stage::AFTER_FEATURES)
+                .when(move |world| asked.has_landscape(world))
+                .register(move |world, chunks| {
+                    if let Some(landscape) = settles.landscapes.get(world.uid().to_u128()) {
+                        landscape.settle(chunks);
+                    }
+                    Ok(())
+                })?;
         }
         Ok(grounds)
     }
@@ -89,7 +103,12 @@ impl Grounds {
         let areas = self.files().areas();
         let view = self.areas.get();
         for name in areas.names() {
-            if areas.get(name).is_none_or(AreaSettings::is_partial) || World::find(name).is_ok() {
+            let Some(area) = areas.get(name).filter(|area| !area.is_partial()) else {
+                continue;
+            };
+            // Without the native build new chunks of it would be without roads.
+            let is_there = World::find(name).is_ok();
+            if is_there && (IS_POSSIBLE || !area.is_augmented()) {
                 continue;
             }
             if !IS_POSSIBLE {
@@ -110,16 +129,19 @@ impl Grounds {
         }
     }
 
-    /// Adds an area. One with a world of its own waits until that is there. Touches files, and must
+    /// Adds an area. One with a world of its own waits until that is there. New chunks of a world that
+    /// is loaded already get its roads only from the next time on that it is loaded. Touches files, and must
     /// not run within a tick.
     pub fn add(&self, name: &str, settings: &AreaSettings) -> std::result::Result<(), Message> {
         let own = || name.to_owned();
-        if !settings.is_partial() && has_folder(self.files().home(), name) {
+        let world = World::find(settings.world_of(name));
+        let is_inside = settings.is_partial() || (settings.is_augmented() && world.is_ok());
+        if !is_inside && has_folder(self.files().home(), name) {
             return Err(Message::new("setup.folder-there").arg(own()));
         }
         self.areas.add(name, settings)?;
-        if settings.is_partial() {
-            if let Ok(world) = World::find(settings.world_of(name)) {
+        if is_inside {
+            if let Ok(world) = world {
                 self.areas.loaded(world.0);
             }
             return Ok(());
@@ -150,6 +172,12 @@ impl Grounds {
     }
 
     fn load_world(&self, name: &str) -> Result<()> {
+        let areas = self.files().areas();
+        if areas.get(name).is_some_and(AreaSettings::is_augmented) {
+            // Its landscape must not be made without its roads.
+            self.blank(name)?;
+            return NewWorld::new(name).create().map(drop);
+        }
         // On the crossing of roads next to the middle of the world.
         let height = self.blank(name)?.surface(0, 0) + 1;
         let generator = format!("plugin:{NAME}:{name}");
@@ -179,8 +207,66 @@ impl Grounds {
         let view = self.areas.get();
         let area = view.area(*view.world(key(world))?.first()?)?;
         let areas = self.files().areas();
-        areas.get(&area.name).filter(|area| !area.is_partial())?;
+        let is_ours = |area: &&AreaSettings| !area.is_partial() && !area.is_augmented();
+        areas.get(&area.name).filter(is_ours)?;
         Some(self.blanks().get(&area.name.to_ascii_lowercase())?.get())
+    }
+
+    /// What new chunks of a world get that the server itself generates.
+    pub fn landscape_of(&self, world: WorldHandle) -> Option<Arc<Landscape>> {
+        // Its first chunks come before anybody hears that it is loaded.
+        let mut id = 0;
+        let read = World(world).info(|info| id = info.uid.to_u128());
+        read.ok()?;
+        self.landscapes.get(id)
+    }
+
+    /// Whether new chunks of an area that is a whole world with a landscape are as its settings say.
+    pub fn has_roads(&self, area: &str) -> bool {
+        let areas = self.files().areas();
+        areas.get(area).is_some_and(AreaSettings::is_wild) || self.landscapes.of(area).is_some()
+    }
+
+    /// Whether new chunks of a world the server itself generates need roads or plots. Asked each time
+    /// a world is loaded, also of all that are no areas.
+    fn has_landscape(&self, world: &GenWorldView<'_>) -> bool {
+        let areas = self.files().areas();
+        let is_it = |name: &&str| {
+            let is_augmented = areas.get(name).is_some_and(AreaSettings::is_augmented);
+            is_augmented && is_called(world, name)
+        };
+        let found = areas.names().find(is_it).and_then(|area| {
+            let refuse = |what: Message| {
+                self.log(settings::Areas::problem(area, None, what));
+            };
+            let settings = areas.get(area).filter(|settings| !settings.is_wild())?;
+            if !areas.is_ground_known(area) {
+                refuse(Message::new("setup.closed").arg(area.to_owned()));
+                return None;
+            }
+            // What is wrong is in the log already.
+            let blank = self.make(area, settings).ok()?;
+            let (lowest, height) = (world.min_y(), world.height().cast_signed());
+            let highest = lowest + height - 1;
+            let [low, high] = blank.get().heights();
+            if low < lowest || high > highest {
+                let what = Message::new("setup.world-heights").arg(area.to_owned());
+                refuse(what.arg(lowest).arg(highest));
+                return None;
+            }
+            Some(Landscape {
+                area: area.to_owned(),
+                blank,
+                terrain: settings.generator.terrain,
+                ores: ores(&self.files().tables().ok()?.states),
+            })
+        });
+        let is_found = found.is_some();
+        self.landscapes.set(world.uid().to_u128(), found);
+        if is_found {
+            self.new_chunks.wake(|_| true);
+        }
+        is_found
     }
 
     /// Reads the schematics of an area again. New chunks have them from now on, and roads that are
@@ -257,6 +343,10 @@ impl Grounds {
                 self.log(settings::Areas::problem(area, None, what));
             }
         }
+        if settings.generator.terrain == Terrain::Road {
+            // Its plots have the landscape of the world.
+            designs.plot = None;
+        }
         designs.roads_from = common.schematics.roads_from();
         designs.plots_from = common.schematics.plots_from();
         blank
@@ -289,7 +379,8 @@ impl Grounds {
             self.areas.set_up(area);
         }
         let areas = self.files().areas();
-        if areas.get(area).is_some_and(AreaSettings::is_partial) {
+        let is_other = |area: &AreaSettings| area.is_partial() || area.is_augmented();
+        if areas.get(area).is_some_and(is_other) {
             let what = Message::new("setup.no-area");
             return Err(refuse(
                 what.arg(world.name().to_owned()).arg(area.to_owned()),
@@ -325,6 +416,21 @@ impl Grounds {
     fn log(&self, problem: Problem) {
         self.texts.log(&[problem]);
     }
+}
+
+/// Whether an area with this name means a world that is about to be loaded. The dimensions of the first
+/// world share its name, so the others of them go by their ids.
+fn is_called(world: &GenWorldView<'_>, area: &str) -> bool {
+    let (name, dimension) = (world.name(), world.dimension());
+    let is = |other: &str| area.eq_ignore_ascii_case(other);
+    // It is the first one that is loaded, with its dimensions.
+    let first = World::find("minecraft:overworld").and_then(regions::folder);
+    let is_first = first.is_ok_and(|folder| {
+        let folder = Path::new(&folder);
+        folder.iter().any(|part| part.eq_ignore_ascii_case(name))
+    }) || World::find("minecraft:overworld").is_err();
+    let is_overworld = dimension == "minecraft:overworld";
+    (is(name) && (is_overworld || !is_first)) || (is_first && is(dimension))
 }
 
 /// Whether there is a folder where the server keeps a world of this name, or kept it earlier. It

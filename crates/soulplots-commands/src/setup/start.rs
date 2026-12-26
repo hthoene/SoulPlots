@@ -21,6 +21,8 @@ const PLACE: [(&str, &str); 3] = [
     ("generator.max", "setup.ask.max"),
     ("generator.terrain", "setup.ask.terrain"),
 ];
+/// The one of them that a whole world with a landscape has as well.
+const TERRAINS: (&str, &str) = PLACE[2];
 /// What the ground consists of, in the order in which it is asked, each with its question.
 const GROUND: [(&str, &str); 17] = [
     ("plot.size", "setup.ask.plot-size"),
@@ -108,7 +110,7 @@ pub const COMMAND: Command = Command::new(
         let known = draft::get(call.own(), player).setup;
         let has_begun = known.is_some();
         let setup = known.unwrap_or_else(|| Setup {
-            settings: call.own().settings.area_defaults.clone(),
+            settings: make::restoring(call.own().settings.area_defaults.clone()),
             id: None,
             step: 0,
         });
@@ -152,6 +154,8 @@ impl Setup {
         if self.settings.is_partial() {
             steps.push(Step::Id);
             steps.extend(PLACE.iter().map(value));
+        } else if self.settings.is_augmented() {
+            steps.push(value(&TERRAINS));
         }
         steps.extend(GROUND.iter().map(value));
         steps.push(Step::World);
@@ -169,7 +173,8 @@ impl Setup {
             Step::Kind => {
                 let kind = AreaKind::NAMES.parse_numbered(answer)?;
                 if kind == AreaKind::Normal {
-                    self.settings.generator = caller.own().settings.area_defaults.generator.clone();
+                    let defaults = caller.own().settings.area_defaults.clone();
+                    self.settings.generator = make::restoring(defaults).generator;
                 }
                 self.settings.generator.r#type = kind;
                 can_have(caller, &self.settings)?;
@@ -233,7 +238,11 @@ fn finish(
     world: &str,
 ) -> Answer<SoulPlots> {
     let caller = call.caller();
-    let name = if setup.settings.is_partial() {
+    let is_augmented = setup.settings.is_augmented();
+    let there = call.own().server.loaded_world(world);
+    let name = if let Some(there) = there.filter(|_| is_augmented) {
+        there.name
+    } else if setup.settings.is_partial() {
         let found = call.own().server.loaded_world(world);
         let found = found.ok_or_else(|| make::no_world(world))?;
         let id = setup.id.clone().unwrap_or_default();
@@ -253,9 +262,10 @@ fn finish(
         draft::change(call.own(), player, |draft| draft.setup = Some(setup.clone()));
         return Ok(lines.into());
     }
-    make::check(caller, &name, &setup.settings)?;
-    make::sure(call, &name, &setup.settings)?;
-    Ok(make::make(name, setup.settings))
+    let settings = make::settled(caller, &name, setup.settings);
+    make::check(caller, &name, &settings)?;
+    make::sure(call, &name, &settings)?;
+    Ok(make::make(name, settings))
 }
 
 /// What can be answered, for a click.
@@ -297,6 +307,7 @@ fn show(caller: Asker<'_>, setup: &Setup) -> Vec<Message> {
         Step::Id => ("setup.ask.id", setup.id.clone()),
         Step::Value(key, text) => (text, Some(setup.settings.shown(key))),
         Step::World if setup.settings.is_partial() => ("setup.ask.world", None),
+        Step::World if setup.settings.is_augmented() => ("setup.ask.augmented-world", None),
         Step::World => ("setup.ask.new-world", None),
     };
     // The last answer can make a world at once, and stopping forgets all others.

@@ -6,10 +6,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use souledit_core::clipboard::{Regenerate, Room, Vault};
 use souledit_core::common::state::Fact;
-use souledit_core::engine::{Recorder, SessionId, Settings, Urgency};
+use souledit_core::common::storage::Folder;
+use souledit_core::engine::{Memory, Recorder, SessionId, Settings, Updates, Urgency};
 use souledit_core::history::HistoryError;
-use souledit_core::op::Operation;
+use souledit_core::op::{Operation, Unsettled};
 use souledit_world::{Config, Edits, Order, Start, Work as Task};
 use soulkit::command::Sender;
 use soulkit::files::Problem;
@@ -28,12 +30,12 @@ use soulplots_core::settings;
 use soulplots_core::store::Closed;
 use soulplots_core::view::{Area, AreaNo, View, WorkNo, WorldKey};
 use soulplots_core::work::{
-    self, Job, JobError, Keeper, Kept, Materials, SignLine, SignText, Tables, Which, Work,
+    self, Job, JobError, Keeper, Kept, Materials, Part, SignLine, SignText, Tables, Which, Work,
 };
 
 use super::arrivals::Arrivals;
 use super::landing::{Asking, Landing};
-use super::listener::{Changed, Follow, Over, Run};
+use super::listener::{Changed, Follow, Made, Over, Run};
 use super::shelf::Shelf;
 use super::trim::Trims;
 use super::{Topic, condense, guests, roads};
@@ -41,6 +43,7 @@ use crate::areas::Areas;
 use crate::files;
 use crate::foreign::Orders;
 use crate::generator::Grounds;
+use crate::nature::{self, Pure};
 use crate::rights::key;
 
 /// Works up to so many blocks go before larger ones.
@@ -52,6 +55,10 @@ const MOST: [usize; 2] = [16, 4];
 const LOOKS: usize = 32;
 /// The memory for all works together.
 const MEMORY: usize = 64 << 20;
+/// The memory for ground that was generated and is not in the world yet, and the most bytes of one part
+/// of a work on the disk, if that is not enough.
+const GROUND_MEMORY: usize = 64 << 20;
+const GROUND_FILE: u64 = 1 << 30;
 /// After so many attempts the player is told, and a work that has changed nothing yet is given up.
 const TRIES: u32 = 3;
 /// Seconds until a work is tried the second time. The pause doubles with each attempt up to the
@@ -75,6 +82,8 @@ struct Inner {
     shelf: Shelf,
     /// Made for the first work.
     edits: OnceLock<Edits>,
+    /// Where generated ground waits, made for the first work that needs some.
+    room: OnceLock<Room>,
     state: Mutex<State>,
     /// One looks for works at a time.
     looking: Mutex<Folders>,
@@ -141,10 +150,15 @@ struct Edit {
     which: Which,
     world: WorldHandle,
     grid: Grid,
-    job: Job,
+    part: Part,
+    /// Which part of the work it is, and of how many.
+    number: [usize; 2],
     /// `None` for one that changes something.
     keeper: Option<Keeper>,
 }
+
+/// An operation, what still has to react after it, and what was generated for it.
+type Prepared = (Operation, Option<Updates>, Option<Made>);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Phase {
@@ -187,6 +201,7 @@ impl Works {
             folder,
             shelf,
             edits: OnceLock::new(),
+            room: OnceLock::new(),
             state: Mutex::default(),
             looking: Mutex::default(),
             compared: Mutex::default(),
@@ -426,7 +441,7 @@ impl Works {
     /// Begins the next part of a work if there is room for its size, and answers whether there was.
     fn start(&self, view: &View, number: WorkNo, work: &Arc<Work>, free: &mut [usize; 2]) -> bool {
         let edits = self.edits_for(view, number, work);
-        let size: u64 = edits.iter().flatten().map(|edit| edit.job.size).sum();
+        let size: u64 = edits.iter().flatten().map(|edit| edit.part.size).sum();
         let is_large = size > SMALL;
         self.state().known(number).is_large = Some(is_large);
         let left = &mut free[usize::from(is_large)];
@@ -521,6 +536,7 @@ impl Works {
             let with = Materials {
                 schematic: schematic.clone(),
                 original,
+                heights: area.is_natural().then(|| nature::heights(world)).flatten(),
                 ..self.materials(&blank, &tables, &sign)
             };
             let mut keeper = None;
@@ -536,15 +552,70 @@ impl Works {
                 });
                 job.map_err(|error| wrong(&error))?
             };
-            edits.extend(job.map(|job| Edit {
+            let parts = job.map(Job::into_parts).unwrap_or_default();
+            edits.extend(parts.into_iter().map(|part| Edit {
                 which,
                 world,
                 grid: *area.plots.grid(),
-                job,
-                keeper,
+                part,
+                number: [0; 2],
+                keeper: keeper.take(),
             }));
         }
+        let count = edits.len();
+        for (number, edit) in edits.iter_mut().enumerate() {
+            edit.number = [number, count];
+        }
         Ok(edits)
+    }
+
+    /// Where the ground the generator of a world makes waits until it is in the world.
+    fn room(&self) -> Room {
+        let room = self.0.room.get_or_init(|| {
+            let vault = Vault::new(Folder::new(self.0.folder.join("ground")));
+            if let Err(error) = vault.clear_but(None) {
+                error!("old generated ground is not deleted: {error}");
+            }
+            Room {
+                memory: Arc::new(Memory::new(GROUND_MEMORY)),
+                spare: 0,
+                vault: Some(vault),
+                max_file: GROUND_FILE,
+            }
+        });
+        if let Some(vault) = &room.vault {
+            vault.tidy();
+        }
+        room.clone()
+    }
+
+    /// The operation for a part of a work, with everything that has to go before it and follows it.
+    fn operation(&self, part: Part, world: WorldHandle) -> Prepared {
+        let blocks = Operation::Column(part.blocks);
+        let Some(wanted) = part.wanted else {
+            return (blocks, None, None);
+        };
+        let unsettled = Arc::new(Unsettled::default());
+        let made = Made {
+            trouble: Arc::default(),
+            ground: Arc::clone(&wanted.clipboard),
+        };
+        let generated = Regenerate {
+            clipboard: wanted.clipboard,
+            shape: wanted.shape,
+            terrain: Arc::new(Pure(world)),
+            seed: None,
+            side: wanted.side,
+            biomes: true,
+            entities: None,
+            room: self.room(),
+            max_block_entities: u64::MAX,
+            then: Some(blocks),
+            unsettled: Some(Arc::clone(&unsettled)),
+            trouble: Arc::clone(&made.trouble),
+        };
+        let updates = Updates::Unsettled(unsettled);
+        (generated.into_operation(), Some(updates), Some(made))
     }
 
     /// The ground a single plot had before; `None` if there is no file, or it is about other blocks.
@@ -597,6 +668,7 @@ impl Works {
             continues_walls: self.settings().general.merge_replace_wall,
             sign,
             schematic: None,
+            heights: None,
             original: None,
         }
     }
@@ -657,16 +729,23 @@ impl Works {
         };
         // One report is enough, whatever the other edits do.
         let is_road = roads::part(&run.work).is_some();
-        let mut next = self.first_report().filter(|_| !is_road);
+        let first = self.first_report().filter(|_| !is_road);
+        let is_all = run.work.order == work::Order::Ground;
         for edit in edits {
             let recorder: Box<dyn Recorder> = match edit.keeper {
                 Some(keeper) => Box::new(keeper),
                 None => Box::new(changed[usize::from(edit.which == Which::Goal)].clone()),
             };
-            let (which, world, grid, job) = (edit.which, edit.world, edit.grid, edit.job);
+            let (which, world, grid, mut part) = (edit.which, edit.world, edit.grid, edit.part);
+            let (size, beings) = (part.size, part.beings.take());
+            // A road in a landscape that is not generated yet would never come.
+            let generates = !is_road || grid.extent().is_some();
+            let (operation, updates, made) = self.operation(part, world);
             let follow = Follow {
                 run: Arc::clone(run),
-                next: next.take(),
+                next: first.filter(|_| is_all || edit.number[0] == 0),
+                part: edit.number,
+                made,
             };
             let (engine, run) = (engine.clone(), Arc::clone(run));
             let again = Arc::clone(&run);
@@ -684,22 +763,22 @@ impl Works {
                 let start = Start {
                     whose: run.work.by.map_or(Sender::Console, Sender::Player),
                     world,
-                    urgency: if job.size > SMALL {
+                    urgency: if size > SMALL {
                         Urgency::Bulk
                     } else {
                         Urgency::Interactive
                     },
-                    operation: Operation::Column(job.blocks),
-                    entities: job.beings,
+                    operation,
+                    entities: beings,
                     limit: None,
                     // Without that a chunk nobody has seen would later come without the joined
                     // roads. Those of a whole world would never end with it.
-                    generate: !is_road,
+                    generate: generates,
                     allowed: None,
                     forbidden: None,
                     breaker: None,
                     payment: None,
-                    updates: None,
+                    updates,
                     recorder: Some(recorder),
                 };
                 let order = Order {
@@ -992,17 +1071,18 @@ impl Works {
             let areas = &self.0.areas;
             areas.events().ground_done(work, &areas.get());
         }
-        let is_wild = {
+        let (is_wild, keeps) = {
             let view = self.0.areas.get();
-            let area = view.find(&work.at.area);
-            area.is_some_and(|(_, area)| area.is_wild())
+            let area = view.find(&work.at.area).map(|(_, area)| area);
+            let is = |what: fn(&Area) -> bool| area.is_some_and(what);
+            (is(Area::is_wild), is(Area::keeps_ground))
         };
         let key = match work.order {
             work::Order::Ground => {
                 let name = Message::new("work.ground").arg(work.at.area.to_string());
                 return self.tell(work, name);
             }
-            work::Order::Delete if is_wild => "work.freed",
+            work::Order::Delete if keeps => "work.freed",
             // There are no roads and walls that could change.
             work::Order::Merge | work::Order::Unlink if is_wild => return,
             work::Order::Clear => "work.cleared",

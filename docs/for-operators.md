@@ -128,7 +128,23 @@ flags = { pvp = true, use = "#buttons,#wooden_doors" }
 
 `/plot setup` asks for all of this and makes the world without a restart; `/plot area create city size=100` does it in one line. Both write the section into `worlds.toml` and leave your comments there as they are.
 
-**Plots in a part of a world that exists:** `/plot area create world:town`, then go to two corners, or `selection` for what is selected with SoulEdit. Nothing outside of the area changes. With `terrain=all` the ground stays, and the plots are only borders in it; they cannot be cleared then.
+**Plots in a part of a world that exists:** `/plot area create world:town`, then go to two corners, or `selection` for what is selected with SoulEdit. Nothing outside of the area changes. The terrain says what becomes of the ground, see below.
+
+**Plots in a landscape:** a whole world with mountains, trees and caves, `/plot area create hills type=augmented terrain=road`, or a part of one with `terrain=` for `world:town`.
+
+| `terrain` | Plots | Roads and walls | `clear` and `delete` bring back |
+|---|---|---|---|
+| `none` | as the settings say | as the settings say | the same |
+| `ore` | the same, with the ores of the landscape in their filling | as the settings say | the same |
+| `road` | the landscape | as the settings say, from the bottom to the sky | the landscape |
+| `all` | the landscape | none, plots are only borders | the landscape, if `generator.restore_terrain` is on |
+
+- **Chunks that are there before the area stay as they are.** In a world that becomes an `augmented` area, roads are only in new chunks, and if it is loaded meanwhile, from the next time on that it is loaded, usually after a restart. `/plot regenallroads` lays them in the others; it asks before, because what stands there is gone then. Partial areas get their roads at once, after a question.
+- **What was built in the landscape before the area existed is not known to SoulPlots.** Clearing a plot takes it away and brings back what the generator makes there. With `terrain=all` you decide that: areas made by command bring it back unless you add `restore=false`, those written into `worlds.toml` by hand or taken over from PlotSquared only with `generator.restore_terrain = true`. Without it, plots cannot be cleared, and a deleted one keeps everything on it.
+- **It is nearly, not exactly the same ground:** trees, ores and the like can differ in about one of a thousand blocks, more in a dense forest. Chests come back empty, and villagers and animals of structures do not come back.
+- **`threshold` of `[auto-clear]` spares plots in a landscape,** since mountains and trees count as built.
+- **It takes longer** than in other areas: the server has to generate the ground anew. That runs beside the tick on threads of its own, with at most 64 MB for the plugin and more in files; the server itself needs some 100 MB more meanwhile.
+- It needs a **Soulshale newer than 0.1.0-beta.40** and the native build. In worlds of another plugin's generator only `none` and `all` are possible if that generator does not work apart from its world; the command says so.
 
 **One plot of something that stands already:** select a box with SoulEdit and type `/plot area single shop`. Everything in it stays, and nothing is built around it. Its lowest block is the height of the floor, and the plot goes from the bottom of the world to its top.
 
@@ -361,8 +377,10 @@ Clearing, joining, moving and the like can fail, for example because the disk is
   - Chunks a claimed plot touches stay whole, also with the free ground in them, and so do loaded ones; the last message counts those. `/plot trim plotworld regenerate` makes that ground anew as well.
   - It goes on beside the game and slows down while ticks are slow; the command typed again shows how far it is. To end it, restart the server: what is removed stays removed, and the command goes on with the rest. The same after a crash.
   - After `condense` it is worth the most: the places the plots have left are then free.
+  - In worlds with a landscape a chunk that is made again can have half a tree where it meets one that stayed.
 - **Keeping its files small from the start:** `enabled-components.chunk-processor = true` and `auto-trim = true` in `[chunk-processor]`. Chunks that `/plot trim` would remove are then not written to the disk as long as they are as they were made: somebody can fly over a whole world, and none of its finished chunks is written. It works from new chunks on; `/plot trim` removes what is there already.
   - It needs the native build and a Soulshale with `soulshale.chunks` 1.16. On any other the console says once that the setting does nothing.
   - **What somebody changes there is saved** from the first change on, whoever makes it: players, commands, other plugins, SoulEdit, animals that walk in. The chunk is then written together with everything in it, like any other.
   - Chunks loaded by `/forceload` and by a few other commands are still saved.
+  - Worlds with a landscape (`augmented`) are saved as always.
 - **Plot chat** is in the console, unless `chat.log-plotchat-to-console = false`.

@@ -5,7 +5,7 @@
   "soulplots.import.area.name": "der Name eines Gebiets in einer Welt hat am Ende sein niedrigstes und sein höchstes Plot, zum Beispiel yard-1;1-6;6; dieses wird mit seinen Plots ausgelassen",
   "soulplots.import.area.none": "in der Welt sind keine Gebiete, es gibt also nichts zu übernehmen",
   "soulplots.import.area.other": "hier gibt es ein Gebiet dieses Namens, dessen Plots an anderen Stellen liegen. Es bleibt, und das alte wird ausgelassen",
-  "soulplots.import.area.terrain": "SoulPlots kann das Gelände \"%s\" noch nicht erzeugen, deshalb wird das Gebiet mit seinen Plots ausgelassen",
+  "soulplots.import.area.terrain": "das Gelände \"%s\" kennt niemand, deshalb wird das Gebiet mit seinen Plots ausgelassen",
   "soulplots.import.area.twice": "ein anderes Gebiet hat denselben Namen bis auf Großbuchstaben; dieses wird ausgelassen",
   "soulplots.import.cluster.home": "der Ankunftsort des Clusters \"%s\", \"%s\", ist keine Stelle darin; jetzt hat er keinen",
   "soulplots.import.cluster.member": "ein Eintrag für alle oder niemanden im Cluster \"%s\" wird ausgelassen; hier hat er eine Liste von Spielern",

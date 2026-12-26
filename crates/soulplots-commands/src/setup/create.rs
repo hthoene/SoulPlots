@@ -15,12 +15,13 @@ use super::make;
 use crate::{Command, PLOT, SoulPlots};
 
 /// The keys, each with the settings it changes.
-const KEYS: [(&str, &[&str]); 9] = [
+const KEYS: [(&str, &[&str]); 10] = [
     ("size", &["plot.size"]),
     ("gap", &["road.width"]),
     ("height", &["plot.height", "wall.height", "road.height"]),
     ("type", &["generator.type"]),
     ("terrain", &["generator.terrain"]),
+    ("restore", &["generator.restore_terrain"]),
     ("main", &["plot.filling"]),
     ("floor", &["plot.floor"]),
     ("wall", &["wall.filling"]),
@@ -91,7 +92,7 @@ fn begin(call: &Call<'_, SoulPlots>, words: &[&str]) -> Answer<SoulPlots> {
         [name, rest @ ..] if !name.contains('=') => (Some(*name), rest),
         _ => (None, words),
     };
-    let mut settings = seen.settings.area_defaults.clone();
+    let mut settings = make::restoring(seen.settings.area_defaults.clone());
     if name.is_some_and(|name| name.contains(':')) {
         settings.generator.r#type = AreaKind::Partial;
     }
@@ -100,6 +101,11 @@ fn begin(call: &Call<'_, SoulPlots>, words: &[&str]) -> Answer<SoulPlots> {
     }
     if !settings.is_partial() {
         let name = make::read_name(name.ok_or_else(|| Message::new("setup.create.how"))?)?;
+        // A world has several names, and its areas have to agree on one.
+        let world = seen.server.loaded_world(&name);
+        let world = world.filter(|_| settings.is_augmented());
+        let name = world.map_or(name, |world| world.name);
+        let settings = make::settled(caller, &name, settings);
         make::check(caller, &name, &settings)?;
         return Ok(make::make(name, settings));
     }
@@ -122,6 +128,7 @@ fn begin(call: &Call<'_, SoulPlots>, words: &[&str]) -> Answer<SoulPlots> {
         None => found.name,
     };
     make::check_ground(caller, &name, &settings).map_err(|(key, what)| make::wrong(key, what))?;
+    let settings = make::settled(caller, &name, settings);
     if seen.server.areas().get(&name).is_some() {
         return Err(Message::new("setup.name-taken").arg(name).into());
     }

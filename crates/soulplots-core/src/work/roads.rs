@@ -67,16 +67,18 @@ fn is_road(column: Column) -> bool {
 }
 
 impl Roads {
-    /// `height` is how many layers of air come above the ground.
+    /// `height` is how many layers of air come above the ground; `None` for all of them.
     pub fn new(
         site: Arc<Site>,
         blank: Arc<Blank>,
         part: Plan,
-        height: u32,
+        height: Option<u32>,
         signs: Signs,
         only: Option<BTreeSet<[i32; 2]>>,
     ) -> Self {
-        let top = blank.roads_to().saturating_add_unsigned(height);
+        let top = height.map_or(HEIGHTS[1], |height| {
+            blank.roads_to().saturating_add_unsigned(height)
+        });
         Self {
             site,
             blank,
