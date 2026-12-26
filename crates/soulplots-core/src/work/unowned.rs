@@ -27,7 +27,7 @@ pub(super) struct Unowned {
     site: Arc<Site>,
     ground: Arc<Ground>,
     part: Plan,
-    /// What belongs to claimed plots, and stays.
+    /// What belongs to plots that were claimed when it began, and stays.
     owned: Arc<[Plan]>,
     /// Only in these chunks; `None` for all.
     only: Option<BTreeSet<[i32; 2]>>,
@@ -59,10 +59,14 @@ impl Unowned {
         plots: &Plots,
         ground: Arc<Ground>,
         part: Plan,
+        stays: &dyn Fn(PlotId) -> bool,
         only: Option<BTreeSet<[i32; 2]>>,
     ) -> Self {
         let lots = lots_near(plots, &part);
-        let owned = lots.iter().map(|&(id, _)| owned(plots.grid(), id));
+        let owned = lots
+            .iter()
+            .filter(|&&(id, _)| stays(id))
+            .map(|&(id, _)| owned(plots.grid(), id));
         Self {
             owned: owned.collect(),
             site: Arc::new(Site::new(plots, &lots)),

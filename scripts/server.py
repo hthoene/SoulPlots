@@ -53,6 +53,7 @@ from trial_analysis import test_analysis
 from trial_chunks import test_chunks
 from trial_clusters import test_clusters
 from trial_condense import test_condense
+from trial_deleted import test_deleted
 from side_by_side import claimed, compiled_once, free_port, launched, share_out, unpacked_once
 from trial_identity import test_identity
 from trial_import import test_import
@@ -339,6 +340,11 @@ def test(builds):
         start = lambda files: Server(wasm, trial="-condense", files=files)
         test_condense(start, lambda ok, what: report(ok, build, what))
 
+    def deleted(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
+        test_deleted(start, lambda ok, what: report(ok, build, what))
+
     def analysis(wasm):
         build = "WASM" if wasm else "native"
         start = lambda files: Server(wasm, trial="-analysis", files=files)
@@ -385,7 +391,7 @@ def test(builds):
     trials = [(works, False), (schematics, False), (purge, False), (areas, False), (areas, True)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
-    trials += [(trial, wasm) for trial in (visits, rights, admins, condense, analysis, chunks, clusters, worlds, identity, templates, neighbour, single, imports, test_build, test_files) for wasm in (False, True)]
+    trials += [(trial, wasm) for trial in (visits, rights, admins, condense, deleted, analysis, chunks, clusters, worlds, identity, templates, neighbour, single, imports, test_build, test_files) for wasm in (False, True)]
     # Each on servers of its own.
     kinds = {f"{'WASM' if wasm else 'native'} {trial.__name__}": {trial.__name__: trial} for trial, wasm in trials if wasm in builds}
     failed = share_out(kinds, one, TARGET / "server/took-test.json")

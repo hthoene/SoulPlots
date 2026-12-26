@@ -15,7 +15,7 @@ use crate::grid::{Grid, Limits, PlotId, Side};
 use crate::plot::{Home, Plot};
 use crate::set::PlotNo;
 use crate::view::{Identified, Rules, View, WorkNo, WorldKey};
-use crate::work::{Ended, Left, Ordered};
+use crate::work::{Chunks, Ended, Ordered};
 
 const DAY: i64 = 86_400_000;
 /// Late enough for every pause to be over.
@@ -603,11 +603,8 @@ fn works_are_saved_with_the_plots_they_follow() {
         again.save(DAY);
         works(&open(&folder).store.get())
     };
-    let unsaved = Left {
-        unsaved: [[3, 4]].into(),
-        ..Left::default()
-    };
-    let settled = [unsaved.clone(), Left::default()];
+    let unsaved = Chunks::from([[3, 4]]);
+    let settled = [unsaved.clone(), Chunks::new()];
     let left = change(&|view| view.settle_work(first, settled.clone()));
     assert!(left[0].1.is_settled());
     assert_eq!(left[0].1.at.left, unsaved);
@@ -671,21 +668,18 @@ fn an_order_ends_once_wherever_the_server_crashes() {
     assert!(trial.store.get().works().ended(&order).is_none());
 
     // It crashes when the ground is done and some chunks are not saved.
-    let left = Left {
-        unsaved: [[3, 4]].into(),
-        ..Left::default()
-    };
+    let left = Chunks::from([[3, 4]]);
     change(&trial, &|view| {
         let ended = view.end_order(work, None).unwrap();
         assert_eq!((&*ended.area, ended.plot), ("a", id(1, 1)));
-        view.settle_work(work, [left.clone(), Left::default()]);
+        view.settle_work(work, [left.clone(), Chunks::new()]);
     });
     let trial = open(&folder);
     assert_eq!(is_open(&trial.store.get()), Some(work));
     assert!(trial.store.get().works().ended(&order).is_some());
     change(&trial, &|view| {
         assert!(view.end_order(work, None).is_none(), "it is told once");
-        view.settle_work(work, <[Left; 2]>::default());
+        view.settle_work(work, <[Chunks; 2]>::default());
     });
 
     // Long after that.

@@ -1,12 +1,10 @@
 //! A work while it runs: its edits, and what they have changed.
 
-use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use souledit_core::clipboard::Clipboard;
-use souledit_core::common::nbt::{Compound, Limits, Tag};
-use souledit_core::common::section::{BlockEntity, SectionContent};
+use souledit_core::common::section::SectionContent;
 use souledit_core::engine::{
     Change, End, EntityChange, EntityTruth, Progress, RecordError, Recorder, Summary,
 };
@@ -17,28 +15,13 @@ use soulkit::command::Sender;
 use soulkit::message::Message;
 use soulkit::pos::{ChunkPos, SectionPos};
 use soulplots_core::view::WorkNo;
-use soulplots_core::work::{Left, Order, Work};
+use soulplots_core::work::{Chunks, Order, Work};
 
 use super::{Works, roads};
-
-/// Data that takes more memory than this counts as other data without being compared.
-const DATA_BYTES: usize = 1 << 20;
 
 /// The chunks a work has changed at a place since the server runs, also in attempts that failed.
 #[derive(Clone, Debug, Default)]
 pub struct Changed(Arc<Mutex<Chunks>>);
-
-#[derive(Debug, Default)]
-struct Chunks {
-    /// Those with other blocks.
-    blocks: BTreeSet<[i32; 2]>,
-    /// Those with other beings only, or with nothing but data that was there already. The server does
-    /// not say when it has saved these.
-    quiet: BTreeSet<[i32; 2]>,
-    /// Those of the first that the server has said to be saved since. They are clean now, so it
-    /// will not name them again. The last change may have missed that by a hair.
-    saved: BTreeSet<[i32; 2]>,
-}
 
 /// How an attempt ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,62 +97,19 @@ impl Run {
 }
 
 impl Changed {
-    fn chunks(&self) -> MutexGuard<'_, Chunks> {
+    fn all(&self) -> MutexGuard<'_, Chunks> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The server has handed chunks to its storage while the work runs.
-    pub fn saved(&self, chunks: &BTreeSet<[i32; 2]>) {
-        let mut all = self.chunks();
-        let saved: Vec<_> = all.blocks.intersection(chunks).copied().collect();
-        all.saved.extend(saved);
+    /// What a crash could undo now.
+    pub fn chunks(&self) -> Chunks {
+        self.all().clone()
     }
-
-    /// What a crash would undo now.
-    pub fn left(&self) -> Left {
-        let all = self.chunks();
-        let unsaved = &all.blocks - &all.saved;
-        let quiet = &(&all.blocks | &all.quiet) - &unsaved;
-        Left { unsaved, quiet }
-    }
-}
-
-/// Whether a section is another one afterwards. The engine also writes data that says less than what
-/// is there, such as the text of a sign without its colour; for the server nothing changes then.
-fn is_other(change: &Change<'_>) -> bool {
-    let (old, new) = (change.old, change.new);
-    let is_known = |entity: &BlockEntity| {
-        let limits = Limits::of_bytes(DATA_BYTES);
-        let before = old.block_entities.iter().find(|e| e.block == entity.block);
-        let before = before.and_then(|before| before.data.decode(limits).ok());
-        let data = entity.data.decode(limits).ok();
-        data.zip(before)
-            .is_some_and(|(data, before)| says(&before, &data))
-    };
-    !new.blocks.changing(&old.blocks).is_empty()
-        || !new.differing_biomes(old).is_empty()
-        || !new.block_entities.iter().all(is_known)
-}
-
-/// Whether data holds everything that other data does.
-fn says(all: &Compound, part: &Compound) -> bool {
-    part.iter()
-        .all(|(name, value)| match (all.get(name), value) {
-            (Some(Tag::Compound(all)), Tag::Compound(part)) => says(all, part),
-            (all, value) => all == Some(value),
-        })
 }
 
 impl Recorder for Changed {
-    fn record(&mut self, chunk: ChunkPos, sections: &[Change<'_>]) -> Result<(), RecordError> {
-        let mut all = self.chunks();
-        let chunk = [chunk.x, chunk.z];
-        if !sections.iter().any(is_other) {
-            all.quiet.insert(chunk);
-            return Ok(());
-        }
-        all.saved.remove(&chunk);
-        all.blocks.insert(chunk);
+    fn record(&mut self, chunk: ChunkPos, _: &[Change<'_>]) -> Result<(), RecordError> {
+        self.all().insert([chunk.x, chunk.z]);
         Ok(())
     }
 
@@ -179,8 +119,7 @@ impl Recorder for Changed {
 
     fn record_entities(&mut self, _: EntityChange, all: &[Entity]) -> Result<(), RecordError> {
         let chunks = all.iter().map(Entity::chunk);
-        let chunks = chunks.map(|chunk| [chunk.x, chunk.z]);
-        self.chunks().quiet.extend(chunks);
+        self.all().extend(chunks.map(|chunk| [chunk.x, chunk.z]));
         Ok(())
     }
 
@@ -241,72 +180,5 @@ impl Listener for Follow {
             End::Cancelled | End::LimitReached => Over::Failed("cancelled".to_owned()),
         };
         self.run.works.over(&self.run, end);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use souledit_core::common::nbt::EncodedCompound;
-    use souledit_core::common::state::StateId;
-    use soulkit::pos::BlockIndex;
-
-    use super::*;
-
-    /// A sign with these entries for its front.
-    fn sign(front: &[(&str, &str)]) -> SectionContent {
-        let entries = front.iter();
-        let front = entries.map(|(name, text)| (Box::from(*name), Tag::String((*text).to_owned())));
-        let front = Tag::Compound(front.collect());
-        let data = Compound::from_iter([(Box::from("front_text"), front)]);
-        let mut section = SectionContent::keep(0);
-        let block = BlockIndex::at(1, 2, 3);
-        section.blocks.set(block, StateId::new(5).unwrap());
-        section.block_entities.push(BlockEntity {
-            block,
-            data: EncodedCompound::new(&data).unwrap(),
-        });
-        section
-    }
-
-    #[test]
-    fn what_is_saved_while_the_work_runs_is_not_waited_for() {
-        let (old, new) = (SectionContent::keep(0), sign(&[("line", "Anna")]));
-        let sections = [Change {
-            old: &old,
-            new: &new,
-        }];
-        let mut changed = Changed::default();
-        changed.record(ChunkPos::new(0, 0), &sections).unwrap();
-        changed.record(ChunkPos::new(0, 1), &sections).unwrap();
-        changed.saved(&BTreeSet::from([[0, 0], [5, 5]]));
-        let left = changed.left();
-        assert_eq!(left.unsaved, BTreeSet::from([[0, 1]]));
-        assert_eq!(left.quiet, BTreeSet::from([[0, 0]]));
-
-        // Nothing would ever say that it is over.
-        changed.saved(&BTreeSet::from([[0, 1]]));
-        assert!(changed.left().unsaved.is_empty());
-
-        changed.record(ChunkPos::new(0, 0), &sections).unwrap();
-        assert_eq!(changed.left().unsaved, BTreeSet::from([[0, 0]]));
-    }
-
-    #[test]
-    fn a_sign_that_says_the_same_is_not_waited_for() {
-        let there = sign(&[("color", "black"), ("line", "Anna")]);
-        let is_waited_for = |line: &str| {
-            let new = sign(&[("line", line)]);
-            let mut changed = Changed::default();
-            let sections = [Change {
-                old: &there,
-                new: &new,
-            }];
-            changed.record(ChunkPos::new(0, 0), &sections).unwrap();
-            let left = changed.left();
-            assert_ne!(left.unsaved.is_empty(), left.quiet.is_empty());
-            !left.unsaved.is_empty()
-        };
-        assert!(!is_waited_for("Anna"));
-        assert!(is_waited_for("Ben"));
     }
 }

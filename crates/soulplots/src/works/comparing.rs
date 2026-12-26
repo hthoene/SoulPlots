@@ -13,7 +13,7 @@ use soulplots_core::import::Staged;
 use soulplots_core::settings;
 use soulplots_core::store::Closed;
 use soulplots_core::view::{Area, AreaNo};
-use soulplots_core::work::Likeness;
+use soulplots_core::work::{Likeness, Order};
 
 use super::Works;
 
@@ -50,7 +50,10 @@ impl Works {
     /// Looks whether the ground a single plot had before is in its file, off the tick. If it never was
     /// and nobody has the plot yet, it is written down now.
     fn look_for_original(&self, number: AreaNo, area: &Area) {
-        if !area.is_unsure || !area.is_open || area.locks.any().is_some() {
+        let view = self.areas().get();
+        let work = area.locks.any().and_then(|work| view.works().get(work));
+        let is_noting = work.is_some_and(|work| work.order == Order::Note);
+        if !area.is_unsure || !area.is_open || is_noting {
             return;
         }
         let (this, name) = (self.clone(), Arc::clone(&area.name));

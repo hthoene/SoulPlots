@@ -37,7 +37,7 @@ use crate::roads::Roads;
 use crate::travel::Travel;
 use crate::untouched::Untouched;
 use crate::visit::{self, Visits};
-use crate::works::{self, Shelf, Works};
+use crate::works::{Shelf, Works};
 use crate::{fresh, handler, menu, nodes};
 
 /// The plugin while it is loaded.
@@ -182,13 +182,12 @@ impl ConcurrentPlugin for SoulPlots {
         let grounds = Grounds::load(&areas, kit.texts(), new_chunks)?;
         to_come.get_or_init(|| Arc::clone(&grounds));
         rights.untouched.look_at(Arc::clone(&grounds));
-        let (wake, orders) = (works::register(load)?, Orders::default());
+        let orders = Orders::default();
         let works = Works::new(
             areas.clone(),
             Arc::clone(&grounds),
             Arc::clone(kit.texts()),
             (temp, shelf),
-            wake,
             orders.clone(),
         );
         areas.follow_with(works.clone());

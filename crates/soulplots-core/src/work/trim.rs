@@ -40,8 +40,8 @@ fn with_roads(grid: &Grid, cell: Plan) -> Plan {
     }
 }
 
-/// The ids nobody owns whose cells touch a part of the world or lie next to it, in their order.
-pub(super) fn unowned_near(plots: &Plots, part: &Plan) -> Vec<PlotId> {
+/// The ids whose cells touch a part of the world or lie next to it, but those that stay, in their order.
+pub(super) fn free_near(plots: &Plots, part: &Plan, stays: impl Fn(PlotId) -> bool) -> Vec<PlotId> {
     let Some(cells) = plots.grid().cells(&part.between(0, 0)) else {
         return Vec::new();
     };
@@ -49,8 +49,7 @@ pub(super) fn unowned_near(plots: &Plots, part: &Plan) -> Vec<PlotId> {
     let along = |low: i32, high: i32| low.saturating_sub(1)..=high.saturating_add(1);
     let ids = along(cells.min.x, cells.max.x)
         .flat_map(|x| along(cells.min.z, cells.max.z).map(move |z| PlotId::new(x, z)));
-    ids.filter(|&id| limits.has(id) && plots.at(id).is_none())
-        .collect()
+    ids.filter(|&id| limits.has(id) && !stays(id)).collect()
 }
 
 impl View {
@@ -135,7 +134,7 @@ impl View {
             return Ok(Spare { lock, chunks });
         }
         let place = self.open(area)?;
-        let mut ids = unowned_near(&place.plots, &part);
+        let mut ids = free_near(&place.plots, &part, |id| place.plots.at(id).is_some());
         // Where a work runs, nobody claims anything either, and its ground stays.
         ids.retain(|&id| place.locks.by(id).is_none());
         let locked = place.locks.lock(ids, lock);
@@ -159,16 +158,17 @@ impl View {
         at: [i32; 2],
         by: Option<u128>,
     ) -> Result<Option<WorkNo>, WorkError> {
-        let name = &self.can_trim(area)?.name;
-        let order = Order::Unowned { part: region(at) };
+        let place = self.can_trim(area)?;
+        let (name, part) = (&place.name, region(at));
+        let order = Order::Unowned { part };
         let is_same = |(_, work): (WorkNo, &std::sync::Arc<super::Work>)| {
             !work.is_settled() && work.order == order && work.at.area == *name
         };
         if self.works().iter().any(is_same) {
             return Ok(None);
         }
-        self.begin(area, order, Vec::new(), Vec::new(), by)
-            .map(Some)
+        let claimed = lots_near(&place.plots, &part);
+        self.begin(area, order, claimed, Vec::new(), by).map(Some)
     }
 }
 
@@ -309,11 +309,7 @@ mod tests {
         view.end_work(merge);
         let work = view.delete(area, plot.unwrap(), None).unwrap();
         assert_eq!(view.clone().trim(area, [0, 0]).unwrap().chunks, claimed);
-        let left = super::super::Left {
-            unsaved: [[15, 15]].into(),
-            ..Default::default()
-        };
-        view.settle_work(work, [left, super::super::Left::default()]);
+        view.settle_work(work, [[[15, 15]].into(), <_>::default()]);
         assert_eq!(view.clone().trim(area, [0, 0]).unwrap().chunks, claimed);
         view.end_work(work);
         assert_eq!(view.trim(area, [0, 0]).unwrap().chunks.len(), 1024);

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::begin::{WorkError, get, lots};
-use super::{Left, Order, Place, Work};
+use super::{Chunks, Order, Place, Work};
 use crate::flag;
 use crate::grid::PlotId;
 use crate::plot::{More, Plot};
@@ -43,7 +43,7 @@ fn place(area: &Arc<str>, plot: &Plot) -> Place {
         area: Arc::clone(area),
         lots: lots(plot),
         signs: vec![plot.id()],
-        left: Left::default(),
+        left: Chunks::new(),
     }
 }
 
@@ -55,7 +55,7 @@ pub fn shape_at(area: &Area, id: PlotId) -> u64 {
         area: Arc::clone(&area.name),
         lots: vec![(id, <_>::default())],
         signs: Vec::new(),
-        left: Left::default(),
+        left: Chunks::new(),
     };
     plot.unwrap_or_else(alone).shape()
 }

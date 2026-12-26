@@ -303,7 +303,7 @@ impl Work {
         let Some(place) = self.place(which) else {
             return Ok(None);
         };
-        let chunks = self.is_settled().then(|| place.left.all());
+        let chunks = self.is_settled().then(|| place.left.clone());
         if chunks.as_ref().is_some_and(BTreeSet::is_empty) {
             return Ok(None);
         }
@@ -322,7 +322,8 @@ impl Work {
             }
             (&Order::Unowned { part }, _) => {
                 let whole = Ground::new(area, with);
-                let ground = Unowned::new(&area.plots, Arc::clone(&whole), part, chunks);
+                let stays = |id| self.keeps(&area.plots, id);
+                let ground = Unowned::new(&area.plots, Arc::clone(&whole), part, &stays, chunks);
                 let all = ground.chunks().unwrap_or_default();
                 return Ok(Some(Job {
                     wanted: whole.plan(all, |chunk| ground.free(chunk)),
@@ -488,7 +489,7 @@ impl Work {
             signs,
         );
         let laying = Laying::new(around, Arc::clone(&site), blank, Arc::clone(kept), [0, 0]);
-        let chunks = self.is_settled().then(|| place.left.all());
+        let chunks = self.is_settled().then(|| place.left.clone());
         Ok(Job {
             wanted: Vec::new(),
             size: site.count(Scope::Whole) * height(with.blank, HEIGHTS),
@@ -552,7 +553,7 @@ impl Work {
                 Box::new(Laying::new(around, Arc::clone(&site), blank, kept, by))
             }
         };
-        let chunks = self.is_settled().then(|| place.left.all());
+        let chunks = self.is_settled().then(|| place.left.clone());
         Ok(Some(Job {
             blocks,
             beings: Some(Box::new(Beings::new(site, who, chunks))),
@@ -638,7 +639,7 @@ impl Work {
                 let clears = clears && !is_wild;
                 let leaving = || {
                     let site = Arc::clone(&site);
-                    let chunks = self.is_settled().then(|| self.at.left.all());
+                    let chunks = self.is_settled().then(|| self.at.left.clone());
                     Leaving::new(site, with.blank, scope, chunks, joins)
                 };
                 let beings = clears.then(|| Box::new(leaving()) as Box<dyn EntityOperation>);

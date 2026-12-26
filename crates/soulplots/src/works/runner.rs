@@ -16,7 +16,6 @@ use souledit_world::{Config, Edits, Order, Start, Work as Task};
 use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
-use soulkit_protect_server::Wake;
 use soulkit_server::sdk::{Ctx, Error, Owner, Result, WorldHandle, error, scheduler};
 use soulkit_server::{Texts, target, who};
 use soulplots_commands::seen::Trouble;
@@ -30,7 +29,8 @@ use soulplots_core::settings;
 use soulplots_core::store::Closed;
 use soulplots_core::view::{Area, AreaNo, View, WorkNo, WorldKey};
 use soulplots_core::work::{
-    self, Job, JobError, Keeper, Kept, Materials, Part, SignLine, SignText, Tables, Which, Work,
+    self, Chunks, Job, JobError, Keeper, Kept, Materials, Part, SignLine, SignText, Tables, Which,
+    Work,
 };
 
 use super::arrivals::Arrivals;
@@ -38,7 +38,7 @@ use super::landing::{Asking, Landing};
 use super::listener::{Changed, Follow, Made, Over, Run};
 use super::shelf::Shelf;
 use super::trim::Trims;
-use super::{Topic, condense, guests, roads};
+use super::{condense, guests, roads};
 use crate::areas::Areas;
 use crate::files;
 use crate::foreign::Orders;
@@ -91,7 +91,6 @@ struct Inner {
     compared: Mutex<BTreeSet<Arc<str>>>,
     /// What has arrived before a crash and is still to be looked at.
     arrivals: Mutex<Arrivals>,
-    wake: Wake<Topic>,
     orders: Orders,
     trims: Trims,
 }
@@ -103,8 +102,6 @@ pub(super) struct State {
     pub(super) is_stopped: bool,
     /// Whether the ground of works is on the disk.
     pub(super) asking: Asking,
-    /// Whether somebody asks about the roads of works that are done.
-    pub(super) asks_roads: bool,
 }
 
 /// What is known about the files of works.
@@ -130,8 +127,8 @@ pub(super) struct Known {
     changed: [Changed; 2],
     /// While its ground is done and not on the disk.
     pub(super) landing: Option<Landing>,
-    /// The chunks with its roads that were handed to the storage once it was done, and when.
-    pub(super) handed: BTreeMap<[i32; 2], Instant>,
+    /// Whether the chunks of one that was done before this start have said which of them are.
+    is_read: bool,
     /// The attempt that counts. One in a world that was unloaded does not any more.
     run: Option<Arc<Run>>,
 }
@@ -172,7 +169,7 @@ pub(super) enum Phase {
     Running,
     /// It failed. Its plots stay locked, and its next attempt follows after a pause.
     Failed,
-    /// Its ground is done, and not all of it is saved.
+    /// Its ground is done, and not all of it is on the disk.
     Settled,
     /// The same for one that brings plots elsewhere: they stay locked until it is on the disk.
     Landing,
@@ -187,17 +184,14 @@ impl fmt::Debug for Works {
 }
 
 impl Works {
-    /// Nothing runs until the first [`Self::look`]. `wake` holds the handlers of
-    /// [`register`](super::register).
+    /// Nothing runs until the first [`Self::look`].
     pub fn new(
         areas: Areas,
         grounds: Arc<Grounds>,
         texts: Arc<Texts>,
         (folder, shelf): (PathBuf, Shelf),
-        wake: Wake<Topic>,
         orders: Orders,
     ) -> Self {
-        wake.rest(|_| false);
         Self(Arc::new(Inner {
             areas,
             grounds,
@@ -210,7 +204,6 @@ impl Works {
             looking: Mutex::default(),
             compared: Mutex::default(),
             arrivals: Mutex::default(),
-            wake,
             orders,
             trims: Trims::default(),
         }))
@@ -444,6 +437,19 @@ impl Works {
 
     /// Begins the next part of a work if there is room for its size, and answers whether there was.
     fn start(&self, view: &View, number: WorkNo, work: &Arc<Work>, free: &mut [usize; 2]) -> bool {
+        if work.is_settled() && work.mark.is_some() && !self.state().known(number).is_read {
+            let run = Run::new(self.clone(), number, Arc::clone(work), 0);
+            {
+                let mut state = self.state();
+                if state.is_stopped {
+                    return true;
+                }
+                let known = state.known(number);
+                (known.phase, known.run) = (Phase::Running, Some(Arc::clone(&run)));
+            }
+            self.read_marks(&run);
+            return true;
+        }
         let edits = self.edits_for(view, number, work);
         let size: u64 = edits.iter().flatten().map(|edit| edit.part.size).sum();
         let is_large = size > SMALL;
@@ -465,8 +471,6 @@ impl Works {
             known.run = Some(Arc::clone(&run));
             known.changed.clone()
         };
-        // What is saved while it runs need not be done again.
-        self.0.wake.wake(|_| true);
         match edits {
             Err(error) => self.failed(&run, &error.to_string(), true),
             Ok(edits) if edits.is_empty() => self.ended(&run),
@@ -962,7 +966,7 @@ impl Works {
     }
 
     /// An attempt has come to nothing. `is_hopeless`: another one soon would as well.
-    fn failed(&self, run: &Arc<Run>, why: &str, is_hopeless: bool) {
+    pub(super) fn failed(&self, run: &Arc<Run>, why: &str, is_hopeless: bool) {
         let (number, work) = (run.number, &run.work);
         let (tries, pause, is_news) = {
             let mut state = self.state();
@@ -1044,26 +1048,63 @@ impl Works {
             let Some(known) = state.current(run) else {
                 return;
             };
-            let changed = known.changed.each_ref().map(Changed::left);
+            let changed = known.changed.each_ref().map(Changed::chunks);
             let is_landing = run.work.order.goes_elsewhere();
             if is_landing && changed.iter().any(|left| !left.is_empty()) {
                 (known.phase, known.run) = (Phase::Landing, None);
                 drop(state);
-                return self.land(run, changed.map(|left| left.all()));
+                return self.land(run, changed);
             }
-            // Not forgotten yet: the state on the disk still has it.
-            (known.phase, known.run) = (Phase::Settled, None);
             changed
         };
-        self.settle(run.number, &run.work, changed);
-        self.lift(&run.work);
-        if run.work.order.changes_joins() {
-            self.ask_roads();
+        if run.work.mark.is_some() && !run.work.order.goes_elsewhere() {
+            self.leave_marks(run, changed);
+        } else {
+            self.free(run, changed);
         }
     }
 
+    /// The ground of a work is done, and these chunks at its places say so: its plots are free. It stays
+    /// noted until they are on the disk.
+    pub(super) fn free(&self, run: &Arc<Run>, changed: [Chunks; 2]) {
+        {
+            let mut state = self.state();
+            let Some(known) = state.current(run) else {
+                return;
+            };
+            // Not forgotten yet: the state on the disk still has it.
+            (known.phase, known.run) = (Phase::Settled, None);
+        }
+        self.settle(run.number, &run.work, changed.clone());
+        self.lift(&run.work);
+        self.wait_for_disk(run.number, changed);
+    }
+
+    /// A work was done before the start, and these of its chunks still have its ground. The others follow.
+    pub(super) fn resume(&self, run: &Arc<Run>, marked: &[Chunks; 2]) {
+        let mut places = run.work.places();
+        let left = [0, 1].map(|at| {
+            let place = places.next();
+            place.map_or_else(Chunks::new, |place| &place.left - &marked[at])
+        });
+        {
+            let mut state = self.state();
+            let Some(known) = state.current(run) else {
+                return;
+            };
+            (known.phase, known.run, known.is_read) = (Phase::Waiting, None, true);
+        }
+        if marked.iter().any(|marked| !marked.is_empty()) {
+            let _: std::result::Result<(), Closed> = self.0.areas.change(|view| {
+                view.resume_work(run.number, left);
+                Ok(())
+            });
+        }
+        self.look();
+    }
+
     /// The plots of a work are free for the next one, and everybody hears of it.
-    pub(super) fn settle(&self, number: WorkNo, work: &Arc<Work>, changed: [work::Left; 2]) {
+    pub(super) fn settle(&self, number: WorkNo, work: &Arc<Work>, changed: [Chunks; 2]) {
         // Closed areas keep their plots, but works in them can end.
         let ended = self.0.areas.change(|view| {
             let ended = view.end_order(number, None);
@@ -1155,80 +1196,22 @@ impl Works {
         }
     }
 
-    /// The server has saved chunks of a world.
-    pub fn saved(&self, world: WorldHandle, chunks: impl Iterator<Item = [i32; 2]>) {
-        let view = self.0.areas.get();
-        let Some(name) = name_of(&view, key(world)) else {
-            return;
-        };
-        let chunks: BTreeSet<_> = chunks.collect();
-        let settled: BTreeSet<_> = {
-            let mut state = self.state();
-            for (number, known) in &mut state.known {
-                let Some(work) = view.works().get(*number) else {
-                    continue;
-                };
-                let here = places_in(&view, work, name);
-                if work.order.changes_joins() {
-                    // Handed over is not on the disk yet: `joined` asks for that.
-                    if known.phase == Phase::Settled && !here.is_empty() {
-                        known.hand_over(work, &chunks);
-                    }
-                } else if known.phase == Phase::Running {
-                    for at in here {
-                        known.changed[at].saved(&chunks);
-                    }
-                }
-            }
-            let is_enough = |number: &WorkNo| {
-                let work = view.works().get(*number);
-                work.is_none_or(|work| !work.order.changes_joins())
-            };
-            state.settled().filter(is_enough).collect()
-        };
-        let concerns = |(number, work): (WorkNo, &Arc<Work>)| {
-            let mut places = work.places();
-            settled.contains(&number) && places.any(|place| place.left.has_any(&chunks))
-        };
-        if view.works().iter().any(concerns) {
-            self.chunks_saved(name, &chunks, &settled);
-        }
-        self.drop_known();
-    }
-
     /// Forgets the works that are done and not in the state any more.
     pub(super) fn drop_known(&self) {
         let view = self.0.areas.get();
-        let mut state = self.state();
-        state.known.retain(|number, known| {
+        self.state().known.retain(|number, known| {
             known.phase != Phase::Settled || view.works().get(*number).is_some()
         });
-        let hears = |known: &Known| matches!(known.phase, Phase::Settled | Phase::Running);
-        if !state.known.values().any(hears) {
-            self.0.wake.rest(|_| false);
-        }
     }
 
-    pub(super) fn chunks_saved(
-        &self,
-        name: &str,
-        chunks: &BTreeSet<[i32; 2]>,
-        settled: &BTreeSet<WorkNo>,
-    ) {
-        let _: std::result::Result<(), Closed> = self.0.areas.change(|view| {
-            view.chunks_saved(name, chunks, |number| settled.contains(&number));
-            Ok(())
-        });
-    }
-
-    /// A world is about to be unloaded, and saved with that.
+    /// A world is about to be unloaded. What is done there says so once it is back.
     pub fn leave_world(&self, world: WorldHandle) {
         let view = self.0.areas.get();
         let Some(name) = name_of(&view, key(world)) else {
             return;
         };
-        let (mut settled, mut saved) = (BTreeSet::new(), BTreeSet::new());
-        let (mut running, mut has_landed) = (Vec::new(), false);
+        let (mut over, mut suspended) = (Vec::new(), Vec::new());
+        let (mut running, mut has_waited) = (Vec::new(), false);
         {
             let mut state = self.state();
             for (number, work) in view.works().iter() {
@@ -1236,27 +1219,33 @@ impl Works {
                 let Some(known) = state.known.get_mut(&number).filter(|_| !here.is_empty()) else {
                     continue;
                 };
+                has_waited |= known.landing.take().is_some();
                 if known.phase == Phase::Settled {
-                    settled.insert(number);
-                    let places = work.places();
-                    saved.extend(places.flat_map(|place| place.left.all()));
-                    continue;
+                    if work.mark.is_none() {
+                        over.push(number);
+                        continue;
+                    }
+                    suspended.push(number);
                 }
                 if known.run.take().is_some() {
                     running.push(number);
                 }
-                has_landed |= known.phase == Phase::Landing;
-                known.landing = None;
-                (known.phase, known.tries) = (Phase::Waiting, 0);
+                (known.phase, known.tries, known.is_read) = (Phase::Waiting, 0, false);
                 for at in here {
                     known.changed[at] = Changed::default();
                 }
             }
         }
-        if !settled.is_empty() {
-            self.chunks_saved(name, &saved, &settled);
+        self.forget(&over);
+        if !suspended.is_empty() {
+            let _: std::result::Result<(), Closed> = self.0.areas.change(|view| {
+                for number in suspended {
+                    view.suspend_work(number);
+                }
+                Ok(())
+            });
         }
-        if has_landed {
+        if has_waited {
             self.ask_others();
         }
         if let Some(edits) = self.0.edits.get() {
@@ -1268,19 +1257,24 @@ impl Works {
         }
     }
 
-    /// Ends all works; the unfinished ones go on after the next start. The server saves its worlds
-    /// after this, so nothing has to be done again of those that are finished. Only those that bring
-    /// plots elsewhere do not rely on that.
+    /// Ends all works; the unfinished ones go on after the next start. The server saves its worlds after
+    /// this. Whether it got to that, the chunks say themselves then; only works that leave no marks rely
+    /// on it.
     pub fn stop(&self) {
-        let settled: Vec<_> = {
+        let view = self.0.areas.get();
+        let over: Vec<_> = {
             let mut state = self.state();
             state.is_stopped = true;
-            state.settled().collect()
+            let has_mark = |number| view.works().get(number).is_some_and(|it| it.mark.is_some());
+            state
+                .settled()
+                .filter(|&number| !has_mark(number))
+                .collect()
         };
         if let Some(edits) = self.0.edits.get() {
             edits.stop();
         }
-        self.forget(&settled);
+        self.forget(&over);
         self.leave_arrivals();
     }
 
@@ -1327,7 +1321,7 @@ impl State {
             failure: None,
             changed: <[Changed; 2]>::default(),
             landing: None,
-            handed: BTreeMap::new(),
+            is_read: false,
             run: None,
         })
     }
@@ -1379,7 +1373,7 @@ fn session(number: WorkNo) -> SessionId {
 }
 
 /// The area and the world of a place; `None` while one of them is not there.
-fn place<'a>(view: &'a View, place: &work::Place) -> Option<(&'a Area, WorldHandle)> {
+pub(super) fn place<'a>(view: &'a View, place: &work::Place) -> Option<(&'a Area, WorldHandle)> {
     let (number, area) = view.find(&place.area)?;
     let world = world_of(view, number).filter(|_| area.is_open)?;
     Some((area, world))
