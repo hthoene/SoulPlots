@@ -114,6 +114,10 @@ def test_condense(new_server, report):
     check(is_joined(x, z), "the road between them is theirs")
     says(f"plot {AREA};1;1 info", "1;1")
 
+    # A plot that has moved is closed until it is on the disk.
+    server.say("save-all")
+    moves = set(re.findall(r'"(\d+)":\{"area":[^\n]*?"order":"move"', log.read_text()))
+    wait_until(lambda text: all(f'"{number}":null' in text for number in moves), "moved plots stay closed")
     says(f"plot {AREA};{x};{z} unlink", "Make single plots of")
     says("plot confirm", "single plots again")
     wait_until(lambda text: '"order":"unlink"' in text, "nothing is taken apart")
