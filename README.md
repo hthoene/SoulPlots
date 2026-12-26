@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/hthoene/SoulPlots/releases"><img src="https://img.shields.io/github/v/release/hthoene/SoulPlots?sort=semver&label=release&color=e2ac3f" alt="Latest release"></a>
-  <a href="https://github.com/hthoene/soulshale/releases"><img src="https://img.shields.io/badge/Soulshale-newer%20than%200.1.0--beta.39-e2ac3f" alt="Needs a Soulshale newer than 0.1.0-beta.39"></a>
+  <a href="https://github.com/hthoene/soulshale/releases"><img src="https://img.shields.io/badge/Soulshale-newer%20than%200.1.0--beta.40-e2ac3f" alt="Needs a Soulshale newer than 0.1.0-beta.40"></a>
   <img src="https://img.shields.io/badge/Minecraft-26.4.1-62b47a" alt="Minecraft 26.4.1">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache 2.0"></a>
 </p>
@@ -62,7 +62,7 @@ SoulPlots » Plot 3;-1 is yours now.
 
 ## Install
 
-1. Check that the server is a [Soulshale](https://github.com/hthoene/soulshale/releases) newer than 0.1.0-beta.39; SoulPlots does not start on 0.1.0-beta.39.
+1. Check that the server is a [Soulshale](https://github.com/hthoene/soulshale/releases) newer than 0.1.0-beta.40; SoulPlots does not start on 0.1.0-beta.40.
 2. Download `soulplots.soul` from the [releases](https://github.com/hthoene/SoulPlots/releases), copy it into `plugins/` and restart the server.
 
 It runs on Linux and macOS (x86_64 and ARM64) and on Windows (x86_64). There is no WASM package: such plugins cannot make worlds yet.
@@ -114,7 +114,7 @@ Players need permissions, too, such as `soulplots.plot.2` for two plots: [a set 
 | [For authors of other plugins](docs/api.md) | Reading, claiming, changing and working on plots, and flags of their own, from Rust, WASM or Java |
 | [Changelog](CHANGELOG.md) | What each version has brought |
 
-These pages describe `main`. The events with fields, which plugins in Java can hear, come after 0.1.0.
+These pages describe `main`.
 
 ## More for your server
 

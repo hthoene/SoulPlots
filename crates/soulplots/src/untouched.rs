@@ -146,9 +146,7 @@ impl Untouched {
             Err(e) => {
                 self.forget(world, chunk);
                 match e.code() {
-                    // The game has loaded it in the middle of an action, as for `/forceload`. It is
-                    // saved as always: a later call would lose what that action changes.
-                    ErrorCode::NotLoaded | ErrorCode::WrongOwner => {}
+                    ErrorCode::NotLoaded => {}
                     ErrorCode::Unsupported => self.refuse(),
                     _ => error!("chunk {x} {z} is saved although nobody needs it: {e}"),
                 }

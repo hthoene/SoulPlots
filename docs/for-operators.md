@@ -364,5 +364,4 @@ Clearing, joining, moving and the like can fail, for example because the disk is
 - **Keeping its files small from the start:** `enabled-components.chunk-processor = true` and `auto-trim = true` in `[chunk-processor]`. Chunks that `/plot trim` would remove are then not written to the disk as long as they are as they were made: somebody can fly over a whole world, and none of its finished chunks is written. It works from new chunks on; `/plot trim` removes what is there already.
   - It needs the native build and a Soulshale with `soulshale.chunks` 1.16. On any other the console says once that the setting does nothing.
   - **What somebody changes there is saved** from the first change on, whoever makes it: players, commands, other plugins, SoulEdit, animals that walk in. The chunk is then written together with everything in it, like any other.
-  - Chunks loaded by `/forceload` and by a few other commands are still saved.
 - **Plot chat** is in the console, unless `chat.log-plotchat-to-console = false`.
