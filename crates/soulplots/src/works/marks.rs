@@ -48,6 +48,9 @@ struct State {
     open: usize,
     /// Those that have the mark, at each place.
     marked: [Chunks; 2],
+    /// Those of them that are not on the disk: the server has run on since the work was done, and only
+    /// the plugin has started anew. Only asked when marks are read.
+    unsaved: [Chunks; 2],
     failure: Option<String>,
 }
 
@@ -154,6 +157,7 @@ impl Works {
                 left,
                 open: 1,
                 marked: <_>::default(),
+                unsaved: <_>::default(),
                 failure: None,
             }),
         });
@@ -183,8 +187,14 @@ impl Round {
         let this = Arc::clone(self);
         let asked = World(world).request_chunk(x, z, true, move |ctx| {
             match this.visit(ctx, world, [x, z]) {
-                Ok(true) => drop(this.state().marked[at].insert([x, z])),
-                Ok(false) => {}
+                Ok(Some(is_saved)) => {
+                    let mut state = this.state();
+                    state.marked[at].insert([x, z]);
+                    if !is_saved {
+                        state.unsaved[at].insert([x, z]);
+                    }
+                }
+                Ok(None) => {}
                 Err(error) => this.fail(error.to_string()),
             }
             this.next();
@@ -203,34 +213,40 @@ impl Round {
         state.failure.get_or_insert(why);
     }
 
-    /// Answers whether the chunk has the mark.
-    fn visit(&self, ctx: &Ctx<'_>, world: WorldHandle, [x, z]: [i32; 2]) -> Result<bool> {
-        let data = ctx.world(world).chunk_data(x, z);
+    /// Whether a chunk with the mark is on the disk as it is now; `None` for one without it.
+    fn visit(&self, ctx: &Ctx<'_>, world: WorldHandle, [x, z]: [i32; 2]) -> Result<Option<bool>> {
+        let place = ctx.world(world);
+        let data = place.chunk_data(x, z);
         let marks: Vec<i64> = data.get_data(KEY)?.unwrap_or_default();
         if self.way == Way::Put {
             let view = self.run.works.areas().get();
             let is_noted = |mark| view.works().iter().any(|(_, work)| work.mark == Some(mark));
             data.put_data(KEY, with(marks, self.mark, is_noted))?;
-            return Ok(true);
+            return Ok(Some(false));
         }
-        Ok(marks.contains(&self.mark))
+        if !marks.contains(&self.mark) {
+            return Ok(None);
+        }
+        Ok(Some(place.chunks_on_disk(&[(x, z)])? == [true]))
     }
 
     /// One chunk less is open. Goes on with the work after the last one.
     fn over(&self) {
-        let (marked, failure) = {
+        let (marked, unsaved, failure) = {
             let mut state = self.state();
             state.open -= 1;
             if state.open > 0 {
                 return;
             }
-            (std::mem::take(&mut state.marked), state.failure.take())
+            let state = &mut *state;
+            let [marked, unsaved] = [&mut state.marked, &mut state.unsaved].map(std::mem::take);
+            (marked, unsaved, state.failure.take())
         };
         let works = &self.run.works;
         match (failure, self.way) {
             (Some(why), _) => works.failed(&self.run, &format!("its chunks: {why}"), false),
             (None, Way::Put) => works.free(&self.run, marked),
-            (None, Way::Read) => works.resume(&self.run, &marked),
+            (None, Way::Read) => works.resume(&self.run, &marked, unsaved),
         }
     }
 }

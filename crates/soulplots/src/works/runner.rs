@@ -1,6 +1,6 @@
 //! Which work begins when, and what follows when it is over.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -16,9 +16,7 @@ use souledit_world::{Config, Edits, Order, Start, Work as Task};
 use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
-use soulkit_server::sdk::{
-    Ctx, Error, ErrorCode, Owner, Result, WorldHandle, error, raw, scheduler, warn,
-};
+use soulkit_server::sdk::{Ctx, Error, Owner, Result, WorldHandle, error, scheduler};
 use soulkit_server::{Texts, target, who};
 use soulplots_commands::seen::Trouble;
 use soulplots_core::backup::Backups;
@@ -31,8 +29,8 @@ use soulplots_core::settings;
 use soulplots_core::store::Closed;
 use soulplots_core::view::{Area, AreaNo, View, WorkNo, WorldKey};
 use soulplots_core::work::{
-    self, Chunks, Job, JobError, Keeper, Kept, Materials, Part, Place, SignLine, SignText, Tables,
-    Which, Work,
+    self, Chunks, Job, JobError, Keeper, Kept, Materials, Part, SignLine, SignText, Tables, Which,
+    Work,
 };
 
 use super::arrivals::Arrivals;
@@ -48,6 +46,8 @@ use crate::generator::Grounds;
 use crate::nature::{self, Pure};
 use crate::rights::key;
 
+/// Only this build can be stopped while the server goes on.
+const IS_WASM: bool = target::by_target(false, true);
 /// Works up to so many blocks go before larger ones.
 const SMALL: u64 = 32 * 1024;
 /// So many run side by side, small and large ones.
@@ -102,6 +102,8 @@ pub(super) struct State {
     /// The works this server has begun, until they are forgotten.
     pub(super) known: BTreeMap<WorkNo, Known>,
     pub(super) is_stopped: bool,
+    /// Whether the server stops, too. Only the WASM build is told.
+    is_server_stopping: bool,
     /// Whether the ground of works is on the disk.
     pub(super) asking: Asking,
 }
@@ -1083,7 +1085,8 @@ impl Works {
     }
 
     /// A work was done before the start, and these of its chunks still have its ground. The others follow.
-    pub(super) fn resume(&self, run: &Arc<Run>, marked: &[Chunks; 2]) {
+    /// The `unsaved` ones have it only in memory, so the work stays noted until they are on the disk.
+    pub(super) fn resume(&self, run: &Arc<Run>, marked: &[Chunks; 2], unsaved: [Chunks; 2]) {
         let mut places = run.work.places();
         let left = [0, 1].map(|at| {
             let place = places.next();
@@ -1095,6 +1098,20 @@ impl Works {
                 return;
             };
             (known.phase, known.run, known.is_read) = (Phase::Waiting, None, true);
+            let is_done = left.iter().all(Chunks::is_empty);
+            if is_done && unsaved.iter().any(|unsaved| !unsaved.is_empty()) {
+                known.phase = Phase::Settled;
+                drop(state);
+                let _: std::result::Result<(), Closed> = self.0.areas.change(|view| {
+                    view.settle_work(run.number, unsaved.clone());
+                    Ok(())
+                });
+                self.wait_for_disk(run.number, unsaved);
+                return self.look();
+            }
+            for (changed, unsaved) in known.changed.iter().zip(unsaved) {
+                changed.add(unsaved);
+            }
         }
         if marked.iter().any(|marked| !marked.is_empty()) {
             let _: std::result::Result<(), Closed> = self.0.areas.change(|view| {
@@ -1259,44 +1276,31 @@ impl Works {
         }
     }
 
-    /// Ends all works; the unfinished ones go on after the next start. The worlds of those that are done
-    /// are saved here, so nothing of them is done again in a world that is put in their place while the
-    /// server is off. Where that fails, the chunks say after the start what is missing.
-    pub fn stop(&self, ctx: &Ctx<'_>) {
+    /// The server stops, and saves its worlds after the plugins.
+    pub fn server_stops(&self) {
+        self.state().is_server_stopping = true;
+    }
+
+    /// Ends all works; the unfinished ones go on after the next start. Those that are done are over if the
+    /// server stops, which saves its worlds right after the plugins: so nothing of them is done again in a
+    /// world that is put in their place while it is off. If only the plugin stops, the chunks say after
+    /// its start what is missing or not on the disk yet.
+    pub fn stop(&self) {
         let view = self.0.areas.get();
-        let settled: Vec<_> = {
+        let (mut over, goes_on): (Vec<_>, _) = {
             let mut state = self.state();
             state.is_stopped = true;
-            state.settled().collect()
+            let goes_on = IS_WASM && !state.is_server_stopping;
+            (state.settled().collect(), goes_on)
         };
-        let mut saved = HashMap::new();
-        let mut is_saved = |place: &Place| {
-            let area = view.find(&place.area).map(|(area, _)| area);
-            let Some(world) = area.and_then(|area| view.world_of(area)) else {
-                return false;
-            };
-            *saved.entry(world).or_insert_with(|| {
-                let world = WorldHandle {
-                    index: world.index,
-                    generation: world.generation,
-                };
-                match raw::worlds::save_now(ctx, world, true) {
-                    Ok(()) => true,
-                    // The WASM build cannot save here. The server does it right after this.
-                    Err(error) if error.code() == ErrorCode::WrongOwner => true,
-                    Err(error) => {
-                        warn!("a world is not saved: {error}");
-                        false
-                    }
-                }
-            })
-        };
-        let mut is_over = |number: &WorkNo| {
-            let work = view.works().get(*number);
-            // Those without marks rely on the server, which saves its worlds after this.
-            work.is_none_or(|work| work.mark.is_none() || work.places().all(&mut is_saved))
-        };
-        let over: Vec<_> = settled.into_iter().filter(&mut is_over).collect();
+        if goes_on {
+            // Roads are made once more. Other works without marks are of earlier versions and could hit
+            // a new owner.
+            over.retain(|number| {
+                let work = view.works().get(*number);
+                work.is_none_or(|work| work.mark.is_none() && work.order.leaves_marks())
+            });
+        }
         if let Some(edits) = self.0.edits.get() {
             edits.stop();
         }

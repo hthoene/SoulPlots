@@ -12,7 +12,7 @@ use soulkit_protect_server::{Kept, Wake, handler as shared};
 use soulkit_server::api::Tell;
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, data_dir};
-use soulkit_server::{Kit, PermissionSets, PlayerData, players};
+use soulkit_server::{Kit, PermissionSets, PlayerData, players, target};
 use soulplots_api::SAVED;
 use soulplots_commands::{COMMANDS, Changer, Effect, Seen, Server};
 use soulplots_core::import::Staged;
@@ -97,6 +97,7 @@ impl ConcurrentPlugin for SoulPlots {
         Borders::follow(load)?;
         menu::follow(load)?;
         followed::listen(load)?;
+        hear_of_the_stop(load)?;
         let (files, problems) = Files::open(folder, state, Tell::while_heard(SAVED)?);
         let settings = files.settings();
         contract::register(&rights, &files, &players)?;
@@ -242,13 +243,30 @@ impl ConcurrentPlugin for SoulPlots {
 
     fn disable(&self, ctx: &Ctx<'_>) -> Result<()> {
         movement::disable(&self.visits, ctx);
-        self.works.stop(ctx);
+        self.works.stop();
         self.areas.files().disable(ctx);
         self.orders.finish(ctx);
         self.packs.finish();
         self.players.finish();
         Ok(())
     }
+}
+
+/// Tells the works when the server stops, for a WASM plugin can also be stopped alone. The native build
+/// cannot.
+fn hear_of_the_stop(load: &mut Load<SoulPlots, Concurrent>) -> Result<()> {
+    if target::by_target(true, false) {
+        return Ok(());
+    }
+    load.on::<event::PluginDisable>()
+        .handle(|plugin, _, event| {
+            // The layer all WASM plugins run in stays on as long as the server runs.
+            if event.plugin() == "wasm" {
+                plugin.works.server_stops();
+            }
+            Ok(())
+        })?;
+    Ok(())
 }
 
 /// The commands, tied to the plots and the server.
