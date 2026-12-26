@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -10,8 +10,8 @@ use soulkit::files::Problem;
 use soulkit::testing::{English, folder};
 use soulkit_api::panel::testing::Trial;
 use soulkit_api::panel::{
-    Apply, Asked, Asks, Change, Changed, Counts, End, List, Order, Origin, Outcome, Owner as _,
-    Person as Who, Press, Reader,
+    Apply, Asked, Asks, Change, Changed, Counts, End, List, Options, Order, Origin, Outcome,
+    Owner as _, Person as Who, Press, Reader,
 };
 use soulkit_api::{Fault, Reason, Refused};
 use soulkit_protect::State;
@@ -27,6 +27,7 @@ use soulplots_core::settings::{Areas, Edit};
 
 use super::plots::PAGE;
 use super::settings::{AREAS, EXPIRY, SETTINGS};
+use super::works::NEW_OWNER;
 use super::*;
 use crate::files::{Files, NotChanged};
 
@@ -370,6 +371,27 @@ fn people_come_go_and_move_all_or_nothing() {
         (plot.members.named(9), plot.alias()),
         (None, Some("castle"))
     );
+}
+
+#[test]
+fn a_new_owner_is_chosen_by_name_and_nobody_is_everybody() {
+    let square = square();
+    let pages = pages_of(&square);
+    let console = reader(&pages, Who::new(Asks::Console));
+    let proposed = |path: &str, typed: &str| {
+        let mut options = Options::new(PAGE, path);
+        options.object = Some(name(&square, "1;1"));
+        options.text = Some(typed.to_owned());
+        let found = console.options(options).unwrap().options;
+        found
+            .into_iter()
+            .filter_map(|one| one.title)
+            .collect::<BTreeSet<_>>()
+    };
+    let named = |names: &[&str]| BTreeSet::from_iter(names.iter().map(|&name| name.to_owned()));
+    assert_eq!(proposed(NEW_OWNER, ""), named(&["Anna", "Ben"]));
+    assert_eq!(proposed(NEW_OWNER, "cleo"), named(&["Cleo"]));
+    assert_eq!(proposed("trusted", "ever"), named(&["Everybody"]));
 }
 
 #[test]

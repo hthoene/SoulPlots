@@ -83,6 +83,8 @@ pub fn plots<G: Ground>(ground: &Arc<G>) -> Table<Plots<G>> {
         let asked = Arc::clone(&plots);
         table = table.options(path, move |options| asked.people(options));
     }
+    let asked = Arc::clone(&plots);
+    table = table.options(works::NEW_OWNER, move |options| asked.players(options));
     for deed in &works::DEEDS {
         let plots = Arc::clone(&plots);
         table = table.does(deed.id, move |press, who| plots.press(deed, press, who));
@@ -165,7 +167,7 @@ impl<G: Ground> Plots<G> {
     }
 
     /// Players in the game and whoever else has the name that was typed.
-    fn people(&self, options: &Options) -> Vec<Choice> {
+    fn players(&self, options: &Options) -> Vec<Choice> {
         let typed = options.text.as_deref().unwrap_or_default().trim();
         let lower = typed.to_lowercase();
         let online = self.ground.with("", |caller| caller.players()).into_iter();
@@ -181,10 +183,19 @@ impl<G: Ground> Plots<G> {
             players.push((player, name.unwrap_or_else(|| typed.to_owned())));
         }
         let players = players.into_iter().take(PROPOSED - 1);
-        let players = players.map(|(player, name)| Choice::new(uuid(player)).title(name));
-        let everybody = "everybody".contains(&lower) || lower == "*";
-        let everybody = everybody.then(|| Choice::new(EVERYBODY).title("Everybody"));
-        players.chain(everybody).collect()
+        players
+            .map(|(player, name)| Choice::new(uuid(player)).title(name))
+            .collect()
+    }
+
+    /// The same, and everybody.
+    fn people(&self, options: &Options) -> Vec<Choice> {
+        let typed = options.text.as_deref().unwrap_or_default().trim();
+        let mut people = self.players(options);
+        if "everybody".contains(&typed.to_lowercase()) || typed == "*" {
+            people.push(Choice::new(EVERYBODY).title("Everybody"));
+        }
+        people
     }
 
     /// The plots as they would be after all changes of a step, and what the commands have said.

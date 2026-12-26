@@ -71,7 +71,7 @@ pub fn all(view: &View) -> Vec<Block> {
                     "Owners",
                     Shape::list(Shape::player(), MAX_MEMBERS),
                 )
-                .help("Nobody: it belongs to the server."),
+                .help("Without any it belongs to the server."),
                 shown("area", "Area", areas),
                 shown("plot", "Plot", Shape::text(1, None)),
                 shown("parts", "Parts", Shape::whole(1, i64::MAX))
