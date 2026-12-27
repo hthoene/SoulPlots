@@ -136,8 +136,15 @@ class Single(Setup):
         self.built()
         self.ask("save-all flush", "Saved", WORLD)
         olga = self.comes()
+        # What was answered is on the disk within a second, and a crash before that forgets it.
+        file = next(self.server.folder.glob("plugins/**/plots.log"))
+        noted = lambda: file.read_text().count('"order":"clear"')
+        before, end = noted(), time.monotonic() + 20
         self.types(olga, "clear", "1;1 is being cleared")
+        while noted() == before and time.monotonic() < end:
+            time.sleep(0.01)
         self.server.kill()
+        self.check(noted() > before, "the order is on the disk")
         olga.leave()
         self.back()
         self.original("cleared over a crash")
