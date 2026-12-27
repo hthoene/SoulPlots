@@ -341,15 +341,26 @@ impl View {
                 }
             }
         }
-        if !others.is_empty() {
-            let is_there = |work: &Work| work.places().any(|place| others.contains(&place.area));
-            let over = self.works().iter();
-            let over = over.filter(|(_, work)| work.is_settled() && is_there(work));
-            for number in over.map(|(number, _)| number).collect::<Vec<_>>() {
-                self.end_work(number);
-            }
-        }
+        self.end_settled(&others);
         found
+    }
+
+    /// The world has been put into another state on purpose and is still the same. What was done in the
+    /// state before is not done again in this one.
+    pub fn renewed(&mut self, world: &str) {
+        let own = self.areas().filter(|(_, area)| area.is_in(world));
+        let own: Vec<_> = own.map(|(_, area)| Arc::clone(&area.name)).collect();
+        self.end_settled(&own);
+    }
+
+    /// Nothing waits any more for the ground of works in these areas that is done.
+    fn end_settled(&mut self, areas: &[Arc<str>]) {
+        let is_there = |work: &Work| work.places().any(|place| areas.contains(&place.area));
+        let over = self.works().iter();
+        let over = over.filter(|(_, work)| work.is_settled() && is_there(work));
+        for number in over.map(|(number, _)| number).collect::<Vec<_>>() {
+            self.end_work(number);
+        }
     }
 
     /// Gives the areas of a copy of the `former` world the same plots and clusters if they have none.

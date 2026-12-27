@@ -13,6 +13,7 @@ use soulkit::message::Message;
 use soulkit_api::{Api, Event, Function, record};
 use soulkit_server::sdk::{Concurrent, Load, Result, Uuid, World, scheduler};
 use soulplots_core::schematic::road_file;
+use soulplots_core::store::Closed;
 use soulplots_core::view::{Area, View};
 
 use crate::areas::Areas;
@@ -103,7 +104,8 @@ pub struct Queue {
 pub fn listen(load: &mut Load<SoulPlots, Concurrent>) -> Result<()> {
     let told: Event<Followed> = Event::new("soulworlds:world-fields", "");
     told.listen(load, |plugin, ctx, change| {
-        if ["cloned", "deleted", "restored", "exchanged"].contains(&change.change.as_str()) {
+        let followed = ["cloned", "deleted", "restored", "exchanged", "regenerated"];
+        if followed.contains(&change.change.as_str()) {
             let next = Follower {
                 areas: plugin.areas.clone(),
                 grounds: Arc::clone(&plugin.grounds),
@@ -163,10 +165,9 @@ fn refusal(view: &View, asked: &Asked) -> Option<Message> {
     };
     let is_there = |area: &Area| is_of(area, name, id);
     let mut works = view.works().iter();
-    let is_copied = asked.what == "clone";
     let is_at_work = works.any(|(_, work)| {
-        // A copy is made of the world as it is, and what is done there is in it.
-        if is_copied && work.is_settled() {
+        // What is done is in a copy of the world, and in the state that is kept when it goes.
+        if work.is_settled() {
             return false;
         }
         let mut places = work.places();
@@ -215,9 +216,10 @@ impl Follower {
                 let former = from.as_ref().map_or(&*world, |(name, _)| name);
                 match left.filter(|gone| *gone != next) {
                     Some(gone) => self.areas.part(&world, gone, Some((next, former))),
-                    None => Ok(()),
+                    None => self.renewed(&world),
                 }
             }
+            ("regenerated", ..) => self.renewed(&world),
             ("restored", Some((former, whose)), Some(own)) if whose == Some(own) => self
                 .with_areas(&former, &world, change, || {
                     self.areas.bring_back(&world, (&former, own), false)
@@ -233,6 +235,15 @@ impl Follower {
             let what = Message::new("store.not-followed").arg(error.to_string());
             self.areas.files().log(&world, what);
         }
+    }
+
+    /// The same world has other ground than before.
+    fn renewed(&self, world: &str) -> io::Result<()> {
+        let done: std::result::Result<(), Closed> = self.areas.change(|view| {
+            view.renewed(world);
+            Ok(())
+        });
+        done.map_err(|_| io::Error::other("the areas are closed"))
     }
 
     /// What the settings call a world.

@@ -857,6 +857,16 @@ fn a_done_work_is_noted_until_its_chunks_are_on_the_disk() {
     assert!(ground.view.works().get(number).is_some());
     ground.view.identify(world, 2);
     assert!(ground.view.works().get(number).is_none());
+
+    // Or an earlier state of the same world. What is not done yet goes on in that one.
+    let number = ground.view.clear(area, plot, None).unwrap();
+    ground.view.renewed(&name);
+    assert!(ground.view.works().get(number).is_some());
+    ground.view.settle_work(number, changed(&chunks));
+    ground.view.renewed("another");
+    assert!(ground.view.works().get(number).is_some());
+    ground.view.renewed(&name);
+    assert!(ground.view.works().get(number).is_none());
 }
 
 #[test]
