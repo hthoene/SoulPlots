@@ -2,7 +2,7 @@
 
 Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises the middle number.
 
-## Unreleased
+## 0.3.0
 
 - **Pages in SoulPanel** say for the flag `blocked-cmds` and the setting `restore_terrain` which grant they need in the WASM build. The pages themselves need none. All grants: [for operators](docs/for-operators.md#grants-for-the-wasm-build).
 - **Needs a Soulshale newer than 0.1.0-beta.40.** On beta.40 this version does not start.
@@ -22,7 +22,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - **Plots in a landscape:** `/plot area create hills type=augmented terrain=road` makes a whole world with mountains and trees, with roads between its plots, and `/plot setup` asks for it. `terrain=ore` and `terrain=road` work for a part of a world, too. New chunks have their roads at once; `clear`, `delete`, `unlink`, `regen` and `trim` bring back the landscape, beside the game and also after a crash. Areas of these kinds come over from PlotSquared. [What happens to ground that is there already](docs/for-operators.md#plot-worlds-and-their-rules).
 - **Areas with `terrain=all` can bring back their landscape** when a plot is cleared or deleted. The new setting `generator.restore_terrain` decides; it is off for areas that exist, whose ground stays as before, and on for new ones made by command unless you add `restore=false`.
 
-## 0.2.0
+## 0.2.0 (2026-12-27)
 
 - **Needs Soulshale 0.1.0-beta.40 or newer.** On beta.39 this version does not start.
 - **Your own languages:** put `<language>.json` into `plugins/soulplots/lang/`, and players whose game is set to it read SoulPlots in it, with numbers and plurals as usual there. SoulPlots itself comes in English. [How to add a language](https://github.com/hthoene/SoulKit/blob/main/docs/translating.md)

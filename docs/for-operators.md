@@ -54,7 +54,7 @@ Three packs bring what PlotSquared's bring, [all of it is listed](reference.md#p
 - **Your numbers count:** with `soulplots.merge.2` it is 2, not 4, and `soulplots.set.flag.feed.3` stays the most for `feed`. How many plots and members somebody can have, no pack says.
 - **It follows your permission plugin:** at once when that says that something has changed, and with every change of world. So a group can have a pack in one world only.
 - A permission that is allowed or denied only in a part of a world is not asked for there.
-- WASM build: all players together can be given 4096 permissions, which is about 40 players with all packs. The native build has no such limit.
+- WASM build: each player can be given up to 1,024 permissions, far more than all packs together bring. The native build has no such limit.
 
 **More for them, if you want it:**
 
