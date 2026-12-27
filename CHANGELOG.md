@@ -2,7 +2,7 @@
 
 Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises the middle number.
 
-## 0.2.0
+## 0.2.0 (2026-12-27)
 
 - **Needs Soulshale 0.1.0-beta.40 or newer.** On beta.39 this version does not start.
 - **Your own languages:** put `<language>.json` into `plugins/soulplots/lang/`, and players whose game is set to it read SoulPlots in it, with numbers and plurals as usual there. SoulPlots itself comes in English. [How to add a language](https://github.com/hthoene/SoulKit/blob/main/docs/translating.md)
