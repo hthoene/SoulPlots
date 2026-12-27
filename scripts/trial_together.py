@@ -85,7 +85,9 @@ class Together(Visits):
         for node in ("soulplots.target", "soulguard.locate"):
             ask(f"grant Greg {node}")
         places = []
-        for line in ("/plot target 3;-2", "/locate Olga", "/plot target 3;-2", "/locate"):
+        # In WebAssembly SoulGuard has to leave the short name to the game.
+        locate = "/soulguard locate" if self.server.is_wasm else "/locate"
+        for line in ("/plot target 3;-2", f"{locate} Olga", "/plot target 3;-2", locate):
             told = self.answer(greg, line)
             places.append(ask("compass Greg"))
             self.check("compass" in " ".join(told), f"{line}: {told}, {places[-1]}")
