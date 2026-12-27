@@ -155,7 +155,8 @@ settings! {
         terrain: Terrain = Terrain::None => TERRAIN; mark(careful),
         /// Only for the terrain "all": whether clearing and deleting a plot bring back the landscape as the
         /// generator of the world makes it. Otherwise what is there stays, since nobody knows whether the
-        /// landscape was built by hand. Areas made with a command have this on.
+        /// landscape was built by hand. Areas made with a command have this on. In the WASM build only
+        /// with /wasm grant soulplots worldgen.areas.
         restore_terrain: bool = false => Switch; mark(careful),
         /// The lowest plot of a "partial" area.
         min: PlotId = PlotId::new(1, 1) => PlotRule; mark(careful),

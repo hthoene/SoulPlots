@@ -113,6 +113,8 @@ class Trial(Server):
 def trial(server, program):
     market = server.market
     server.expect("flags are found at the start", ADDS, 0)
+    if not server.market_wasm:
+        server.try_it("the pages of a panel", "market pages", "market has tried the pages in .*, 0 faults")
     market("an open function", "at 9,70,9", r"At: plot 1;1 of world, owned, pvp is Some")
     if server.market_wasm:
         market("without the grant", "areas", "market Areas: .*(?i:denied|grant)")

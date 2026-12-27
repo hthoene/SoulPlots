@@ -4,6 +4,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 
 ## Unreleased
 
+- **Pages in SoulPanel** say for the flag `blocked-cmds` and the setting `restore_terrain` which grant they need in the WASM build. The pages themselves need none. All grants: [for operators](docs/for-operators.md#grants-for-the-wasm-build).
 - **Needs a Soulshale newer than 0.1.0-beta.40.** On beta.40 this version does not start.
 - **A deleted or expired plot stays empty after a crash,** and can still be claimed at once. Before, a crash within about 15 seconds could bring the old buildings back on the free plot. The same holds for `clear`, `set`, biomes, schematics, restored backups, `merge`, `unlink` and `/plot trim … regenerate`, and nothing that was built and saved since is ever cleared again. A server that stops leaves nothing of it for the next start, so a world that is put in its place meanwhile, such as a backup, stays as it is.
 - **WASM: `/wasm reload soulplots` loses no finished work any more.** If the server crashed after a reload and before its next save, a plot cleared or deleted just before could have its old buildings back.

@@ -127,7 +127,13 @@ fn value(flag: &AnyFlag) -> Block {
         Kind::Item => " The name of the disc, such as music_disc_cat.",
         _ => "",
     };
-    let help = format!("{help}{more}");
+    let grant = match flag {
+        AnyFlag::Own(flag) if *flag == flag::BLOCKED_CMDS => {
+            " In the WASM build only with /wasm grant soulplots commands.watch."
+        }
+        _ => "",
+    };
+    let help = format!("{help}{more}{grant}");
     let default: Option<Data> = match flag {
         AnyFlag::Own(flag) if flag.kind() == Kind::Switch => Some(flag.is_on_by_default().into()),
         AnyFlag::Own(_) => None,

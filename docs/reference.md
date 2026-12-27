@@ -1663,7 +1663,7 @@ Where the area lies.
 |---|---|---|
 | `type` | `"normal"` | "normal" for a world of its own, which has the name of the area. "augmented" for a whole world of the server's own generator, also with the name of the area: new chunks get what the terrain below says, and those that are there already stay as they are. "partial" for some plots in a world that is there already; such an area is called [worlds."world:name"]. "single" for one plot in such a world, which /plot area single makes; the ground it had is kept in a file. |
 | `terrain` | `"none"` | "none": the ground is what the settings below say. "ore": the same, with the ores the world has there below the floor of the plots. "road": plots have the landscape of the world, with the roads and walls of the settings through it. "all": all of it stays as the world has it, and the plots are only borders in it. Everything but "none" is only for "augmented" and "partial". |
-| `restore_terrain` | `false` | Only for the terrain "all": whether clearing and deleting a plot bring back the landscape as the generator of the world makes it. Otherwise what is there stays, since nobody knows whether the landscape was built by hand. Areas made with a command have this on. |
+| `restore_terrain` | `false` | Only for the terrain "all": whether clearing and deleting a plot bring back the landscape as the generator of the world makes it. Otherwise what is there stays, since nobody knows whether the landscape was built by hand. Areas made with a command have this on. In the WASM build only with /wasm grant soulplots worldgen.areas. |
 | `min` | `"1;1"` | The lowest plot of a "partial" area. |
 | `max` | `"1;1"` | Its highest plot. |
 
@@ -1815,7 +1815,7 @@ Where the area lies.
 |---|---|---|
 | `type` | `"normal"` | "normal" for a world of its own, which has the name of the area. "augmented" for a whole world of the server's own generator, also with the name of the area: new chunks get what the terrain below says, and those that are there already stay as they are. "partial" for some plots in a world that is there already; such an area is called [worlds."world:name"]. "single" for one plot in such a world, which /plot area single makes; the ground it had is kept in a file. |
 | `terrain` | `"none"` | "none": the ground is what the settings below say. "ore": the same, with the ores the world has there below the floor of the plots. "road": plots have the landscape of the world, with the roads and walls of the settings through it. "all": all of it stays as the world has it, and the plots are only borders in it. Everything but "none" is only for "augmented" and "partial". |
-| `restore_terrain` | `false` | Only for the terrain "all": whether clearing and deleting a plot bring back the landscape as the generator of the world makes it. Otherwise what is there stays, since nobody knows whether the landscape was built by hand. Areas made with a command have this on. |
+| `restore_terrain` | `false` | Only for the terrain "all": whether clearing and deleting a plot bring back the landscape as the generator of the world makes it. Otherwise what is there stays, since nobody knows whether the landscape was built by hand. Areas made with a command have this on. In the WASM build only with /wasm grant soulplots worldgen.areas. |
 | `min` | `"1;1"` | The lowest plot of a "partial" area. |
 | `max` | `"1;1"` | Its highest plot. |
 

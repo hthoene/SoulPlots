@@ -271,6 +271,20 @@ Plugins can read plots, claim them for players, change what they have and work o
 
 The [reference for authors](api.md) lists all functions.
 
+## Grants for the WASM build
+
+The WASM build of SoulPlots runs without any grant, but some of it does nothing until an operator types `/wasm grant soulplots <grant>`. `/wasm info soulplots` lists them, and the console names each one that something needs:
+
+| Grant | Without it |
+|---|---|
+| `services.provide` | other plugins, such as SoulEdit, do not hear what is protected |
+| `commands.watch` | the flag `blocked-cmds` blocks nothing |
+| `worldgen.areas` | `generator.restore_terrain` brings no landscape back |
+| `server.lists` | `enabled-components.ban-deleter` finds no banned players |
+| `files.read.PlotSquared` | `/plot import` cannot read `plugins/PlotSquared`, and says so. It only reads there. Take the grant back afterwards |
+
+The pages of SoulPanel need none of them.
+
 ## In a browser
 
 **This is a draft** and can still change. With [SoulPanel](https://github.com/hthoene/SoulPanel) SoulPlots has four pages there. Without it nothing runs.
