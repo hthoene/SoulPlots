@@ -5,7 +5,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 ## 0.2.0
 
 - **Needs Soulshale 0.1.0-beta.40 or newer.** On beta.39 this version does not start.
-- **German:** players whose game is set to German read SoulPlots in German. [How to add a language](https://github.com/hthoene/SoulKit/blob/main/docs/translating.md)
+- **Your own languages:** put `<language>.json` into `plugins/soulplots/lang/`, and players whose game is set to it read SoulPlots in it, with numbers and plurals as usual there. SoulPlots itself comes in English. [How to add a language](https://github.com/hthoene/SoulKit/blob/main/docs/translating.md)
 - The new setting `messages.default-language` says what players read whose own language has no texts, such as `de` for `lang/de.json`.
 - **Moving plots is safe even if the server crashes.** Copied, moved and swapped plots stay closed, and SoulPlots keeps them in files of its own, until the server has blocks, contents and beings on the disk, usually for less than a minute. A crash before that costs nothing: the work is done once more. If the server does not write, after `/save-off` for example, the console names the plots (`queue.disk-warning`). A neighbour's redstone clock in the same chunk makes it longer ([known limits](docs/for-operators.md#known-limits)).
 - **Joined plots keep their ground between them after a crash.** If the server crashed within some seconds after its save had begun, the plots were joined, but the road between them was back for good, also after `/plot condense`. The same goes for plots that were taken apart.
