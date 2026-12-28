@@ -525,7 +525,7 @@ Checked first, then written down, then taken, then the plot changes. If the plot
 - **One place claims:** `claim/allowed.rs` in `soulplots-commands`. `obtain` checks limit, grants and money, takes the grants, has `pay.rs` take the money, and changes the plots; whatever fails gives back the rest. `insert` puts a new plot into the state. `claim`, `auto`, `buy` and `setowner` go through it, so whoever adds a way to get plots adds it there.
 - **Only what costs something leaves the tick:** a payment waits for the disk, so the command goes on in the background and checks again there. What is free answers at once.
 - **The number stands with the plots.** `pay::paid` and `pay::reward` give the change a sender whose `Seen::paying` has the numbers, and `Seen::change` puts them into the same `View` as the plots. So they are in the same line of `plots.log` (`payments`), and that line is there as a whole or not at all.
-- **Paying** (claim, merge, buy, components, claims of other plugins and agents): `Till::pay` takes the money, the plots change, and once that is on the disk `done` ends the payment and the number goes. If the change fails, `back`.
+- **Paying** (claim, merge, buy, components, claims of other plugins and agents): `Till::pay` takes the money, the plots change, and once that is on the disk `done` ends the payment and the number goes. If the change fails, `back`. The entry goes from the list as soon as the economy tells that it has saved the payment (`Till::load`), else when it is asked, every 5 minutes.
 - **Getting money** (deleting a plot): `Till::begin` only writes it down. The plots change, `Server::save` writes them at once, and `done` pays. So nobody has the money and, after a crash, the plot as well. If the disk cannot be written, the player reads that the money comes once it can.
 - **At the start,** two ticks after `enable`, because the economy may start later, `bank::Till::decide` goes through the payments that were open: `done` if the number stands with the plots, else `back`. While `plots.log` cannot be read nothing is decided; `/plot reload` does it once the file is mended.
 - **A number nobody asks about any more** stays for 31 days, because the payment may wait for an economy that is away. That is a few bytes.
@@ -730,7 +730,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | | Package | Until then |
 |---|---|---|
 | A biome that can be read from any thread | PL17 | the placeholder looks it up in the background |
-| Vanilla's ground apart from the world, *there since beta.41* with `soulshale.worldgen` 1.3 | PL24 | used for works in landscapes (section 6). Since the version after beta.41 without our own populators, with biomes in populators and updates without drops; this branch names the SDK `245261f29` |
+| Vanilla's ground apart from the world, *there since beta.41* with `soulshale.worldgen` 1.3 | PL24 | used for works in landscapes (section 6). Since the version after beta.41 without our own populators, with biomes in populators and updates without drops; this branch names the SDK `36f76cca0` |
 | The dispenser whose bone meal grows something | PL9 | the block in front of it counts as its place |
 | Which other names a command has | PL10 | `blocked-cmds` knows all names of `/plot` and the names with a plugin in front |
 | A renderer for chat that can remember something, such as the plot | PL10 | plot chat is sent as lines of its own, so it is not signed |

@@ -9,12 +9,13 @@ use soulkit::price::{OPEN, Payment, Unpaid};
 use soulkit::uuid;
 use soulkit_server::Texts;
 use soulkit_server::sdk::services::Economy;
-use soulkit_server::sdk::{OfflinePlayer, Owner, Result, Uuid, error, scheduler};
+use soulkit_server::sdk::{Concurrent, Load, OfflinePlayer, Owner, Result, Uuid, error, scheduler};
 use soulplots_commands::pay::{self, Bank};
 use soulplots_commands::{Changer, Server};
 use soulplots_core::money::{Before, take};
 
 use crate::around::Around;
+use crate::plugin::SoulPlots;
 
 /// How long the number of a payment stays in the file of the plots that no start decides about, in
 /// milliseconds. The list of payments keeps those of an economy that is away.
@@ -37,6 +38,12 @@ impl Till {
         }
         self.0
             .get_or_init(|| soulkit_server::Till::open("soulplots", texts, folder));
+    }
+
+    /// Hears from the plugin with the money what it has saved, so that finished payments go from the
+    /// list at once. Belongs into `load`, after [`Self::open`].
+    pub fn load(&self, load: &mut Load<SoulPlots, Concurrent>) -> Result<()> {
+        self.0.get().map_or(Ok(()), |till| till.load(load))
     }
 
     /// Itself, if there is a plugin that keeps the money.

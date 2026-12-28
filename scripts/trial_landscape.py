@@ -22,8 +22,8 @@ AREAS = {
     "world:lots": 'type = "partial", terrain = "road", min = "1;1", max = "4;4"',
     "world:mine": 'type = "partial", terrain = "ore", min = "-4;-4", max = "-2;-2"',
 }
-# One that is nowhere in this world.
-BIOME = "minecraft:mushroom_fields"
+# One that no overworld landscape has by itself.
+BIOME = "minecraft:nether_wastes"
 FILES = {
     "config.toml": "op-permissions = true\nmessages.repeat-after-ms = 0\n[backup]\nautomatic-backups = false\n",
     "worlds.toml": "".join(
@@ -180,6 +180,8 @@ class Trial(trial_trim.Trial):
         """Fills all of a square from 40 to 100 with one block."""
         for y in range(40, 100, 15):
             self.within(world, f"run fill {low} {y} {low} {high} {y + 14} {high} {block}", "filled|No blocks")
+        # Plants that lose their ground to it drop something. What lies around later is of the works.
+        self.within(world, "run kill @e[type=item,distance=0..]", "Killed|No entity")
 
     def same(self, what, one, two, columns, most=0.0):
         """How many blocks differ, which are at most this share."""
@@ -204,7 +206,9 @@ class Trial(trial_trim.Trial):
 
     def clean(self, what, world):
         """Whether no item lies anywhere."""
-        self.check("passed" in self.within(world, "unless entity @e[type=item,distance=0..]", "Test (passed|failed)"), f"{what}: no items lie around in {world}")
+        free = "passed" in self.within(world, "unless entity @e[type=item,distance=0..]", "Test (passed|failed)")
+        found = "" if free else self.within(world, "as @e[type=item,distance=0..] run data get entity @s", "entity data")
+        self.check(free, f"{what}: no items lie around in {world} {found}")
 
     def is_made(self, what, saved, columns, block):
         """Whether these columns are of the settings alone, with this block up to the floor."""

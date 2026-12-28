@@ -8,6 +8,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 - **Roads in a landscape have the biome of the settings,** `plot.biome`, instead of that of the hills and seas they cross. With `terrain=none` and `terrain=ore` that holds for the plots of an `augmented` world too, as it did for parts of a world. Plots with a landscape keep its biomes. New chunks have it at once; roads that are there already get it with `/plot regenallroads`, plots when they are cleared.
 - **Nothing lies around on a cleared plot in a landscape:** a plant or a dripstone that could not stay used to drop as an item now and then.
 - Large explosions take less time.
+- **Payments also fit after several crashes in a row:** somebody could keep a plot they had not paid for if the server was killed again right after the start.
 - New chunks without a road take less time in worlds with `terrain=road`.
 
 ## 0.3.0 (2026-12-28)
