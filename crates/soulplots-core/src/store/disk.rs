@@ -11,10 +11,10 @@ use std::vec::IntoIter;
 
 use soulkit::files::{self, NewFile, Problem};
 use soulkit::message::{Message, Tone};
+use soulkit::moment::Moment;
 use soulkit::records::Rest;
 
 use super::belongs::Whose;
-use super::day::date;
 use super::line::Line;
 use super::{COPIES, FILE, kind, record};
 use crate::grid::{Grid, Limits, PlotId};
@@ -26,6 +26,8 @@ use crate::work::{Ended, Work};
 /// How the file is to be read. A later version that writes something this one would misread
 /// raises it.
 pub(super) const VERSION: u32 = 1;
+/// The content of a payment: that its number is there is all.
+const NOTED: &str = "true";
 /// Plots written into a new file before new changes get their turn.
 const PIECE: usize = 256;
 /// Below so many outdated things the file is not written anew.
@@ -59,6 +61,8 @@ pub(super) struct Disk {
     pub copies: usize,
     /// The date of the newest copy.
     pub copied_on: String,
+    /// How many seconds the clock of the server is ahead of UTC at a time; without it: not at all.
+    pub offset: Option<fn(i64) -> i32>,
     /// What the next copy has to hold.
     to_copy: Option<Arc<View>>,
     pub(super) rewriting: Option<Rewriting>,
@@ -120,6 +124,12 @@ impl Disk {
         self.folder.join(FILE)
     }
 
+    /// What calendar and clock of the server show at a time in milliseconds since 1970.
+    pub fn moment(&self, ms: i64) -> Moment {
+        let offset = self.offset.map_or(0, |offset| offset(ms));
+        Moment::of(ms.div_euclid(1000).saturating_add(offset.into()))
+    }
+
     pub fn look(&self) -> io::Result<Option<Seen>> {
         match fs::metadata(self.path()) {
             Ok(file) => Ok(Some(Seen {
@@ -135,6 +145,12 @@ impl Disk {
     /// place.
     pub fn in_file(&self) -> Option<&Arc<View>> {
         self.saved.as_ref().filter(|_| !self.is_foreign)
+    }
+
+    /// Whether the next changes are on the disk only with a new file, as somebody else has changed the
+    /// present one.
+    pub const fn waits_for_file(&self) -> bool {
+        self.is_foreign
     }
 
     /// Whether there is nothing to write.
@@ -202,7 +218,7 @@ impl Disk {
 
     /// Lets these plots become the copy of the day unless there is one.
     pub fn copy_today(&mut self, view: &Arc<View>, now_ms: i64) {
-        let today = date(now_ms);
+        let today = self.moment(now_ms).date();
         let has_plots = view.areas().any(|(_, area)| !area.plots.is_empty());
         if self.copies > 0 && self.copied_on != today && has_plots {
             self.to_copy.get_or_insert_with(|| Arc::clone(view));
@@ -399,6 +415,12 @@ impl Disk {
                 line.put(kind::ORDERS, &number.0.to_string(), None);
             }
         }
+        for number in new.paid().difference(old.paid()) {
+            line.put(kind::PAYMENTS, &number.to_string(), Some(NOTED));
+        }
+        for number in old.paid().difference(new.paid()) {
+            line.put(kind::PAYMENTS, &number.to_string(), None);
+        }
         Ok(Difference { line, gone, shapes })
     }
 
@@ -419,13 +441,14 @@ impl Disk {
         let live = plots.sum::<usize>()
             + now.works().iter().count()
             + now.works().all_ended().count()
+            + now.paid().len()
             + self.others.len()
             + self.shapes.len()
             + 1;
         let is_due = self.is_foreign || self.things > 2 * live + FEW;
         let goal = match &self.to_copy {
             _ if is_due => Goal::Present,
-            Some(_) => Goal::Copy(date(now_ms)),
+            Some(_) => Goal::Copy(self.moment(now_ms).date()),
             None => return Ok(()),
         };
         if now_ms < self.paused_until_ms {
@@ -486,8 +509,19 @@ impl Disk {
             line.put(kind::IDENTITIES, &area.name, Some(&whose.write()));
             Some(line)
         });
+        // In a copy as well: it has what they were for.
+        let paid = view.paid().iter().map(|number| {
+            let mut line = Line::default();
+            line.put(kind::PAYMENTS, &number.to_string(), Some(NOTED));
+            line
+        });
         let mut things = 1;
-        for line in areas.chain(others).chain(identities).chain(clusters) {
+        for line in areas
+            .chain(others)
+            .chain(identities)
+            .chain(clusters)
+            .chain(paid)
+        {
             things += line.count;
             write(&mut file, line)?;
         }

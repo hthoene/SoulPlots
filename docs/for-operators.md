@@ -35,59 +35,40 @@ Settings for the whole server are in `plugins/soulplots/config.toml`, those of s
 Claiming, building with friends and visiting:
 
 ```
-soulplots.use
-soulplots.claim
-soulplots.auto
+soulplots.permpack.basic
 soulplots.plot.2
-soulplots.delete
-soulplots.clear
-soulplots.confirm
-soulplots.info
-soulplots.list
-soulplots.list.mine
-soulplots.list.shared
-soulplots.list.area
-soulplots.list.player
-soulplots.home
-soulplots.visit
-soulplots.visit.owned
-soulplots.visit.shared
-soulplots.visit.other
-soulplots.visit.unowned
-soulplots.middle
-soulplots.near
-soulplots.trust
 soulplots.trust.10
-soulplots.add
 soulplots.add.10
-soulplots.deny
 soulplots.deny.20
-soulplots.remove
-soulplots.kick
-soulplots.leave
-soulplots.alias.set
-soulplots.alias.remove
-soulplots.set.home
-soulplots.set.desc
-soulplots.toggle
-soulplots.toggle.chat
-soulplots.toggle.time
-soulplots.toggle.titles
 ```
+
+Three packs bring what PlotSquared's bring, [all of it is listed](reference.md#permission-packs):
+
+| Pack | For |
+|---|---|
+| `soulplots.permpack.basic` | claiming, clearing and giving up plots, members, visiting one's own and shared ones, joining up to 4 plots, `/plot list`, biomes, buying, downloads |
+| `soulplots.permpack.basicflags` | the harmless flags with all their values, also `price`, but not `gamemode spectator` |
+| `soulplots.permpack.basicinbox` | comments and their boxes |
+
+- **What you deny stays denied:** whoever has `soulplots.permpack.basicflags` but not `soulplots.set.flag.pvp.true` cannot turn on `pvp`. `soulplots.set.flag.fly` keeps away the whole flag, `soulplots.set.flag.fly.*` too.
+- **Your numbers count:** with `soulplots.merge.2` it is 2, not 4, and `soulplots.set.flag.feed.3` stays the most for `feed`. How many plots and members somebody can have, no pack says.
+- **It follows your permission plugin:** at once when that says that something has changed, and with every change of world. So a group can have a pack in one world only.
+- A permission that is allowed or denied only in a part of a world is not asked for there.
+- WASM build: each player can be given up to 1,024 permissions, far more than all packs together bring. The native build has no such limit.
 
 **More for them, if you want it:**
 
 | For | Permissions |
 |---|---|
-| Harmless flags | `soulplots.flag`, `.flag.list`, `.flag.info`, `.flag.add`, `.flag.remove`, `soulplots.set.flag`, and for each flag two: `soulplots.set.flag.greeting` with `soulplots.set.flag.greeting.*`. Likely ones: `greeting`, `farewell`, `time`, `weather`, `use`, `device-interact`, `pvp`, `untrusted-visit`, `deny-teleport`, `notify-enter` |
-| Merged plots | `soulplots.merge`, `soulplots.merge.4`, `soulplots.unlink`; with a neighbour who agrees also `soulplots.merge.other` |
-| Floor, wall and border | `soulplots.set`, `soulplots.set.floor`, `.set.wall`, `.set.border`, `soulplots.set.biome` |
+| Visiting everybody | `soulplots.visit.other`, `soulplots.visit.unowned`, `soulplots.near`, `soulplots.list.area`, `soulplots.list.player` |
+| Leaving other people's plots | `soulplots.leave` |
+| More flags | for each two: `soulplots.set.flag.untrusted-visit` with `soulplots.set.flag.untrusted-visit.*`. Likely ones: `untrusted-visit`, `deny-teleport`, `device-interact` |
+| Floor, wall and border | `soulplots.set.floor`, `.set.wall`, `.set.border` |
 | Backups of one's own | `soulplots.backup`, `.backup.save`, `.backup.list`, `.backup.load` |
 | Ratings | `soulplots.rate`, or `soulplots.like` and `soulplots.dislike`, as `ratings.use-likes` says |
-| Comments | `soulplots.comment`, `soulplots.inbox`, `soulplots.inbox.write.<box>`, `.read.<box>`, `.modify.<box>` for the boxes `owner` and `public`; `soulplots.comments.notifications.enabled` |
+| Hearing of new comments | `soulplots.comments.notifications.enabled` |
 | Moving house | `soulplots.copy`, `soulplots.move`, `soulplots.swap` |
-| Files | `soulplots.download`, `soulplots.schematic.save` |
-| Buying | `soulplots.buy`; to sell the flag `price` |
+| Files | `soulplots.schematic.save` |
 
 ### A set for staff
 
@@ -128,7 +109,23 @@ flags = { pvp = true, use = "#buttons,#wooden_doors" }
 
 `/plot setup` asks for all of this and makes the world without a restart; `/plot area create city size=100` does it in one line. Both write the section into `worlds.toml` and leave your comments there as they are.
 
-**Plots in a part of a world that exists:** `/plot area create world:town`, then go to two corners, or `selection` for what is selected with SoulEdit. Nothing outside of the area changes. With `terrain=all` the ground stays, and the plots are only borders in it; they cannot be cleared then.
+**Plots in a part of a world that exists:** `/plot area create world:town`, then go to two corners, or `selection` for what is selected with SoulEdit. Nothing outside of the area changes. The terrain says what becomes of the ground, see below.
+
+**Plots in a landscape:** a whole world with mountains, trees and caves, `/plot area create hills type=augmented terrain=road`, or a part of one with `terrain=` for `world:town`.
+
+| `terrain` | Plots | Roads and walls | `clear` and `delete` bring back |
+|---|---|---|---|
+| `none` | as the settings say | as the settings say | the same |
+| `ore` | the same, with the ores of the landscape in their filling | as the settings say | the same |
+| `road` | the landscape | as the settings say, from the bottom to the sky | the landscape |
+| `all` | the landscape | none, plots are only borders | the landscape, if `generator.restore_terrain` is on |
+
+- **Chunks that are there before the area stay as they are.** In a world that becomes an `augmented` area, roads are only in new chunks, and if it is loaded meanwhile, from the next time on that it is loaded, usually after a restart. `/plot regenallroads` lays them in the others; it asks before, because what stands there is gone then. Partial areas get their roads at once, after a question.
+- **What was built in the landscape before the area existed is not known to SoulPlots.** Clearing a plot takes it away and brings back what the generator makes there. With `terrain=all` you decide that: areas made by command bring it back unless you add `restore=false`, those written into `worlds.toml` by hand or taken over from PlotSquared only with `generator.restore_terrain = true`. Without it, plots cannot be cleared, and a deleted one keeps everything on it.
+- **It is nearly, not exactly the same ground:** trees, ores and the like can differ in about one of a thousand blocks, more in a dense forest. Chests come back empty, and villagers and animals of structures do not come back.
+- **`threshold` of `[auto-clear]` spares plots in a landscape,** since mountains and trees count as built.
+- **It takes longer** than in other areas: the server has to generate the ground anew. That runs beside the tick on threads of its own, with at most 64 MB for the plugin and more in files; the server itself needs some 100 MB more meanwhile.
+- It needs **Soulshale 0.1.0-beta.41 or newer** and the native build. In worlds of another plugin's generator only `none` and `all` are possible if that generator does not work apart from its world; the command says so.
 
 **One plot of something that stands already:** select a box with SoulEdit and type `/plot area single shop`. Everything in it stays, and nothing is built around it. Its lowest block is the height of the floor, and the plot goes from the bottom of the world to its top.
 
@@ -168,7 +165,7 @@ Everything is in `plugins/soulplots/`:
 | `works/`, `temp/` | what running works need | with the work |
 | `players/` | switches of `/plot toggle`, granted plots, which comments somebody has read | never |
 | `modes/` | the game mode players had before a plot changed it | when they have it back |
-| `payments.log`, `payments-open.log` | [payments](#money) | the first with each start, the second never |
+| `payments.log`, `payments-open.log` | [payments](#money) | the first as soon as they are over, the second never |
 | `schematics/`, `downloads/` | schematics, files of `/plot download` | downloads after `downloads.keep-days` (30) |
 | `templates/` | areas written down with `/plot template export`, to set up the same ones elsewhere | never by itself |
 | `exports/` | files of `/plot database export` | never by itself |
@@ -239,7 +236,8 @@ Off by default. It needs a plugin that keeps the players' money and offers it to
 
 - **Prices** of an area: `economy.prices.claim`, `merge` and `sell`, as a number or a formula such as `"100 * {plots}"`.
 - **Without such a plugin** everything that has a price is refused, so that plots are not free by accident.
-- **After a crash** money and plots can differ by the last second, because each plugin saves for itself. The console names payments that were under way: how much, from whom, to whom, for which plot. They are also in `payments-open.log`. Look at the accounts and the plot, and put right what does not fit.
+- **After a crash** money and plots fit together again if the plugin that keeps the money takes payments with a number, as Soulshale offers it. SoulPlots writes the number of each payment down together with the plot. At the next start whoever has paid without getting a plot has their money back, and whoever has given up a plot without getting the money gets it. Nobody pays or is paid twice.
+- **With a plugin that takes no numbers** SoulPlots tells from the balances whether money had moved. Where nobody can say, the console names the payment, and it is noted in `payments-open.log`: look at the accounts and the plot, and put right what does not fit. What such a plugin had not saved itself before the crash is lost.
 
 ## Together with SoulEdit and SoulGuard
 
@@ -272,6 +270,20 @@ Plugins can read plots, claim them for players, change what they have and work o
 - **Plugins in the WASM build** need `/wasm grant <plugin> plugins.call.soulplots` first.
 
 The [reference for authors](api.md) lists all functions.
+
+## Grants for the WASM build
+
+The WASM build of SoulPlots runs without any grant, but some of it does nothing until an operator types `/wasm grant soulplots <grant>`. `/wasm info soulplots` lists them, and the console names each one that something needs:
+
+| Grant | Without it |
+|---|---|
+| `services.provide` | other plugins, such as SoulEdit, do not hear what is protected |
+| `commands.watch` | the flag `blocked-cmds` blocks nothing |
+| `worldgen.areas` | `generator.restore_terrain` brings no landscape back |
+| `server.lists` | `enabled-components.ban-deleter` finds no banned players |
+| `files.read.PlotSquared` | `/plot import` cannot read `plugins/PlotSquared`, and says so. It only reads there. Take the grant back afterwards |
+
+The pages of SoulPanel need none of them.
 
 ## In a browser
 
@@ -326,9 +338,8 @@ These lie in the server or wait for something in it.
 
 | Limit | What you can do |
 |---|---|
-| **A crash can take part of a plot whose backup was brought back not long before.** SoulPlots repeats this work after a crash until the server says that the chunks are saved, and that word can come too early. Plots that were copied, moved or swapped wait for the disk instead | nothing is lost for good: SoulPlots keeps what came and says what is missing, [after a crash](#after-a-crash) |
+| **After a crash, plots that were cleared within the last half minute before it are cleared once more** where the world on the disk does not have it yet. If you put an older state of the same world in its place first, that holds for it, too | start and stop the server once before you put a backup in its place |
 | **Copied, moved and swapped plots stay closed for up to a minute** after their ground is done, until the server has written it to the disk (every 30 seconds, `storage.commit-interval` in `soulshale.toml`) | after `/save-off` they stay closed until `/save-all`; the console names them after `queue.disk-warning` seconds (120) |
-| **They stay closed longer while a redstone clock or a hopper line runs** in a chunk they share with a neighbour, because such a chunk changes again before it is written | stop the machine. Nothing is lost: after a crash the work is done once more |
 
 ## After a crash
 
@@ -361,9 +372,9 @@ Clearing, joining, moving and the like can fail, for example because the disk is
   - Chunks a claimed plot touches stay whole, also with the free ground in them, and so do loaded ones; the last message counts those. `/plot trim plotworld regenerate` makes that ground anew as well.
   - It goes on beside the game and slows down while ticks are slow; the command typed again shows how far it is. To end it, restart the server: what is removed stays removed, and the command goes on with the rest. The same after a crash.
   - After `condense` it is worth the most: the places the plots have left are then free.
+  - In worlds with a landscape a chunk that is made again can have half a tree where it meets one that stayed.
 - **Keeping its files small from the start:** `enabled-components.chunk-processor = true` and `auto-trim = true` in `[chunk-processor]`. Chunks that `/plot trim` would remove are then not written to the disk as long as they are as they were made: somebody can fly over a whole world, and none of its finished chunks is written. It works from new chunks on; `/plot trim` removes what is there already.
-  - It needs the native build and a Soulshale with `soulshale.chunks` 1.11. On any other the console says once that the setting does nothing.
-  - **What somebody changes there is saved,** also items, animals and what commands or other plugins do. Players' building, plots and works count at once. **Commands, other plugins and SoulEdit's edits with `souledit.bypass.regions`** (operators have it) are noticed within about half a minute. If the server crashes or is killed before, they are lost, also after `/save-all`; `/stop` loses nothing.
-  - **If SoulPlots ends by an error of its own,** which the console tells, restart the server soon. Until then nobody notices what is built in chunks that were loaded and untouched at that moment and far from all players, and it is gone when they unload.
-  - The server still saves the unfinished chunks around where somebody was, and force-loaded ones. After a flight straight ahead these are half of all chunks, so the files shrink by a quarter to a half; after wide areas by more.
+  - It needs the native build and a Soulshale with `soulshale.chunks` 1.16. On any other the console says once that the setting does nothing.
+  - **What somebody changes there is saved** from the first change on, whoever makes it: players, commands, other plugins, SoulEdit, animals that walk in. The chunk is then written together with everything in it, like any other.
+  - Worlds with a landscape (`augmented`) are saved as always.
 - **Plot chat** is in the console, unless `chat.log-plotchat-to-console = false`.

@@ -1,17 +1,14 @@
 //! A work as JSON, such as
 //! `{"area":"plotworld","order":"set","component":"floor","blocks":"stone","seed":7,"lots":{"1;1":0}}`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Component, Left, Order, Ordered, Place, Stage, Work};
+use super::{Chunks, Component, Order, Ordered, Place, Stage, Work};
 use crate::grid::{Joins, Plan, PlotId};
-
-/// A set of chunks.
-type Chunks = BTreeSet<[i32; 2]>;
 
 #[derive(Serialize, Deserialize)]
 #[allow(clippy::struct_excessive_bools, reason = "each is a field of the JSON")]
@@ -60,6 +57,8 @@ struct Record {
     /// The ground was done once.
     #[serde(default, skip_serializing_if = "is_false")]
     landed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mark: Option<i64>,
 }
 
 /// A place of a work.
@@ -73,7 +72,8 @@ struct Spot {
     /// Only there when the work is done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     unsaved: Option<Chunks>,
-    #[serde(default, skip_serializing_if = "Chunks::is_empty")]
+    /// More of them, in files of earlier versions.
+    #[serde(default, skip_serializing)]
     quiet: Chunks,
 }
 
@@ -112,8 +112,8 @@ impl Spot {
             area: place.area.to_string(),
             lots: lots.map(|(id, joins)| (id.to_string(), joins.0)).collect(),
             signs: place.signs.iter().map(PlotId::to_string).collect(),
-            unsaved: is_settled.then(|| place.left.unsaved.clone()),
-            quiet: place.left.quiet.clone(),
+            unsaved: is_settled.then(|| place.left.clone()),
+            quiet: Chunks::new(),
         }
     }
 
@@ -129,10 +129,7 @@ impl Spot {
             area: self.area.into(),
             lots,
             signs: signs.collect::<Result<_, _>>()?,
-            left: Left {
-                unsaved: self.unsaved.unwrap_or_default(),
-                quiet: self.quiet,
-            },
+            left: &self.unsaved.unwrap_or_default() | &self.quiet,
         })
     }
 }
@@ -167,6 +164,7 @@ impl Work {
             backup: self.has_backup,
             prepared: self.is_prepared && !self.is_prepared_by_itself(),
             landed: self.stage == Stage::Landed,
+            mark: self.mark,
         };
         match &self.order {
             Order::Set {
@@ -293,6 +291,7 @@ impl Work {
             (false, false) => Stage::Begun,
         };
         work.ordered = ordered.map(Arc::new);
+        work.mark = record.mark;
         Ok(work)
     }
 }

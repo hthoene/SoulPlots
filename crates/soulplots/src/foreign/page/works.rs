@@ -4,18 +4,18 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use soulkit::message::Message;
 use soulkit_api::panel::{Block, Choice, End, Mark, Order, Press, Pressed, Progress, Shape};
 use soulkit_api::{Reason, Refused};
-use soulkit_server::panel::{Asker, Did, No};
+use soulkit_server::panel::{Asker, Did, No, told};
 use soulkit_server::sdk::calls::Data;
 use soulplots_commands::foreign::{Behalf, Standing, Stopped, standing};
-use soulplots_core::view::View;
 use soulplots_core::work::Ordered;
 
 use super::blocks::only;
 use super::object::{self, Place, typed};
 use super::plots::Plots;
-use super::{Ground, quoted};
+use super::{Ground, no, no_plot, quoted};
 
 /// The field with the player who gets a plot.
 pub const NEW_OWNER: &str = "owner-new";
@@ -31,7 +31,7 @@ pub struct Deed {
     help: &'static str,
     mark: Mark,
     /// What is asked before, for a command that begins without a question. What asks by itself says so
-    /// better.
+    /// better. The key of its text.
     question: Option<&'static str>,
 }
 
@@ -42,33 +42,33 @@ pub static DEEDS: [Deed; 14] = [
     Deed::new("merge", ["merge", ""], "Join", Mark::Careful)
         .with("merge-way")
         .help("Joins it with the plots of the same owner beside it. The road between them goes.")
-        .asks("The road between the plots goes, with everything that is built on it."),
+        .asks("page.ask.merge"),
     Deed::new("unlink", ["unlink", ""], "Take apart", Mark::Careful)
         .help("Makes single plots of the parts again. What is built where the roads come back is lost."),
     Deed::new("set", ["set", ""], "Fill a part", Mark::Careful)
         .with("set-blocks")
         .help("Puts blocks into a part of the plot, such as the wall or the border.")
-        .asks("What is there now is replaced and lost."),
+        .asks("page.ask.set"),
     Deed::new("biome", ["setbiome", ""], "Set the biome", Mark::Careful)
         .with("biome-name")
         .help("Gives the whole plot another biome.")
-        .asks("The whole plot gets another biome."),
+        .asks("page.ask.biome"),
     Deed::new("paste", ["schematic paste", ""], "Paste a schematic", Mark::Careful)
         .with("paste-name")
         .help("Puts a schematic of the server onto the plot.")
-        .asks("What is there now is replaced and lost."),
+        .asks("page.ask.set"),
     Deed::new("copy", ["copy", ""], "Copy", Mark::Careful)
         .with("copy-to")
         .help("Puts ground, flags and members onto a free plot, which gets the same owners.")
-        .asks("The other plot is claimed, and what is built there is lost."),
+        .asks("page.ask.copy"),
     Deed::new("move", ["move", ""], "Move", Mark::Careful)
         .with("move-to")
         .help("The plot goes to another place that is free, with everything on it.")
-        .asks("The plot is at the other place then, and what is built there is lost."),
+        .asks("page.ask.move"),
     Deed::new("swap", ["swap", ""], "Swap", Mark::Careful)
         .with("swap-to")
         .help("Changes places with another plot.")
-        .asks("The two plots change places, with everything on them."),
+        .asks("page.ask.swap"),
     Deed::new("finish", ["done", ""], "Mark as finished", Mark::Normal)
         .help("Says that the plot is finished, as /plot done does."),
     Deed::new("continue", ["continue", ""], "Not finished after all", Mark::Normal)
@@ -150,28 +150,24 @@ impl Deed {
         words.extend(self.field.map(value));
         let line = words.join(" ").trim().to_owned();
         if line.contains(char::is_control) {
-            let text = "it has to be one line";
-            return Err(Refused::new(Reason::Invalid, text));
+            return Err(no(Reason::Invalid, &Message::new("page.one-line")));
         }
         Ok(line)
     }
 }
 
 /// The buttons, with what is typed before.
-pub fn buttons(view: &View) -> Vec<Block> {
+pub fn buttons() -> Vec<Block> {
     let fields = |deed: &Deed| {
         let field = |title: &str, shape| {
             let field = Block::field(deed.field.unwrap_or_default(), title, shape);
             field.mark(Mark::Normal)
         };
         let goal = || {
-            let several = view.areas().nth(1).is_some();
-            field("Where to", Shape::text(1, Some(100))).help(if several {
+            field("Where to", Shape::text(1, Some(100))).help(
                 "The id of the other plot, such as 3;4, with its area in front if that is another \
-                 one: plots;3;4."
-            } else {
-                "The id of the other plot, such as 3;4."
-            })
+                 one: plots;3;4.",
+            )
         };
         let words = |words: &[(&str, &str)]| {
             Shape::word(
@@ -256,18 +252,18 @@ impl<G: Ground> Plots<G> {
     pub fn press(&self, deed: &Deed, press: &Press, who: &Asker) -> Result<Did, No> {
         let person = self.person(who)?;
         let name = press.object.as_deref().unwrap_or_default();
-        let missing = || Refused::not_found(&format!("plot {name}"));
+        let missing = || no_plot(name);
         let view = self.ground.view();
         let (spot, place) = object::find(&view, name).ok_or_else(missing)?;
         let behind = deed.behind(&press.values)?;
         if let Some(question) = deed.question.filter(|_| !press.asked) {
-            return Err(No::Ask(format!("{} {question}", self.whose(&place))));
+            return Err(self.ask(&place, &Message::new(question)));
         }
         let open = self.ground.open_orders(&view, &who.plugin);
         let most = self.ground.most_orders();
         if open >= most {
-            let text = format!("{open} works are open, at most {most} may be");
-            return Err(Refused::new(Reason::Limit, text).into());
+            let text = Message::new("page.many-works").arg(Message::count(open));
+            return Err(no(Reason::Limit, &text.arg(Message::count(most))).into());
         }
         let order = Arc::new(order(&who.plugin, &press.id));
         let typed = quoted(&view, spot)?;
@@ -277,16 +273,10 @@ impl<G: Ground> Plots<G> {
             own.run([&typed, deed.command[0], &behind], press.asked)
         });
         let said = said.map_err(|why| match why {
-            Stopped::Ask(what) => {
-                No::Ask(format!("{} {}", self.whose(&place), self.ground.say(&what)))
-            }
-            Stopped::Refused(why) => self.refused(&why).into(),
+            Stopped::Ask(what) => self.ask(&place, &what),
+            Stopped::Refused(why) => Self::refused(&why).into(),
         })?;
-        let lines: Vec<_> = said
-            .lines
-            .iter()
-            .map(|line| self.ground.say(line))
-            .collect();
+        let lines: Vec<_> = said.lines.iter().map(told).collect();
         self.ground.follow_up(person, said);
         if standing(&self.ground.view(), &order).is_some() {
             return Ok(Did::Begun);
@@ -294,8 +284,8 @@ impl<G: Ground> Plots<G> {
         Ok(Pressed::text(lines.join(" ")).into())
     }
 
-    /// Which plot it is, for a question.
-    fn whose(&self, place: &Place<'_>) -> String {
+    /// A question, with which plot it is about.
+    fn ask(&self, place: &Place<'_>, what: &Message) -> No {
         let owners = place.plot.owners();
         let owners: Vec<_> = owners
             .map(|owner| {
@@ -305,12 +295,16 @@ impl<G: Ground> Plots<G> {
             })
             .collect();
         let owners = if owners.is_empty() {
-            "the server".to_owned()
+            Message::new("page.server")
         } else {
-            owners.join(", ")
+            Message::text(owners.join(", "))
         };
         let (id, area) = (place.plot.id(), &place.area.name);
-        format!("The plot {id} in {area} belongs to {owners}.")
+        let whose = Message::new("page.whose")
+            .arg(id.to_string())
+            .arg(&**area)
+            .arg(owners);
+        No::Ask(format!("{} {}", told(&whose), told(what)))
     }
 
     /// How far the work of a request is; `None` if it has never begun any, or that is long ago. None of
@@ -326,7 +320,7 @@ impl<G: Ground> Plots<G> {
             if is_read {
                 return None;
             }
-            return goes_on("the plots are not read yet".to_owned());
+            return goes_on(told(&Message::new("page.not-read")));
         };
         let ended = match standing_now {
             Standing::Open(work) => {
@@ -336,16 +330,16 @@ impl<G: Ground> Plots<G> {
         };
         if !matches!(standing(&written.view, &order), Some(Standing::Ended(_))) {
             let text = match written.problem {
-                Some(why) => format!("done, but it cannot be written to the disk yet: {why}"),
-                None => "done, and will be on the disk in a moment".to_owned(),
+                Some(why) => Message::new("page.not-written").arg(why.to_string()),
+                None => Message::new("page.saving"),
             };
-            return goes_on(text);
+            return goes_on(told(&text));
         }
         let (id, area) = (ended.plot, &ended.area);
         if let Some(why) = &ended.problem {
             return Some(Progress::over(End::Failed, None).text(why.to_string()));
         }
-        let text = format!("Done: {} of the plot {id} in {area}.", ended.work);
-        Some(Progress::over(End::Done, None).text(text))
+        let text = Message::new("page.done").arg(id.to_string()).arg(&**area);
+        Some(Progress::over(End::Done, None).text(told(&text)))
     }
 }

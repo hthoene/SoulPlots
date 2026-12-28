@@ -27,6 +27,8 @@ pub fn areas(
             Kind::Single
         } else if grid.extent().is_some() {
             Kind::Partial
+        } else if area.rules.is_augmented {
+            Kind::Augmented
         } else {
             Kind::Normal
         };

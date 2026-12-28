@@ -15,7 +15,8 @@ use soulkit_server::sdk::{
     self, Ctx, Key, OfflinePlayer, Owner, Player, PlayerView, Uuid, Vec3, World, WorldHandle,
     scheduler, services,
 };
-use soulkit_server::{PlayerData, Reply, worlds};
+use soulkit_server::target::plugins_folder;
+use soulkit_server::{PlayerData, Reply, grants, worlds};
 use soulplots_api::NewFlags;
 use soulplots_commands::access::Spot;
 use soulplots_commands::{
@@ -43,7 +44,7 @@ use crate::handler::caps;
 use crate::library::Library;
 use crate::rights::{Rights, key};
 use crate::works::Works;
-use crate::{files, nodes, regions};
+use crate::{files, nature, nodes, regions};
 
 /// The plugin for selections, with its placeholder.
 const SELECTION: (&str, &str) = ("souledit", "selection");
@@ -89,6 +90,10 @@ impl Server for Around {
 
     fn saved(&self, then: Saved) {
         self.areas.files().saved(then);
+    }
+
+    fn save(&self) -> bool {
+        self.areas.files().save_now()
     }
 
     fn world(&self, id: &str) -> Option<WorldKey> {
@@ -158,6 +163,10 @@ impl Server for Around {
         nodes::may(player, node)
     }
 
+    fn is_denied(&self, player: u128, node: &str) -> bool {
+        nodes::is_denied(player, node)
+    }
+
     fn know(&self, node: &str) {
         if !self.op_permissions {
             nodes::know(node);
@@ -211,6 +220,17 @@ impl Server for Around {
         let works = self.areas.works();
         let works = works.ok_or_else(|| Message::new("access.closed"))?;
         works.trim(area, renews, by)
+    }
+
+    fn take_over(&self, area: AreaNo) -> Result<(), Message> {
+        let view = self.areas.get();
+        let area = view.area(area);
+        let (grounds, area) = self
+            .grounds
+            .get()
+            .zip(area)
+            .ok_or_else(|| Message::new("access.closed"))?;
+        grounds.take_over(&area.name)
     }
 
     fn trimming(&self) -> Option<Trimming> {
@@ -278,6 +298,13 @@ impl Server for Around {
         generator::IS_POSSIBLE
     }
 
+    fn has_landscape(&self, world: WorldKey) -> bool {
+        nature::is_known(WorldHandle {
+            index: world.index,
+            generation: world.generation,
+        })
+    }
+
     fn add_area(&self, name: &str, settings: &AreaSettings) -> Result<(), Message> {
         let grounds = self.grounds.get();
         let grounds = grounds.ok_or_else(|| Message::new("access.closed"))?;
@@ -341,6 +368,14 @@ impl Server for Around {
         self.areas.files().folder("")
     }
 
+    fn plugins(&self) -> Option<PathBuf> {
+        plugins_folder(&self.folder())
+    }
+
+    fn may_read(&self, folder: &str) -> bool {
+        grants::has(&format!("files.read.{folder}"))
+    }
+
     fn write_report(&self, lines: &[Message]) -> Result<String, Message> {
         self.areas.files().write_report(lines)
     }
@@ -350,6 +385,11 @@ impl Server for Around {
         if renewed.problems.is_empty() {
             // The operator may let other plugins in now.
             self.flags.look_soon();
+            // What was open waited for the plots if their file was damaged.
+            let server = self.clone();
+            if let Err(e) = scheduler::run_async(move || server.till.decide(&server)) {
+                sdk::error!("the payments that were open wait for the next start: {e}");
+            }
         }
         renewed
     }

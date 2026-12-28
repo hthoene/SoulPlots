@@ -43,6 +43,10 @@ pub trait Server: Send + Sync {
     /// disk. For what must not begin before, such as work on the ground.
     fn saved(&self, then: Saved);
 
+    /// Writes all changes up to now to the disk and answers whether they are there. If not, they are
+    /// tried again. Only off the tick.
+    fn save(&self) -> bool;
+
     /// The world with this id of its dimension.
     fn world(&self, id: &str) -> Option<WorldKey>;
 
@@ -84,6 +88,9 @@ pub trait Server: Send + Sync {
     /// Whether a player in the game has a permission, whoever runs the command.
     fn may(&self, player: u128, node: &str) -> bool;
 
+    /// Whether somebody has denied it on purpose, also when that cannot be told.
+    fn is_denied(&self, player: u128, node: &str) -> bool;
+
     /// Lets the server know a permission no command has, right before it is asked for: operators
     /// have every one it does not know, whatever the settings say.
     fn know(&self, node: &str);
@@ -121,6 +128,10 @@ pub trait Server: Send + Sync {
     /// disk, so only off the tick.
     fn trim(&self, area: AreaNo, renews: bool, by: Option<u128>) -> Result<usize, Message>;
 
+    /// Gives the world of an area the generator of the plugin in place of the one it has, and loads
+    /// it. The chunks that exist stay. Waits for the server, so only off the tick.
+    fn take_over(&self, area: AreaNo) -> Result<(), Message>;
+
     /// What is being trimmed now.
     fn trimming(&self) -> Option<Trimming>;
 
@@ -144,6 +155,9 @@ pub trait Server: Send + Sync {
 
     /// Whether the plugin can make worlds of plots.
     fn makes_worlds(&self) -> bool;
+
+    /// Whether the generator of a loaded world can make its landscape again, apart from the world.
+    fn has_landscape(&self, world: WorldKey) -> bool;
 
     /// Adds an area, which the settings name from then on, and makes its world if it has one of its
     /// own. Touches files and waits for the world, so only off the tick. After an error the area
@@ -185,6 +199,12 @@ pub trait Server: Send + Sync {
 
     /// The folder of the plugin.
     fn folder(&self) -> PathBuf;
+
+    /// The folder with those of all plugins.
+    fn plugins(&self) -> Option<PathBuf>;
+
+    /// Whether the plugin may read the folder of another one. The WASM build needs a grant for each.
+    fn may_read(&self, folder: &str) -> bool;
 
     /// Writes these lines into a file in the plugin's folder and answers how it is called. The error
     /// is for people. Touches files.
@@ -291,6 +311,9 @@ pub struct Seen {
     pub trial: Option<Arc<Trial>>,
     /// The order whose work begins here, if no other one is named.
     pub order: Option<Arc<Ordered>>,
+    /// The payments for what is changed here. Their numbers get into the same state as the change, and
+    /// so onto the disk together with it.
+    pub paying: Arc<[u64]>,
 }
 
 /// Plots nobody else sees: a copy that commands can change without changing anything. Works begin in
@@ -341,7 +364,7 @@ impl Changer {
 
 impl Seen {
     /// The plots, settings and server as they are for this one.
-    pub const fn new(
+    pub fn new(
         view: Arc<View>,
         settings: Arc<Settings>,
         server: Arc<dyn Server>,
@@ -354,6 +377,7 @@ impl Seen {
             by,
             trial: None,
             order: None,
+            paying: Arc::default(),
         }
     }
 
@@ -372,6 +396,9 @@ impl Seen {
         self.server.change(&self.by, &mut |view| {
             if let Some(edit) = edit.take() {
                 result = Some(edit(view)?);
+                for &number in &*self.paying {
+                    view.note_payment(number);
+                }
             }
             Ok(())
         })?;

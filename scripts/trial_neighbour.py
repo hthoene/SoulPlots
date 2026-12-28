@@ -31,6 +31,7 @@ class Neighbour(Visits):
         self.placeholders(olga, greg, wasm)
         self.asked(olga, greg)
         self.crossings(greg)
+        self.compass(greg)
         if has_editor:
             for name in ("Olga", "Greg"):
                 self.may_edit(name)
@@ -54,6 +55,16 @@ class Neighbour(Visits):
         line = find()[0].split("heard soulplots:", 1)[1]
         self.check(True, f"others hear {line}")
         return line
+
+    def compass(self, greg):
+        self.ask("grant Greg soulplots.target")
+        for goal in ("3;-2", "nearest"):
+            told = " ".join(self.answer(greg, f"/plot target {goal}"))
+            at = self.ask("compass Greg")
+            self.check("Your compass points to plot" in told and at.startswith("points to "), f"/plot target {goal}: {told}, {at}")
+            if goal != "nearest":
+                first = at
+        self.check(first != at, "each to its own place")
 
     def answers(self):
         for who, what, x, z, may in (
@@ -169,6 +180,12 @@ class Neighbour(Visits):
             told = self.answer(player, line)
             # The server throws out whoever types ten commands at once.
             time.sleep(0.5)
+            # In the WASM build of SoulEdit it takes some ticks to load what it keeps of a player.
+            for _ in range(20):
+                if "still being loaded" not in " ".join(told):
+                    break
+                time.sleep(1)
+                told = self.answer(player, line)
         return told
 
     def tools(self, olga, greg):

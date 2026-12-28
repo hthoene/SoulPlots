@@ -18,6 +18,7 @@ mod generator;
 mod handler;
 mod library;
 mod menu;
+mod nature;
 mod needs;
 mod nodes;
 mod plugin;

@@ -446,7 +446,7 @@ fn folders(folder: &Path) -> io::Result<Vec<PathBuf>> {
 mod tests {
     use super::*;
     use crate::grid::Joins;
-    use crate::work::Left;
+    use crate::work::Chunks;
 
     #[test]
     fn backups_stay_as_long_as_the_settings_say() {
@@ -459,7 +459,7 @@ mod tests {
             area: "a:b/c".into(),
             lots: vec![(id, Joins::default())],
             signs: Vec::new(),
-            left: Left::default(),
+            left: Chunks::new(),
         };
         let limits = Limits::new(2, 1, 24);
         let put = |id, now_ms| {

@@ -1,4 +1,5 @@
-//! What the generator cannot put into new chunks: blocks with data and beings of schematics. They
+//! What the generator cannot put into new chunks: blocks with data and beings of schematics. In a
+//! landscape what has grown over from other chunks goes as well. They
 //! come when the chunk has just been made, before anybody sees it.
 
 use souledit_core::common::nbt::{NbtError, Tag};
@@ -16,7 +17,7 @@ use soulplots_core::grid::Plan;
 
 use crate::plugin::SoulPlots;
 
-/// New chunks, as long as an area has something for them.
+/// New chunks, as long as an area has something to do in them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NewChunks;
 
@@ -29,7 +30,17 @@ pub fn register(load: &mut Load<SoulPlots, Concurrent>) -> Result<Wake<NewChunks
             return;
         }
         let (world, chunk) = (event.world(), ChunkPos::new(event.x(), event.z()));
-        let Some(blank) = plugin.grounds.of_world(world) else {
+        let landscape = plugin.grounds.landscape_of(world);
+        if let Some(landscape) = &landscape
+            && let Err(e) = landscape.tidy(ctx, world, chunk)
+        {
+            error!(
+                "the roads of the new chunk {} {} are not cleared of what grew into them: {e}",
+                chunk.x, chunk.z
+            );
+        }
+        let blank = landscape.map(|landscape| landscape.blank.get());
+        let Some(blank) = blank.or_else(|| plugin.grounds.of_world(world)) else {
             return;
         };
         if let Err(e) = fill(ctx, (world, chunk), &blank) {

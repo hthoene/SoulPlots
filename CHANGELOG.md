@@ -2,6 +2,26 @@
 
 Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises the middle number.
 
+## 0.3.0
+
+- **Pages in SoulPanel** say for the flag `blocked-cmds` and the setting `restore_terrain` which grant they need in the WASM build. The pages themselves need none. All grants: [for operators](docs/for-operators.md#grants-for-the-wasm-build).
+- **Needs Soulshale 0.1.0-beta.41 or newer.** On beta.40 this version does not start.
+- **A deleted or expired plot stays empty after a crash,** and can still be claimed at once. Before, a crash within about 15 seconds could bring the old buildings back on the free plot. The same holds for `clear`, `set`, biomes, schematics, restored backups, `merge`, `unlink` and `/plot trim … regenerate`, and nothing that was built and saved since is ever cleared again. A server that stops leaves nothing of it for the next start, so a world that is put in its place meanwhile, such as a backup, stays as it is.
+- **WASM: `/wasm reload soulplots` loses no finished work any more.** If the server crashed after a reload and before its next save, a plot cleared or deleted just before could have its old buildings back.
+- **One permission for everything players need:** `soulplots.permpack.basic`, `.basicflags` and `.basicinbox` bring the same as PlotSquared's. What you deny stays denied, and your numbers stay the limits. Give the number of plots besides, such as `soulplots.plot.2`. [For operators](docs/for-operators.md#a-set-for-players)
+- **`/plot target <X;Z | nearest>`** points your compass to a plot of the world you are in, or to the nearest other one that has an owner, until you respawn or change the world. Players need `soulplots.target`.
+- **`/plot import generator <world>`** gives a world from PlotSquared that still has another generator the one of SoulPlots, without a restart and without changing Soulshale's settings. It asks first: old chunks stay, new ones come from SoulPlots, and `/plot trim` does not work in this world afterwards. [More about it](docs/from-plotsquared.md)
+- **A moved plot opens as soon as the server has it on the disk,** also with a neighbour's redstone clock in the same chunk, which made it longer before.
+- **`chunk-processor.auto-trim` loses nothing any more:** the server itself notices the first change in a chunk, also by commands and other plugins, and saves the chunk with it. Before, a crash could cost what had changed within the last half minute. A flight over a new world writes no finished chunk at all, `/forceload` neither. It needs a **Soulshale with `soulshale.chunks` 1.16**.
+- **A server without plot worlds spends 0.5 MB on SoulPlots instead of 3.1 MB.** The list of all blocks is read with the first plot world, the pages for SoulPanel are put together when somebody opens them.
+- **Files of plot worlds are smaller in any case:** the unfinished chunks around what players have seen are no longer saved.
+- **Money and plots fit together after a crash.** With a plugin for money that takes payments with a number, whoever has paid without getting a plot has their money back at the next start, and whoever has given up a plot without getting the money gets it; nobody pays or is paid twice. With other plugins the balances tell, and the console names only what nobody can say. Money for a deleted plot now comes once the plots are saved. [For operators](docs/for-operators.md#money)
+- **RCON reads all answers of commands,** also those that take a moment, such as `/plot debug` or `/plot database backup`.
+- Jukeboxes under a chest swap no discs over the border of a plot.
+- The pages in the browser can be translated like all other texts: titles, explanations, refusals and questions. They answer in the first language of the browser if there is a file for it in `lang/`. The configuration file stays English.
+- **Plots in a landscape:** `/plot area create hills type=augmented terrain=road` makes a whole world with mountains and trees, with roads between its plots, and `/plot setup` asks for it. `terrain=ore` and `terrain=road` work for a part of a world, too. New chunks have their roads at once; `clear`, `delete`, `unlink`, `regen` and `trim` bring back the landscape, beside the game and also after a crash. Areas of these kinds come over from PlotSquared. [What happens to ground that is there already](docs/for-operators.md#plot-worlds-and-their-rules).
+- **Areas with `terrain=all` can bring back their landscape** when a plot is cleared or deleted. The new setting `generator.restore_terrain` decides; it is off for areas that exist, whose ground stays as before, and on for new ones made by command unless you add `restore=false`.
+
 ## 0.2.0 (2026-12-27)
 
 - **Needs Soulshale 0.1.0-beta.40 or newer.** On beta.39 this version does not start.

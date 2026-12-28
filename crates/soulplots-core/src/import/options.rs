@@ -283,6 +283,20 @@ pub fn areas(
                     settings: area(&own, base, reading, lost),
                 });
             }
+            "AUGMENTED" => {
+                let own = part.without(&["areas"]);
+                if let Some(terrain) = strange_terrain(&[&own]) {
+                    let what = Message::new("import.area.terrain").arg(terrain);
+                    lost.push(worlds.problem(&world.key, world.line, what));
+                    continue;
+                }
+                let mut settings = area(&own, base, reading, lost);
+                settings.generator.r#type = AreaKind::Augmented;
+                areas.push(OldArea {
+                    name: world.key.clone(),
+                    settings,
+                });
+            }
             "PARTIAL" => areas.extend(partial(&world.key, &part, base, reading, lost)),
             _ => {
                 let what = Message::new("import.area.kind").arg(kind);
@@ -307,11 +321,6 @@ fn partial(
         lost.push(old.problem("areas", 0, Message::new("import.area.none")));
         return found;
     }
-    // A ground SoulPlots cannot make must not become another one, so it is not read with the others.
-    let terrain = |part: &Foreign| {
-        let terrain = part.get(&["generator", "terrain"]).and_then(Value::text);
-        terrain.map(str::to_owned)
-    };
     let common = area(&old.clone().without(&["areas"]), base, reading, lost);
     for entry in areas.entries() {
         let own = areas.part(&entry.key);
@@ -320,9 +329,7 @@ fn partial(
             leave_out(Message::new("import.area.name"));
             continue;
         };
-        if let Some(terrain) = terrain(&own).or_else(|| terrain(old))
-            && TERRAIN.parse(&terrain).is_err()
-        {
+        if let Some(terrain) = strange_terrain(&[&own, old]) {
             leave_out(Message::new("import.area.terrain").arg(terrain));
             continue;
         }
@@ -335,6 +342,16 @@ fn partial(
         });
     }
     found
+}
+
+/// What the first of these that says something has for its ground, if nobody knows that. It must not
+/// become another ground.
+fn strange_terrain(parts: &[&Foreign]) -> Option<String> {
+    let terrain = parts.iter().find_map(|part| {
+        let terrain = part.get(&["generator", "terrain"]).and_then(Value::text);
+        terrain.map(str::to_owned)
+    });
+    terrain.filter(|terrain| TERRAIN.parse(terrain).is_err())
 }
 
 /// The name of an area inside of a world, with its lowest and its highest plot: `yard-1;1-6;6`. The

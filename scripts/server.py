@@ -10,13 +10,15 @@ usage: server.py run [--wasm]                     starts it with its console; `s
        server.py trim                             /plot trim, also when the server is killed in between.
                                                   Needs a Soulshale that removes chunks of plot worlds,
                                                   with any other one it has to say so and do nothing
+       server.py landscape [works] [crash]        areas with the landscape of their world: new chunks, works, and a
+                                                  crash. Needs a Soulshale that generates apart from the world
        server.py untouched                        chunk-processor.auto-trim: what is saved and what is not when
                                                   chunks unload and when the server stops or is killed. Needs
-                                                  a Soulshale with soulshale.chunks 1.11; SOULEDIT=<folder>
+                                                  a Soulshale with soulshale.chunks 1.16; SOULEDIT=<folder>
                                                   tries it with SoulEdit too
        server.py costs [<name>...]                what plots cost, for the targets of docs/architecture.md:
                                                   idle, claims, works, import, single, beside, town,
-                                                  untouched
+                                                  untouched, landscape
        server.py measure [--wasm] <command>...    tick time and peak memory after each command
 
 Builds the packages first; SKIP_BUILD=1 uses those in dist/, such as the ones of a release. `test` and
@@ -24,7 +26,7 @@ Builds the packages first; SKIP_BUILD=1 uses those in dist/, such as the ones of
 SOULGUARD=<folder with its packages> SoulGuard is tried beside it, with SOULEDIT=<folder with its
 packages> players edit plots with SoulEdit. The server is the release of Soulshale the plugin needs, or
 the program SERVER names. LAYER names a folder with the WebAssembly layer to use instead of the one that
-comes with the server; the WASM build needs 0.1.5 or newer. By starting the server you accept Minecraft's EULA
+comes with the server; the WASM build needs 0.1.6 or newer. By starting the server you accept Minecraft's EULA
 (https://aka.ms/MinecraftEULA). `measure` needs Linux.
 """
 
@@ -45,15 +47,18 @@ import urllib.request
 import measurements
 import tester
 import trial_neighbour
-from project import ID, ROOT, TARGET, VERSION
+from project import ID, ROOT, TARGET, VERSION, WASM_WAITS
 from trial_admin import test_admin, test_purge
 from trial_analysis import test_analysis
 from trial_chunks import test_chunks
 from trial_clusters import test_clusters
 from trial_condense import test_condense
+from trial_deleted import test_deleted
 from side_by_side import claimed, compiled_once, free_port, launched, share_out, unpacked_once
 from trial_identity import test_identity
 from trial_import import test_import
+from trial_landscape import test_landscape
+from trial_packs import test_packs
 from trial_players import test_players
 from trial_schematics import test_schematics
 from trial_setup import test_setup
@@ -68,13 +73,13 @@ from trial_works import test_works
 from trial_worlds import test_worlds
 
 # The release of Soulshale the plugin needs, with the SHA-256 of its programs.
-RELEASE = "0.1.0-beta.40"
+RELEASE = "0.1.0-beta.41"
 GAME = "26.4.1"
 BUILDS = {
-    ("Linux", "x86_64"): ("linux-x86_64-gnu", "c35786199907934ac91a0741193dbb7cbe5101fe22f11746716e389fdd5b2c8d"),
-    ("Linux", "aarch64"): ("linux-aarch64-gnu", "7b00c8e2348addd9c8d62e3fe0bfbc75bf3963f285d5158c662f020bf8dc4889"),
-    ("Darwin", "arm64"): ("macos-aarch64", "452955fc258ebef066cf558cce38766134028c05fc7909a350773cdfa19b4e6c"),
-    ("Darwin", "x86_64"): ("macos-x86_64", "63bae64f010685294f1f12bc6685eec6f672567ae8512dc1461802a9b4d05bcc"),
+    ("Linux", "x86_64"): ("linux-x86_64-gnu", "f8819952281fa496b375ec75f959e3275bd49251d31f5af84867089d99cfc7ef"),
+    ("Linux", "aarch64"): ("linux-aarch64-gnu", "b1ca047291056a85925cae97563c3ee9e7f8faba22113c4c806bb2b2edaf4f5e"),
+    ("Darwin", "arm64"): ("macos-aarch64", "3e26d62648c24610b363e283868f3d950b81ef8a376b28781d0a22285748db2a"),
+    ("Darwin", "x86_64"): ("macos-x86_64", "3968d7a45e942bfa1c81d4fa3a50a05979d26dc8c2e89c3e1a5442b249345960"),
 }
 # Nobody is thrown out for typing fast: how fast that is counts in ticks, which a busy machine has few of.
 SETTINGS = """online-mode=false
@@ -179,8 +184,9 @@ class Server:
             if layer := os.environ.get("LAYER"):
                 shutil.copytree(layer, sandbox, dirs_exist_ok=True)
             # Without them other plugins get no answers, plots block no commands, and nobody knows who is
-            # banned.
-            grants = "".join(f'{package.stem} = ["commands.watch", "services.provide", "server.lists"]\n' for package in both if package.suffix == ".wasm")
+            # banned; the last one is for the import.
+            names = '["commands.watch", "services.provide", "server.lists", "worldgen.areas", "files.read.PlotSquared"]'
+            grants = "".join(f"{package.stem} = {names}\n" for package in both if package.suffix == ".wasm")
             (sandbox / "permissions.toml").write_text(f"[grants]\n{grants}")
         for example in (*self.everywhere, *examples):
             library = EXAMPLES / f"lib{example}.so" if isinstance(example, str) else example
@@ -265,6 +271,12 @@ class Server:
         pathlib.Path(f"/proc/{self.process.pid}/clear_refs").write_text("5")
 
 
+class Bare(Server):
+    """One on which nobody has any permission."""
+
+    everywhere = ()
+
+
 def report(*words):
     # In one piece, since both builds are tried at the same time.
     sys.stdout.write(" ".join(str(word) for word in words) + "\n")
@@ -294,7 +306,7 @@ def test(builds):
         build = "WASM" if wasm else "native"
         package = pathlib.Path(os.environ["SOULGUARD"]) / f"soulguard.{'wasm' if wasm else 'soul'}"
         beside = {package: {"worlds/world/regions.yml": REGIONS}}
-        server = Server(wasm, trial="-together", files=FILES, beside=beside)
+        server = Server(wasm, trial="-together", files=FILES, beside=beside, examples=["neighbour"])
         test_together(server, player, lambda ok, what: report(ok, build, what))
 
     def neighbour(wasm):
@@ -303,6 +315,11 @@ def test(builds):
         beside = {pathlib.Path(editor) / f"souledit.{'wasm' if wasm else 'soul'}": {}} if editor else {}
         server = Server(wasm, trial="-neighbour", files=trial_neighbour.FILES, beside=beside, examples=["neighbour"])
         trial_neighbour.test(server, player, lambda ok, what: report(ok, build, what), wasm, bool(editor))
+
+    def packs(wasm):
+        build = "WASM" if wasm else "native"
+        server = Bare(wasm, trial="-packs", files=trial_neighbour.FILES, examples=["neighbour"])
+        test_packs(server, player, lambda ok, what: report(ok, build, what))
 
     def works(wasm):
         start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
@@ -334,6 +351,11 @@ def test(builds):
         build = "WASM" if wasm else "native"
         start = lambda files: Server(wasm, trial="-condense", files=files)
         test_condense(start, lambda ok, what: report(ok, build, what))
+
+    def deleted(wasm):
+        build = "WASM" if wasm else "native"
+        start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
+        test_deleted(start, lambda ok, what: report(ok, build, what))
 
     def analysis(wasm):
         build = "WASM" if wasm else "native"
@@ -381,7 +403,7 @@ def test(builds):
     trials = [(works, False), (schematics, False), (purge, False), (areas, False), (areas, True)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
-    trials += [(trial, wasm) for trial in (visits, rights, admins, condense, analysis, chunks, clusters, worlds, identity, templates, neighbour, single, imports, test_build, test_files) for wasm in (False, True)]
+    trials += [(trial, wasm) for trial in (visits, rights, admins, condense, deleted, analysis, chunks, clusters, worlds, identity, templates, neighbour, packs, single, imports, test_build, test_files) for wasm in (False, True)]
     # Each on servers of its own.
     kinds = {f"{'WASM' if wasm else 'native'} {trial.__name__}": {trial.__name__: trial} for trial, wasm in trials if wasm in builds}
     failed = share_out(kinds, one, TARGET / "server/took-test.json")
@@ -537,12 +559,12 @@ def measure(wasm, commands):
 
 def main():
     match sys.argv[1:]:
-        case ["run" | "test" | "tricks" | "trim" | "untouched" | "costs" | "measure" as mode, *rest]:
+        case ["run" | "test" | "tricks" | "trim" | "landscape" | "untouched" | "costs" | "measure" as mode, *rest]:
             wasm = "--wasm" in rest
             commands = [a for a in rest if a not in ("--native", "--wasm")]
         case _:
             sys.exit(__doc__)
-    builds = [name == "--wasm" for name in ("--native", "--wasm") if name in rest] or [False, True]
+    builds = [name == "--wasm" for name in ("--native", "--wasm") if name in rest] or ([False] if WASM_WAITS else [False, True])
     # Once for all servers that start side by side, and before the build takes its time.
     server_program()
     if not os.environ.get("SKIP_BUILD"):
@@ -562,6 +584,8 @@ def main():
         try_tricks(start, CACHE, ROOT, builds, commands)
     elif mode == "trim":
         test_trim(lambda name, files: Server(False, trial=f"-{name}", files=files), report)
+    elif mode == "landscape":
+        test_landscape(lambda name, files, more: Server(False, trial=f"-{name}", files=files, properties=more), tester.build(ROOT, CACHE) / "player", report, commands)
     elif mode == "untouched":
         editor = os.environ.get("SOULEDIT")
         beside = {pathlib.Path(editor) / "souledit.soul": {}} if editor else {}

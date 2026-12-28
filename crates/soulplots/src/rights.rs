@@ -121,9 +121,6 @@ impl Answers for Rights {
                 ground.reach(tool, &edit.within, &passes, Some(&mut refuse))
             }
         });
-        if matches!(reach, Some(Reach::All | Reach::Some)) {
-            self.untouched.touch_box(edit.world, &edit.within);
-        }
         match reach {
             None => contract::Area::Open,
             Some(Reach::All) => contract::Area::Allowed,

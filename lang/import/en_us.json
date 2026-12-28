@@ -5,7 +5,7 @@
   "soulplots.import.area.name": "the name of an area inside of a world has its lowest and its highest plot at the end, such as yard-1;1-6;6; this one is left out with its plots",
   "soulplots.import.area.none": "the world has no areas inside of it, so there is nothing to take over",
   "soulplots.import.area.other": "there is an area of this name here whose plots lie in other places. It stays, and the old one is left out",
-  "soulplots.import.area.terrain": "SoulPlots cannot make the ground \"%s\" yet, so the area is left out with its plots",
+  "soulplots.import.area.terrain": "nobody knows the ground \"%s\", so the area is left out with its plots",
   "soulplots.import.area.twice": "another area has the same name except for capitals; this one is left out",
   "soulplots.import.cluster.home": "the home of the cluster \"%s\", \"%s\", is no place in it; it has none now",
   "soulplots.import.cluster.member": "an entry for everybody or nobody in the cluster \"%s\" is left out; it has a list of players here",

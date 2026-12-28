@@ -21,7 +21,7 @@ use soulplots_core::blank::Levels;
 use soulplots_core::expiry::{self, Due, Reason};
 use soulplots_core::flag::{Foreign, StateTable};
 use soulplots_core::grid::{Grid, Plan, PlotId};
-use soulplots_core::money::{Payment, Price, Prices};
+use soulplots_core::money::{Price, Prices};
 use soulplots_core::plot::{Plot, Role};
 use soulplots_core::profile::Profile;
 use soulplots_core::schematic::Name;
@@ -33,6 +33,7 @@ use soulplots_core::work::{Order, Tables};
 
 use crate::access::Spot;
 use crate::arrive::Trip;
+use crate::pay::Payment;
 use crate::seen::Trouble;
 use crate::{
     Bank, COMMANDS, Change, Changer, Draft, Edit, Effect, Export, Found, LoadedWorld, Renewed,
@@ -53,7 +54,10 @@ const WORLD: WorldKey = WorldKey {
 /// Permissions with a number behind them.
 const NUMBERED: [&str; 6] = ["plot", "merge", "trust", "add", "deny", "cluster"];
 /// What only admins have.
-const ADMIN: [&str; 52] = [
+const ADMIN: [&str; 55] = [
+    crate::packs::BASIC,
+    crate::packs::FLAGS,
+    crate::packs::INBOX,
     "soulplots.admin.components.other",
     "soulplots.admin.music.other",
     "soulplots.admin",
@@ -120,6 +124,10 @@ pub fn english() -> English {
 #[derive(Clone)]
 pub struct Town(Arc<Mutex<State>>);
 
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "they have nothing to do with each other"
+)]
 struct State {
     view: View,
     settings: Settings,
@@ -128,13 +136,17 @@ struct State {
     admin: Option<u128>,
     /// What the server says about others: who has which permission.
     permitted: Vec<(u128, String)>,
+    /// What somebody has denied on purpose.
+    denied: Vec<(u128, String)>,
     /// It crashes with the next change.
     is_stopping: bool,
+    /// No area has needed the blocks of the server yet.
+    lacks_blocks: bool,
     profiles: BTreeMap<u128, Profile>,
     /// What everybody has; `None` if nobody knows about money.
     purses: Option<BTreeMap<u128, f64>>,
-    /// The payments written down, and which of them are over.
-    payments: Vec<(Payment, bool)>,
+    /// The payments written down, by number.
+    payments: Vec<Noted>,
     border: Option<Plan>,
     hidden: Option<u128>,
     /// What comes of reading the files again.
@@ -163,6 +175,8 @@ struct State {
     /// too old for that.
     trims: Option<Vec<(AreaNo, bool)>>,
     trimming: Option<Trimming>,
+    /// The areas whose worlds got the generator of the plugin.
+    taken: Vec<AreaNo>,
 }
 
 impl Town {
@@ -187,7 +201,9 @@ impl Town {
             at: BTreeMap::from([(BEN, BlockPos::new(0, 64, 0))]),
             admin: None,
             permitted: Vec::new(),
+            denied: Vec::new(),
             is_stopping: false,
+            lacks_blocks: false,
             profiles: BTreeMap::new(),
             purses: None,
             payments: Vec::new(),
@@ -208,6 +224,7 @@ impl Town {
             report: Vec::new(),
             trims: Some(Vec::new()),
             trimming: None,
+            taken: Vec::new(),
         })));
         town.stand(ANNA, 1, 1);
         town
@@ -292,13 +309,15 @@ impl Town {
         self.state().purses.as_ref().unwrap()[&player]
     }
 
-    /// What was paid for what, each payment being over.
+    /// What was paid with which command, each payment being over.
     pub fn payments(&self) -> Vec<(String, f64)> {
         let state = self.state();
-        assert!(state.payments.iter().all(|(_, is_over)| *is_over));
-        let payments = state.payments.iter();
+        assert!(state.payments.iter().all(|one| one.is_over));
+        assert!(state.view.paid().is_empty());
+        let command = |what: &str| what.split(' ').nth(1).unwrap().to_owned();
+        let payments = state.payments.iter().map(|one| &one.payment);
         payments
-            .map(|(payment, _)| (payment.command.clone(), payment.amount))
+            .map(|payment| (command(&payment.what), payment.amount))
             .collect()
     }
 
@@ -357,6 +376,17 @@ impl Town {
         self.state().permitted.push((player, node.to_owned()));
     }
 
+    /// Exactly these permissions are denied to a player on purpose.
+    pub fn deny(&self, player: u128, nodes: &[&str]) {
+        let denied = nodes.iter().map(|node| (player, (*node).to_owned()));
+        self.state().denied = denied.collect();
+    }
+
+    /// The blocks of the server are not read until somebody waits for them.
+    pub fn forget_blocks(&self) {
+        self.state().lacks_blocks = true;
+    }
+
     /// Whether the server stops right before the next change.
     pub fn stops(&self, is_stopping: bool) {
         self.state().is_stopping = is_stopping;
@@ -365,8 +395,8 @@ impl Town {
     /// The amounts of the payments that are not over.
     pub fn open_payments(&self) -> Vec<f64> {
         let state = self.state();
-        let open = state.payments.iter().filter(|(_, is_over)| !is_over);
-        open.map(|(payment, _)| payment.amount).collect()
+        let open = state.payments.iter().filter(|one| !one.is_over);
+        open.map(|one| one.payment.amount).collect()
     }
 
     pub fn renews(&self, renewed: Renewed) {
@@ -444,6 +474,10 @@ impl Town {
             .as_mut()
             .map(std::mem::take)
             .unwrap_or_default()
+    }
+
+    pub fn taken(&self) -> Vec<AreaNo> {
+        self.state().taken.clone()
     }
 
     pub fn is_trimming(&self, done: usize, all: usize) {
@@ -558,6 +592,10 @@ impl Server for Town {
         then(&Arc::new(self.view()));
     }
 
+    fn save(&self) -> bool {
+        true
+    }
+
     fn world(&self, id: &str) -> Option<WorldKey> {
         (id == "minecraft:overworld").then_some(WORLD)
     }
@@ -625,9 +663,18 @@ impl Server for Town {
         state.admin == Some(player) || permitted.any(|(who, own)| *who == player && own == node)
     }
 
+    fn is_denied(&self, player: u128, node: &str) -> bool {
+        let state = self.state();
+        let mut denied = state.denied.iter();
+        denied.any(|(who, own)| *who == player && own == node)
+    }
+
     fn know(&self, _: &str) {}
 
     fn states(&self) -> Option<Arc<StateTable>> {
+        if self.state().lacks_blocks {
+            return None;
+        }
         let mut builder = StateTableBuilder::new(DataVersion(1));
         let names = ["air", "stone", "dirt", "oak_sign"];
         // What the ground of an area consists of by itself.
@@ -666,10 +713,12 @@ impl Server for Town {
                 "minecraft:forest",
             ])),
             entity_types: Arc::new([]),
+            placeable: Arc::default(),
         })
     }
 
     fn read_tables(&self) -> Option<Tables> {
+        self.state().lacks_blocks = false;
         self.tables()
     }
 
@@ -703,6 +752,11 @@ impl Server for Town {
         let trims = trims.ok_or_else(|| Message::new("admin.trim.unsupported"))?;
         trims.push((area, renews));
         Ok(2)
+    }
+
+    fn take_over(&self, area: AreaNo) -> Result<(), Message> {
+        self.state().taken.push(area);
+        Ok(())
     }
 
     fn trimming(&self) -> Option<Trimming> {
@@ -742,6 +796,10 @@ impl Server for Town {
         !self.state().is_wasm
     }
 
+    fn has_landscape(&self, _: WorldKey) -> bool {
+        !self.state().is_wasm
+    }
+
     fn add_area(&self, name: &str, settings: &AreaSettings) -> Result<(), Message> {
         let mut state = self.state();
         let state = &mut *state;
@@ -760,6 +818,8 @@ impl Server for Town {
         } else {
             settings.generator.terrain
         };
+        rules.restores_terrain = settings.generator.restore_terrain;
+        rules.is_augmented = settings.is_augmented();
         rules.floor = settings.is_single().then_some(settings.plot.height);
         area.follow(&Arc::new(rules));
         state.view.insert(area).unwrap();
@@ -819,6 +879,14 @@ impl Server for Town {
         self.state().folder.clone()
     }
 
+    fn plugins(&self) -> Option<PathBuf> {
+        self.folder().parent().map(Path::to_owned)
+    }
+
+    fn may_read(&self, _: &str) -> bool {
+        true
+    }
+
     fn write_report(&self, lines: &[Message]) -> Result<String, Message> {
         self.state().report = lines.to_vec();
         Ok("import-report.txt".to_owned())
@@ -856,10 +924,71 @@ impl Bank for Town {
         self.state().purses.as_ref()?.get(&player).copied()
     }
 
-    fn pay(&self, from: Option<u128>, to: Option<u128>, amount: f64) -> Result<(), Unpaid> {
+    fn shown(&self, amount: f64) -> String {
+        format!("${amount}")
+    }
+
+    fn pay(&self, payment: Payment) -> Result<u64, Unpaid> {
+        let number = self.begin(payment)?;
+        let paid = self.state().move_money(number, false);
+        if paid.is_err() {
+            self.state().payments.pop();
+        }
+        paid.map(|()| number)
+    }
+
+    fn begin(&self, payment: Payment) -> Result<u64, Unpaid> {
         let mut state = self.state();
-        assert!(state.payments.last().is_some_and(|(_, is_over)| !is_over));
-        let purses = state.purses.as_mut().ok_or(Unpaid::Failed)?;
+        state.payments.push(Noted {
+            payment,
+            has_moved: false,
+            is_over: false,
+        });
+        Ok(state.payments.len() as u64 - 1)
+    }
+
+    fn done(&self, number: u64) -> Result<(), Unpaid> {
+        let mut state = self.state();
+        assert!(state.view.paid().contains(&number));
+        if !state.noted(number).has_moved {
+            state.move_money(number, false)?;
+        }
+        state.noted(number).is_over = true;
+        Ok(())
+    }
+
+    fn back(&self, number: u64) -> Result<(), Unpaid> {
+        let mut state = self.state();
+        assert!(!state.view.paid().contains(&number));
+        if state.noted(number).has_moved {
+            state.move_money(number, true)?;
+        }
+        state.noted(number).is_over = true;
+        Ok(())
+    }
+}
+
+/// A payment in the list.
+struct Noted {
+    payment: Payment,
+    has_moved: bool,
+    is_over: bool,
+}
+
+impl State {
+    fn noted(&mut self, number: u64) -> &mut Noted {
+        &mut self.payments[usize::try_from(number).unwrap()]
+    }
+
+    fn move_money(&mut self, number: u64, is_back: bool) -> Result<(), Unpaid> {
+        let noted = self.noted(number);
+        noted.has_moved = !is_back;
+        let (mut from, mut to) = (noted.payment.from, noted.payment.to);
+        let amount = noted.payment.amount;
+        if is_back {
+            (from, to) = (to, from);
+        }
+        let purses = self.purses.as_mut().ok_or(Unpaid::Failed)?;
         if let Some(from) = from {
             let purse = purses.get_mut(&from).ok_or(Unpaid::Failed)?;
             if *purse < amount {
@@ -871,20 +1000,6 @@ impl Bank for Town {
             *purses.get_mut(&to).ok_or(Unpaid::Failed)? += amount;
         }
         Ok(())
-    }
-
-    fn shown(&self, amount: f64) -> String {
-        format!("${amount}")
-    }
-
-    fn begin(&self, payment: &Payment) -> std::io::Result<u64> {
-        let mut state = self.state();
-        state.payments.push((payment.clone(), false));
-        Ok(state.payments.len() as u64 - 1)
-    }
-
-    fn end(&self, number: u64) {
-        self.state().payments[usize::try_from(number).unwrap()].1 = true;
     }
 }
 
@@ -906,6 +1021,7 @@ pub fn lines(line: &str, who: &Somebody<SoulPlots>) -> Vec<String> {
         Some(Effect::Measure { spots, answer }) => {
             answer(spots.into_iter().map(measured).collect())
         }
+        Some(Effect::Point { line, .. }) => vec![line],
         Some(Effect::Menu { title, buttons }) => {
             let buttons = buttons.into_iter().map(|button| {
                 let text = format!("{} {} ", button.item, button.line);

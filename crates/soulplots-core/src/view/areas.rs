@@ -1,5 +1,6 @@
 //! The areas of all worlds.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use soulkit::pos::BlockPos;
@@ -10,7 +11,7 @@ use crate::flag::ForeignFlags;
 use crate::plot::Plot;
 use crate::rule;
 use crate::set::{Place, Plots};
-use crate::work::Works;
+use crate::work::{Work, Works};
 
 /// The server's number for a loaded world. An unloaded world's index is used again, with another
 /// generation.
@@ -38,6 +39,8 @@ pub struct View {
     pub(crate) works: Works,
     /// The flags of other plugins.
     pub(crate) foreign: Arc<ForeignFlags>,
+    /// The payments whose purpose is in this state, by their numbers, until the list of payments knows.
+    pub(crate) paid: Arc<BTreeSet<u64>>,
     /// How many of the steps that led here were noted as those of plugins.
     pub(crate) plugin_changes: u64,
 }
@@ -140,6 +143,22 @@ impl Area {
     /// with blocks of their own.
     pub fn is_wild(&self) -> bool {
         self.rules.terrain == Terrain::All
+    }
+
+    /// Whether nothing brings back what its plots were like, as nobody knows it: they are only
+    /// borders, and the setting `generator.restore_terrain` is off.
+    pub fn keeps_ground(&self) -> bool {
+        self.is_wild() && !self.rules.restores_terrain
+    }
+
+    /// Whether the generator of its world is asked what its untouched ground looks like.
+    pub fn is_natural(&self) -> bool {
+        match self.rules.terrain {
+            Terrain::None => self.rules.is_augmented,
+            Terrain::Ore | Terrain::Road => true,
+            Terrain::All => self.rules.restores_terrain,
+            Terrain::Kept => false,
+        }
     }
 
     /// Whether it is one plot whose ground was there before it, and is kept in a file.
@@ -249,6 +268,24 @@ impl View {
         &self.works
     }
 
+    /// The numbers of the payments for what is in this state. They are written in the same line as
+    /// that, so after a crash each number says that its purpose has taken place.
+    pub fn paid(&self) -> &BTreeSet<u64> {
+        &self.paid
+    }
+
+    /// Notes that what a payment is for takes place with this change.
+    pub fn note_payment(&mut self, number: u64) {
+        Arc::make_mut(&mut self.paid).insert(number);
+    }
+
+    /// The list of payments knows by itself that this one is over.
+    pub fn forget_payment(&mut self, number: u64) {
+        if self.paid.contains(&number) {
+            Arc::make_mut(&mut self.paid).remove(&number);
+        }
+    }
+
     /// The area with this full name; upper and lower case do not matter.
     pub fn find(&self, name: &str) -> Option<(AreaNo, &Area)> {
         let mut areas = self.areas();
@@ -273,9 +310,11 @@ impl View {
     }
 
     /// The world that has just come has this identity. Its open areas belong to it from now on,
-    /// except those of another world whose rules say that a new one starts empty.
+    /// except those of another world whose rules say that a new one starts empty. What was done in
+    /// another one is not done again here.
     pub fn identify(&mut self, key: WorldKey, identity: u128) -> Identified {
         let mut found = Identified::default();
+        let mut others = Vec::new();
         for number in self.world(key).unwrap_or_default().to_vec() {
             let known = self.area(number).filter(|area| area.is_open);
             if known.is_none_or(|area| area.identity == Some(identity)) {
@@ -291,6 +330,9 @@ impl View {
             }
             let other = area.identity.replace(identity);
             area.is_gone = false;
+            if other.is_some() {
+                others.push(Arc::clone(&area.name));
+            }
             if other.is_some() && area.has_any() {
                 area.before = other;
                 if !area.is_told {
@@ -299,7 +341,26 @@ impl View {
                 }
             }
         }
+        self.end_settled(&others);
         found
+    }
+
+    /// The world has been put into another state on purpose and is still the same. What was done in the
+    /// state before is not done again in this one.
+    pub fn renewed(&mut self, world: &str) {
+        let own = self.areas().filter(|(_, area)| area.is_in(world));
+        let own: Vec<_> = own.map(|(_, area)| Arc::clone(&area.name)).collect();
+        self.end_settled(&own);
+    }
+
+    /// Nothing waits any more for the ground of works in these areas that is done.
+    fn end_settled(&mut self, areas: &[Arc<str>]) {
+        let is_there = |work: &Work| work.places().any(|place| areas.contains(&place.area));
+        let over = self.works().iter();
+        let over = over.filter(|(_, work)| work.is_settled() && is_there(work));
+        for number in over.map(|(number, _)| number).collect::<Vec<_>>() {
+            self.end_work(number);
+        }
     }
 
     /// Gives the areas of a copy of the `former` world the same plots and clusters if they have none.

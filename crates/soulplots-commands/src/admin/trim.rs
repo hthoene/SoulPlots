@@ -119,7 +119,7 @@ mod tests {
         );
         town.rules(|rules| rules.terrain = Terrain::All);
         let told = lines("/plot trim world", &town.anna());
-        assert!(told[0].contains("the world's own"), "{told:?}");
+        assert!(told[0].contains("built by hand"), "{told:?}");
         town.edit(|area| {
             area.rules = Arc::default();
             area.is_open = false;

@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/hthoene/SoulPlots/releases"><img src="https://img.shields.io/github/v/release/hthoene/SoulPlots?sort=semver&label=release&color=e2ac3f" alt="Latest release"></a>
-  <a href="https://github.com/hthoene/soulshale/releases"><img src="https://img.shields.io/badge/Soulshale-0.1.0--beta.40%20or%20newer-e2ac3f" alt="Needs Soulshale 0.1.0-beta.40 or newer"></a>
+  <a href="https://github.com/hthoene/soulshale/releases"><img src="https://img.shields.io/badge/Soulshale-0.1.0--beta.41%20or%20newer-e2ac3f" alt="Needs Soulshale 0.1.0-beta.41 or newer"></a>
   <img src="https://img.shields.io/badge/Minecraft-26.4.1-62b47a" alt="Minecraft 26.4.1">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache 2.0"></a>
 </p>
@@ -57,12 +57,12 @@ SoulPlots » Plot 3;-1 is yours now.
 | What | How it is |
 |---|---|
 | **Not there yet** | some rare commands and settings: [the whole list](docs/from-plotsquared.md#not-there-yet) |
-| **After a crash of the server** | part of a plot that was just moved, or whose biome was just changed, can be missing: [known limits](docs/for-operators.md#known-limits) |
+| **After a crash of the server** | part of a plot whose backup was just brought back can be missing: [known limits](docs/for-operators.md#known-limits) |
 | **Java plugins that need PlotSquared** | do not find it with SoulPlots: [changing over](docs/from-plotsquared.md) |
 
 ## Install
 
-1. Check that the server is [Soulshale](https://github.com/hthoene/soulshale/releases) 0.1.0-beta.40 or newer; SoulPlots does not start on 0.1.0-beta.39.
+1. Check that the server is [Soulshale](https://github.com/hthoene/soulshale/releases) 0.1.0-beta.41 or newer; SoulPlots does not start on 0.1.0-beta.40.
 2. Download `soulplots.soul` from the [releases](https://github.com/hthoene/SoulPlots/releases), copy it into `plugins/` and restart the server.
 
 It runs on Linux and macOS (x86_64 and ARM64) and on Windows (x86_64). There is no WASM package: such plugins cannot make worlds yet.
@@ -122,7 +122,9 @@ These pages describe `main`.
 |---|---|---|
 | <img src="https://raw.githubusercontent.com/hthoene/SoulEdit/main/docs/assets/logo.svg" width="32" alt=""> | [SoulEdit](https://github.com/hthoene/SoulEdit) | World editing: selections, brushes, schematics and undo |
 | <img src="https://raw.githubusercontent.com/hthoene/SoulGuard/main/docs/assets/logo.svg" width="32" alt=""> | [SoulGuard](https://github.com/hthoene/SoulGuard) | Region protection: who may build, use and fight where |
+| <img src="https://raw.githubusercontent.com/hthoene/SoulWorlds/main/docs/assets/logo.svg" width="32" alt=""> | [SoulWorlds](https://github.com/hthoene/SoulWorlds) | Many worlds on one server, with portals and separate inventories |
 | <img src="https://raw.githubusercontent.com/hthoene/SoulMCP/main/docs/assets/logo.svg" width="32" alt=""> | [SoulMCP](https://github.com/hthoene/SoulMCP) | AI agents such as Claude Code and Codex look after your server, on your terms |
+| <img src="https://raw.githubusercontent.com/hthoene/SoulPanel/main/docs/assets/logo.svg" width="32" alt=""> | [SoulPanel](https://github.com/hthoene/SoulPanel) | Set up your plugins in the browser: type a command, open the link |
 
 All of them work alone and know each other. More plugins: [soulshale.org/plugins](https://soulshale.org/plugins).
 

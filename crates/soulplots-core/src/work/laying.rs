@@ -148,7 +148,7 @@ impl ColumnOperation for Laying {
     }
 
     fn failure(&self) -> Option<&Failure> {
-        self.failure.get()
+        self.failure.get().or_else(|| self.around.failure())
     }
 
     fn compute(&self, at: ChunkPos, old: &dyn OldWorld, new: &mut [SectionContent]) {

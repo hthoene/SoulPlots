@@ -341,6 +341,9 @@ def works(new_server, player):
     at.load(0, 530, "large")
     at.go(olga, 100, TOP, 100, "large")
     at.types(olga, "merge all", "The road between the plots is gone", seconds=300)
+    # That has joined the first with its neighbours only.
+    at.types(olga, "2;1 merge s", "The road between the plots is gone", seconds=300)
+    check(at.passes("if block 263 62 263 grass_block", "large"), "all four are one plot")
     took = []
     for _ in range(3):
         for y in range(TOP, 129, 11):
@@ -594,7 +597,7 @@ def town(new_server, player):
 
 
 def untouched(new_server, _):
-    """`chunk-processor.auto-trim`: a chunk nobody has changed as it is made, in a round of looks, and as it unloads."""
+    """`chunk-processor.auto-trim`: a chunk nobody has changed as it is made and as it unloads."""
     count = 256
 
     def work(setting):
@@ -617,8 +620,7 @@ def untouched(new_server, _):
             time.sleep(40)
 
         found = {}
-        # A round takes 600 ticks. The comparisons run beside them.
-        for what, act in {"as it is made": come, "in a round": lambda: (sprint(server, 600), time.sleep(10)), "as it unloads": go}.items():
+        for what, act in {"as it is made": come, "as it unloads": go}.items():
             one = counted.count(act)
             ours = sum(cost for library, cost in one.own.items() if library and "soulplots" in library)
             found[what] = ours // count, one.handlers("soulplots")
@@ -631,7 +633,60 @@ def untouched(new_server, _):
                 say(f"{setting}, {what}: {ours} instructions in the plugin for each of {count} chunks; handlers with what the server does {handlers}")
 
 
-KINDS = {"idle": idle, "claims": claims, "works": works, "import": moving_over, "single": single, "beside": beside, "town": town, "untouched": untouched}
+def landscape(new_server, _):
+    """New chunks of a world with a landscape and of the others beside it, and how long ground takes to
+    come back."""
+    normal = "level-type=minecraft\\:normal\n"
+    count = 16
+    kinds = {"no such area": AREA, "beside one": f'{AREA}[worlds.hills]\ngenerator = {{ type = "augmented", terrain = "road" }}\n'}
+
+    def work(kind):
+        files = {"worlds.toml": kinds[kind], "config.toml": CONFIG}
+        counted = Counted(new_server, f"landscape-{kind.replace(' ', '-')}", files, properties=normal)
+        server, found = counted.server, {}
+        worlds = ["overworld"] + ["hills"] * ("hills" in kinds[kind])
+        if len(worlds) > 1:
+            server.wait_for("Loaded world hills", 300)
+        for world in worlds:
+
+            def come():
+                server.ask(f"execute in minecraft:{world} run forceload add 1600 1600 1663 1663", "force load", 600)
+                while "failed" in server.ask(f"execute in minecraft:{world} if loaded 1663 0 1663", r"Test (passed|failed)", 300):
+                    time.sleep(0.2)
+
+            one = counted.count(come)
+            ours = sum(cost for library, cost in one.own.items() if library and "soulplots" in library)
+            found[world] = sum(one.own.values()) // count, ours // count, one.handlers("soulplots").get("ChunkLoad")
+        server.kill()
+        return kind, found
+
+    with ThreadPoolExecutor(2) as pool:
+        for kind, found in pool.map(work, kinds):
+            for world, (whole, ours, handler) in found.items():
+                say(f"{kind}, {world}: {whole} instructions for each of {count} chunks, {ours} of them in the plugin; ChunkLoad {handler}")
+    large = "".join(f'[worlds.{name}]\nplot.size = 256\ngenerator = {{ {kind} }}\n' for name, kind in {
+        "flat": 'type = "normal"', "hills": 'type = "augmented", terrain = "road"', "ores": 'type = "augmented", terrain = "ore"'}.items())
+    owned = json.dumps({"plots": {f"{name};1;1": {"owner": str(uuid.UUID(int=1))} for name in ("flat", "hills", "ores")}}) + "\n"
+    server = new_server("-costs-landscape", {"worlds.toml": large, "config.toml": CONFIG + "[backup]\nautomatic-backups = false\n", "plots.log": owned}, properties=normal)
+    for world in ("flat", "hills", "ores"):
+        server.wait_for(f"Loaded world {world}", 60)
+        for x in range(0, 272, 64):
+            for z in range(0, 272, 64):
+                server.ask(f"execute in minecraft:{world} run forceload add {x} {z} {x + 63} {z + 63}", "force load", 300)
+    for world in ("flat", "hills", "ores") * 2:
+        line = f"plot {world};1;1 clear"
+        server.ask(line, "Clear plot", 60)
+        server.reset_peak()
+        before, began = server.memory_mb("VmRSS"), time.time()
+        server.say("plot confirm")
+        while "Clear plot" not in server.ask(line, r"Clear plot|still running", 60):
+            time.sleep(0.05)
+        took = time.time() - began
+        say(f"{world}: a plot of 256 x 256 is cleared in {took:.1f} s, with {server.memory_mb('VmHWM') - before} MB more at its peak than the {before} before")
+    server.stop()
+
+
+KINDS = {"idle": idle, "claims": claims, "works": works, "import": moving_over, "single": single, "beside": beside, "town": town, "untouched": untouched, "landscape": landscape}
 CACHE = None
 
 

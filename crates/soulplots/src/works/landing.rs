@@ -1,21 +1,24 @@
-//! Plots that went elsewhere stay locked, and their ground stays in its files, until the server has
-//! it on the disk in its new place.
+//! Works that are done stay noted until the server has their chunks on the disk. Plots that went elsewhere
+//! stay locked as long, and their ground stays in its files.
 //!
-//! While something lands, the server is asked every few seconds, all chunks of a world in calls of
-//! [`MOST`]. A chunk need not be asked about again after its first yes: Soulshale writes what has
-//! changed since the last time for all chunks at once, and a crash leaves all of that or nothing. So a
-//! being that walks on from a chunk that is not on the disk to one that was is in exactly one of them.
+//! Once the ground is done, each of its worlds gets a mark. While something waits, the server is asked
+//! every few seconds whether the chunks are on the disk as they were at that mark or later, all of one
+//! mark in calls of [`MOST`]. So ground that changes all the time, as with a redstone clock, lands as
+//! well. A chunk need not be asked about again after its first yes: Soulshale writes what has changed
+//! since the last time for all chunks at once, and a crash leaves all of that or nothing. So a being
+//! that walks on from a chunk that is not on the disk to one that was is in exactly one of them.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use soulkit::command::Sender;
 use soulkit::message::{Message, Tone};
 use soulkit_server::sdk::abi::chunks::chunk_limits;
-use soulkit_server::sdk::{Ctx, Error, Owner, WorldHandle, error, scheduler};
+use soulkit_server::sdk::{Ctx, Error, ErrorCode, Owner, SaveMark, WorldHandle, error, scheduler};
 use soulplots_core::store::Closed;
-use soulplots_core::work::Left;
+use soulplots_core::view::{View, WorkNo};
+use soulplots_core::work::Chunks;
 
 use super::Works;
 use super::listener::Run;
@@ -27,7 +30,7 @@ const PAUSE: u64 = 40;
 /// The same after a question the server could not answer.
 const LONG_PAUSE: u64 = 60 * 20;
 /// So many chunks in one call, and one call in a tick.
-const MOST: usize = chunk_limits::MAX_ON_DISK_BATCH as usize;
+pub(super) const MOST: usize = chunk_limits::MAX_ON_DISK_BATCH as usize;
 /// So many works are named on the console.
 const MOST_NAMED: usize = 10;
 
@@ -35,10 +38,10 @@ const MOST_NAMED: usize = 10;
 #[derive(Debug)]
 pub struct Landing {
     /// The chunks at its places that are not on the disk.
-    left: [BTreeSet<[i32; 2]>; 2],
-    /// Whether the present round began after it was done. The answers of an earlier one may come from
-    /// before.
-    is_asked: bool,
+    left: [Chunks; 2],
+    /// The moment from which on the chunks at each place have to be on the disk, in the save of its
+    /// world. `None` until the first round after the work was done takes it.
+    marks: [Option<SaveMark>; 2],
     since: Instant,
     /// The operator hears of it when it has taken so long.
     word_after: Duration,
@@ -51,25 +54,30 @@ pub struct Asking {
     is_on: bool,
 }
 
-/// The chunks of a call, and their world.
-type Batch = (WorldHandle, Vec<(i32, i32)>);
+/// What a step of a round does in a world.
+#[derive(Debug)]
+enum Step {
+    /// Takes the mark for works that have none there.
+    Mark(WorldHandle),
+    /// Asks about chunks since a mark.
+    Ask(WorldHandle, SaveMark, Vec<(i32, i32)>),
+}
 
 impl Landing {
-    pub fn new(left: [BTreeSet<[i32; 2]>; 2], word_after: Duration) -> Self {
+    pub fn new(left: [Chunks; 2], word_after: Duration) -> Self {
         Self {
             left,
-            is_asked: false,
+            marks: [None; 2],
             since: Instant::now(),
             word_after,
         }
     }
 
-    /// These are on the disk, at the places `is_here` says. Answers whether that was the last of it.
-    fn landed(&mut self, chunks: &BTreeSet<[i32; 2]>, is_here: [bool; 2]) -> bool {
-        if self.is_asked {
-            for (left, _) in self.left.iter_mut().zip(is_here).filter(|(_, here)| *here) {
-                left.retain(|chunk| !chunks.contains(chunk));
-            }
+    /// These are on the disk as they were once it was done, at the places `is_here` says. Answers
+    /// whether that was the last of it.
+    fn landed(&mut self, chunks: &Chunks, is_here: [bool; 2]) -> bool {
+        for (left, _) in self.left.iter_mut().zip(is_here).filter(|(_, here)| *here) {
+            left.retain(|chunk| !chunks.contains(chunk));
         }
         self.left.iter().all(BTreeSet::is_empty)
     }
@@ -87,7 +95,7 @@ impl Landing {
 
 impl Works {
     /// The ground of a work is done, with these chunks changed at its places.
-    pub(super) fn land(&self, run: &Run, chunks: [BTreeSet<[i32; 2]>; 2]) {
+    pub(super) fn land(&self, run: &Run, chunks: [Chunks; 2]) {
         let word_after = Duration::from_secs(self.settings().queue.disk_warning.into());
         let landing = Landing::new(chunks.clone(), word_after);
         // The plots are closed: then they stay locked.
@@ -105,8 +113,20 @@ impl Works {
         self.ask_soon(PAUSE);
     }
 
-    /// The world of works that have landed is about to go, and nobody can ask about it any more. They
-    /// begin once more when it is back.
+    /// The plots of a work are free, and these chunks are not on the disk.
+    pub(super) fn wait_for_disk(&self, number: WorkNo, chunks: [Chunks; 2]) {
+        if let Some(known) = self.state().known.get_mut(&number)
+            && known.phase == Phase::Settled
+            && chunks.iter().any(|chunks| !chunks.is_empty())
+        {
+            known.landing = Some(Landing::new(chunks, Duration::MAX));
+        }
+        self.ask_soon(PAUSE);
+        self.drop_known();
+    }
+
+    /// The world of works that wait for the disk about to go, and nobody can ask about it any more. They
+    /// go on when it is back.
     pub(super) fn ask_others(&self) {
         // The question that was on its way there gets no answer.
         self.state().asking.is_on = false;
@@ -127,73 +147,119 @@ impl Works {
         };
         let this = self.clone();
         let ask = move |_: &Ctx<'_>| {
-            let batches = this.batches(round);
+            let steps = this.steps(round);
             this.warn();
-            this.ask(round, batches);
+            this.step_on(round, steps);
             Ok(())
         };
         if let Err(error) = scheduler::run_on(Owner::Background, pause, ask) {
             self.state().asking.is_on = false;
-            error!("plots that went elsewhere stay closed until the next one does: {error}");
+            error!(
+                "works stay noted until the next one is done, and plots that went elsewhere closed: {error}"
+            );
         }
     }
 
-    /// What is to be asked in this round.
-    fn batches(&self, round: u64) -> VecDeque<Batch> {
+    /// What is to be done in this round.
+    fn steps(&self, round: u64) -> VecDeque<Step> {
         let view = self.areas().get();
-        let mut chunks: BTreeMap<(u32, u32), BTreeSet<[i32; 2]>> = BTreeMap::new();
         let mut state = self.state();
         if !state.is_round(round) {
             return VecDeque::new();
         }
-        for (number, known) in &mut state.known {
-            let (Some(landing), Some(work)) = (&mut known.landing, view.works().get(*number))
-            else {
-                continue;
-            };
-            landing.is_asked = true;
-            for (place, left) in work.places().zip(&landing.left) {
-                let area = view.find(&place.area).map(|(area, _)| area);
-                if let Some(world) = area.and_then(|area| world_of(&view, area)) {
-                    let here = chunks.entry((world.index, world.generation)).or_default();
-                    here.extend(left);
-                }
+        let mut unmarked: Vec<WorldHandle> = Vec::new();
+        // Mostly one or two marks.
+        let mut chunks: Vec<(WorldHandle, SaveMark, Chunks)> = Vec::new();
+        state.each_place(&view, |world, landing, at| {
+            let left = &landing.left[at];
+            if left.is_empty() {
+                return;
             }
-        }
-        let mut batches = VecDeque::new();
-        for ((index, generation), chunks) in chunks {
+            let Some(mark) = landing.marks[at] else {
+                if !unmarked.iter().any(|one| key(*one) == key(world)) {
+                    unmarked.push(world);
+                }
+                return;
+            };
+            match chunks.iter_mut().find(|(_, one, _)| *one == mark) {
+                Some((.., chunks)) => chunks.extend(left),
+                None => chunks.push((world, mark, left.clone())),
+            }
+        });
+        drop(state);
+        let mut steps: VecDeque<_> = unmarked.into_iter().map(Step::Mark).collect();
+        for (world, mark, chunks) in chunks {
             let chunks: Vec<_> = chunks.into_iter().map(|[x, z]| (x, z)).collect();
-            let world = WorldHandle { index, generation };
-            batches.extend(chunks.chunks(MOST).map(|part| (world, part.to_vec())));
+            let parts = chunks.chunks(MOST);
+            steps.extend(parts.map(|part| Step::Ask(world, mark, part.to_vec())));
         }
-        batches
+        steps
     }
 
-    /// Asks one call after another, and then waits for the next round.
-    fn ask(&self, round: u64, mut batches: VecDeque<Batch>) {
-        let Some((world, chunks)) = batches.pop_front() else {
+    /// Does one step after another, and then waits for the next round.
+    fn step_on(&self, round: u64, mut steps: VecDeque<Step>) {
+        let Some(step) = steps.pop_front() else {
             return self.end_round(round, PAUSE);
         };
         let this = self.clone();
-        let ask = move |ctx: &Ctx<'_>| {
-            match ctx.world(world).chunks_on_disk(&chunks) {
-                Ok(answers) => {
-                    let yes = chunks.iter().zip(answers).filter(|(_, yes)| *yes);
-                    let yes = yes.map(|(&(x, z), _)| [x, z]).collect();
-                    this.on_disk(round, world, &yes);
-                    this.ask(round, batches);
-                }
+        let world = match &step {
+            Step::Mark(world) | Step::Ask(world, ..) => *world,
+        };
+        let task = move |ctx: &Ctx<'_>| {
+            let place = ctx.world(world);
+            let done = match step {
+                Step::Mark(_) => place.save_mark().map(|mark| this.mark(round, world, mark)),
+                Step::Ask(_, mark, chunks) => match place.chunks_on_disk_since(mark, &chunks) {
+                    Ok(answers) => {
+                        let yes = chunks.iter().zip(answers).filter(|(_, yes)| *yes);
+                        let yes = yes.map(|(&(x, z), _)| [x, z]).collect();
+                        this.on_disk(round, mark, &yes);
+                        Ok(())
+                    }
+                    // The world was loaded anew, so the next round takes another one.
+                    Err(e) if e.code() == ErrorCode::InvalidArgument => {
+                        this.unmark(mark);
+                        Ok(())
+                    }
+                    Err(e) => Err(e),
+                },
+            };
+            match done {
+                Ok(()) => this.step_on(round, steps),
                 Err(error) => this.not_answered(round, &error),
             }
             Ok(())
         };
-        if let Err(error) = scheduler::run_on(Owner::World(world), 1, ask) {
+        if let Err(error) = scheduler::run_on(Owner::World(world), 1, task) {
             self.not_answered(round, &error);
         }
     }
 
+    /// The works that have no mark in this world get this one. All of them were done before.
+    fn mark(&self, round: u64, world: WorldHandle, mark: SaveMark) {
+        let view = self.areas().get();
+        let mut state = self.state();
+        if state.is_round(round) {
+            state.each_place(&view, |its, landing, at| {
+                if key(its) == key(world) {
+                    landing.marks[at].get_or_insert(mark);
+                }
+            });
+        }
+    }
+
+    fn unmark(&self, mark: SaveMark) {
+        let mut state = self.state();
+        let landings = state.known.values_mut();
+        for landing in landings.filter_map(|known| known.landing.as_mut()) {
+            for own in landing.marks.iter_mut().filter(|own| **own == Some(mark)) {
+                *own = None;
+            }
+        }
+    }
+
     fn not_answered(&self, round: u64, error: &Error) {
-        error!("the server does not say whether plots that went elsewhere are saved: {error}");
+        error!("the server does not say whether the ground of works is saved: {error}");
         self.end_round(round, LONG_PAUSE);
     }
 
@@ -208,13 +274,13 @@ impl Works {
         self.ask_soon(pause);
     }
 
-    /// The server has these chunks of a world on the disk, as they were when this round asked.
-    fn on_disk(&self, round: u64, world: WorldHandle, chunks: &BTreeSet<[i32; 2]>) {
+    /// The server has these chunks on the disk as they were at this mark or later.
+    fn on_disk(&self, round: u64, mark: SaveMark, chunks: &Chunks) {
         if chunks.is_empty() {
             return;
         }
         let view = self.areas().get();
-        let mut over = Vec::new();
+        let (mut over, mut forgotten) = (Vec::new(), Vec::new());
         {
             let mut state = self.state();
             if !state.is_round(round) {
@@ -225,21 +291,24 @@ impl Works {
                 else {
                     continue;
                 };
-                let mut is_here = [false; 2];
-                for (place, is_here) in work.places().zip(&mut is_here) {
-                    let area = view.find(&place.area).map(|(area, _)| area);
-                    let its = area.and_then(|area| world_of(&view, area));
-                    *is_here = its.is_some_and(|its| key(its) == key(world));
+                let is_here = landing.marks.map(|own| own == Some(mark));
+                if !landing.landed(chunks, is_here) {
+                    continue;
                 }
-                if landing.landed(chunks, is_here) {
+                if known.phase == Phase::Settled {
+                    known.landing = None;
+                    forgotten.push(*number);
+                } else {
                     // Not forgotten yet: the state on the disk still has it.
                     (known.phase, known.landing) = (Phase::Settled, None);
                     over.push((*number, Arc::clone(work)));
                 }
             }
         }
+        self.forget(&forgotten);
+        self.drop_known();
         for (number, work) in over {
-            self.settle(number, &work, <[Left; 2]>::default());
+            self.settle(number, &work, <[Chunks; 2]>::default());
         }
     }
 
@@ -277,6 +346,22 @@ impl State {
     const fn is_round(&self, round: u64) -> bool {
         self.asking.is_on && self.asking.round == round && !self.is_stopped
     }
+
+    /// Each place of what is landing whose world is loaded, with its number there.
+    fn each_place(&mut self, view: &View, mut each: impl FnMut(WorldHandle, &mut Landing, usize)) {
+        for (number, known) in &mut self.known {
+            let (Some(landing), Some(work)) = (&mut known.landing, view.works().get(*number))
+            else {
+                continue;
+            };
+            for (at, place) in work.places().enumerate() {
+                let area = view.find(&place.area).map(|(area, _)| area);
+                if let Some(world) = area.and_then(|area| world_of(view, area)) {
+                    each(world, landing, at);
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -287,9 +372,8 @@ mod tests {
     fn a_work_has_landed_once_each_chunk_was_on_the_disk_since() {
         let one = BTreeSet::from([[0, 0], [0, 1]]);
         let mut landing = Landing::new([one.clone(), one.clone()], Duration::MAX);
-        // An answer from before the work was done.
-        assert!(!landing.landed(&one, [true, true]));
-        landing.is_asked = true;
+        // An answer about another mark.
+        assert!(!landing.landed(&one, [false, false]));
         assert!(!landing.landed(&BTreeSet::from([[0, 0]]), [true, true]));
         assert!(!landing.landed(&BTreeSet::from([[0, 1]]), [false, true]));
         assert!(landing.landed(&BTreeSet::from([[0, 1]]), [true, false]));

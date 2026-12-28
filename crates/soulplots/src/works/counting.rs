@@ -50,6 +50,10 @@ impl Works {
         let view = self.areas().get();
         let gone = || Error::msg("the plot is gone");
         let area = view.area(spot.area).ok_or_else(gone)?;
+        if area.is_natural() {
+            // The landscape there would have to be generated, which takes longer than anybody waits.
+            return Ok(None);
+        }
         let plot = area.plots.at(spot.id).and_then(|plot| area.plots.get(plot));
         let world = view.world_of(spot.area).ok_or_else(gone)?;
         let blank = self.blank(area)?;

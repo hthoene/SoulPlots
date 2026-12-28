@@ -89,6 +89,8 @@ words! {
     pub enum Kind {
         /// All of it.
         Normal = "normal",
+        /// All of it, with a landscape.
+        Augmented = "augmented",
         /// Some plots in it.
         Partial = "partial",
         /// One plot in it, with the ground that was there.

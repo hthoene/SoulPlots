@@ -3,7 +3,7 @@
 //! file must not lose what was added meanwhile.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::ErrorKind;
 use std::sync::Arc;
@@ -62,6 +62,7 @@ struct Content {
     plots: Vec<(usize, String, Plot)>,
     works: BTreeMap<WorkNo, Work>,
     orders: BTreeMap<WorkNo, Ended>,
+    payments: BTreeSet<u64>,
     /// With the area of each.
     clusters: Vec<(String, Cluster)>,
     rests: HashMap<String, Rest>,
@@ -182,6 +183,7 @@ pub(super) fn read(
     for (number, ended) in content.orders {
         view.restore_ended(number, ended);
     }
+    view.paid = Arc::new(content.payments);
     let mut clusters: HashMap<_, Vec<Cluster>> = HashMap::new();
     for (area, cluster) in content.clusters {
         if let Some(&number) = numbers.get(&*area) {
@@ -399,6 +401,12 @@ fn content(
                     content.orders.insert(WorkNo(number), ended);
                 }
                 _ => fail(Fault::Work),
+            },
+            kind::PAYMENTS => match name.parse() {
+                Ok(number) => {
+                    content.payments.insert(number);
+                }
+                Err(_) => fail(Fault::Form(name.to_string())),
             },
             kind::CLUSTERS => match name.split_once(';') {
                 Some((area, own)) => match Cluster::read(own, json) {

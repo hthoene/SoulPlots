@@ -19,8 +19,8 @@ arguments! {
 pub const COMMAND: Command = Command::new(&["import areas"], "soulplots.admin", |given, _| {
     let input = Input::read(given)?;
     Ok(Outcome::later(move |caller: Asker<'_>| {
-        let own = caller.own().server.folder();
-        let Some(file) = places(&own, &input.file).find(|file| file.is_file()) else {
+        let server = &caller.own().server;
+        let Some(file) = places(server.as_ref(), &input.file).find(|file| file.is_file()) else {
             let what = Message::new("admin.areas.no-file");
             return Err(what.arg(&*input.file).into());
         };

@@ -6,12 +6,13 @@ use std::time::Duration;
 use soulkit::command::spec::Familiar;
 use soulkit::command::{Caller as _, Sender};
 use soulkit_protect::State;
+use soulkit_protect_server::contract::GRANT;
 use soulkit_protect_server::movement::{self, Walks};
 use soulkit_protect_server::{Kept, Wake, handler as shared};
 use soulkit_server::api::Tell;
 use soulkit_server::sdk::prelude::*;
 use soulkit_server::sdk::{Concurrent, data_dir};
-use soulkit_server::{Kit, PlayerData, players};
+use soulkit_server::{Kit, PermissionSets, PlayerData, players, target};
 use soulplots_api::SAVED;
 use soulplots_commands::{COMMANDS, Changer, Effect, Seen, Server};
 use soulplots_core::import::Staged;
@@ -36,7 +37,7 @@ use crate::roads::Roads;
 use crate::travel::Travel;
 use crate::untouched::Untouched;
 use crate::visit::{self, Visits};
-use crate::works::{self, Shelf, Works};
+use crate::works::{Shelf, Works};
 use crate::{fresh, handler, menu, nodes};
 
 /// The plugin while it is loaded.
@@ -58,7 +59,8 @@ pub struct SoulPlots {
     pub(crate) visits: Visits,
     /// What is kept of players.
     players: PlayerData<Profile>,
-    till: Arc<Till>,
+    /// The permissions that bring many others.
+    packs: PermissionSets,
     /// Everything commands and other plugins ask for.
     pub(crate) server: Arc<Around>,
     /// What other plugins have ordered.
@@ -89,12 +91,13 @@ impl ConcurrentPlugin for SoulPlots {
         let handlers = Handlers::new(wake, rights.clone(), events);
         let state = Arc::clone(&rights.state);
         let (temp, shelf) = (folder.join("temp"), Shelf::new(&folder));
-        let till = Arc::new(Till::open(&folder));
+        let till: Arc<Till> = Arc::default();
         players.load(load)?;
         let borders = Borders::default();
         Borders::follow(load)?;
         menu::follow(load)?;
         followed::listen(load)?;
+        hear_of_the_stop(load)?;
         let (files, problems) = Files::open(folder, state, Tell::while_heard(SAVED)?);
         let settings = files.settings();
         contract::register(&rights, &files, &players)?;
@@ -111,11 +114,16 @@ impl ConcurrentPlugin for SoulPlots {
                 plugin.works.look_at_arrivals();
                 plugin.borders.read_soon(event.world())
             })?;
+        load.on::<event::WorldLoadFailed>()
+            .handle(|plugin, _, event| {
+                plugin.grounds.failed(event.dimension());
+                Ok(())
+            })?;
         load.on::<event::WorldUnload>()
             .priority(Priority::MONITOR)
             .ignore_cancelled()
-            .handle(|plugin, ctx, event| {
-                plugin.rights.untouched.leave_world(ctx, event.world());
+            .handle(|plugin, _, event| {
+                plugin.rights.untouched.leave_world(event.world());
                 plugin.works.leave_world(event.world());
                 plugin.areas.unloaded(event.world());
                 plugin.borders.unloaded(event.world());
@@ -173,21 +181,23 @@ impl ConcurrentPlugin for SoulPlots {
             }
         });
         areas.files().speak_with(kit.texts());
+        till.open(kit.texts(), areas.files().home());
         kit.log(&notes);
         kit.log(&problems);
         kit.load(load)?;
         nodes::register(load, &settings)?;
+        let packs = nodes::packs();
+        packs.load(load)?;
         let new_chunks = fresh::register(load)?;
         let grounds = Grounds::load(&areas, kit.texts(), new_chunks)?;
         to_come.get_or_init(|| Arc::clone(&grounds));
-        rights.untouched.compare_with(Arc::clone(&grounds));
-        let (wake, orders) = (works::register(load)?, Orders::default());
+        rights.untouched.look_at(Arc::clone(&grounds));
+        let orders = Orders::default();
         let works = Works::new(
             areas.clone(),
             Arc::clone(&grounds),
             Arc::clone(kit.texts()),
             (temp, shelf),
-            wake,
             orders.clone(),
         );
         areas.follow_with(works.clone());
@@ -202,7 +212,7 @@ impl ConcurrentPlugin for SoulPlots {
             borders,
             visits,
             players,
-            till,
+            packs,
             server,
             orders,
             followed: Arc::default(),
@@ -212,13 +222,15 @@ impl ConcurrentPlugin for SoulPlots {
     }
 
     fn enable(&self, ctx: &Ctx<'_>) -> Result<()> {
-        self.kit.send(Sender::Console, self.till.left_open());
         self.rights.kept.enable()?;
         self.players.enable()?;
+        self.packs.look_at_all();
         self.borders.enable()?;
         // Before the plots are read, or the console would call these flags unknown.
         self.server.flags.look(ctx);
         self.areas.enable()?;
+        self.areas.files().tell_missing(&GRANT);
+        self.server.till.enable(&self.server)?;
         self.areas.files().take_import(&self.players);
         movement::enable(&self.visits)?;
         self.grounds.load_worlds();
@@ -226,18 +238,35 @@ impl ConcurrentPlugin for SoulPlots {
         self.works.look();
         self.works.compare_ground();
         self.works.look_at_arrivals();
-        self.areas.files().read_blocks()
+        Ok(())
     }
 
     fn disable(&self, ctx: &Ctx<'_>) -> Result<()> {
         movement::disable(&self.visits, ctx);
         self.works.stop();
-        self.rights.untouched.end(ctx);
         self.areas.files().disable(ctx);
         self.orders.finish(ctx);
+        self.packs.finish();
         self.players.finish();
         Ok(())
     }
+}
+
+/// Tells the works when the server stops, for a WASM plugin can also be stopped alone. The native build
+/// cannot.
+fn hear_of_the_stop(load: &mut Load<SoulPlots, Concurrent>) -> Result<()> {
+    if target::by_target(true, false) {
+        return Ok(());
+    }
+    load.on::<event::PluginDisable>()
+        .handle(|plugin, _, event| {
+            // The layer all WASM plugins run in stays on as long as the server runs.
+            if event.plugin() == "wasm" {
+                plugin.works.server_stops();
+            }
+            Ok(())
+        })?;
+    Ok(())
 }
 
 /// The commands, tied to the plots and the server.
@@ -278,6 +307,24 @@ fn commands(
                     }
                 }
                 Ok(lines)
+            }
+            Effect::Point {
+                who,
+                world,
+                at: [x, z],
+                line,
+            } => {
+                let to = Location {
+                    world: WorldHandle {
+                        index: world.index,
+                        generation: world.generation,
+                    },
+                    pos: Vec3 { x, y: 64.0, z },
+                    yaw: 0.0,
+                    pitch: 0.0,
+                };
+                Player::new(Uuid::from_u128(who)).set_compass_target(&to)?;
+                Ok(vec![line])
             }
             Effect::Biome { world, at, answer } => {
                 around::tell_biome(&world, at, answer, ask.later())?;

@@ -84,7 +84,7 @@ fn is_full(
 }
 
 fn place(plugin: &SoulPlots, ctx: &Ctx<'_>, event: &mut PlayerBlockEvent<'_>) {
-    if event.is_cancelled() || !has_data(event.state()) {
+    if event.is_cancelled() || !has_data(plugin, event.state()) {
         return;
     }
     let (world, at) = (event.world(), event.pos());
@@ -93,7 +93,7 @@ fn place(plugin: &SoulPlots, ctx: &Ctx<'_>, event: &mut PlayerBlockEvent<'_>) {
         return;
     };
     let known = &plugin.memory.chunks.blocks;
-    let count = || blocks(ctx, world, chunk.1);
+    let count = || blocks(plugin, ctx, world, chunk.1);
     if is_full(known, chunk, (limits.most_blocks, Duration::ZERO), count) {
         event.cancel();
         let why = Why::ChunkFull("chunk-processor.max-tiles");
@@ -245,7 +245,7 @@ fn beings(
 }
 
 /// How many blocks of a loaded chunk have contents or data of their own.
-fn blocks(ctx: &Ctx<'_>, world: WorldHandle, [x, z]: [i32; 2]) -> u32 {
+fn blocks(plugin: &SoulPlots, ctx: &Ctx<'_>, world: WorldHandle, [x, z]: [i32; 2]) -> u32 {
     let mut height = [0; 2];
     let is_known = raw::worlds::info(world, &mut |info| {
         height = [
@@ -269,7 +269,9 @@ fn blocks(ctx: &Ctx<'_>, world: WorldHandle, [x, z]: [i32; 2]) -> u32 {
         if state != last.0 {
             last = (
                 state,
-                *known.entry(state).or_insert_with(|| has_data(state)),
+                *known
+                    .entry(state)
+                    .or_insert_with(|| has_data(plugin, state)),
             );
         }
         last.1
@@ -278,7 +280,10 @@ fn blocks(ctx: &Ctx<'_>, world: WorldHandle, [x, z]: [i32; 2]) -> u32 {
 }
 
 /// Whether a block has contents or data of its own.
-fn has_data(state: BlockState) -> bool {
+fn has_data(plugin: &SoulPlots, state: BlockState) -> bool {
+    if let Some(answer) = plugin.areas.files().has_data(state) {
+        return answer;
+    }
     let kind = sdk::BlockState(state).kind();
     let info = kind.and_then(|kind| raw::data::block_type(kind.raw()));
     info.is_ok_and(|info| info.flags & block_type_flag::BLOCK_ENTITY != 0)

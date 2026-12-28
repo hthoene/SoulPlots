@@ -20,6 +20,7 @@
 //! | `many <places>` | asks for that many places at once |
 //! | `left <player>` | how many plots somebody may still have |
 //! | `cost <calls>` | how long a call takes |
+//! | `pages` | changes values on all pages for a panel and puts them back; the log says what is wrong. Only natively |
 //!
 //! The area is `plotworld`, unless `area=` names another one, and its world `minecraft:plotworld`,
 //! unless `world=` does.
@@ -29,7 +30,9 @@
 
 #![deny(unsafe_code)]
 
+use std::collections::BTreeMap;
 use std::mem;
+use std::thread;
 use std::time::Instant;
 
 use soulkit::arguments;
@@ -37,6 +40,7 @@ use soulkit::command::kind::{Choice, Word, Words};
 use soulkit::command::{App, Command, Commands, Optional, Required};
 use soulkit::message::Message;
 use soulkit::uuid;
+use soulkit_api::panel::testing::Trial;
 use soulkit_server::sdk::{self, BlockPos, Ctx, info, prelude::*};
 use soulkit_server::{Act, Kit, act};
 use soulplots_api::{
@@ -81,6 +85,7 @@ enum Deed {
     Many,
     Left,
     Cost,
+    Pages,
 }
 
 const DEEDS: Choice<Deed> = Choice(&[
@@ -97,6 +102,7 @@ const DEEDS: Choice<Deed> = Choice(&[
     (&["many"], Deed::Many),
     (&["left"], Deed::Left),
     (&["cost"], Deed::Cost),
+    (&["pages"], Deed::Pages),
 ]);
 
 arguments! {
@@ -286,6 +292,7 @@ fn run(ctx: &Ctx<'_>, deed: Deed, text: &str, fields: &Fields<'_>) -> Result<Str
             Ok(format!("has {has}, {left:?} left"))
         }
         Deed::Cost => cost(ctx, fields.world(), number(text)?),
+        Deed::Pages => pages(),
     }
 }
 
@@ -539,6 +546,27 @@ fn is_kept(ctx: &Ctx<'_>, asked: &Asked) -> bool {
             false
         }
     }
+}
+
+/// Plays a panel for the pages, on a thread of its own, since it waits for the disk.
+fn pages() -> Result<String, Fault> {
+    let trial = || {
+        let start = Instant::now();
+        let trial = Trial::on_server("soulplots");
+        let faults = trial
+            .example("expiry", "creative", BTreeMap::new())
+            .faults();
+        for fault in &faults {
+            info!("market finds on a page: {fault}");
+        }
+        let (count, seconds) = (faults.len(), start.elapsed().as_secs_f32());
+        info!("market has tried the pages in {seconds:.1} s, {count} faults");
+    };
+    let thread = thread::Builder::new().name("market-pages".to_owned());
+    thread
+        .spawn(trial)
+        .map_err(|error| Error::msg(error.to_string()))?;
+    Ok("begun".to_owned())
 }
 
 struct MarketPlugin;

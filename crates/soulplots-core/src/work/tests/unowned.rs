@@ -83,3 +83,43 @@ fn sign_at(ground: &Ground, at: BlockPos) -> Option<EncodedCompound> {
     let data = old.block_entities.iter().find(|e| e.block == at.index());
     data.map(|e| e.data.clone())
 }
+
+#[test]
+fn whoever_claims_free_ground_before_it_is_on_the_disk_does_not_get_the_old_one() {
+    let mut random = Rng::new(385);
+    let mut ground = Ground::new(40, 7);
+    let area = ground.area;
+    let claim = |ground: &mut Ground, id| {
+        let plots = &mut ground.view.area_mut(area).unwrap().plots;
+        plots.insert(Plot::new(id, 7, 0)).unwrap();
+    };
+    let [before, since] = [id(1, 1), id(2, 1)];
+    claim(&mut ground, before);
+    let andesite = ground.state("andesite");
+    let places = [before, since].map(|id| {
+        let [x, z] = ground.blank.grid().plot(id).min;
+        BlockPos::new(x + 1, 15, z + 1)
+    });
+    for at in places {
+        ground.world.set_state(at, andesite);
+    }
+    let old = ground.world.clone();
+    let work = ground.view.renew_unowned(area, [0, 0], None).unwrap();
+    let work = work.unwrap();
+    assert!(ground.go(work, usize::MAX, &mut random));
+    assert_eq!(places.map(|at| ground.name(at)), ["andesite", "air"]);
+    let left = places.map(|at| [at.x >> 4, at.z >> 4]);
+    let left = [left.into_iter().collect(), Chunks::new()];
+    ground.view.settle_work(work, left);
+    claim(&mut ground, since);
+
+    let text = ground.view.works().get(work).unwrap().write().unwrap();
+    ground.world = old;
+    ground.view.end_work(work);
+    let work_again = Work::read(&text).unwrap();
+    ground.view.restore_work(work, work_again).unwrap();
+    let locks = &ground.view.area(area).unwrap().locks;
+    assert_eq!([before, since].map(|id| locks.by(id)), [None, Some(work)]);
+    assert!(ground.go(work, usize::MAX, &mut random));
+    assert_eq!(places.map(|at| ground.name(at)), ["andesite", "air"]);
+}

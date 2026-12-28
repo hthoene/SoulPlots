@@ -107,6 +107,7 @@ Answer:
 Words of `areas[].kind`; later versions may have more:
 
 - `normal`: All of it.
+- `augmented`: All of it, with a landscape.
 - `partial`: Some plots in it.
 - `single`: One plot in it, with the ground that was there.
 

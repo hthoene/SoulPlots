@@ -2,48 +2,49 @@
 //!
 //! A command that costs something goes on off the tick, because each payment is written to the disk
 //! before the money moves. One that costs nothing answers at once.
+//!
+//! Each payment has a number, which gets into the state of the plots with the change it is for
+//! ([`Seen::paying`]). So after a crash the plots say whether that has taken place, and the payment is
+//! kept, made or undone accordingly.
 
-use std::io;
+use std::sync::Arc;
 
 use soulkit::command::Outcome;
+use soulkit::command::caller::WithOwn;
 use soulkit::command::run::Answer;
 use soulkit::message::Message;
+pub use soulkit::price::{Payment, Unpaid};
 use soulplots_core::grid::PlotId;
-use soulplots_core::money::{Payment, Price, Prices};
-use soulplots_core::view::{Area, AreaNo, View};
+use soulplots_core::money::{Price, Prices};
+use soulplots_core::view::{Area, AreaNo};
 
+use crate::seen::{Changer, Seen, Server};
 use crate::{Asker, Effect, SoulPlots, access, look};
 
 /// Pays nothing.
 const FREE: &str = "soulplots.admin.economy.bypass";
 
 /// The server's economy and the list of what is being paid. The plugin implements it, and tests
-/// do.
+/// do. All but the first two write files, so only off the tick.
 pub trait Bank: Send + Sync {
     /// What a player has; `None` if nobody knows.
     fn balance(&self, player: u128) -> Option<f64>;
 
-    /// Moves money. Without `from` or `to` the server pays or gets it.
-    fn pay(&self, from: Option<u128>, to: Option<u128>, amount: f64) -> Result<(), Unpaid>;
-
     /// An amount for players, with its currency.
     fn shown(&self, amount: f64) -> String;
 
-    /// Writes down that a payment is about to happen. Waits until it is on the disk, so only off
-    /// the tick.
-    fn begin(&self, payment: &Payment) -> io::Result<u64>;
+    /// Writes a payment down, moves the money and answers with the number of the payment. The number
+    /// belongs into the same state of the plots as what the payment is for.
+    fn pay(&self, payment: Payment) -> Result<u64, Unpaid>;
 
-    /// Payment and change are safe, or both undone.
-    fn end(&self, number: u64);
-}
+    /// Writes down money somebody will get once something has taken place.
+    fn begin(&self, payment: Payment) -> Result<u64, Unpaid>;
 
-/// Why no money moved.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unpaid {
-    /// Whoever pays has too little.
-    Poor,
-    /// The economy refuses for another reason.
-    Failed,
+    /// What a payment is for is on the disk. Whoever has not got their money yet gets it now.
+    fn done(&self, number: u64) -> Result<(), Unpaid>;
+
+    /// Nothing has come of what a payment is for: the money goes back.
+    fn back(&self, number: u64) -> Result<(), Unpaid>;
 }
 
 /// Money for something at a plot.
@@ -110,7 +111,7 @@ pub fn run<R: Send + 'static>(
     }
     check(caller, &deal)?;
     Ok(Outcome::later(move |caller| {
-        let (result, line) = paid(caller, &deal, || change(caller))?;
+        let (result, line) = paid(caller, &deal, change)?;
         then(caller, result, vec![line])
     }))
 }
@@ -137,73 +138,91 @@ pub fn check(caller: Asker<'_>, deal: &Deal) -> Result<(), Message> {
 }
 
 fn payment(caller: Asker<'_>, deal: &Deal) -> Payment {
-    let seen = caller.own();
-    let area = seen.view.area(deal.area);
-    Payment {
-        at_ms: seen.server.now_ms(),
-        from: deal.from,
-        to: deal.to,
-        amount: deal.amount,
-        command: deal.command.to_owned(),
-        area: area.map_or_else(String::new, |area| area.name.to_string()),
-        plot: deal.plot.map(|plot| plot.to_string()),
-    }
+    let area = caller.own().view.area(deal.area);
+    let area = area.map_or("?", |area| &area.name);
+    let plot = deal
+        .plot
+        .map_or_else(|| "?".to_owned(), |id| id.to_string());
+    let what = format!("/plot {} {area};{plot}", deal.command);
+    let mut payment = Payment::new(deal.amount, what);
+    (payment.from, payment.to) = (deal.from, deal.to);
+    payment
+}
+
+/// The sender, whose next change notes these payments.
+fn paying<'a>(caller: Asker<'a>, numbers: &[u64]) -> WithOwn<'a, SoulPlots> {
+    let own = Seen {
+        paying: numbers.into(),
+        ..caller.own().clone()
+    };
+    WithOwn { caller, own }
 }
 
 /// Pays, changes something for it, and answers with a line about the payment as well. Only off the
 /// tick. If the change fails, the money goes back.
+///
+/// `change` makes one change of the plots, with the sender it is given.
 pub fn paid<R>(
     caller: Asker<'_>,
     deal: &Deal,
-    change: impl FnOnce() -> Result<R, Message>,
+    change: impl FnOnce(Asker<'_>) -> Result<R, Message>,
 ) -> Result<(R, Message), Message> {
     check(caller, deal)?;
     let server = &caller.own().server;
     let bank = server
         .bank()
         .ok_or_else(|| Message::new("pay.no-economy"))?;
-    let number = bank.begin(&payment(caller, deal));
-    let number = number.map_err(|_| Message::new("pay.not-noted"))?;
-    if let Err(why) = bank.pay(deal.from, deal.to, deal.amount) {
-        bank.end(number);
-        return Err(match why {
-            Unpaid::Poor => check(caller, deal)
-                .err()
-                .unwrap_or_else(|| Message::new("pay.failed")),
-            Unpaid::Failed => Message::new("pay.failed"),
-        });
-    }
+    let number = bank
+        .pay(payment(caller, deal))
+        .map_err(|why| match check(caller, deal) {
+            Err(line) if why == Unpaid::Poor => line,
+            _ => refusal(why),
+        })?;
     let amount = Message::from(bank.shown(deal.amount));
-    match change() {
+    match change(&paying(caller, &[number])) {
         Ok(result) => {
-            end_when_saved(caller, number);
+            let after = Arc::clone(server);
+            server.saved(Box::new(move |_| {
+                over(&*after, number);
+            }));
             Ok((result, Message::new("pay.paid").arg(amount)))
         }
         Err(why) => {
-            if bank.pay(deal.to, deal.from, deal.amount).is_ok() {
-                bank.end(number);
+            if bank.back(number).is_ok() {
                 return Err(why);
             }
-            // The payment stays open, so the console names it at the next start.
             let lost = Message::new("pay.not-back").arg(amount);
             Err(Message::join([why, Message::text(" "), lost]))
         }
     }
 }
 
-/// The payment counts as done as soon as the change it was for is on the disk.
-fn end_when_saved(caller: Asker<'_>, number: u64) {
-    let server = std::sync::Arc::clone(&caller.own().server);
-    let bank = std::sync::Arc::clone(&server);
-    server.saved(Box::new(move |_: &std::sync::Arc<View>| {
-        if let Some(bank) = bank.bank() {
-            bank.end(number);
-        }
-    }));
+fn refusal(why: Unpaid) -> Message {
+    Message::new(match why {
+        Unpaid::NoEconomy => "pay.no-economy",
+        Unpaid::NotNoted => "pay.not-noted",
+        _ => "pay.failed",
+    })
 }
 
-/// Changes something that brings players money, each their own amount. What cannot be paid stays
-/// open, and an admin finds it on the console at the next start.
+/// What a payment is for is on the disk, so it ends, and with it goes its number. Answers whether it
+/// has; else the next start sees to it.
+pub fn over(server: &dyn Server, number: u64) -> bool {
+    let is_over = server.bank().is_some_and(|bank| bank.done(number).is_ok());
+    if is_over {
+        // If this fails, a number too many stands there.
+        let _ = server.change(&Changer::Own, &mut |view| {
+            view.forget_payment(number);
+            Ok(())
+        });
+    }
+    is_over
+}
+
+/// Changes something that brings players money, each their own amount. They get it as soon as the
+/// change is on the disk, so that nobody has both after a crash.
+///
+/// `change` makes one change of the plots, with the sender it is given.
 pub fn reward(
     caller: Asker<'_>,
     deals: Vec<Deal>,
@@ -220,41 +239,50 @@ pub fn reward(
         let bank = server
             .bank()
             .ok_or_else(|| Message::new("pay.no-economy"))?;
-        let mut open: Vec<(u64, Deal)> = Vec::new();
-        let undo = |open: &[(u64, Deal)]| {
-            for (number, _) in open {
-                bank.end(*number);
+        let mut numbers: Vec<u64> = Vec::new();
+        // No money has moved, so this only ends them.
+        let undo = |numbers: &[u64]| {
+            for number in numbers {
+                let _ = bank.back(*number);
             }
         };
-        for deal in deals {
-            let number = bank.begin(&payment(caller, &deal));
-            match number.map_err(|_| Message::new("pay.not-noted")) {
-                Ok(number) => open.push((number, deal)),
+        for deal in &deals {
+            match bank.begin(payment(caller, deal)) {
+                Ok(number) => numbers.push(number),
                 Err(why) => {
-                    undo(&open);
-                    return Err(why.into());
+                    undo(&numbers);
+                    return Err(refusal(why).into());
                 }
             }
         }
-        if let Err(why) = change(caller) {
-            undo(&open);
+        if let Err(why) = change(&paying(caller, &numbers)) {
+            undo(&numbers);
             return Err(why.into());
         }
+        let is_saved = server.save();
         let mut lines = Vec::new();
-        for (number, deal) in open {
-            let amount = Message::from(bank.shown(deal.amount));
-            let is_paid = bank.pay(deal.from, deal.to, deal.amount).is_ok();
-            if is_paid {
-                end_when_saved(caller, number);
-            }
+        for (&number, deal) in numbers.iter().zip(&deals) {
+            let is_paid = is_saved && over(&**server, number);
+            let line = match (is_paid, is_saved) {
+                (true, _) => "pay.got",
+                (false, true) => "pay.not-given",
+                (false, false) => "pay.later",
+            };
             let is_own = deal.to.is_some() && deal.to == crate::begin::who(caller);
-            match (is_paid, is_own) {
-                (true, true) => lines.push(Message::new("pay.got").arg(amount)),
-                (true, false) => {}
-                (false, _) => {
-                    lines.push(look::error(Message::new("pay.not-given").arg(amount)));
-                }
+            let line = Message::new(line).arg(bank.shown(deal.amount));
+            match is_paid {
+                true if is_own => lines.push(line),
+                true => {}
+                false => lines.push(look::error(line)),
             }
+        }
+        if !is_saved {
+            let after = Arc::clone(server);
+            server.saved(Box::new(move |_| {
+                for number in numbers {
+                    over(&*after, number);
+                }
+            }));
         }
         then(caller, lines)
     }))

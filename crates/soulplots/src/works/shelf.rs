@@ -196,7 +196,7 @@ impl Shelf {
                 continue;
             };
             self.arrivals().began(now_ms)?;
-            // The work still needs its own until the server has saved the ground.
+            // The work still needs its own until the ground is on the disk.
             let way = self.folder(number).join("arrived");
             let ground = Keeper::path(&self.ground(number, from));
             let bytes = fs::metadata(&ground)?.len();

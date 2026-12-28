@@ -153,11 +153,11 @@ class Setup(Works):
 
     def untouched_ground(self, olga):
         self.ask(f"setblock 10 {FLAT + 1} 10 gold_block", "Changed", WORLD)
-        self.corners(olga, "wild size=8 gap=0 terrain=all", (2, FLAT + 1, 2), (20, FLAT + 1, 20), "The ground stays as it is")
+        self.corners(olga, "wild size=8 gap=0 terrain=all restore=false", (2, FLAT + 1, 2), (20, FLAT + 1, 20), "The ground stays as it is")
         self.types(olga, "confirm", "area world:wild is there")
         self.types(olga, "claim", "3;3 is yours now", "You are at plot")
         self.go(olga, 20, FLAT + 1, 20, WORLD)
-        self.types(olga, "clear", "ground of this area cannot be put back")
+        self.types(olga, "clear", "ground of this area is not put back")
         self.types(olga, "delete", "3;3 is given up")
         self.go(olga, 10, FLAT + 2, 10, WORLD)
         self.types(olga, "claim", "2;2 is yours now")

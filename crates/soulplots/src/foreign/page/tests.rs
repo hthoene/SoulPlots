@@ -37,7 +37,6 @@ struct Square {
     saving: Soon,
     /// What is on the disk.
     written: Mutex<Arc<View>>,
-    english: English,
     is_read: AtomicBool,
 }
 
@@ -73,10 +72,6 @@ impl Ground for Square {
     }
 
     fn follow_up(&self, _: Option<u128>, _: Said) {}
-
-    fn say(&self, message: &Message) -> String {
-        self.english.text(message)
-    }
 
     fn name(&self, player: u128) -> Option<String> {
         let names = [(ANNA, "Anna"), (BEN, "Ben"), (CLEO, "Cleo")];
@@ -117,7 +112,6 @@ fn square() -> Arc<Square> {
         written: Mutex::new(Arc::new(town.view())),
         town,
         saving: Soon::new("Trying", wait, || Ok::<_, String>(())),
-        english: english(),
         is_read: AtomicBool::new(true),
     })
 }
@@ -223,6 +217,13 @@ fn the_page_keeps_to_the_interface() {
         .value("alias", "castle")
         .run();
     assert_eq!((tried.pages, tried.objects), (4, 1), "{tried:?}");
+}
+
+/// `UPDATE_PAGES=1` writes what the pages say of themselves into `lang/pages`.
+#[test]
+fn pages_have_their_texts() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../lang/pages");
+    pages_of(&square()).check_texts(folder);
 }
 
 #[test]
@@ -407,8 +408,7 @@ fn a_button_that_says_it_asks_always_does() {
     let pages = pages_of(&square);
     let console = reader(&pages, Who::new(Asks::Console));
     let promised = |block: &Block| block.get::<bool>("asks") == Some(true);
-    let view = square.town.view();
-    let buttons = super::works::buttons(&view);
+    let buttons = super::works::buttons();
     assert_eq!(buttons.iter().filter(|block| !promised(block)).count(), 2);
     let ben = object::uuid(BEN);
     let typed = [

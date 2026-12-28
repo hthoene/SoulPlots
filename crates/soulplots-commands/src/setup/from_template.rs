@@ -64,6 +64,8 @@ fn import(
             return Err(Message::new(key).arg(template).into());
         }
     };
+    // It may be the first area of this server; if they cannot be read, the check says so.
+    seen.server.read_tables();
     make::check(caller, &area, &settings)?;
     if let Some(question) = make::question(seen, &area, &settings) {
         agreement.confirm(question)?;

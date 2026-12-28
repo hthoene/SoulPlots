@@ -22,6 +22,10 @@ pub struct Rules {
     pub roads: Defaults,
     /// `generator.terrain`: whose ground the plots stand on.
     pub terrain: Terrain,
+    /// `generator.restore_terrain`: whether clearing brings back a landscape that is all the world's.
+    pub restores_terrain: bool,
+    /// Whether the area is a whole world the server itself generates (`generator.type`).
+    pub is_augmented: bool,
     /// `plot.height` of a single plot: there one arrives at it, not on the highest block.
     pub floor: Option<i32>,
     /// `world.min_height` and `world.max_height`: where players may build, both included.
@@ -72,7 +76,11 @@ pub enum Terrain {
     /// Its own, as its settings say.
     #[default]
     None,
-    /// The world's. Plots are only borders in it, and nothing brings back what was there.
+    /// The same, with the ores of the world below the floor of its plots.
+    Ore,
+    /// The world's on the plots. Roads and walls are as the settings say.
+    Road,
+    /// The world's. Plots are only borders in it.
     All,
     /// The world's as well, but what was there is [in a file](crate::original::Originals).
     Kept,
@@ -108,6 +116,8 @@ impl Default for Rules {
             flags: Defaults::default(),
             roads: Defaults::default(),
             terrain: Terrain::None,
+            restores_terrain: false,
+            is_augmented: false,
             floor: None,
             heights: [-63, 320],
             bedrock: Some(-64),

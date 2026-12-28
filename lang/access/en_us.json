@@ -23,7 +23,7 @@
   "soulplots.access.too-many-members": "A plot cannot have that many members.",
   "soulplots.access.unowned": "Plot %s has no owner.",
   "soulplots.access.which-area": "There are several areas. Put the name of one in front: %s",
-  "soulplots.access.wild": "The ground of this area cannot be put back. It is the world's own, and nobody knows what it was like before.",
+  "soulplots.access.wild": "The ground of this area is not put back: nobody knows whether its landscape was built by hand. generator.restore_terrain in worlds.toml changes that.",
   "soulplots.access.work.biome": "it is getting another biome",
   "soulplots.access.work.clear": "its ground is being put back",
   "soulplots.access.work.copy": "it is being copied",

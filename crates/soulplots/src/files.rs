@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime};
 
+use souledit_core::common::state::StateId;
 use souledit_core::upgrade::{UpgradeRoom, Upgraders};
 use souledit_world::{Tables, Tagging, Upgrader, read_tables};
 use soulkit::command::Sender;
@@ -16,8 +17,9 @@ use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
 use soulkit_protect::{Follow, State};
 use soulkit_server::api::Tell;
+use soulkit_server::grants::Grant;
 use soulkit_server::sdk::{Ctx, Result, error, scheduler};
-use soulkit_server::{PlayerData, Soon, Texts, Wait};
+use soulkit_server::{PlayerData, Soon, Texts, Wait, clock, grants};
 use soulplots_api as api;
 use soulplots_commands::{Renewed, Saved};
 use soulplots_core::flag::{Foreign, NoFlag, Reading, StateTable};
@@ -27,6 +29,7 @@ use soulplots_core::profile::Profile;
 use soulplots_core::settings::{self, AreaSettings, Areas, Edit, Presets, Settings, Stored};
 use soulplots_core::store::{Checked, Closed, Exchanged, Plan, Planned, Store, Written};
 use soulplots_core::view::{AreaNo, View};
+use soulplots_core::work::states_with_data;
 
 /// What has changed is on the disk half a second later.
 const WAIT: Wait = Wait {
@@ -80,8 +83,8 @@ struct Shared {
     store: Store,
     /// What follows when the changes up to now are on the disk.
     waiting: Mutex<Vec<Saved>>,
-    /// Read when the first area needs them, else in the background. Their tags are those of the
-    /// data packs as they were loaded last.
+    /// Read when the first area needs them: a server without any does without. Their tags are those of
+    /// the data packs as they were loaded last.
     tables: State<Option<Tables>>,
     /// One reads them at a time.
     reading_tables: Mutex<()>,
@@ -140,6 +143,7 @@ impl Files {
                 news,
             }
         });
+        shared.store.count_days_by(clock::offset);
         let saved = Arc::clone(&shared);
         let saving = Soon::pieces("plots.log", WAIT, move || saved.save());
         (Self { shared, saving }, problems)
@@ -149,6 +153,13 @@ impl Files {
     pub fn speak_with(&self, texts: &Arc<Texts>) {
         self.shared.texts.get_or_init(|| Arc::clone(texts));
         self.shared.use_looks();
+    }
+
+    /// Tells the console what does not work without a grant, if it is missing.
+    pub fn tell_missing(&self, grant: &Grant) {
+        if let Some(texts) = self.shared.texts.get() {
+            grants::tell_missing(texts, [grant]);
+        }
     }
 
     /// A folder from the settings, which can lie in that of the plugin.
@@ -161,10 +172,10 @@ impl Files {
         self.shared.settings.get()
     }
 
-    /// A message as English text; nothing before the plugin is loaded.
-    pub fn text(&self, message: &Message) -> String {
+    /// A message for whoever a page is answered; nothing before the plugin is loaded.
+    pub fn for_panel(&self, message: &Message) -> String {
         let texts = self.shared.texts.get();
-        texts.map_or_else(String::new, |texts| texts.plain(message))
+        texts.map_or_else(String::new, |texts| texts.for_panel(message))
     }
 
     /// `config.toml`, for a panel. After a change of it [`Self::follow_config`] has to follow.
@@ -279,18 +290,13 @@ impl Files {
         Option::clone(&self.shared.tables.read())
     }
 
-    /// Reads the blocks of the server in the background if no area has needed them yet: too long
-    /// for a command, and WASM plugins are stopped for it. Belongs into `enable`.
-    pub fn read_blocks(&self) -> Result<()> {
-        if self.known_tables().is_none() {
-            let files = self.clone();
-            scheduler::run_async(move || {
-                if let Err(e) = files.tables() {
-                    error!("the blocks of the server cannot be read: {e}");
-                }
-            })?;
-        }
-        Ok(())
+    /// Whether a block has contents or data of its own; `None` before the tables are read. For each
+    /// block a player places, so the server is not asked.
+    pub fn has_data(&self, state: u32) -> Option<bool> {
+        let tables = self.shared.tables.read();
+        let state = StateId::new(state)?;
+        let tables = Option::as_ref(&tables)?;
+        Some(states_with_data(&tables.states).contains(state))
     }
 
     /// The blocks of the server; `None` while they are not read. Never waits.
@@ -571,6 +577,23 @@ impl Files {
         let shared = Arc::clone(&self.shared);
         // Somebody waits, so it is written at once. Fails only while the plugin ends.
         let _ = scheduler::run_async(move || drop(shared.save()));
+    }
+
+    /// Writes the changes up to now at once and answers whether they are on the disk. If not, they are
+    /// tried again as always. Only off the tick.
+    pub fn save_now(&self) -> bool {
+        loop {
+            match self.shared.save() {
+                Ok(true) if self.shared.store.waits_for_file() => {}
+                Ok(is_more) => {
+                    if is_more {
+                        self.saving.ask();
+                    }
+                    return self.shared.store.is_read();
+                }
+                Err(_) => return false,
+            }
+        }
     }
 
     /// Adds an area with the default settings for a world that asks for its ground without being
@@ -854,6 +877,10 @@ impl Shared {
         // Taken after them, so it has their changes; what is written is at least as new.
         let view = self.store.get();
         match self.writes(|store| store.save(now_ms())) {
+            Ok(is_more) if is_more && self.store.waits_for_file() => {
+                lock(&self.waiting).splice(0..0, due);
+                Ok(is_more)
+            }
             Ok(is_more) => {
                 if !due.is_empty() {
                     // Fails only while the plugin ends.

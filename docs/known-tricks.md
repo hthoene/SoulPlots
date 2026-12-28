@@ -47,7 +47,7 @@ How players got around plots, and what SoulPlots does about each. Collected on 2
 | 25 | TNT minecarts blow up things although explosions are off | [3837], 2022 | Stopped, §6 |
 | 26 | Push minecarts by walking into them | [3552], 2022, open | Setting `strict.pushing-vehicles` |
 | 27 | Pour water and lava on plots marked as done | [2205], 2018 | Stopped for guests; the owner may go on building, as in the original [O13] |
-| 28 | Copper golems, jukeboxes under chests, sulfur cubes, cushions (1.21.9 to 26.4) | SoulGuard's list | As a hopper, TNT and an armour stand, §5, §6. The jukebox waits for an event of Soulshale |
+| 28 | Copper golems, jukeboxes under chests, sulfur cubes, cushions (1.21.9 to 26.4) | SoulGuard's list | As a hopper, TNT and an armour stand, §5, §6. Of a jukebox both discs stay where they are |
 
 ### Getting in and slowing down
 

@@ -27,6 +27,7 @@ mod kind;
 mod look;
 mod member;
 mod merge;
+pub mod packs;
 pub mod pay;
 #[cfg(test)]
 mod reference;
@@ -54,6 +55,7 @@ use soulkit::command::{self, App, Caller};
 use soulkit::message::Message;
 use soulkit::pos::BlockPos;
 use soulplots_core::analysis::Values;
+use soulplots_core::view::WorldKey;
 
 use arrive::Trip;
 pub use pay::{Bank, Unpaid};
@@ -115,6 +117,17 @@ pub enum Effect {
         /// Makes the answer.
         answer: ValuesAnswer,
     },
+    /// Points the compass of a player to a place in the world they are in, and says so.
+    Point {
+        /// Whose.
+        who: u128,
+        /// The world.
+        world: WorldKey,
+        /// x and z.
+        at: [f64; 2],
+        /// What they are told then.
+        line: Message,
+    },
     /// Opens a menu for the sender.
     Menu {
         /// What it asks.
@@ -175,6 +188,11 @@ impl std::fmt::Debug for Effect {
             Self::Measure { spots, .. } => f
                 .debug_struct("Measure")
                 .field("spots", spots)
+                .finish_non_exhaustive(),
+            Self::Point { who, at, .. } => f
+                .debug_struct("Point")
+                .field("who", who)
+                .field("at", at)
                 .finish_non_exhaustive(),
             Self::Export(exports) => exports.fmt(f),
             Self::Menu { title, buttons } => f

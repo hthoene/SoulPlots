@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::begin::{WorkError, get, lots};
-use super::{Left, Order, Place, Work};
+use super::{Chunks, Order, Place, Work};
 use crate::flag;
 use crate::grid::PlotId;
 use crate::plot::{More, Plot};
@@ -43,7 +43,7 @@ fn place(area: &Arc<str>, plot: &Plot) -> Place {
         area: Arc::clone(area),
         lots: lots(plot),
         signs: vec![plot.id()],
-        left: Left::default(),
+        left: Chunks::new(),
     }
 }
 
@@ -55,7 +55,7 @@ pub fn shape_at(area: &Area, id: PlotId) -> u64 {
         area: Arc::clone(&area.name),
         lots: vec![(id, <_>::default())],
         signs: Vec::new(),
-        left: Left::default(),
+        left: Chunks::new(),
     };
     plot.unwrap_or_else(alone).shape()
 }
@@ -131,7 +131,7 @@ impl View {
         asked: Asked,
     ) -> Result<WorkNo, WorkError> {
         let place = self.open(from.0)?;
-        if !place.is_wild() && get(&place.plots, from.1)?.is_merged() {
+        if !place.keeps_ground() && get(&place.plots, from.1)?.is_merged() {
             return Err(WorkError::Merged);
         }
         self.bring_plot(from, to, asked)
@@ -145,7 +145,7 @@ impl View {
         asked: Asked,
     ) -> Result<WorkNo, WorkError> {
         self.check_alike(from.0, to.0)?;
-        if self.open(from.0)?.is_wild() {
+        if self.open(from.0)?.keeps_ground() {
             return Err(WorkError::Wild);
         }
         let source = self.source(from)?;

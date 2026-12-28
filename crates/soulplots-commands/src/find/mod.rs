@@ -4,15 +4,17 @@ pub mod own;
 
 use crate::Command;
 
-soulkit::area! { Command: info, list, visit, home, middle, near, caps, help, plugin }
+soulkit::area! { Command: info, list, visit, home, middle, near, target, caps, help, plugin }
 
 #[cfg(test)]
 mod tests {
+    use soulkit::testing::type_line;
     use soulplots_core::flag::{self, Flag, Value};
-    use soulplots_core::grid::{PlotId, Side};
+    use soulplots_core::grid::{Grid, PlotId, Side};
     use soulplots_core::plot::Role;
 
-    use crate::testing::{ANNA, BEN, CLEO, Town, goes_to, lines, trips};
+    use crate::testing::{ANNA, BEN, CLEO, Town, english, goes_to, lines, trips};
+    use crate::{COMMANDS, Effect};
 
     /// Anna's are 1;1, the older one, and 4;4 with the name Castle, Ben's is 2;1, and Cleo's 3;3.
     fn town() -> Town {
@@ -245,6 +247,33 @@ mod tests {
         assert_eq!(
             lines("/plot near", &town.anna()),
             ["Nobody else is on this plot."]
+        );
+    }
+
+    #[test]
+    fn a_compass_points_to_a_plot_of_this_world() {
+        let town = town();
+        let points = |line: &str| match type_line(COMMANDS, line, &town.anna(), &english()).effect {
+            Some(Effect::Point { who: ANNA, at, .. }) => at,
+            _ => panic!("{line}: {:?}", lines(line, &town.anna())),
+        };
+        let grid = Grid::new(10, 4, None).unwrap();
+        let middle = |x, z| grid.middle(PlotId::new(x, z)).map(|n| f64::from(n) + 0.5);
+        assert_eq!(points("/plot target 7;-7"), middle(7, -7));
+        // Not the one she stands on, and nobody owns 1;2.
+        assert_eq!(points("/plot target Nearest"), middle(2, 1));
+        town.stand(ANNA, 4, 3);
+        assert_eq!(points("/plot target nearest"), middle(3, 3));
+        assert_eq!(
+            lines("/plot target 3;3", &town.anna()),
+            ["Your compass points to plot 3;3 now."]
+        );
+        town.clear_world();
+        assert_eq!(
+            lines("/plot target world;3;3", &town.anna()),
+            [
+                "Plot 3;3 is in another world, and compasses point only to places in the world you are in."
+            ]
         );
     }
 

@@ -15,7 +15,7 @@ use crate::grid::{Grid, Limits, PlotId, Side};
 use crate::plot::{Home, Plot};
 use crate::set::PlotNo;
 use crate::view::{Identified, Rules, View, WorkNo, WorldKey};
-use crate::work::{Ended, Left, Ordered};
+use crate::work::{Chunks, Ended, Ordered};
 
 const DAY: i64 = 86_400_000;
 /// Late enough for every pause to be over.
@@ -182,6 +182,41 @@ fn starts_with_what_was_saved(folder: &Path, whole: &[u8], end: usize, states: &
     let last = open(folder);
     assert!(last.loaded.is_empty(), "{end} {:?}", last.loaded);
     assert_eq!(plots(&last.store.get()), plots(&again.store.get()));
+}
+
+#[test]
+fn a_payment_stands_in_the_line_of_what_it_is_for() {
+    let folder = folder("store-payments");
+    let trial = open(&folder);
+    trial.claim("b", id(1, 1), 7).unwrap();
+    trial.save(0);
+    let paid = trial.store.change(&(), |view| {
+        let (number, _) = view.find("a").ok_or(Closed)?;
+        let area = view.area_mut(number).ok_or(Closed)?;
+        area.plots.insert(Plot::new(id(1, 1), 7, 0)).unwrap();
+        view.note_payment(5);
+        Ok::<_, Closed>(())
+    });
+    paid.unwrap();
+    trial.save(0);
+    let text = fs::read_to_string(file(&folder)).unwrap();
+    let line = text.lines().last().unwrap();
+    assert!(line.contains("a;1;1") && line.contains(r#""payments":{"5":true}"#));
+    // A new file has it as well.
+    fs::write(file(&folder), format!("{text}{line}\n")).unwrap();
+    trial.claim("a", id(2, 1), 7).unwrap();
+    trial.save(0);
+    let trial = open(&folder);
+    assert!(trial.store.get().paid().contains(&5));
+    trial
+        .store
+        .change(&(), |view| {
+            view.forget_payment(5);
+            Ok::<_, Closed>(())
+        })
+        .unwrap();
+    trial.save(0);
+    assert!(open(&folder).store.get().paid().is_empty());
 }
 
 #[test]
@@ -568,11 +603,8 @@ fn works_are_saved_with_the_plots_they_follow() {
         again.save(DAY);
         works(&open(&folder).store.get())
     };
-    let unsaved = Left {
-        unsaved: [[3, 4]].into(),
-        ..Left::default()
-    };
-    let settled = [unsaved.clone(), Left::default()];
+    let unsaved = Chunks::from([[3, 4]]);
+    let settled = [unsaved.clone(), Chunks::new()];
     let left = change(&|view| view.settle_work(first, settled.clone()));
     assert!(left[0].1.is_settled());
     assert_eq!(left[0].1.at.left, unsaved);
@@ -636,21 +668,18 @@ fn an_order_ends_once_wherever_the_server_crashes() {
     assert!(trial.store.get().works().ended(&order).is_none());
 
     // It crashes when the ground is done and some chunks are not saved.
-    let left = Left {
-        unsaved: [[3, 4]].into(),
-        ..Left::default()
-    };
+    let left = Chunks::from([[3, 4]]);
     change(&trial, &|view| {
         let ended = view.end_order(work, None).unwrap();
         assert_eq!((&*ended.area, ended.plot), ("a", id(1, 1)));
-        view.settle_work(work, [left.clone(), Left::default()]);
+        view.settle_work(work, [left.clone(), Chunks::new()]);
     });
     let trial = open(&folder);
     assert_eq!(is_open(&trial.store.get()), Some(work));
     assert!(trial.store.get().works().ended(&order).is_some());
     change(&trial, &|view| {
         assert!(view.end_order(work, None).is_none(), "it is told once");
-        view.settle_work(work, <[Left; 2]>::default());
+        view.settle_work(work, <[Chunks; 2]>::default());
     });
 
     // Long after that.

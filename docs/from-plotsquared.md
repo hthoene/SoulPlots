@@ -32,7 +32,7 @@ If the server is killed in between, nothing is half there: the next start brings
 
 | Situation | What to do |
 |---|---|
-| The console says that a world has another generator | allow the change for this world, `/soulshale config set worlds.minecraft:<world>.generation.switch true`, and start again |
+| The console says that a world has another generator | `/plot import generator <world>`. It asks first: old chunks stay, new ones come from SoulPlots, and `/plot trim` does not work in this world afterwards. The first world of the server cannot change while it runs, and `/plot trim` may matter to you: in both cases use `/soulshale config set worlds.minecraft:<world>.generation.switch true` instead and start again |
 | There are plots in SoulPlots already | the import refuses; `-f` adds the missing ones and replaces none |
 | The old folder is somewhere else | name it: `/plot import <folder>` |
 | The database "still has a file beside it" | PlotSquared was killed while it wrote. Start the old server once more and stop it |
@@ -41,7 +41,7 @@ If the server is killed in between, nothing is half there: the next start brings
 
 ## The ground
 
-What you and your players have built stays as it is. Areas inside of a world count only where they lie; that world keeps its generator. Only chunks nobody has visited, and plots that are cleared or given up, are made anew, and they have to fit. After the start SoulPlots compares some old roads and walls with what it would make. If they look different, the console says so, and **clearing, giving up, joining, unlinking and moving plots and making roads is refused in this area.** Mostly the settings in `worlds.toml` differ from those the world was made with: mend them and start again. If it is meant to be so, type `/plot import agree <area>`.
+What you and your players have built stays as it is. Areas inside of a world count only where they lie; that world keeps its generator. Only chunks nobody has visited, and plots that are cleared or given up, are made anew, and they have to fit. Areas of the terrain `ALL` are never made anew until you switch on [`generator.restore_terrain`](for-operators.md#plot-worlds-and-their-rules). After the start SoulPlots compares some old roads and walls with what it would make. If they look different, the console says so, and **clearing, giving up, joining, unlinking and moving plots and making roads is refused in this area.** Mostly the settings in `worlds.toml` differ from those the world was made with: mend them and start again. If it is meant to be so, type `/plot import agree <area>`.
 
 ## What is not taken over
 
@@ -49,7 +49,6 @@ What you and your players have built stays as it is. Areas inside of a world cou
 |---|---|
 | Plots in MySQL | see step 2 |
 | Backups of plots | are in `/plot backup list` of the plots that come over, as long as they belong to the same player |
-| Areas of the type `AUGMENTED`, and `PARTIAL` ones with the terrain `ORE` or `ROAD` | not there yet; their plots are left out and named |
 | `components.yml` | not taken over: describe your blocks in `components.toml` |
 | `templates/` | not taken over: how PlotSquared packs them is not documented. Export the areas here again |
 | Rules of `auto-clear` with a `threshold` | SoulPlots counts blocks in its own way, so the same number can spare other plots. The rule keeps threshold and weights, but staff are asked about each plot. `/plot debugexec analyze` shows the numbers |
@@ -116,7 +115,7 @@ SoulPlots does not read `plots.*`. **Put `soulplots` in place of `plots`; the re
 | `plots.set.owner` | `soulplots.admin.command.setowner`, also for one's own plot |
 | `comments.notifications.enabled` | `soulplots.comments.notifications.enabled` |
 | none: holders of `plots.*` are not asked and pay nothing | `soulplots.confirm.bypass`, `soulplots.admin.economy.bypass`; `soulplots.*` contains both |
-| `plots.permpack.basic`, `.basicflags`, `.basicinbox` | not there yet: give the [list for players](for-operators.md#a-set-for-players) |
+| `plots.permpack.basic`, `.basicflags`, `.basicinbox` | `soulplots.permpack.basic` and so on, with [the same permissions](reference.md#permission-packs); what you deny stays denied |
 
 Operators have no permission by themselves, as with PlotSquared. `op-permissions = true` in `config.toml` changes that. All permissions with what they allow: [reference](reference.md#permissions).
 
@@ -207,10 +206,7 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 |---|---|
 | `chunk-processor` for edits with SoulEdit | later; until then `max-block-entities` of SoulEdit limits each edit |
 | The settings `worldedit-restrictions`, `per-user-locale` and `default-locale` in `enabled-components`, `always-show-explosions` and `scientific` in `general`, `creature-spawn`, `spawner-spawn` and `cancel-chunk-spawn` in `paper-components` | later. Until then everybody reads the language of their client where there is a file for it |
-| `soulplots.permpack.*` | wait for Soulshale: a permission that is denied cannot be told from one nobody has set |
-| `/plot target` | waits for Soulshale: a compass for a single player |
-| Plots laid over a world of another generator (`augmented`), terrain `road` and `ore` | wait for Soulshale: the untouched ground of such a world |
-| A WASM package | waits for Soulshale: such plugins cannot make worlds |
+| Worlds of plots in the WASM build | wait for Soulshale: such plugins cannot generate worlds |
 
 What works only in part on the present Soulshale: [known limits](for-operators.md#known-limits).
 

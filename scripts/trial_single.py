@@ -4,6 +4,8 @@ clearing, giving up, a stop and a crash. Part of `server.py test`.
 The selection comes from crates/soulplots/examples/neighbour.rs, as SoulEdit would answer it, or from
 SoulEdit itself if it is there."""
 
+import time
+
 from trial_setup import FILES, FLAT, WORLD, Setup
 
 # A box that ends in the middle of chunks, with something built on it, and a copy of it further on.
@@ -23,6 +25,16 @@ class Single(Setup):
         for command, at in (("//pos1", one), ("//pos2", two)):
             start = len(olga.heard)
             olga.do(f"{command} {at}")
+            # Right after joining, SoulEdit may still be reading what it keeps of the player.
+            is_loading = lambda: any("still being loaded" in line for line in olga.told(start))
+            for _ in range(50):
+                with olga.news:
+                    olga.news.wait_for(lambda: olga.told(start), 20)
+                if not is_loading():
+                    break
+                time.sleep(0.1)
+                start = len(olga.heard)
+                olga.do(f"{command} {at}")
             told = lambda: any(at.replace(",", ", ") in line for line in olga.told(start))
             with olga.news:
                 self.check(olga.news.wait_for(told, 20), f"{command} {at}: {olga.told(start)}")
@@ -124,8 +136,15 @@ class Single(Setup):
         self.built()
         self.ask("save-all flush", "Saved", WORLD)
         olga = self.comes()
+        # What was answered is on the disk within a second, and a crash before that forgets it.
+        file = next(self.server.folder.glob("plugins/**/plots.log"))
+        noted = lambda: file.read_text().count('"order":"clear"')
+        before, end = noted(), time.monotonic() + 20
         self.types(olga, "clear", "1;1 is being cleared")
+        while noted() == before and time.monotonic() < end:
+            time.sleep(0.01)
         self.server.kill()
+        self.check(noted() > before, "the order is on the disk")
         olga.leave()
         self.back()
         self.original("cleared over a crash")

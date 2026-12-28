@@ -100,7 +100,13 @@ fn show(caller: Asker<'_>, number: AreaNo) -> Result<Vec<Message>, Message> {
             "setup.info.sizes",
             &["plot.size", "road.width", "plot.height"],
         ));
-        if !settings.is_wild() {
+        if settings.is_wild() {
+            lines.push(Message::new(if settings.generator.restore_terrain {
+                "setup.info.restores"
+            } else {
+                "setup.info.keeps"
+            }));
+        } else {
             let keys = ["plot.floor", "plot.filling", "plot.biome"];
             lines.push(line("setup.info.blocks", &keys));
             let keys = ["wall.filling", "wall.block", "wall.block_claimed", "road.block"];

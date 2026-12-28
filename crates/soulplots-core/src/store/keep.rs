@@ -112,6 +112,12 @@ impl Store {
         self.disk().copies = count;
     }
 
+    /// Lets the days of copies begin at midnight of the server: `offset` answers how many seconds its
+    /// clock is ahead of UTC at a time in milliseconds since 1970.
+    pub fn count_days_by(&self, offset: fn(i64) -> i32) {
+        self.disk().offset = Some(offset);
+    }
+
     /// Whether the plots are known. If not, the file is damaged and all areas are closed.
     pub fn is_read(&self) -> bool {
         self.is_read.load(Ordering::Acquire)
@@ -208,6 +214,12 @@ impl Store {
     /// Whether something still has to be written.
     pub fn is_saved(&self) -> bool {
         self.disk().is_saved(&self.get())
+    }
+
+    /// Whether what was handed to [`save`](Self::save) is on the disk only with a new file that is not
+    /// whole yet, because somebody else has changed the present one.
+    pub fn waits_for_file(&self) -> bool {
+        self.disk().waits_for_file()
     }
 
     /// Writes what has changed, in the background, and tidies the file up piece by piece. Answers
