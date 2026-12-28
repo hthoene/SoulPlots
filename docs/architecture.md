@@ -710,12 +710,12 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | | Gap | Package | Blocks? |
 |---|---|---|---|
 | **1** | *Closed since beta.40:* `may_area` says that tools ask it | PL17 | no |
-| **2** | *Closed after beta.40* with `soulshale.worlds` 1.32, `REPLACE_GENERATOR`: taking over the generator of an existing world | PL14 | no: `/plot import generator` uses it (section 9) |
-| **3** | *Closed after beta.40:* an economy can take payments with a number and say later whether one was carried out | PL11 | no: only an economy without numbers can differ after a crash (7.6) |
-| **4** | *Closed after beta.40* with `soulshale.events` 1.99: beings that entered another block, in one batch | PL9, PL16 | no: not used yet; caps are counted again now and then, and mobs that got out stay unnoticed |
+| **2** | *Closed since beta.41* with `soulshale.worlds` 1.32, `REPLACE_GENERATOR`: taking over the generator of an existing world | PL14 | no: `/plot import generator` uses it (section 9) |
+| **3** | *Closed since beta.41:* an economy can take payments with a number and say later whether one was carried out | PL11 | no: only an economy without numbers can differ after a crash (7.6) |
+| **4** | *Closed since beta.41* with `soulshale.events` 1.99: beings that entered another block, in one batch | PL9, PL16 | no: not used yet; caps are counted again now and then, and mobs that got out stay unnoticed |
 | **5** | *Closed since beta.40* with `soulshale.trim` 1.2: `trim::remove_chosen` deletes chosen chunks of a world whose generator the plugin registered. `remove` is no help: by its rules it deletes claimed plots of plain blocks | PL23 | no: `/plot trim` uses it, and says so on an older server |
-| **6** | *Closed after beta.40* with `soulshale.chunks` 1.16, `save_chunk_from_first_change`: the server itself saves a chunk once something in it changes (7.7) | PL23 | no |
-| **7** | *Closed after beta.40* with `soulshale.slots` 1.19, `PopulatorSpec::applies`: populators only for chosen worlds | PL24 | no: augmented worlds use it |
+| **6** | *Closed since beta.41* with `soulshale.chunks` 1.16, `save_chunk_from_first_change`: the server itself saves a chunk once something in it changes (7.7) | PL23 | no |
+| **7** | *Closed since beta.41* with `soulshale.slots` 1.19, `PopulatorSpec::applies`: populators only for chosen worlds | PL24 | no: augmented worlds use it |
 | **8** | A generator that is described instead of called, a grid of ready columns the server repeats; possible for WASM, too | WASM | the WASM package only: native meets T6 with arrays **[PL2]** |
 | **9** | *Closed since beta.40:* chests and signs a generator writes get their data | PL13 | no: we set them when the chunk is loaded (section 6) |
 | **10** | *Closed since beta.40* with `soulshale.slots` 1.16, `populates`: chunks the populate step has nothing to do for cost nothing | none | no: we do not use it |
@@ -730,7 +730,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | | Package | Until then |
 |---|---|---|
 | A biome that can be read from any thread | PL17 | the placeholder looks it up in the background |
-| Vanilla's ground apart from the world, *there after beta.40* with `soulshale.worldgen` 1.3 | PL24 | used for works in landscapes (section 6) |
+| Vanilla's ground apart from the world, *there since beta.41* with `soulshale.worldgen` 1.3 | PL24 | used for works in landscapes (section 6) |
 | The dispenser whose bone meal grows something | PL9 | the block in front of it counts as its place |
 | Which other names a command has | PL10 | `blocked-cmds` knows all names of `/plot` and the names with a plugin in front |
 | A renderer for chat that can remember something, such as the plot | PL10 | plot chat is sent as lines of its own, so it is not signed |
@@ -804,7 +804,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL21** Managing clusters, *done* | M3 |
 | **PL22** `condense`, limits per chunk, analysis of plots, `download world`, import of backups and templates, *done*; `uuidconvert` is left out | M3; each on its own |
 | **PL23** `trim` and `auto-trim`, *done* | `soulshale.chunks` 1.16 for `auto-trim` (7.7) |
-| **PL24** Augmented worlds, terrain `road` and `ore`, *done* | nothing, after beta.40 |
+| **PL24** Augmented worlds, terrain `road` and `ore`, *done* | nothing, since beta.41 |
 | **PL25** Functions and flags for other plugins: section 16, packages SP1 to SP6, all built, *done* | nothing, in beta.39; telling a chest from a door when another plugin asks: `soulshale.services` 1.3 |
 | **PL26** WASM package | gap 8 |
 
