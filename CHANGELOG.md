@@ -2,7 +2,7 @@
 
 Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises the middle number.
 
-## 0.3.0
+## 0.3.0 (2026-12-28)
 
 - **Pages in SoulPanel** say for the flag `blocked-cmds` and the setting `restore_terrain` which grant they need in the WASM build. The pages themselves need none. All grants: [for operators](docs/for-operators.md#grants-for-the-wasm-build).
 - **Needs Soulshale 0.1.0-beta.41 or newer.** On beta.40 this version does not start.
