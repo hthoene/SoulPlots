@@ -180,6 +180,12 @@ class Neighbour(Visits):
             told = self.answer(player, line)
             # The server throws out whoever types ten commands at once.
             time.sleep(0.5)
+            # In the WASM build of SoulEdit it takes some ticks to load what it keeps of a player.
+            for _ in range(20):
+                if "still being loaded" not in " ".join(told):
+                    break
+                time.sleep(1)
+                told = self.answer(player, line)
         return told
 
     def tools(self, olga, greg):
