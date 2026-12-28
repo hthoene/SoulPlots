@@ -22,10 +22,12 @@ AREAS = {
     "world:lots": 'type = "partial", terrain = "road", min = "1;1", max = "4;4"',
     "world:mine": 'type = "partial", terrain = "ore", min = "-4;-4", max = "-2;-2"',
 }
+# One that is nowhere in this world.
+BIOME = "minecraft:mushroom_fields"
 FILES = {
     "config.toml": "op-permissions = true\nmessages.repeat-after-ms = 0\n[backup]\nautomatic-backups = false\n",
     "worlds.toml": "".join(
-        f'[worlds."{name}"]\ngenerator = {{ {kind}, restore_terrain = {str("all" in kind).lower()} }}\n' for name, kind in AREAS.items()
+        f'[worlds."{name}"]\ngenerator = {{ {kind}, restore_terrain = {str("all" in kind).lower()} }}\nplot.biome = "{BIOME}"\n' for name, kind in AREAS.items()
     ) + '[worlds.large]\nplot.size = 256\ngenerator = { type = "augmented", terrain = "road" }\n',
     "plots.log": json.dumps({"plots": {
         **{f"{name};{id}": {"owner": OWNER} for name in (*WHOLE, "world:lots") for id in ("1;1", "2;1", "1;2")},
@@ -193,6 +195,17 @@ class Trial(trial_trim.Trial):
         count = sum(wrong.values())
         self.check(count <= most * all, f"{what}: {count} of {all} blocks differ {[(*pair, count) for pair, count in wrong.most_common(4) if count]}")
 
+    def in_biome(self, what, world, places, is_own):
+        """Whether these columns have the biome of the settings, high and low, or none of them."""
+        asked = [(x, y, z) for x, z in places for y in (LOWEST, FLOOR, 200)]
+        found = {at for at in asked if "passed" in self.within(world, "if biome {} {} {} ".format(*at) + BIOME, "Test (passed|failed)")}
+        wrong = [at for at in asked if (at in found) != is_own]
+        self.check(not wrong, f"{what}: {len(asked)} places have the biome of the {'settings' if is_own else 'landscape'}, {len(wrong)} not {wrong[:3]}")
+
+    def clean(self, what, world):
+        """Whether no item lies anywhere."""
+        self.check("passed" in self.within(world, "unless entity @e[type=item,distance=0..]", "Test (passed|failed)"), f"{what}: no items lie around in {world}")
+
     def is_made(self, what, saved, columns, block):
         """Whether these columns are of the settings alone, with this block up to the floor."""
         for x, z in columns:
@@ -204,6 +217,8 @@ class Trial(trial_trim.Trial):
         self.check(True, f"{what}: {len(columns)} columns are as the settings say")
 
 
+# Squares of four blocks on the road alone, and some with a wall and a part of a plot.
+ON_ROAD, AT_WALL = [(1, 9), (3, 60), (49, 20), (51, 41), (20, 50)], [(4, 9), (45, 20), (47, 20), (20, 46)]
 # The road beside the first plots, and the one between 1;1 and 2;1.
 ROAD = [(x, z) for x in range(0, 3) for z in range(0, 140)]
 BETWEEN = [(x, z) for x in range(FIRST + SIZE + 1, FIRST + CELL - 1) for z in range(FIRST, FIRST + SIZE)]
@@ -232,8 +247,6 @@ def brings_back(it):
 
 def of_plots(it, new):
     """What new chunks have."""
-    # Works can be asked: what cannot stay in ground that is back drops its item, and Soulshale has no
-    # switch for that.
     it.check(not any("called again" in line for line in it.server.lines), "nothing was asked while new chunks were made")
     plots = [at for id in ((1, 1), (2, 1), (1, 2), (2, 2)) for at in square(id)]
     for world in ("flat", "ores", "hills"):
@@ -241,7 +254,9 @@ def of_plots(it, new):
         contents = [at for x in range(-1, 9) for z in range(-1, 9) for at in new[world].chunk(x, z).contents]
         beside = [at for at in contents if at[0] % CELL < 3 or at[2] % CELL < 3]
         it.check(not beside, f"nothing is left of what was in blocks under roads in {world}: {beside[:3]}")
-        it.check("passed" in it.within(world, "unless entity @e[type=item,distance=0..]", "Test (passed|failed)"), f"nothing has fallen out of it in {world}")
+        it.clean("new chunks", world)
+        it.in_biome(f"roads in {world}", world, ON_ROAD, True)
+        it.in_biome(f"plots in {world}", world, AT_WALL, world != "hills")
     ores = collections.Counter()
     for x, z in plots:
         wanted = ["bedrock"] + ["stone"] * (FLOOR - LOWEST - 1) + ["grass_block"] + ["air"] * (HIGHEST - FLOOR)
@@ -271,6 +286,7 @@ def of_works(it, new):
         outside = [at for at in [(x, z) for x in range(-16, 144) for z in range(-16, 144)] if not near(at)]
         it.same(f"{world}: all around it", built, now, outside)
         biomes = [now.chunk(x, z).biomes == new[world].chunk(x, z).biomes for x in range(0, 4) for z in range(0, 4)]
+        it.clean("a cleared plot", world)
         it.check(all(biomes), f"{world}: the biomes are as they were: {biomes.count(False)} chunks differ")
         if world == "wild":
             continue
@@ -280,8 +296,11 @@ def of_works(it, new):
         if world == "hills":
             tops = {tuple(joined.column(x, z)) for x, z in BETWEEN}
             it.check(len(tops) > 5, f"{world}: the ground between joined plots is that of the landscape: {len(tops)} kinds of columns")
+            it.in_biome("the ground between joined plots", world, [(49, 20), (51, 41)], False)
         it.order(f"plot {world};1;1 unlink", "gone|roads", again)
         it.is_made(f"{world}: the road that is back", it.saved(world), BETWEEN, "quartz_block")
+        it.in_biome(f"{world}: the road that is back", world, ON_ROAD, True)
+        it.in_biome(f"{world}: the plots beside it", world, AT_WALL, world != "hills")
         # What was built reaches into the next plot.
         it.says(f"plot {world};2;1 delete", "gone")
         it.server.say("plot confirm")
@@ -290,6 +309,7 @@ def of_works(it, new):
         now = it.saved(world)
         it.same(f"{world}: a deleted plot", new[world], now, square((2, 1)), most)
         it.is_made(f"{world}: the road beside it", now, BETWEEN, "quartz_block")
+        it.clean("a deleted plot", world)
 
 
 def of_parts(it, new):
@@ -314,6 +334,8 @@ def of_parts(it, new):
     now = it.saved("world")
     it.is_made("roads of a part that was made anew", now, ROAD, "quartz_block")
     it.same("its plots", new, now, square((1, 1)) + square((2, 2)), 0.005)
+    it.in_biome("roads of a part", "world", ON_ROAD, True)
+    it.in_biome("plots of a part", "world", AT_WALL, False)
     it.is_made("roads of a part with ores", now, [at for at in inside if in_road(at)], "quartz_block")
     found = {block for at in inside if in_plot(at) for block in now.column(*at)}
     left = {block for block in found if not ORES.search(block)}

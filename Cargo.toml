@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "examples/*"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.99"
 license = "Apache-2.0"
@@ -19,14 +19,14 @@ soulplots-core = { path = "crates/soulplots-core" }
 soulplots-commands = { path = "crates/soulplots-commands" }
 soulplots-api = { path = "crates/soulplots-api" }
 # What all plugins share. It brings the SDK of Soulshale and the WASM guest along.
-soulkit = { git = "https://github.com/hthoene/SoulKit", rev = "eda2a8482ba41343271092de16cb0038d5a0e99a", default-features = false }
-soulkit-server = { git = "https://github.com/hthoene/SoulKit", rev = "eda2a8482ba41343271092de16cb0038d5a0e99a" }
-soulkit-api = { git = "https://github.com/hthoene/SoulKit", rev = "eda2a8482ba41343271092de16cb0038d5a0e99a" }
+soulkit = { git = "https://github.com/hthoene/SoulKit", rev = "b84ec0ebac3fd33b22a2864c3def938549e80646", default-features = false }
+soulkit-server = { git = "https://github.com/hthoene/SoulKit", rev = "b84ec0ebac3fd33b22a2864c3def938549e80646" }
+soulkit-api = { git = "https://github.com/hthoene/SoulKit", rev = "b84ec0ebac3fd33b22a2864c3def938549e80646" }
 # Protecting places, shared with SoulGuard.
-soulkit-protect = { git = "https://github.com/hthoene/SoulKit", rev = "eda2a8482ba41343271092de16cb0038d5a0e99a" }
-soulkit-protect-server = { git = "https://github.com/hthoene/SoulKit", rev = "eda2a8482ba41343271092de16cb0038d5a0e99a" }
+soulkit-protect = { git = "https://github.com/hthoene/SoulKit", rev = "b84ec0ebac3fd33b22a2864c3def938549e80646" }
+soulkit-protect-server = { git = "https://github.com/hthoene/SoulKit", rev = "b84ec0ebac3fd33b22a2864c3def938549e80646" }
 # Counts memory in tests and benchmarks.
-alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "eda2a8482ba41343271092de16cb0038d5a0e99a" }
+alloc-counter = { git = "https://github.com/hthoene/SoulKit", rev = "b84ec0ebac3fd33b22a2864c3def938549e80646" }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 crc32fast = "1.5.6"
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
@@ -34,8 +34,13 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "raw_value"] }
 # SoulEdit's engine changes the ground. It has to name the same version of SoulKit. A commit until
 # SoulEdit's first release has a tag.
-souledit-core = { git = "https://github.com/hthoene/SoulEdit", rev = "aad7d0b72cc0e6c019f815f6794f08cd16f50b93" }
-souledit-world = { git = "https://github.com/hthoene/SoulEdit", rev = "aad7d0b72cc0e6c019f815f6794f08cd16f50b93" }
+souledit-core = { git = "https://github.com/hthoene/SoulEdit", rev = "5c1063954136607a942a91d80cb66cff70bab5cc" }
+souledit-world = { git = "https://github.com/hthoene/SoulEdit", rev = "5c1063954136607a942a91d80cb66cff70bab5cc" }
+
+# Only on a branch ahead of Soulshale: the SDK is newer than any WASM layer, so nothing is checked for
+# WASM. `scripts/lint.py` asks for this line to go once the guest fits again.
+[workspace.metadata.soulshale]
+wasm-waits = true
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

@@ -90,6 +90,7 @@ impl Grounds {
                 .register(move |world| asked.generator(world))?;
             let (asked, settles) = (Arc::clone(&grounds), Arc::clone(&grounds));
             Populator::at(gen_stage::AFTER_FEATURES)
+                .biomes()
                 .when(move |world| asked.has_landscape(world))
                 .register(move |world, chunks| {
                     if let Some(landscape) = settles.landscapes.get(world.uid().to_u128()) {

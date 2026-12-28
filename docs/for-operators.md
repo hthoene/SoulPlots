@@ -125,7 +125,8 @@ flags = { pvp = true, use = "#buttons,#wooden_doors" }
 - **It is nearly, not exactly the same ground:** trees, ores and the like can differ in about one of a thousand blocks, more in a dense forest. Chests come back empty, and villagers and animals of structures do not come back.
 - **`threshold` of `[auto-clear]` spares plots in a landscape,** since mountains and trees count as built.
 - **It takes longer** than in other areas: the server has to generate the ground anew. That runs beside the tick on threads of its own, with at most 64 MB for the plugin and more in files; the server itself needs some 100 MB more meanwhile.
-- It needs **Soulshale 0.1.0-beta.41 or newer** and the native build. In worlds of another plugin's generator only `none` and `all` are possible if that generator does not work apart from its world; the command says so.
+- **Biomes:** whatever the settings lay has `plot.biome`, so roads and walls do with `road`, and the whole area with `none` and `ore`. A plot with a landscape has the biomes of the landscape, also at its edge where a square of 4 × 4 blocks holds part of the road. Roads made by an earlier version get theirs with `/plot regenallroads`.
+- It needs a **Soulshale newer than 0.1.0-beta.41** and the native build. In worlds of another plugin's generator only `none` and `all` are possible if that generator does not work apart from its world; the command says so.
 
 **One plot of something that stands already:** select a box with SoulEdit and type `/plot area single shop`. Everything in it stays, and nothing is built around it. Its lowest block is the height of the floor, and the plot goes from the bottom of the world to its top.
 

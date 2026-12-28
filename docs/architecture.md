@@ -378,12 +378,12 @@ flowchart LR
   end
 ```
 
-- **New chunks of augmented worlds** get their roads in a populator after the last step of the generator. Soulshale asks once for each world, before its first chunk, whether it is wanted there, so other worlds are not slowed down. `Blank::settle` lays what the settings say and leaves what belongs to the landscape. Doing it twice changes nothing more.
-- **Once more when the chunk is loaded:** the features of chunks beside it come later and reach over the edge, such as the leaves of a tree over a road. The handler for `CHUNK_LOAD` compares and sets only what is wrong, without dropping what was in chests.
+- **New chunks of augmented worlds** get their roads in a populator after the last step of the generator. Soulshale asks once for each world, before its first chunk, whether it is wanted there, so other worlds are not slowed down. `Blank::settle` lays what the settings say and leaves what belongs to the landscape. Doing it twice changes nothing more. `Blank::settle_biomes` does the same for biomes, by squares of 4 × 4 blocks; works follow the same squares (`own_biomes`), so a cleared chunk is like a new one.
+- **Once more when the chunk is loaded:** the features of chunks beside it come later and reach over the edge, such as the leaves of a tree over a road. The handler for `CHUNK_LOAD` compares and sets only what is wrong, without dropping what was in chests. Columns of plots with terrain `road` are never touched, and a chunk without a road is not even read (`Blank::is_wild`). Soulshale will have no later step for this: the event is the first moment when all neighbours are through.
 - **Works ask before they write** (`work/natural.rs`). A job says which columns of which chunks it needs, in squares of 16 × 16 chunks, or of 4 × 4 if it is small. Before the blocks of a square change, SoulEdit's engine generates it on threads of its own in an area apart from the world (`souledit_world::Generator`, the same as for its command to regenerate) into a clipboard, which goes to a file in `temp/ground` once all of them take more than 64 MB. Then `Ground::lay` answers for each section like `Blank`. If generating fails, nothing of the square changes, and the work is tried again.
-- **Without our own roads:** the server calls our populator for such an area as well and does not tell what it is for. The area is therefore generated on a thread that carries a mark, and the populator does nothing there.
+- **Without our own roads:** SoulEdit's `Generator` opens the area with `without_own_populators`, so ours is not called for it, those of other plugins are.
 - **After a crash** the work begins again with the chunks that are not done. The generator makes the same ground each time, but for about 0.1 % of the blocks at the edges of a square (up to 3 % in dense forest), where features depend on the order of the chunks.
-- **What the generator leaves for later,** such as springs that have to flow, is updated once the ground is back (`Updates::Unsettled`). A plant or a dripstone that cannot stay there breaks and drops its item, since `update_blocks` cannot do it without. It is rare, no event of it reaches us, and the server then says once that the plugin was called again while in a call.
+- **What the generator leaves for later,** such as springs that have to flow, is updated once the ground is back (`Updates::Unsettled`). A plant or a dripstone that cannot stay there breaks without an item (`ShapesWithoutDrops`). Blocks with contents still drop, and so does what breaks in a later tick, such as a cactus.
 - **`trim`** works for augmented worlds as well, `auto-trim` leaves them alone: a chunk that is made again beside one that stayed can have half a tree at its edge.
 - **The analysis of plots** still compares with the ground of the settings. A landscape therefore counts as work, and `threshold` spares such plots rather than deleting one too many. The question before `unlink` names no number of blocks there: the landscape would have to be generated first.
 
@@ -730,7 +730,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | | Package | Until then |
 |---|---|---|
 | A biome that can be read from any thread | PL17 | the placeholder looks it up in the background |
-| Vanilla's ground apart from the world, *there since beta.41* with `soulshale.worldgen` 1.3 | PL24 | used for works in landscapes (section 6) |
+| Vanilla's ground apart from the world, *there since beta.41* with `soulshale.worldgen` 1.3 | PL24 | used for works in landscapes (section 6). Since the version after beta.41 without our own populators, with biomes in populators and updates without drops; this branch names the SDK `245261f29` |
 | The dispenser whose bone meal grows something | PL9 | the block in front of it counts as its place |
 | Which other names a command has | PL10 | `blocked-cmds` knows all names of `/plot` and the names with a plugin in front |
 | A renderer for chat that can remember something, such as the plot | PL10 | plot chat is sent as lines of its own, so it is not signed |

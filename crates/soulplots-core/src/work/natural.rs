@@ -60,8 +60,6 @@ struct Natural {
     heights: [i32; 2],
     states: Arc<souledit_core::common::state::StateTable>,
     ores: StateSet,
-    /// Whether biomes come from it, too. Otherwise the settings have one for the area.
-    has_biomes: bool,
     /// By their numbers. Each comes to be when its chunks are generated.
     squares: OnceLock<BTreeMap<[i32; 2], Square>>,
     failure: OnceLock<Failure>,
@@ -127,7 +125,6 @@ impl Ground {
             } else {
                 StateSet::default()
             },
-            has_biomes: area.rules.is_augmented || matches!(terrain, Terrain::Road | Terrain::All),
             squares: OnceLock::new(),
             failure: OnceLock::new(),
         });
@@ -241,6 +238,15 @@ impl Ground {
             }
             return;
         };
+        let stays = match self.terrain {
+            Terrain::All => whole.clone(),
+            Terrain::Road => plots(covers),
+            _ => BlockSet::EMPTY,
+        };
+        let mut own_biomes = self.blank.own_biomes(at, self.terrain);
+        own_biomes.intersect(&whole);
+        // The road between joined plots.
+        own_biomes.subtract(&stays);
         let mut raw = SectionContent::keep(0);
         for section in new {
             let place = at.section(section.y);
@@ -250,11 +256,6 @@ impl Ground {
                 let _ = natural.failure.set(Failure::Clipboard(why));
                 return;
             }
-            let stays = match self.terrain {
-                Terrain::All => whole.clone(),
-                Terrain::Road => plots(covers),
-                _ => BlockSet::EMPTY,
-            };
             if self.has_roads() {
                 self.fill(place, covers, section);
             }
@@ -268,14 +269,15 @@ impl Ground {
                     .blocks
                     .fill_from(&found, &raw.blocks, |block| block, Some);
             }
-            if !natural.has_biomes {
-                section.biomes_mut().fill_set(&whole, self.blank.biome());
-            } else if let Some(biomes) = &raw.biomes {
+            if let Some(biomes) = &raw.biomes {
                 let known = |biome| (biome != BiomeId::KEEP).then_some(biome);
                 section
                     .biomes_mut()
                     .fill_from(&whole, biomes, |block| block, known);
             }
+            section
+                .biomes_mut()
+                .fill_set(&own_biomes, self.blank.biome());
         }
     }
 
