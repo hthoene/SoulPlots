@@ -6,7 +6,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 
 - **SoulPlots comes as a WASM package too,** `soulplots.wasm`, for servers that want their plugins in a sandbox. It makes worlds of plots, and commands, protection, works and `/plot trim` are the same. It needs Soulshale 0.1.0-beta.44 and the grant `worlds.manage`, has no roads in the landscape of a whole world, and its new chunks stay as the world was made. The native package remains the faster one and can open worlds of the WASM one. [What is different](docs/for-operators.md#the-wasm-build)
 
-## 0.4.0
+## 0.4.0 (2026-12-31)
 
 - **Needs Soulshale 0.1.0-beta.42 or newer.** On beta.41 and older this version does not start.
 - **Roads in a landscape have the biome of the settings,** `plot.biome`, instead of that of the hills and seas they cross. With `terrain=none` and `terrain=ore` that holds for the plots of an `augmented` world too, as it did for parts of a world. Plots with a landscape keep its biomes. New chunks have it at once; roads that are there already get it with `/plot regenallroads`, plots when they are cleared.
