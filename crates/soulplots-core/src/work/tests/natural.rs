@@ -7,6 +7,9 @@ use souledit_core::engine::Memory;
 use super::*;
 use crate::blank::ores;
 
+/// The biome of the landscape.
+const WILD: u16 = 0;
+
 /// What the generator of the world makes at a place: hills with ores in them, and something with data in each chunk.
 fn landscape(tables: &Tables, at: BlockPos) -> StateId {
     let top = 8 + (at.x * 7 + at.z * 3).rem_euclid(6);
@@ -34,7 +37,7 @@ fn generate(tables: &Tables, wanted: &Wanted) {
             for block in wanted.shape.blocks_in(at).iter() {
                 let state = landscape(tables, at.block(block));
                 blocks.set(block, state);
-                biomes.set(block, BiomeId::new(1).unwrap());
+                biomes.set(block, BiomeId::new(WILD.into()).unwrap());
                 if state == tables.states.parse("oak_wall_sign").unwrap() {
                     let loot =
                         ["LootTable", "CustomName"].map(|name| (Box::from(name), Tag::Int(1)));
@@ -151,12 +154,10 @@ fn the_landscape_comes_back_where_the_area_has_it() {
             (own.min[1]..=own.max[1]).for_each(|z| look(&ground, x, z));
         }
         let middle = BlockPos::new(own.min[0] + 1, 9, own.min[1] + 1);
-        let is_worlds = is_whole || matches!(terrain, Terrain::Road | Terrain::All);
-        let biome = if is_worlds {
-            1
-        } else {
-            ground.blank.biome().get()
-        };
+        let own_biome = ground.blank.biome().get();
+        let is_worlds = matches!(terrain, Terrain::Road | Terrain::All);
+        let biome = if is_worlds { WILD } else { own_biome };
+        assert_ne!(own_biome, WILD);
         assert_eq!(ground.biome(middle), biome, "{what}");
         // Only what the work is about changes: neither the walls nor the plot beside it.
         let beside = BlockPos::new(own.min[0] - 1, 20, own.min[1]);
@@ -180,11 +181,21 @@ fn the_landscape_comes_back_where_the_area_has_it() {
         ground.restore(work);
         let road = own.max[0] + 3;
         look(&ground, road, own.min[1]);
+        let on_road = BlockPos::new(road, FLOOR, own.min[1]);
+        assert_eq!(ground.biome(on_road), biome, "{what}");
         let plot = ground.plots().at(one).unwrap();
         let work = ground.view.unlink(area, plot, true, None).unwrap();
         ground.restore(work);
         let names = [FLOOR, FLOOR + 1].map(|y| ground.name(BlockPos::new(road, y, own.min[1])));
         assert_eq!(names, ["quartz_block", "air"], "{what}");
+        // Biomes come in squares of four blocks, and those of a plot win.
+        let square = [on_road.x, on_road.z].map(|at| at & !3);
+        let has_plot = (0..16).any(|at| {
+            let cover = ground.blank.cover(square[0] + at % 4, square[1] + at / 4);
+            cover == crate::blank::Cover::Plot
+        });
+        let expected = if has_plot { biome } else { own_biome };
+        assert_eq!(ground.biome(on_road), expected, "{what}");
     }
 }
 
@@ -233,6 +244,27 @@ fn a_new_chunk_is_the_same_as_ground_that_is_brought_back() {
             let once = blocks.clone();
             ground.blank.settle(chunk, 0, (terrain, &ores), &mut blocks);
             assert!(once == blocks, "{terrain:?}");
+            let mut biomes = vec![u32::from(WILD); 8 * 16];
+            ground.blank.settle_biomes(chunk, terrain, &mut biomes);
+            let own_biomes = ground.blank.own_biomes(chunk, terrain);
+            for (at, &biome) in biomes.iter().enumerate() {
+                let first = at / 16 * 4 * 256 + at / 4 % 4 * 4 * 16 + at % 4 * 4;
+                let is_plot = (0..16).any(|by| {
+                    let at = place(first + by / 4 * 16 + by % 4);
+                    ground.blank.cover(at.x, at.z) == crate::blank::Cover::Plot
+                });
+                let is_own = match terrain {
+                    Terrain::Road => !is_plot,
+                    Terrain::All | Terrain::Kept => false,
+                    Terrain::None | Terrain::Ore => true,
+                };
+                let own = u32::from(ground.blank.biome().get());
+                assert_eq!(biome == own, is_own, "{terrain:?} at {:?}", place(first));
+                assert_eq!(own_biomes.contains(place(first).index()), is_own);
+            }
+            if ground.blank.is_wild(chunk, terrain) {
+                assert!(once == natural, "{terrain:?}");
+            }
             for (at, (&block, &natural)) in once.iter().zip(&natural).enumerate() {
                 let at = place(at);
                 let own = u32::from(ground.blank.state(at).get());

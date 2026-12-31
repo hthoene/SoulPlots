@@ -22,6 +22,8 @@ use crate::view::Terrain;
 const SIGN_ROAD: i32 = 3;
 /// Blocks of a layer of a chunk or section.
 const LAYER: usize = 16 * 16;
+/// Squares of four blocks in a layer of a chunk.
+const CELLS: usize = 4 * 4;
 
 /// What a column of blocks belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -580,7 +582,7 @@ impl Blank {
         (terrain, ores): (Terrain, &StateSet),
         blocks: &mut [u32],
     ) {
-        if matches!(terrain, Terrain::All | Terrain::Kept) {
+        if self.is_wild(chunk, terrain) {
             return;
         }
         let mut own = vec![u32::from(self.air.get()); blocks.len()];
@@ -613,6 +615,49 @@ impl Blank {
                 if !stays {
                     *block = *own;
                 }
+            }
+        }
+    }
+
+    /// Whether [`settle`](Self::settle) leaves a chunk as the generator of the world has made it.
+    pub fn is_wild(&self, chunk: ChunkPos, terrain: Terrain) -> bool {
+        match terrain {
+            Terrain::All | Terrain::Kept => true,
+            Terrain::Road => self.covers(chunk).iter().all(|it| *it == Cover::Plot),
+            Terrain::None | Terrain::Ore => false,
+        }
+    }
+
+    /// Gives a chunk the generator of the world has made the biome of the settings, where that belongs.
+    /// `biomes` has one for each cube of four blocks, x first, then z, from the bottom to the top.
+    pub fn settle_biomes(&self, chunk: ChunkPos, terrain: Terrain, biomes: &mut [u32]) {
+        let own = self.own_cells(chunk, terrain);
+        for layer in biomes.as_chunks_mut::<CELLS>().0 {
+            for (biome, _) in layer.iter_mut().zip(own).filter(|(_, is_own)| *is_own) {
+                *biome = self.biome.get().into();
+            }
+        }
+    }
+
+    /// The columns of a chunk that have the biome of the settings beside a landscape, before plots are
+    /// joined, as blocks of any of its sections.
+    pub(crate) fn own_biomes(&self, chunk: ChunkPos, terrain: Terrain) -> BlockSet {
+        let own = self.own_cells(chunk, terrain);
+        columns(|at| own[at / 64 * 4 + at % 16 / 4])
+    }
+
+    /// The same by squares of four blocks, x first: new chunks can have only one biome in each. A plot
+    /// with a landscape keeps those it has a part of.
+    fn own_cells(&self, chunk: ChunkPos, terrain: Terrain) -> [bool; CELLS] {
+        match terrain {
+            Terrain::All | Terrain::Kept => [false; CELLS],
+            Terrain::None | Terrain::Ore => [true; CELLS],
+            Terrain::Road => {
+                let mut own = [true; CELLS];
+                for (at, cover) in self.covers(chunk).into_iter().enumerate() {
+                    own[at / 64 * 4 + at % 16 / 4] &= cover != Cover::Plot;
+                }
+                own
             }
         }
     }

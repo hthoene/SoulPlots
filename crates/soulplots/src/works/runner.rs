@@ -12,7 +12,7 @@ use souledit_core::common::storage::Folder;
 use souledit_core::engine::{Memory, Recorder, SessionId, Settings, Updates, Urgency};
 use souledit_core::history::HistoryError;
 use souledit_core::op::{Operation, Unsettled};
-use souledit_world::{Config, Edits, Order, Start, Work as Task};
+use souledit_world::{Config, Edits, Generator, Order, Start, Work as Task};
 use soulkit::command::Sender;
 use soulkit::files::Problem;
 use soulkit::message::{Message, Tone};
@@ -43,7 +43,7 @@ use crate::areas::Areas;
 use crate::files;
 use crate::foreign::Orders;
 use crate::generator::Grounds;
-use crate::nature::{self, Pure};
+use crate::nature;
 use crate::rights::key;
 
 /// Only this build can be stopped while the server goes on.
@@ -615,7 +615,7 @@ impl Works {
         let generated = Regenerate {
             clipboard: wanted.clipboard,
             shape: wanted.shape,
-            terrain: Arc::new(Pure(world)),
+            terrain: Arc::new(Generator(world)),
             seed: None,
             side: wanted.side,
             biomes: true,

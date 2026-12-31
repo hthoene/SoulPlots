@@ -1,18 +1,12 @@
 //! The landscape the server itself generates: new chunks of a world that is one area get its roads and
-//! plots, and works get ground of the world that never had any.
+//! plots.
 
-use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::thread;
 
-use souledit_core::common::section::SectionContent;
 use souledit_core::common::state::StateSet;
-use souledit_core::op::{Generated, Planner, Terrain as Source, Trouble};
-use souledit_core::world::Entity;
-use souledit_world::Generator;
-use soulkit::pos::{BlockBox, BlockPos, ChunkPos};
+use soulkit::pos::ChunkPos;
 use soulkit_protect::State;
 use soulkit_server::sdk::abi::blocks::set_mode;
 use soulkit_server::sdk::area::{AreaChunks, AreaOptions};
@@ -20,13 +14,6 @@ use soulkit_server::sdk::slots::GenChunkView;
 use soulkit_server::sdk::{Ctx, Result, World, WorldHandle, abi, raw};
 use soulplots_core::blank::Blank;
 use soulplots_core::view::Terrain;
-
-use crate::generator::IS_POSSIBLE;
-
-thread_local! {
-    /// Whether this thread generates ground for a work, which wants it without roads.
-    static IS_PURE: Cell<bool> = const { Cell::new(false) };
-}
 
 /// What new chunks of a world get.
 pub struct Landscape {
@@ -69,19 +56,22 @@ impl Landscapes {
 impl Landscape {
     /// Puts roads and plots into new chunks.
     pub fn settle(&self, chunks: &mut [GenChunkView<'_>]) {
-        if IS_PURE.get() {
-            return;
-        }
         let blank = self.blank.get();
         for chunk in chunks {
             let (at, lowest) = (ChunkPos::new(chunk.x(), chunk.z()), chunk.min_y());
-            blank.settle(at, lowest, (self.terrain, &self.ores), chunk.blocks());
+            let (blocks, biomes) = chunk.parts();
+            blank.settle(at, lowest, (self.terrain, &self.ores), blocks);
+            blank.settle_biomes(at, self.terrain, biomes);
         }
     }
 
     /// Takes away what the features of chunks beside a new one have put into it afterwards, such as
     /// the leaves of a tree over a road. Called before anybody sees the chunk.
     pub fn tidy(&self, ctx: &Ctx<'_>, world: WorldHandle, chunk: ChunkPos) -> Result<()> {
+        let blank = self.blank.get();
+        if blank.is_wild(chunk, self.terrain) {
+            return Ok(());
+        }
         let Some([low, high]) = heights(world) else {
             return Ok(());
         };
@@ -101,7 +91,6 @@ impl Landscape {
         let there = ctx.world(world).blocks(area)?;
         let there: Vec<u32> = there.into_iter().collect();
         let mut settled = there.clone();
-        let blank = self.blank.get();
         blank.settle(chunk, low, (self.terrain, &self.ores), &mut settled);
         // Without this a treasure whose chest has to go would lie on the road.
         let quietly = set_mode::NO_PHYSICS | set_mode::SKIP_BLOCK_ENTITY_DROPS;
@@ -154,72 +143,6 @@ pub fn is_known(world: WorldHandle) -> bool {
     };
     let area = World(world).open_area(one, AreaOptions::new());
     !area.is_err_and(|error| matches!(error.code(), Unsupported | WorldUnsupported))
-}
-
-/// The landscape of a world without roads and plots, for works.
-#[derive(Clone, Copy, Debug)]
-pub struct Pure(pub WorldHandle);
-
-/// Chunks of it.
-#[derive(Debug)]
-struct PureChunks(Box<dyn Generated>);
-
-impl Source for Pure {
-    fn generate(
-        &self,
-        area: BlockBox,
-        seed: Option<i64>,
-    ) -> std::result::Result<Box<dyn Generated>, Trouble> {
-        let chunks = Generator(self.0).generate(area, seed)?;
-        Ok(Box::new(PureChunks(chunks)))
-    }
-
-    fn feature(&self, id: &str) -> Box<dyn Planner> {
-        Generator(self.0).feature(id)
-    }
-
-    fn structure(&self, id: &str, start: ChunkPos) -> Box<dyn Planner> {
-        Generator(self.0).structure(id, start)
-    }
-}
-
-impl Generated for PureChunks {
-    fn go_on(&mut self) -> std::result::Result<[u32; 2], Trouble> {
-        if !IS_POSSIBLE {
-            // There are no threads, and new chunks have no roads either.
-            return self.0.go_on();
-        }
-        // The server asks for roads on the thread that generates. It has to be one of ours anyway: on
-        // others it does not call plugins meanwhile.
-        let chunks = &mut self.0;
-        let failed = |why: &str| Trouble::Failed(why.to_owned());
-        thread::scope(|scope| {
-            let named = thread::Builder::new().name("soulplots-terrain".to_owned());
-            let work = named.spawn_scoped(scope, move || {
-                IS_PURE.set(true);
-                chunks.go_on()
-            });
-            let work = work.map_err(|_| failed("no thread for the generator"))?;
-            let panicked = |_| Err(failed("the generator has panicked"));
-            work.join().unwrap_or_else(panicked)
-        })
-    }
-
-    fn read(
-        &mut self,
-        chunk: ChunkPos,
-        into: &mut [SectionContent],
-    ) -> std::result::Result<(), Trouble> {
-        self.0.read(chunk, into)
-    }
-
-    fn entities(&self, chunk: ChunkPos) -> std::result::Result<Vec<Entity>, Trouble> {
-        self.0.entities(chunk)
-    }
-
-    fn unsettled(&self, chunk: ChunkPos) -> std::result::Result<Vec<BlockPos>, Trouble> {
-        self.0.unsettled(chunk)
-    }
 }
 
 impl fmt::Debug for Landscapes {

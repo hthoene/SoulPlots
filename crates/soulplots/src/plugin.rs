@@ -182,6 +182,7 @@ impl ConcurrentPlugin for SoulPlots {
         });
         areas.files().speak_with(kit.texts());
         till.open(kit.texts(), areas.files().home());
+        till.load(load)?;
         kit.log(&notes);
         kit.log(&problems);
         kit.load(load)?;
