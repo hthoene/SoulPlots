@@ -216,20 +216,19 @@ impl Blank {
                     }
                     let cover = self.cover(place.x, place.z);
                     let blocks = blocks.as_ref().filter(|_| designed.contains(block));
-                    let alike = &mut plain[cover as usize];
-                    let number = match (*alike, blocks) {
-                        (Some(number), None) => number,
-                        _ => {
-                            let along = block.get() % 256;
-                            let own = blocks.map(|blocks| (&blocks[..], along, place));
-                            let column = self.column(cover, lowest, own, &mixes);
-                            let next = known.len();
-                            let number = *known.entry(column).or_insert(next);
-                            if blocks.is_none() {
-                                *alike = Some(number);
-                            }
-                            number
+                    let number = if let Some(number) = plain[cover as usize]
+                        && blocks.is_none()
+                    {
+                        number
+                    } else {
+                        let own = blocks.map(|blocks| (&blocks[..], block.get() % 256, place));
+                        let column = self.column(cover, lowest, own, &mixes);
+                        let next = known.len();
+                        let number = *known.entry(column).or_insert(next);
+                        if blocks.is_none() {
+                            plain[cover as usize] = Some(number);
                         }
+                        number
                     };
                     if number >= MOST_COLUMNS {
                         return Err(Unrepeatable::Large);

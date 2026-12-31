@@ -342,7 +342,7 @@ impl Town {
     }
 
     /// It has the WASM build.
-    pub fn without_worlds(&self) {
+    pub fn without_chunks(&self) {
         self.state().is_wasm = true;
     }
 
@@ -792,8 +792,12 @@ impl Server for Town {
         })
     }
 
-    fn makes_worlds(&self) -> bool {
+    fn makes_chunks(&self) -> bool {
         !self.state().is_wasm
+    }
+
+    fn is_repeated(&self, _: &str) -> bool {
+        self.state().is_wasm
     }
 
     fn has_landscape(&self, _: WorldKey) -> bool {

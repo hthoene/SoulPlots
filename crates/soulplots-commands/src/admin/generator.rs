@@ -22,8 +22,8 @@ pub const COMMAND: Command =
         let seen = call.own();
         let area = seen.view.area(number).ok_or_else(access::no_area)?;
         let name = Message::text(&*area.name);
-        if !seen.server.makes_worlds() {
-            return Err(Message::new("setup.no-worlds").into());
+        if !seen.server.makes_chunks() {
+            return Err(Message::new("admin.generator.native").into());
         }
         let areas = seen.server.areas();
         let is_whole = |area: &AreaSettings| !area.is_partial() && !area.is_augmented();

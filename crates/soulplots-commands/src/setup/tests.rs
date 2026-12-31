@@ -235,7 +235,7 @@ fn a_whole_world_can_have_a_landscape() {
 }
 
 #[test]
-fn a_new_world_needs_the_native_build_and_a_free_name() {
+fn a_new_world_needs_a_free_name_and_a_landscape_the_native_build() {
     let town = Town::new();
     let typed = |line: &str| lines(line, &town.console());
     assert_eq!(
@@ -253,11 +253,14 @@ fn a_new_world_needs_the_native_build_and_a_free_name() {
         typed("/plot area create Fields"),
         ["There is an area Fields already."]
     );
-    town.without_worlds();
-    let native = ["Plot worlds need the native package of SoulPlots."];
-    assert_eq!(typed("/plot area create other"), native);
-    assert_eq!(lines("/plot setup normal", &town.anna()), native);
-    assert_eq!(lines("/plot setup defaults", &town.anna()), native);
+    town.without_chunks();
+    let native = ["Roads and plots in a landscape need the native package of SoulPlots."];
+    assert_eq!(typed("/plot area create other type=augmented"), native);
+    assert_eq!(lines("/plot setup augmented", &town.anna()), native);
+    assert_eq!(
+        typed("/plot area create other"),
+        ["The area other is there."]
+    );
 }
 
 #[test]

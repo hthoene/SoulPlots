@@ -59,6 +59,7 @@
   "soulplots.admin.generator.help": "Gives a world that was taken over the generator of SoulPlots. Its chunks stay as they are, and new ones follow the settings of the area.",
   "soulplots.admin.generator.hint": "This world of plots is not loaded; the line of the server above says why. If it has another generator, `/plot import generator %s` gives it the one of SoulPlots",
   "soulplots.admin.generator.is-ours": "World %s has the generator of SoulPlots already.",
+  "soulplots.admin.generator.native": "Only the native package of SoulPlots can give a world its generator.",
   "soulplots.admin.generator.not-whole": "%s is no world of plots of its own, so its world keeps its generator.",
   "soulplots.admin.generator.sure": "Give world %s the generator of SoulPlots? Chunks that exist stay as they are. New ones follow worlds.toml and may not fit beside the old ones if its settings are not those of the old world. This cannot be undone, and `/plot trim` does not work in this world afterwards.",
   "soulplots.admin.import.area": "%s: %s plots",
@@ -139,6 +140,7 @@
   "soulplots.admin.trim.sure-regenerate": "Remove all chunks of %s that no claimed plot needs, and make the free ground beside plots anew? What was built on free plots and roads is gone for good.",
   "soulplots.admin.trim.unloaded": "its world is not loaded any more",
   "soulplots.admin.trim.unsupported": "This version of Soulshale cannot remove chunks from worlds of plots yet. Nothing has changed.",
+  "soulplots.admin.trim.without": "Chunks cannot be removed",
   "soulplots.admin.unsafely.help": "Lets you change plots while work is running on them, until you type it again or leave.",
   "soulplots.admin.unsafely.off": "Plots with work on them are closed to you again.",
   "soulplots.admin.unsafely.on": "You can now change plots while work is running on them. What you build there may be lost."

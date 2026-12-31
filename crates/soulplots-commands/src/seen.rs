@@ -153,8 +153,12 @@ pub trait Server: Send + Sync {
     /// A loaded world by its name or the id of its dimension.
     fn loaded_world(&self, name: &str) -> Option<LoadedWorld>;
 
-    /// Whether the plugin can make worlds of plots.
-    fn makes_worlds(&self) -> bool;
+    /// Whether the plugin itself makes new chunks. If not, the server can repeat plots and roads, but
+    /// there are no roads in landscapes.
+    fn makes_chunks(&self) -> bool;
+
+    /// Whether the server repeats the ground of an area's world. New chunks stay as at first then.
+    fn is_repeated(&self, area: &str) -> bool;
 
     /// Whether the generator of a loaded world can make its landscape again, apart from the world.
     fn has_landscape(&self, world: WorldKey) -> bool;

@@ -3,26 +3,33 @@
 //! Worlds name it `plugin:soulplots:<area>`; the area is in `worlds.toml`, and its world has the
 //! same name. Blocks with data, such as chests and signs, are left out: the server does not
 //! make it for blocks of a generator. [`fresh`](crate::fresh) puts them in.
+//!
+//! In the sandbox of the WASM build nobody can make chunks. There the server gets one cell of the ground
+//! as a pattern ([`Blank::describe`]) and repeats it by itself, also without the plugin. It keeps the
+//! pattern with the world for good, and the plugin a copy in its folder `patterns`: by that both builds
+//! know such a world, whose mixtures the server picks, and that its settings say something else by now.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
 
-use soulkit::files::Problem;
+use soulkit::files::{self, Problem};
 use soulkit::message::{Message, Tone};
 use soulkit::pos::ChunkPos;
 use soulkit_protect::State;
 use soulkit_protect_server::Wake;
+use soulkit_server::grants::Grant;
 use soulkit_server::sdk::abi::slots::{GenStepMask, gen_stage, gen_step};
 use soulkit_server::sdk::abi::worlds::world_create_flag as flag;
 use soulkit_server::sdk::slots::{self, ChunkGenerator, GenChunkView, GenWorldView, Populator};
 use soulkit_server::sdk::{
-    self, Ctx, Error, NewWorld, Owner, Result, Vec3, World, WorldHandle, raw, scheduler,
+    self, Ctx, Error, ErrorCode, NewWorld, Owner, Result, Vec3, World, WorldHandle, raw, scheduler,
 };
 use soulkit_server::{Texts, by_target};
-use soulplots_core::blank::{Blank, ores};
+use soulplots_core::blank::{Blank, Mixing, Unrepeatable, ores};
 use soulplots_core::import::unchecked;
 use soulplots_core::schematic;
 use soulplots_core::settings::{self, AreaSettings};
@@ -31,15 +38,24 @@ use soulplots_core::view::Terrain;
 use crate::areas::Areas;
 use crate::files::Files;
 use crate::fresh::NewChunks;
-use crate::nature::{Landscape, Landscapes};
+use crate::nature::{self, Landscape, Landscapes};
 use crate::regions;
 use crate::rights::key;
 use crate::works::makes;
 
 /// What worlds call the generator.
 pub const NAME: &str = "soulplots";
-/// WASM plugins cannot describe worlds.
-pub const IS_POSSIBLE: bool = by_target(true, false);
+/// The generator of the server that repeats a cell.
+pub const PATTERN: &str = "pattern";
+/// Whether the plugin itself makes chunks. In the sandbox the server repeats a pattern instead.
+pub const MAKES_CHUNKS: bool = by_target(true, false);
+/// Where the patterns of worlds are, below the plugin's folder.
+const PATTERNS: &str = "patterns";
+/// What the WASM build needs to make and load worlds of plots.
+const WORLDS: Grant = Grant {
+    name: "worlds.manage",
+    without: "setup.without-worlds",
+};
 /// How long somebody waits for a new world.
 const PATIENCE: Duration = Duration::from_secs(30);
 
@@ -51,6 +67,8 @@ pub struct Grounds {
     blanks: Mutex<BTreeMap<String, Arc<State<Blank>>>>,
     /// The areas whose ground a world has got from here, by their names in lower case.
     asked: Mutex<BTreeSet<String>>,
+    /// The areas whose worlds repeat another ground than their settings say, in the same way.
+    outdated: Mutex<BTreeSet<String>>,
     /// What new chunks of worlds get that the server itself generates.
     landscapes: Landscapes,
     /// Tells of each world that is loaded.
@@ -79,11 +97,12 @@ impl Grounds {
             texts: Arc::clone(texts),
             blanks: Mutex::default(),
             asked: Mutex::default(),
+            outdated: Mutex::default(),
             landscapes: Landscapes::default(),
             loaded: Default::default(),
             new_chunks,
         });
-        if IS_POSSIBLE {
+        if MAKES_CHUNKS {
             let asked = Arc::clone(&grounds);
             slots::Generator::named(NAME)
                 .standalone_chunks()
@@ -111,14 +130,19 @@ impl Grounds {
             let Some(area) = areas.get(name).filter(|area| !area.is_partial()) else {
                 continue;
             };
-            // Without the native build new chunks of it would be without roads.
-            let is_there = World::find(name).is_ok();
-            if is_there && (IS_POSSIBLE || !area.is_augmented()) {
+            if !MAKES_CHUNKS && area.is_augmented() {
+                // New chunks of it would be without roads.
+                let what = Message::new("setup.no-landscapes");
+                self.log(settings::Areas::problem(name, None, what));
                 continue;
             }
-            if !IS_POSSIBLE {
-                let what = Message::new("setup.no-worlds");
-                return self.log(settings::Areas::problem(name, None, what));
+            if let Ok(world) = World::find(name) {
+                self.look_at_generator(name, world.0);
+                continue;
+            }
+            if WORLDS.is_missing() {
+                self.files().tell_missing(&WORLDS);
+                return;
             }
             if view.find(name).is_some_and(|(_, area)| area.is_gone) {
                 let what = Message::new("setup.world-deleted").tone(Tone::Quiet);
@@ -141,6 +165,9 @@ impl Grounds {
         let own = || name.to_owned();
         let world = World::find(settings.world_of(name));
         let is_inside = settings.is_partial() || (settings.is_augmented() && world.is_ok());
+        if !is_inside && !MAKES_CHUNKS {
+            return self.add_repeated(name, settings);
+        }
         if !is_inside && has_folder(self.files().home(), name) {
             return Err(Message::new("setup.folder-there").arg(own()));
         }
@@ -169,6 +196,117 @@ impl Grounds {
         Ok(())
     }
 
+    /// The same for a world the server repeats. Here nobody can wait until it is there, nor see its
+    /// folder: the server makes only one that is new, and the area follows when that has begun.
+    fn add_repeated(
+        &self,
+        name: &str,
+        settings: &AreaSettings,
+    ) -> std::result::Result<(), Message> {
+        if WORLDS.is_missing() {
+            return Err(needs(&WORLDS));
+        }
+        if settings.is_augmented() {
+            return Err(Message::new("setup.no-landscapes"));
+        }
+        if let Some(refusal) = self.files().areas().refusal(name, settings) {
+            return Err(refusal);
+        }
+        self.make_repeated(name, settings)?;
+        self.areas.add(name, settings)?;
+        if let Ok(world) = World::find(name) {
+            self.areas.loaded(world.0);
+        }
+        Ok(())
+    }
+
+    /// Has the server make a new world that repeats the ground of an area. An error changes nothing.
+    fn make_repeated(
+        &self,
+        name: &str,
+        settings: &AreaSettings,
+    ) -> std::result::Result<(), Message> {
+        let failed = |error: Error| Message::text(error.to_string());
+        let blank = self.build(name, settings, Mixing::Server).map_err(failed)?;
+        let [lowest, highest] = overworld().map_err(failed)?;
+        let [low, high] = blank.heights();
+        if low < lowest || high > highest {
+            let what = Message::new("setup.world-heights").arg(name.to_owned());
+            return Err(what.arg(lowest).arg(highest));
+        }
+        let tables = self.files().tables().map_err(failed)?;
+        let pattern = blank.describe(lowest, &tables);
+        let pattern = pattern.map_err(Unrepeatable::message)?;
+        // It is there before the world: without it nobody would know whose mixtures that has.
+        let path = self.pattern(name);
+        let old = fs::read(&path).ok();
+        let written = files::write(&path, pattern.as_bytes());
+        written.map_err(|error| Problem::failed(PATTERNS, &error).message())?;
+        let made = NewWorld::new(name)
+            .generator(PATTERN)
+            .generator_settings(&pattern)
+            .spawn(above(&blank), 0.0)
+            .flags(flag::NO_STRUCTURES)
+            .only_new()
+            .create();
+        let Err(error) = made else {
+            return Ok(());
+        };
+        let back = old.map_or_else(|| fs::remove_file(&path), |old| files::write(&path, &old));
+        if let Err(error) = back {
+            self.log(Problem::failed(PATTERNS, &error));
+        }
+        Err(match error.code() {
+            ErrorCode::Denied => Message::new("setup.folder-there").arg(name.to_owned()),
+            _ => failed(error),
+        })
+    }
+
+    /// The file with the pattern of an area's world.
+    fn pattern(&self, area: &str) -> PathBuf {
+        let name = format!("{}.json", area.to_ascii_lowercase());
+        self.files().home().join(PATTERNS).join(name)
+    }
+
+    /// Whether the server repeats the ground of an area, which stays as it was at first.
+    pub fn is_repeated(&self, area: &str) -> bool {
+        self.pattern(area).is_file()
+    }
+
+    /// Notes whether new chunks of a repeated world are as its settings say, and tells the console.
+    fn compare(&self, area: &str, blank: &Blank) {
+        let Ok(pattern) = fs::read_to_string(self.pattern(area)) else {
+            return;
+        };
+        let now = overworld().and_then(|[lowest, _]| {
+            let tables = self.files().tables()?;
+            Ok(blank.describe(lowest, &tables).ok())
+        });
+        let name = area.to_ascii_lowercase();
+        if now.is_ok_and(|now| now.as_ref() == Some(&pattern)) {
+            self.outdated().remove(&name);
+        } else if self.outdated().insert(name) {
+            let what = Message::new("setup.pattern-other").tone(Tone::Quiet);
+            self.log(settings::Areas::problem(area, None, what));
+        }
+    }
+
+    fn outdated(&self) -> MutexGuard<'_, BTreeSet<String>> {
+        self.outdated.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Says so if a world is there that only the native build can go on with.
+    fn look_at_generator(&self, area: &str, world: WorldHandle) {
+        if MAKES_CHUNKS {
+            return;
+        }
+        let has = raw::trim::generator(world);
+        if has.is_ok_and(|has| has.starts_with("plugin:")) {
+            let what = Message::new("setup.native-world");
+            self.log(settings::Areas::problem(area, None, what));
+        }
+    }
+
     /// The areas of a world that was loaded count now.
     pub fn loaded(&self) {
         let (lock, loaded) = &self.loaded;
@@ -185,6 +323,14 @@ impl Grounds {
             area.eq_ignore_ascii_case(world)
                 && (areas.get(area)).is_some_and(|area| !area.is_partial() && !area.is_augmented())
         };
+        if !MAKES_CHUNKS {
+            let mut names = areas.names().map(str::to_owned);
+            if let Some(area) = names.find(is_it) {
+                let what = Message::new("setup.native-world");
+                self.log(settings::Areas::problem(&area, None, what));
+            }
+            return;
+        }
         let taken = unchecked(self.files().home());
         if let Some(area) = taken.iter().find(|area| is_it(area)) {
             let what = Message::new("admin.generator.hint").arg(area.clone());
@@ -252,18 +398,23 @@ impl Grounds {
         if is_taken { Ok(true) } else { Err(first) }
     }
 
-    /// On the crossing of roads next to the middle of the world.
     fn spawn_of(&self, area: &str) -> Result<Vec3> {
-        let height = self.blank(area)?.surface(0, 0) + 1;
-        Ok(Vec3 {
-            x: 0.5,
-            y: height.into(),
-            z: 0.5,
-        })
+        Ok(above(&*self.blank(area)?))
     }
 
     fn load_world(&self, name: &str) -> Result<()> {
         let areas = self.files().areas();
+        if !MAKES_CHUNKS {
+            let there = NewWorld::new(name).flags(flag::EXISTING).create();
+            let is_missing = |error: &Error| error.code() == ErrorCode::NotFound;
+            if !there.as_ref().is_err_and(is_missing) {
+                return there.map(drop);
+            }
+            let settings = areas.get(name);
+            let settings = settings.ok_or_else(|| Error::msg("the area is gone"))?;
+            let made = self.make_repeated(name, settings);
+            return made.map_err(|why| Error::msg(self.texts.plain(&why)));
+        }
         if areas.get(name).is_some_and(AreaSettings::is_augmented) {
             // Its landscape must not be made without its roads.
             self.blank(name)?;
@@ -294,6 +445,9 @@ impl Grounds {
         let areas = self.files().areas();
         let is_ours = |area: &&AreaSettings| !area.is_partial() && !area.is_augmented();
         areas.get(&area.name).filter(is_ours)?;
+        if self.outdated().contains(&area.name.to_ascii_lowercase()) {
+            return None;
+        }
         Some(self.blanks().get(&area.name.to_ascii_lowercase())?.get())
     }
 
@@ -362,7 +516,8 @@ impl Grounds {
         let settings = areas.get(area).filter(|_| areas.is_ground_known(area));
         let settings = settings.ok_or_else(gone)?;
         let state = self.make(area, settings)?;
-        let next = self.build(area, settings)?;
+        let next = self.build(area, settings, self.mixing(area))?;
+        self.compare(area, &next);
         if next.has_contents() {
             self.new_chunks.wake(|_| true);
         }
@@ -390,7 +545,8 @@ impl Grounds {
         if let Some(blank) = blanks.get(&name) {
             return Ok(Arc::clone(blank));
         }
-        let blank = self.build(area, settings)?;
+        let blank = self.build(area, settings, self.mixing(area))?;
+        self.compare(area, &blank);
         if blank.has_contents() {
             self.new_chunks.wake(|_| true);
         }
@@ -399,12 +555,21 @@ impl Grounds {
         Ok(blank)
     }
 
+    /// Who has picked the mixtures of an area.
+    fn mixing(&self, area: &str) -> Mixing {
+        if self.is_repeated(area) {
+            Mixing::Server
+        } else {
+            Mixing::Engine
+        }
+    }
+
     /// The ground with its schematics. One that cannot be used is an error: without it wrong chunks
     /// would be made.
-    fn build(&self, area: &str, settings: &AreaSettings) -> Result<Blank> {
+    fn build(&self, area: &str, settings: &AreaSettings, mixing: Mixing) -> Result<Blank> {
         let files = self.files();
         let (tables, common) = (files.tables()?, files.settings());
-        let blank = Blank::new(area, settings, &tables).map_err(|error| {
+        let blank = Blank::mixed(area, settings, &tables, mixing).map_err(|error| {
             self.log(error.problem(area));
             Error::msg(format!("the settings of area {area} are wrong"))
         })?;
@@ -501,6 +666,30 @@ impl Grounds {
     fn log(&self, problem: Problem) {
         self.texts.log(&[problem]);
     }
+}
+
+/// A refusal of the WASM build that names the grant it lacks.
+pub fn needs(grant: &Grant) -> Message {
+    Message::new("common.needs-grant")
+        .arg(Message::new(grant.without))
+        .arg(NAME)
+        .arg(grant.name)
+}
+
+/// Above the ground on the crossing of roads next to the middle of the world.
+fn above(blank: &Blank) -> Vec3 {
+    let height = blank.surface(0, 0) + 1;
+    Vec3 {
+        x: 0.5,
+        y: height.into(),
+        z: 0.5,
+    }
+}
+
+/// The lowest and the highest layer of worlds like the first one, as new ones are.
+fn overworld() -> Result<[i32; 2]> {
+    let world = World::find("minecraft:overworld")?;
+    nature::heights(world.0).ok_or_else(|| Error::msg("the first world is not loaded"))
 }
 
 /// Whether an area with this name means a world that is about to be loaded. The dimensions of the first

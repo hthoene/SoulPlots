@@ -80,8 +80,8 @@ pub fn check(caller: Asker<'_>, name: &str, settings: &AreaSettings) -> Result<(
     if settings.is_natural() && !settings.is_partial() && !settings.is_augmented() {
         return Err(Message::new("setup.only-partial"));
     }
-    if !settings.is_partial() && !server.makes_worlds() {
-        return Err(Message::new("setup.no-worlds"));
+    if settings.is_augmented() && !server.makes_chunks() {
+        return Err(Message::new("setup.no-landscapes"));
     }
     let inside = server.loaded_world(settings.world_of(name));
     if settings.is_partial() || (settings.is_augmented() && inside.is_some()) {
@@ -206,6 +206,10 @@ pub fn made(caller: Asker<'_>, name: &str, settings: &AreaSettings) -> Answer<So
         return Ok(Message::new(key).arg(click(name)).into());
     }
     if !settings.is_partial() {
+        if seen.server.loaded_world(name).is_none() {
+            // It comes with the next ticks, which nobody can wait for in the sandbox.
+            return Ok(Message::new("setup.made").arg(click(name)).into());
+        }
         let line = Message::new("setup.made").arg(shown.clone());
         let trip = by.map(|player| Trip {
             player,

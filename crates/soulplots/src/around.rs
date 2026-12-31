@@ -294,8 +294,12 @@ impl Server for Around {
         Some(LoadedWorld { key, name, heights })
     }
 
-    fn makes_worlds(&self) -> bool {
-        generator::IS_POSSIBLE
+    fn makes_chunks(&self) -> bool {
+        generator::MAKES_CHUNKS
+    }
+
+    fn is_repeated(&self, area: &str) -> bool {
+        self.grounds.get().is_some_and(|it| it.is_repeated(area))
     }
 
     fn has_landscape(&self, world: WorldKey) -> bool {

@@ -226,10 +226,10 @@ impl Setup {
 }
 
 fn can_have(caller: Asker<'_>, settings: &AreaSettings) -> Result<(), Message> {
-    if settings.is_partial() || caller.own().server.makes_worlds() {
+    if !settings.is_augmented() || caller.own().server.makes_chunks() {
         Ok(())
     } else {
-        Err(Message::new("setup.no-worlds"))
+        Err(Message::new("setup.no-landscapes"))
     }
 }
 

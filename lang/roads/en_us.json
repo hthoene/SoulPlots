@@ -1,6 +1,7 @@
 {
   "soulplots.roads.create.begun": "The road west of plot %s and the crossing beside it are being saved.",
   "soulplots.roads.create.done": "New chunks of %1$s have these roads from now on. `/plot regenallroads %1$s` makes the old ones anew.",
+  "soulplots.roads.create.done-repeated": "The roads of %1$s are like these from now on when they are made anew. New chunks keep the roads the world was made with, so type `/plot regenallroads %1$s` now, and again after somebody has gone further out.",
   "soulplots.roads.create.edge": "Half of the road here lies outside of the area. Go to a plot further inside.",
   "soulplots.roads.create.help": "Saves the road west of the plot you are on and the crossing beside it. All roads of new chunks look like them.",
   "soulplots.roads.create.joined": "This plot is joined with others. Go to one that is not.",
