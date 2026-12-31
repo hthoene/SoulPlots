@@ -1,6 +1,7 @@
 //! Texts that name blocks: `stone,grass_block` in equal parts, `stone:50,grass_block:30` by
 //! weight, `50%stone,30%##wool` as in patterns of SoulEdit.
 
+use souledit_core::common::state::{Block, StateId};
 use souledit_core::parse::Context;
 use souledit_core::pattern::{self, Pattern};
 
@@ -38,6 +39,47 @@ pub fn parse(text: &str, context: &Context) -> Result<Box<dyn Pattern>, String> 
             .trim_start()
             .to_owned()
     })
+}
+
+/// The single states of a text that can be read, each once, with their shares.
+pub fn shares(text: &str, context: &Context) -> Result<Vec<(StateId, f64)>, String> {
+    let mut shares: Vec<(StateId, f64)> = Vec::new();
+    for (at, entry) in entries(text) {
+        let wrong = || text[at..].trim_start().to_owned();
+        let (blocks, weight) = split_weight(entry);
+        let body = without_share(blocks);
+        let before = blocks[..blocks.len() - body.len()].trim();
+        let share = weight.or_else(|| before.strip_suffix('%'));
+        let share: f64 =
+            share.map_or(Ok(1.0), |share| share.trim().parse().map_err(|_| wrong()))?;
+        let body = body.trim();
+        let states = if let Some(tag) = body.strip_prefix("##") {
+            let (tag, any) = tag
+                .strip_prefix('*')
+                .map_or((tag, false), |tag| (tag, true));
+            let table = &context.states;
+            let blocks = table.tag(&tag.to_ascii_lowercase()).ok_or_else(wrong)?;
+            let blocks = blocks.iter().map(|&block| table.block(block));
+            if any {
+                let numbers = blocks.flat_map(Block::states);
+                numbers.filter_map(|number| table.state(number)).collect()
+            } else {
+                blocks.map(Block::default_state).collect()
+            }
+        } else {
+            let blocks = pattern::parse(body, context).map_err(|_| wrong())?;
+            vec![blocks.only_state().ok_or_else(wrong)?]
+        };
+        #[allow(clippy::cast_precision_loss, reason = "far below 2^52")]
+        let share = share / states.len() as f64;
+        for state in states {
+            match shares.iter_mut().find(|(known, _)| *known == state) {
+                Some((_, whole)) => *whole += share,
+                None => shares.push((state, share)),
+            }
+        }
+    }
+    Ok(shares)
 }
 
 /// The parts between commas, except those inside brackets, each with its place.

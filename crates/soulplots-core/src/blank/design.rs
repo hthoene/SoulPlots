@@ -176,6 +176,12 @@ impl Laid {
         columns(|at| self.zones[Self::number([xs[at % 16].0, zs[at / 16].0])].is_some())
     }
 
+    /// The height at which the schematic of a column begins.
+    pub fn lowest_at(&self, at: BlockPos) -> Option<i32> {
+        let number = Self::number([self.place(0, at.x).0, self.place(1, at.z).0]);
+        self.zones[number].as_ref().map(|zone| zone.low)
+    }
+
     /// The lowest and the highest layer of all schematics; `None` if there are none.
     pub fn heights(&self) -> Option<[i32; 2]> {
         let zones = self.zones.iter().flatten();
