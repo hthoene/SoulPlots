@@ -893,7 +893,7 @@ Left out for good (27.3). The original can let players claim whole worlds, with 
 - **It goes region by region beside the tick,** and pauses while ticks are slow. Nobody can claim a plot in the region that is worked on; this takes moments. One world at a time; typing the command again shows how far it is. It ends with a restart and is then typed again **[A]**: what is removed already stays removed, and after a crash each chunk is there or gone as a whole.
 - **At least 1 GiB of the disk has to be free** **[A]**: a region is written down before its chunks are removed. Otherwise it stops and says so.
 - **Where Soulshale cannot do it,** below `soulshale.trim` 1.2, the command says so and changes nothing.
-- **`chunk-processor.auto-trim`** (off, and only with `enabled-components.chunk-processor`) leaves chunks out of the saves that `/plot trim` would remove, as long as they are as they were made [CH]. They are made again when somebody comes, so files of plot worlds stay small from the start. Needs a Soulshale with `soulshale.chunks` 1.16, and plot worlds, so the native build; on an older one the console says once that the setting does nothing.
+- **`chunk-processor.auto-trim`** (off, and only with `enabled-components.chunk-processor`) leaves chunks out of the saves that `/plot trim` would remove, as long as they are as they were made [CH]. They are made again when somebody comes, so files of plot worlds stay small from the start. Needs a Soulshale with `soulshale.chunks` 1.16, and plot worlds; on an older one the console says once that the setting does nothing.
   - **Whatever is changed is saved** **[A]**: blocks, biomes, contents, beings and items, whoever changes them, from the first change on and also after a crash.
   - **What is on the disk stays there,** as with the original: `/plot trim` removes it.
 
@@ -1214,12 +1214,25 @@ Both protect, with different rules: SoulGuard asks regions with priorities, pare
 
 ### 23.4 The WASM build
 
-Soulshale does not let WASM plugins generate worlds. So the WASM build of SoulPlots
+**The same code as the native package,** with the differences resolved when it is compiled. The native one is the main product and pays nothing for it.
 
-- **can:** partial areas in ordinary worlds (the ground is written as an edit, not generated), single plots; protection, commands, flags, members, everything that needs no generator; placeholders, events and functions for other plugins (22), and answers about what is protected once the operator has granted `services.provide`; the import with the grant `files.read.PlotSquared`; plots in a part of a landscape, whose ground comes back with the grant `worldgen.areas`.
-- **cannot:** plot worlds. `/plot setup` says so and names the native package; a world that needs our generator does not start. No work on several threads, so large clearing takes longer.
+A WASM plugin cannot make chunks. Since Soulshale 0.1.0-beta.44 it describes the ground once, and the server's generator `pattern` repeats it: one cell of the grid as columns of layers, mixtures included.
 
-A plugin for plots without plot worlds is of little use. **Decided** (decision 2): keep the code free of anything that hinders WASM, but publish a WASM package only when Soulshale lets WASM plugins describe such a world.
+| Difference | Why |
+|---|---|
+| Worlds of plots need the grant `worlds.manage`, `/plot trim` needs `trim.manage` and `trim.delete` | a sandbox may do such things only with the consent of the operator |
+| A plot with its road is at most 1,024 blocks wide, and its schematics have at most 65,536 different columns; the description is at most 1 MiB | limits of `pattern`. A world that is too much for it is refused with the reason, before anything is made |
+| New chunks stay as the world was made, also after `/plot createroadschematic` or a change of what shapes the ground. Clearing, unlinking and `/plot regenallroads` follow the settings. The command and the console say so | the server keeps the pattern with the world and lets nobody change it |
+| No `augmented` areas: they are refused, and one in `worlds.toml` rests while the others go on | roads in new chunks of a landscape need a populator, and there is none for WASM |
+| Worlds the native package has made are not opened. The console says so, and nothing in them changes | their generator is the native plugin. Another one would make a visible border, and the server refuses it |
+| `/plot import generator` is refused | worlds that exist keep their own generator, and the native plugin alone can take its place |
+| After making a world a click takes the player there | nobody can wait in a sandbox until the world is loaded |
+| Mixtures pick other blocks at a place than in a world of the native package | the server's formula, not ours. Both builds know it, so clearing gives the same blocks as the server |
+| Large works take longer | no threads |
+
+- **The native package opens worlds of the WASM one.** The file `patterns/<area>.json` tells it which ones they are. New chunks come from the server then too.
+- **Without SoulPlots** the server opens such a world only with `[extra-worlds.<name>]` in `soulshale.toml`. Nothing in it is lost.
+- Everything else is the same: protection, commands, flags, members, works and backups, `auto-trim`, the import with the grant `files.read.PlotSquared`, answers to other plugins with `services.provide`, plots in a part of a landscape with `worldgen.areas`.
 
 ## 24. Goals
 
@@ -1312,7 +1325,7 @@ All of them are measured on a prepared world, together with a number that shows 
 | Commands with a price are refused while no plugin keeps money | loss of data: plots would be given away because another plugin does not start |
 | Payments are written down first, and open ones named after a crash | loss of data |
 | At most 100 comments per box | anybody could fill the storage |
-| No plot worlds in the WASM build | Soulshale |
+| No plots in a landscape as a whole world in the WASM build, and its limits for plot worlds (23.4) | Soulshale |
 | The ground from before a single plot is kept in a file of our own instead of a schematic; without it the plot is neither cleared nor given up | loss of data: what stood there would be gone for good |
 | A single plot has at most 1000 blocks along each side, which a setting changes | loss of data: one mistyped corner would fill the disk |
 | The game mode of an area is given back on leaving it, as that of a plot | loss of items otherwise: creative mode would last outside; and a region of SoulGuard inside a plot world works |
@@ -1393,7 +1406,7 @@ Each has its place already and needs no rebuild:
 
 | What | For what |
 |---|---|
-| Plot worlds in the WASM build | generators for WASM |
+| `augmented` worlds in the WASM build | populators for WASM |
 
 ### 27.3 Left out for good
 
@@ -1423,7 +1436,7 @@ Each has its place already and needs no rebuild:
 Decided on 2026-12-23, all as proposed:
 
 1. **Permissions:** only `soulplots.*`, with a table for changing over. (2.6)
-2. **WASM:** no package until WASM plugins can describe worlds; nothing in the code stands in its way. (23.4)
+2. **WASM:** a package from the version on in which Soulshale lets WASM plugins describe worlds; the native one stays the main product. (23.4)
 3. **MySQL:** neither for running nor for the import. (21)
 4. **Shared protection** with SoulGuard as crates of their own, built with SoulGuard. (23.3)
 5. **Downloads** to a folder of the server; the address shown to the player is a setting. (15.2)

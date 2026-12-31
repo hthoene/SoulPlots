@@ -5,7 +5,7 @@ use soulplots_core::grid::{Plan, PlotId};
 use soulplots_core::view::{Area, AreaNo};
 
 use crate::access::{self, Spot};
-use crate::{Asker, Command, begin};
+use crate::{Command, Seen, begin};
 
 soulkit::area! { Command: create, regen, regenall, stop }
 
@@ -13,9 +13,14 @@ soulkit::area! { Command: create, regen, regenall, stop }
 const MOST_HEIGHT: u32 = 4096;
 
 /// Notes parts of the world whose roads are to be made anew.
-fn make(caller: Asker<'_>, area: AreaNo, parts: &[Plan], height: u32) -> Result<usize, Message> {
-    let by = begin::who(caller);
-    caller.own().change(|view| {
+fn make(
+    seen: &Seen,
+    by: Option<u128>,
+    area: AreaNo,
+    parts: &[Plan],
+    height: u32,
+) -> Result<usize, Message> {
+    seen.change(|view| {
         let place = view.area(area).ok_or_else(access::no_area)?;
         access::is_open(place)?;
         has_roads(place)?;

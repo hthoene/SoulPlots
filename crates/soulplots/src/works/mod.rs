@@ -9,7 +9,7 @@
 //! | `joined` | roads between plots that were joined or taken apart stay noted until they are on the disk |
 //! | `condense` | moves the next plots of areas that are being condensed |
 //! | `roads` | making roads anew behind all other works |
-//! | `trim` | removes the chunks of a world no plot needs, on a thread of its own |
+//! | `trim` | removes the chunks of a world no plot needs, step by step off the tick |
 //! | `shelf` | the files of works, backups, and schematics on their way |
 //! | `arrivals` | after a crash: whether something is missing of ground that came shortly before |
 //! | `comparing` | whether the old chunks of an area that was taken over look as its settings say |

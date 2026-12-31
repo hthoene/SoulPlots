@@ -355,6 +355,8 @@ Normal case: a plot world with a region of SoulGuard around the spawn, or plots 
   - *Block by block:* until beta.40 the server refused to write whole sections in this event (gap 12). The blocks with data are few.
   - Beings get ids computed from the area and their place, so that a chunk generated once more after a crash has the same ones. A tag, `soulplots_design`, tells them from what players put there.
   - The generator leaves out blocks that need data (chests, signs), and the handler sets block and data together: until beta.40 such a block written by the generator alone never got its data (gap 9).
+- **Worlds of the WASM build** have no generator of ours. `Blank::describe` writes one cell as columns of layers, and the server's generator `pattern` repeats it. The description lies in `patterns/<area>.json` as well, written before the world is made; if it is there, both builds take the server's formula for mixtures (`Mixing::Server`), so that works write the blocks the server has made. If the settings describe something else by now, new chunks are no longer ours: they get no contents, and `auto-trim` leaves them alone.
+  - *Never a new generator for an old world:* the WASM build opens a world only if it exists, and makes one only where there is none (`EXISTING`, then `ONLY_NEW`). A native world does not open there, and stays as it is.
 - **Claims are not known to the generator.** The claimed wall top and the sign are written as a small work after the chunk exists. A question to the plots per generated chunk is thus not needed.
 - **Worlds made at run time** stay on disk but are not loaded at the next start: Soulshale lists them nowhere. SoulPlots therefore loads the worlds of `worlds.toml` that are not loaded yet in `enable`, each time, and makes those that do not exist. They are ready in the first global phase after the start; the generator's name in the world's own file wins over the one given **[PL2]**. A player who left in a world that is not loaded comes back in the main world at the same coordinates, so a world that cannot be loaded is reported loudly.
 - **An area whose shape cannot be read** gives no generator, and Soulshale does not start the world. So no wrong chunk is ever written. The same holds for an unknown key in its section, which may be a misspelt one, and for heights the world does not have.
@@ -442,7 +444,7 @@ A work is written down as an order ("clear plot 12"), not as a list of what is d
 | **Copy** | **save** the source to a file; write the goal from the file | the file is complete before the first block changes |
 | **Move** | save; empty the source and write the goal side by side | the same |
 | **Condense an area** | none of its own: it stands in the list and begins the next moves, four at a time, as soon as others have arrived | what moves next is worked out from the plots as they are. Plots joined just now wait until their road is on the disk: a crash would bring it back, and it is only made again where they lie |
-| **Trim a world** | none for removing chunks: a thread of its own goes through the regions (`works/trim`). It locks the free plots of a region in memory, waits until `plots.log` is on the disk, and has the server remove the chunks no claimed plot and no work needs. `regenerate` then adds one work per region, `unowned`, that makes the free ground anew | the server settles the region it was at when the world is loaded; the trim ends, and the work of a region goes on |
+| **Trim a world** | none for removing chunks: `works/trim` goes through the regions step by step, each step begun by the end of the last. It locks the free plots of a region in memory, waits until `plots.log` is on the disk, and has the server remove the chunks no claimed plot and no work needs. `regenerate` then adds one work per region, `unowned`, that makes the free ground anew | the server settles the region it was at when the world is loaded; the trim ends, and the work of a region goes on |
 | **Swap** | save both; write both side by side | the same |
 
 - **Between saving and writing** stands one line in the storage: `prepared`. Before it, a crash has changed nothing and saving starts over. After it, the files are the truth and are written again. They are deleted when the end of the work is on the disk; what a crash leaves of works nobody knows any more goes at the next start.
@@ -563,6 +565,7 @@ plugins/soulplots/
   exports/plots-<date>-<time>.json what /plot database export has written
   works/<number>/                ground of running works, until their end is on the disk
   backups/<area>/<X>_<Z>/        backups of plots
+  patterns/<area>.json           ground of a world the WASM build has made
   templates/<area>/              settings and schematics of an area, to set it up again
   schematics/                    as in the original, GEN_ROAD_SCHEMATIC included
   players/<uuid>.json            switches, grants, comments read (8.4)
@@ -716,7 +719,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | **5** | *Closed since beta.40* with `soulshale.trim` 1.2: `trim::remove_chosen` deletes chosen chunks of a world whose generator the plugin registered. `remove` is no help: by its rules it deletes claimed plots of plain blocks | PL23 | no: `/plot trim` uses it, and says so on an older server |
 | **6** | *Closed since beta.41* with `soulshale.chunks` 1.16, `save_chunk_from_first_change`: the server itself saves a chunk once something in it changes (7.7) | PL23 | no |
 | **7** | *Closed since beta.41* with `soulshale.slots` 1.19, `PopulatorSpec::applies`: populators only for chosen worlds | PL24 | no: augmented worlds use it |
-| **8** | A generator that is described instead of called, a grid of ready columns the server repeats; possible for WASM, too | WASM | the WASM package only: native meets T6 with arrays **[PL2]** |
+| **8** | *Closed since beta.44* with `soulshale.worlds` 1.37, the generator `pattern`: described instead of called, a grid of ready columns the server repeats; possible for WASM, too | WASM | no: the WASM package uses it (section 6); native meets T6 with arrays **[PL2]** |
 | **9** | *Closed since beta.40:* chests and signs a generator writes get their data | PL13 | no: we set them when the chunk is loaded (section 6) |
 | **10** | *Closed since beta.40* with `soulshale.slots` 1.16, `populates`: chunks the populate step has nothing to do for cost nothing | none | no: we do not use it |
 | **11** | *Closed since beta.40:* biomes from the step for biomes are kept, and writing them in the terrain step is much faster | PL4 | no: they are written in the terrain step |
@@ -806,7 +809,7 @@ SoulPlots' own code starts when SoulGuard's protection works on a real server (i
 | **PL23** `trim` and `auto-trim`, *done* | `soulshale.chunks` 1.16 for `auto-trim` (7.7) |
 | **PL24** Augmented worlds, terrain `road` and `ore`, *done* | nothing, since beta.41 |
 | **PL25** Functions and flags for other plugins: section 16, packages SP1 to SP6, all built, *done* | nothing, in beta.39; telling a chest from a door when another plugin asks: `soulshale.services` 1.3 |
-| **PL26** WASM package | gap 8 |
+| **PL26** WASM package, *done* | nothing, since beta.44 |
 
 ### 12.6 Dependencies
 

@@ -1,7 +1,7 @@
 //! Removing the chunks of a world no plot needs, one region after another.
 //!
-//! The server does it on a thread of its own and says when it is done, so nothing here waits: a trim
-//! goes from step to step, each off the tick, also in the sandbox of the WASM build. The server writes
+//! A trim goes from step to step, each off the tick. The native build waits for the server in the step
+//! that removes chunks; the WASM build must not wait and is told when they are gone. The server writes
 //! the chunks of a region into a store before it removes them, so a crash leaves each one either there
 //! or gone as a whole. The store of a region is deleted at once: nobody brings these chunks back, and
 //! at most one region lies on the disk twice.
@@ -411,7 +411,9 @@ impl Trim {
             let gone = move || trim.removed(&Gone::of(world, end), held);
             scheduler::run_concurrent(gone).map(drop)
         });
-        if let (Err(error), Some(trim)) = (begun, take(&trim)) {
+        if let Err(error) = begun
+            && let Some(trim) = take(&trim)
+        {
             trim.fail(Halt::from(error).0);
         }
     }

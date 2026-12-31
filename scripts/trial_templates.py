@@ -1,4 +1,4 @@
-"""An area as a template, and another one made of it. In a world of its own only natively."""
+"""An area as a template, and another one made of it."""
 
 import re
 import time
@@ -15,12 +15,9 @@ generator = { type = "partial", min = "1;1", max = "2;2" }
 SMALL = '[worlds.small]\nplot = { size = 8, floor = "moss_block" }\nroad.width = 5\n'
 
 
-def test_templates(new_server, wasm, report):
+def test_templates(new_server, report):
     """`new_server` starts one with these files."""
-    files = dict(FILES)
-    if not wasm:
-        files["worlds.toml"] += SMALL
-    server = new_server(files)
+    server = new_server({**FILES, "worlds.toml": FILES["worlds.toml"] + SMALL})
     own = next((server.folder / "plugins").rglob("worlds.toml")).parent
 
     def check(is_right, what):
@@ -43,16 +40,15 @@ def test_templates(new_server, wasm, report):
     says("plot template import world:shop world_yard", "overlap|another area|already")
     says("plot template import shop world_yard", "inside of a world")
     says("plot template import world:shop nothing", "Those there are: .*world_yard")
-    if not wasm:
-        says("plot template export small", "is the template small")
-        # A road of its own, as createroadschematic writes it, goes along.
-        folder = own / "schematics/GEN_ROAD_SCHEMATIC/small"
-        server.say("plot template import other small")
-        server.wait_for("Loaded world other", 20)
-        server.ask("execute in minecraft:other run forceload add 0 0 15 15", "force loaded")
-        until("in minecraft:other if loaded 8 0 8")
-        until("in minecraft:other if block 6 62 6 moss_block")
-        check(not folder.exists(), "there is no schematic where there was none")
+    says("plot template export small", "is the template small")
+    # A road of its own, as createroadschematic writes it, goes along.
+    folder = own / "schematics/GEN_ROAD_SCHEMATIC/small"
+    server.say("plot template import other small")
+    server.wait_for("Loaded world other", 20)
+    server.ask("execute in minecraft:other run forceload add 0 0 15 15", "force loaded")
+    until("in minecraft:other if loaded 8 0 8")
+    until("in minecraft:other if block 6 62 6 moss_block")
+    check(not folder.exists(), "there is no schematic where there was none")
     server.stop()
 
     # Elsewhere there is no such area yet.

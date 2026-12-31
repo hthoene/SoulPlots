@@ -1,5 +1,5 @@
 """What commands do to the ground of a plot world, also when the server is killed in between. Part of
-`server.py test`, only for the native build: the other one has no plot worlds."""
+`server.py test`."""
 
 import re
 import shutil
@@ -218,7 +218,8 @@ class Works:
         for x in (47, 48, 49):
             self.ask(f"setblock {x} {TOP + 3} 20 gold_block", "Changed")
         self.go(olga, 46, TOP, 20)
-        self.server.ask(f"plot {WORLD};1;1 unlink", "3 blocks built there")
+        # Nobody can wait in the sandbox until the blocks are counted.
+        self.server.ask(f"plot {WORLD};1;1 unlink", "whatever is built there" if self.server.is_wasm else "3 blocks built there")
         self.server.ask("plot confirm", "single plots again")
         self.until("the crossing is road", "if block 48 62 48 quartz_block")
         self.until("walls come back", f"if block 46 {TOP} 20 sandstone_slab")
@@ -401,7 +402,7 @@ class Works:
         self.check(self.is_untouched((4, 4), 256, LARGE, cell), "it went on and all is cleared")
         self.nothing_left("cleared after a crash", LARGE)
 
-        plots = self.server.folder / "plugins/soulplots/plots.log"
+        plots = self.server.own / "plots.log"
         start = plots.stat().st_size
         self.server.ask(f"plot {LARGE};1;1 merge e", "consists of 2 plots")
         self.is_written("merge")
@@ -471,7 +472,7 @@ class Works:
         self.check(self.block(two[0] + 6, -60, two[1] + 6, "stone", LARGE), "and the other one is empty")
         self.has_all("swapped after a crash", ("1;1", "1;2"), count, **here)
         # The works are over when what they have changed is on the disk.
-        folder, end = self.server.folder / "plugins/soulplots/works", time.time() + SECONDS
+        folder, end = self.server.own / "works", time.time() + SECONDS
         self.ask("save-all flush", "Saved", seconds=30)
         while any(folder.iterdir()) and time.time() < end:
             time.sleep(0.1)
@@ -491,7 +492,7 @@ class Works:
         world = next(self.server.folder.glob(f"world*/**/{WORLD}"))
         kept = self.server.folder / "before"
         shutil.copytree(world, kept)
-        since = self.server.folder / "plugins/soulplots/arrived-since"
+        since = self.server.own / "arrived-since"
 
         def again():
             """Starts it once more and answers how many lines there were before."""
@@ -552,7 +553,7 @@ class Works:
             self.server.ask(f"plot {WORLD};{id} setowner Olga", f"{id} belongs to Olga now")
             self.idle(WORLD, id)
         self.ask("save-all flush", "Saved", seconds=30)
-        folder = self.server.folder / "plugins/soulplots/works"
+        folder = self.server.own / "works"
 
         def deleted(what):
             """Kills it as soon as there is no file of a work any more, so nothing is done again."""
@@ -623,7 +624,7 @@ class Works:
 
     def is_written(self, order):
         """Until a work is on the disk. What an answer says is there within a second."""
-        log, end = self.server.folder / "plugins/soulplots/plots.log", time.time() + 10
+        log, end = self.server.own / "plots.log", time.time() + 10
         while f'"order":"{order}"' not in log.read_text().splitlines()[-1]:
             if time.time() > end:
                 self.check(False, f"no work to {order} is written down")

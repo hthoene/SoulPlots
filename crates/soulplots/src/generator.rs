@@ -138,6 +138,7 @@ impl Grounds {
             }
             if let Ok(world) = World::find(name) {
                 self.look_at_generator(name, world.0);
+                self.know_repeated(world.0);
                 continue;
             }
             if WORLDS.is_missing() {
@@ -216,6 +217,7 @@ impl Grounds {
         self.areas.add(name, settings)?;
         if let Ok(world) = World::find(name) {
             self.areas.loaded(world.0);
+            self.know_repeated(world.0);
         }
         Ok(())
     }
@@ -250,6 +252,8 @@ impl Grounds {
             .only_new()
             .create();
         let Err(error) = made else {
+            // Whoever has asked for the ground before the world was there has got other mixtures.
+            self.blanks().remove(&name.to_ascii_lowercase());
             return Ok(());
         };
         let back = old.map_or_else(|| fs::remove_file(&path), |old| files::write(&path, &old));
@@ -308,10 +312,28 @@ impl Grounds {
     }
 
     /// The areas of a world that was loaded count now.
-    pub fn loaded(&self) {
+    pub fn loaded(&self, world: WorldHandle) {
+        self.know_repeated(world);
         let (lock, loaded) = &self.loaded;
         drop(lock.lock().unwrap_or_else(PoisonError::into_inner));
         loaded.notify_all();
+    }
+
+    /// Works out the ground of a world the server repeats: no generator asks for it, but its new
+    /// chunks get what schematics have for them.
+    fn know_repeated(&self, world: WorldHandle) {
+        let view = self.areas.get();
+        let area = view.world(key(world)).and_then(|areas| areas.first());
+        let Some(area) = area.and_then(|area| view.area(*area)) else {
+            return;
+        };
+        let areas = self.files().areas();
+        let settings = areas.get(&area.name);
+        let settings = settings.filter(|area| !area.is_partial() && !area.is_augmented());
+        if let Some(settings) = settings.filter(|_| self.is_repeated(&area.name)) {
+            // What is wrong is in the log already.
+            let _ = self.make(&area.name, settings);
+        }
     }
 
     /// A world could not be loaded, and the server has said why. For one that was taken over the

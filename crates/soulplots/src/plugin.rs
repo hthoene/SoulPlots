@@ -108,7 +108,7 @@ impl ConcurrentPlugin for SoulPlots {
             .priority(Priority::LOWEST)
             .handle(|plugin, _, event| {
                 plugin.areas.loaded(event.world());
-                plugin.grounds.loaded();
+                plugin.grounds.loaded(event.world());
                 plugin.works.look();
                 plugin.works.compare_ground();
                 plugin.works.look_at_arrivals();

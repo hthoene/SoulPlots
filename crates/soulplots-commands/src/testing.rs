@@ -36,8 +36,8 @@ use crate::arrive::Trip;
 use crate::pay::Payment;
 use crate::seen::Trouble;
 use crate::{
-    Bank, COMMANDS, Change, Changer, Draft, Edit, Effect, Export, Found, LoadedWorld, Renewed,
-    Running, Saved, Schematics, Seen, Server, SoulPlots, Stand, Trimming, Unpaid,
+    Bank, COMMANDS, Change, Changer, Draft, Edit, Effect, Export, Found, InRegions, LoadedWorld,
+    Renewed, Running, Saved, Schematics, Seen, Server, SoulPlots, Stand, Trimming, Unpaid,
 };
 
 /// Who types.
@@ -738,12 +738,12 @@ impl Server for Town {
         self
     }
 
-    fn regions(&self, _: AreaNo) -> Option<Vec<Plan>> {
+    fn regions(&self, _: AreaNo, _: Sender, then: InRegions) -> Result<Vec<Message>, Message> {
         let part = |x: i32| Plan {
             min: [x, 0],
             max: [x + 511, 511],
         };
-        Some(vec![part(0), part(512)])
+        then(Some(vec![part(0), part(512)])).map(|line| vec![line])
     }
 
     fn trim(&self, area: AreaNo, renews: bool, _: Option<u128>) -> Result<usize, Message> {

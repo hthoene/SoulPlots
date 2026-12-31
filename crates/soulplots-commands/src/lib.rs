@@ -60,8 +60,8 @@ use soulplots_core::view::WorldKey;
 use arrive::Trip;
 pub use pay::{Bank, Unpaid};
 pub use seen::{
-    Change, Changer, Edit, LoadedWorld, Renewed, Running, Saved, Seen, Server, Stand, Trial,
-    Trimming,
+    Change, Changer, Edit, InRegions, LoadedWorld, Renewed, Running, Saved, Seen, Server, Stand,
+    Trial, Trimming,
 };
 pub use setup::Draft;
 

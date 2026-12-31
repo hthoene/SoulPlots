@@ -5,6 +5,7 @@ use soulkit::command::confirm::Question;
 use soulkit::command::kind::Whole;
 use soulkit::command::{Optional, Outcome, Required};
 use soulkit::message::Message;
+use soulplots_core::grid::Plan;
 use soulplots_core::view::AreaNo;
 
 use super::{MOST_HEIGHT, make};
@@ -41,15 +42,20 @@ pub const COMMAND: Command = Command::new(
                 .confirm(Question::new(sure, about).seconds(seconds))?;
         }
         Ok(Outcome::later(move |caller: Asker<'_>| {
-            let parts = caller.own().server.regions(input.area);
-            let parts = parts.ok_or_else(|| Message::new("roads.regenall.no-world"))?;
-            let parts: Vec<_> = parts
-                .into_iter()
-                .filter(|part| extent.is_none_or(|all| all.meets(part)))
-                .collect();
-            make(caller, input.area, &parts, input.height.unwrap_or(0))?;
-            let line = Message::new("roads.regenall.begun").arg(name);
-            Ok(line.arg(parts.len()).into())
+            let (seen, by) = (caller.own().clone(), begin::who(caller));
+            let begin = move |parts: Option<Vec<Plan>>| {
+                let parts = parts.ok_or_else(|| Message::new("roads.regenall.no-world"))?;
+                let parts: Vec<_> = parts
+                    .into_iter()
+                    .filter(|part| extent.is_none_or(|all| all.meets(part)))
+                    .collect();
+                make(&seen, by, input.area, &parts, input.height.unwrap_or(0))?;
+                let line = Message::new("roads.regenall.begun").arg(name);
+                Ok(line.arg(parts.len()))
+            };
+            let server = &caller.own().server;
+            let told = server.regions(input.area, caller.sender(), Box::new(begin))?;
+            Ok(told.into())
         }))
     },
 )

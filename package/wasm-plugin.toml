@@ -1,5 +1,4 @@
-# The manifest of the WASM build, which the checks keep working. It is not released before WASM
-# plugins can describe worlds. `scripts/package.sh` fills in the version.
+# The manifest of the WASM build. `scripts/package.sh` fills in the version.
 id = "soulplots"
 name = "SoulPlots"
 version = "@version@"
@@ -8,8 +7,11 @@ website = "https://github.com/hthoene/SoulPlots"
 
 # The plugin runs without these. The console names each that something set needs.
 [optional-permissions]
+"worlds.manage" = "Makes the worlds of plots and loads them when the server starts"
 "services.provide" = "Tells other plugins, such as SoulEdit, what is protected"
 "commands.watch" = "Refuses commands by the flag blocked-cmds"
 "worldgen.areas" = "Brings back the landscape around plots, if you set that"
+"trim.manage" = "Removes chunks without plots with /plot trim, together with trim.delete"
+"trim.delete" = "Removes chunks without plots with /plot trim, together with trim.manage"
 "server.lists" = "Finds the plots of banned players, if you set that"
 "files.read.PlotSquared" = "Takes over plots and settings from plugins/PlotSquared with /plot import"

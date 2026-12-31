@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock, PoisonError};
 
-use soulkit::message::Message;
+use soulkit::command::Sender;
+use soulkit::message::{Message, Tone};
 use soulkit::pos::BlockPos;
 use soulkit::selection::Selection;
 use soulkit_protect::catalog::Catalog;
@@ -16,12 +17,12 @@ use soulkit_server::sdk::{
     scheduler, services,
 };
 use soulkit_server::target::plugins_folder;
-use soulkit_server::{PlayerData, Reply, grants, worlds};
+use soulkit_server::{PlayerData, Reply, by_target, grants, worlds};
 use soulplots_api::NewFlags;
 use soulplots_commands::access::Spot;
 use soulplots_commands::{
-    Bank, BeingsAnswer, BiomeAnswer, Change, Changer, Draft, Edit, LoadedWorld, Renewed, Running,
-    Saved, Schematics, Server, Stand, Trimming,
+    Bank, BeingsAnswer, BiomeAnswer, Change, Changer, Draft, Edit, InRegions, LoadedWorld, Renewed,
+    Running, Saved, Schematics, Server, Stand, Trimming,
 };
 use soulplots_core::backup::Backup;
 use soulplots_core::blank::Levels;
@@ -46,6 +47,8 @@ use crate::rights::{Rights, key};
 use crate::works::Works;
 use crate::{files, nature, nodes, regions};
 
+/// As WASM a plugin does one thing at a time: while it waits, the world cannot answer it.
+const CAN_WAIT: bool = by_target(true, false);
 /// The plugin for selections, with its placeholder.
 const SELECTION: (&str, &str) = ("souledit", "selection");
 /// What the names of music discs begin with.
@@ -207,13 +210,30 @@ impl Server for Around {
         &self.library
     }
 
-    fn regions(&self, area: AreaNo) -> Option<Vec<Plan>> {
-        let world = self.areas.get().world_of(area)?;
-        let regions = regions::of(WorldHandle {
+    fn regions(&self, area: AreaNo, to: Sender, then: InRegions) -> Result<Vec<Message>, Message> {
+        let known =
+            |regions: sdk::Result<Vec<Plan>>| regions.inspect_err(|e| sdk::error!("{e}")).ok();
+        let Some(world) = self.areas.get().world_of(area) else {
+            return then(None).map(|line| vec![line]);
+        };
+        let world = WorldHandle {
             index: world.index,
             generation: world.generation,
-        });
-        regions.inspect_err(|e| sdk::error!("{e}")).ok()
+        };
+        if CAN_WAIT {
+            return then(known(regions::of(world))).map(|line| vec![line]);
+        }
+        let works = self.areas.works();
+        let works = works.ok_or_else(|| Message::new("access.closed"))?;
+        let works = works.clone();
+        let tell = move |regions| {
+            let line = then(known(regions));
+            let texts = works.texts();
+            texts.send(to, vec![line.unwrap_or_else(|why| why.tone(Tone::Error))]);
+        };
+        let asked = regions::look(world, tell);
+        asked.map_err(|error| Message::text(error.to_string()))?;
+        Ok(Vec::new())
     }
 
     fn trim(&self, area: AreaNo, renews: bool, by: Option<u128>) -> Result<usize, Message> {

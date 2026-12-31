@@ -119,9 +119,10 @@ pub trait Server: Send + Sync {
     /// The files with schematics.
     fn schematics(&self) -> &dyn Schematics;
 
-    /// The parts of an area's world that exist, each as large as one of its files. Waits for the
-    /// world, so only off the tick; `None` if it is not loaded.
-    fn regions(&self, area: AreaNo) -> Option<Vec<Plan>>;
+    /// Finds the parts of an area's world that exist, each as large as one of its files, and gives
+    /// what `then` answers. Waits for the world, so only off the tick. A server on which nobody can
+    /// wait answers nothing here and tells `to` later.
+    fn regions(&self, area: AreaNo, to: Sender, then: InRegions) -> Result<Vec<Message>, Message>;
 
     /// Begins to remove the chunks no plot needs from the world of an area, and with `renews` to make
     /// the free ground beside plots anew. Answers how many parts of the world there are. Waits for the
@@ -296,6 +297,9 @@ pub struct Stand {
 
 /// One step of a change, called once.
 pub type Edit<'a> = &'a mut dyn FnMut(&mut View) -> Result<(), Message>;
+
+/// What follows when the parts of a world are known; `None` if it is not loaded.
+pub type InRegions = Box<dyn FnOnce(Option<Vec<Plan>>) -> Result<Message, Message> + Send>;
 
 /// What follows when changes are on disk.
 pub type Saved = Box<dyn FnOnce(&Arc<View>) + Send>;

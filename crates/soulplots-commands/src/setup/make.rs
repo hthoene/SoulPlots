@@ -206,7 +206,7 @@ pub fn made(caller: Asker<'_>, name: &str, settings: &AreaSettings) -> Answer<So
         return Ok(Message::new(key).arg(click(name)).into());
     }
     if !settings.is_partial() {
-        if seen.server.loaded_world(name).is_none() {
+        if !seen.server.makes_chunks() {
             // It comes with the next ticks, which nobody can wait for in the sandbox.
             return Ok(Message::new("setup.made").arg(click(name)).into());
         }
