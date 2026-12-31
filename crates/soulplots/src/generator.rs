@@ -467,10 +467,9 @@ impl Grounds {
         let areas = self.files().areas();
         let is_ours = |area: &&AreaSettings| !area.is_partial() && !area.is_augmented();
         areas.get(&area.name).filter(is_ours)?;
-        if self.outdated().contains(&area.name.to_ascii_lowercase()) {
-            return None;
-        }
-        Some(self.blanks().get(&area.name.to_ascii_lowercase())?.get())
+        let name = area.name.to_ascii_lowercase();
+        let blank = self.blanks().get(&name)?.get();
+        (!self.outdated().contains(&name)).then_some(blank)
     }
 
     /// What new chunks of a world get that the server itself generates.

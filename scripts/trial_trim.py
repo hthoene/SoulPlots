@@ -24,12 +24,18 @@ LOADED = (800, 63, 800)
 # Squares of 256 chunks in regions of their own.
 MANY = [(x * 512, z * 512) for x in (-4, -3, 3, 4) for z in (-3, 3)]
 MARK = "diamond_block"
+# In each of the squares one plot with an owner, one somebody claims while it is trimmed, and a free one.
+FIRST = [(x // 49 + 2, z // 49 + 2) for x, z in MANY]
+OWNED, CLAIMED, SPARE = ([(x + by, z) for x, z in FIRST] for by in (0, 2, 3))
+TOWNS = {**FILES, "plots.log": json.dumps({"plots": {f"{WORLD};{x};{z}": {"owner": OWNER} for x, z in OWNED}}) + "\n"}
 
 
 def test_trim(new_server, report):
     """`new_server` starts one with a name and these files."""
     if keeps_plots(new_server("trim", FILES), report):
         survives_crashes(new_server("trim-crash", FILES), report)
+        for wanted in ("done", "stop"):
+            keeps_changes(new_server(f"trim-changes-{wanted}", TOWNS), report, wanted)
 
 
 class Trial:
@@ -81,6 +87,12 @@ class Trial:
         stand = self.ask("run data get entity @e[type=armor_stand,limit=1,name=Kim] Pos", "entity data|No entity")
         chest = self.ask("run data get block 20 63 20 Items", "block data|not a block entity")
         return [line.split("]: ", 1)[-1] for line in (stand, chest)]
+
+    def progress(self):
+        """How many parts are done and how many there are; `None` once it is over."""
+        line = self.server.ask(f"plot trim {WORLD}", "parts are done|Remove all chunks")
+        found = re.search(r"(\d+) of (\d+) parts", line)
+        return found and [int(number) for number in found.groups()]
 
     def stores(self):
         """The stores of chunks that are being removed, also those a crash has left unfinished."""
@@ -172,17 +184,13 @@ def survives_crashes(server, report):
     it.save()
     it.leave()
 
-    def progress():
-        found = re.search(r"(\d+) of (\d+) parts", server.ask(f"plot trim {WORLD}", "parts are done|Remove all chunks"))
-        return found and [int(number) for number in found.groups()]
-
     # The first parts are the chunks around the squares, which came with them.
     for least in (6, 3):
         it.says(f"plot trim {WORLD}", "Remove all chunks")
         it.says("plot confirm", "is being trimmed in")
-        while (now := progress()) and now[0] < least:
+        while (now := it.progress()) and now[0] < least:
             pass
-        while now and not it.stores() and (now := progress()):
+        while now and not it.stores() and (now := it.progress()):
             pass
         it.check(now is not None, f"it is killed after {now} parts")
         server.kill()
@@ -198,4 +206,72 @@ def survives_crashes(server, report):
     it.load([*OWN, *(pair[0] for pair in marks)])
     it.check(it.there(OWN) == OWN, "everything on the plots is there")
     it.check(not any(it.there(pair) for pair in marks), "all other chunks are made anew")
+    it.end()
+
+
+def inside(id, block=0):
+    """Two places in a chunk of a plot that belongs to no other plot."""
+    x, z = (-(-(4 + 49 * (at - 1)) // 16) * 16 + 5 for at in id)
+    return [(x + block, 63, z), (x + block, 100, z + 4)]
+
+
+def keeps_changes(server, report, wanted):
+    """Plots are claimed and built on while the world is trimmed. Then it goes on to its end, or the
+    server stops in the middle and starts again."""
+    it = Trial(server, report)
+    server.wait_for(f"Loaded world {WORLD}", 20)
+    for x, z in MANY:
+        it.ask(f"run forceload add {x} {z} {x + 255} {z + 255}", "force load")
+    old = [pair for ids in (OWNED, CLAIMED, SPARE) for pair in map(inside, ids)]
+    it.load([pair[0] for pair in old])
+    it.put([at for pair in old for at in pair])
+    it.save()
+    it.leave()
+
+    it.says(f"plot trim {WORLD}", "Remove all chunks")
+    start = len(server.lines)
+    server.say("plot confirm")
+    server.wait_for("is being trimmed in", 20, start)
+    is_over = lambda: any("is trimmed: " in line for line in server.lines[start:])
+    # From the last region to the first, so that some come before the trim and some after it.
+    built, meanwhile = [], 0
+    for own, new in list(zip(OWNED, CLAIMED))[::-1]:
+        end = time.time() + 20
+        while "belongs to" not in server.ask(f"plot {WORLD};{new[0]};{new[1]} setowner Olga", f"{new[0]};{new[1]}|still|trimmed"):
+            if time.time() > end:
+                it.check(False, f"{new} can be claimed again")
+        meanwhile += not is_over()
+        places = inside(own, 2) + inside(new, 2)
+        it.load(places[::2])
+        it.put(places)
+        built += places
+        if wanted == "stop" and len(built) >= 8:
+            break
+    it.check(meanwhile > 0, f"{meanwhile} plots are claimed while it is trimmed")
+    if wanted == "stop":
+        while (now := it.progress()) and now[0] < now[1] // 2:
+            pass
+        it.check(now is not None, f"the server stops after {now} parts")
+    else:
+        server.wait_for(r"is trimmed: \d+ chunks", 90, start)
+    server.stop()
+    wrong = re.findall(r".*(?:/ERROR\]|panicked).*", (server.folder / "console.log").read_text())
+    it.check(not wrong, f"nothing went wrong until the stop: {wrong[:3]}")
+    it.restart()
+    it.load([pair[0] for pair in old] + built[::2])
+    it.check(it.there(built) == built, f"all {len(built)} blocks that were built meanwhile are there")
+    kept = [at for pair in map(inside, OWNED) for at in pair]
+    it.check(it.there(kept) == kept, "plots with an owner are as they were")
+    left = [len(it.there(inside(id))) for id in CLAIMED + SPARE]
+    it.check(set(left) <= {0, 2}, f"each chunk is there or gone as a whole: {left}")
+    for id in CLAIMED[-len(built) // 4 :]:
+        server.ask(f"plot {WORLD};{id[0]};{id[1]} info owner", "Owner: (Olga|unknown)")
+    it.leave()
+    it.save()
+    it.says(f"plot trim {WORLD}", "Remove all chunks")
+    it.says("plot confirm", "is being trimmed in", r"is trimmed: \d+ chunks", seconds=90)
+    it.check(not it.stores(), "no store is left behind")
+    it.load([pair[0] for pair in map(inside, SPARE)] + built[::2] + kept[::2])
+    it.check(not any(it.there(inside(id)) for id in SPARE), "free plots are as they were made")
+    it.check(it.there(built + kept) == built + kept, "and all others as they were")
     it.end()

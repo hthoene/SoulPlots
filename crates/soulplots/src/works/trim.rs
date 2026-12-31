@@ -484,6 +484,10 @@ impl Trim {
 
     /// Tells whoever has begun it.
     fn end(self, why: Option<Message>) {
+        if why.is_some() && self.works.is_stopped() {
+            // The server stops, so the world is gone. That is no mistake, and nobody needs to hear of it.
+            return;
+        }
         let Tally {
             removed,
             kept,
