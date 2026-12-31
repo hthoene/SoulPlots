@@ -4,7 +4,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 
 ## 0.4.0
 
-- **Needs a Soulshale newer than 0.1.0-beta.41.** On beta.41 and older this version does not start.
+- **Needs Soulshale 0.1.0-beta.42 or newer.** On beta.41 and older this version does not start.
 - **Roads in a landscape have the biome of the settings,** `plot.biome`, instead of that of the hills and seas they cross. With `terrain=none` and `terrain=ore` that holds for the plots of an `augmented` world too, as it did for parts of a world. Plots with a landscape keep its biomes. New chunks have it at once; roads that are there already get it with `/plot regenallroads`, plots when they are cleared.
 - **Nothing lies around on a cleared plot in a landscape:** a plant or a dripstone that could not stay used to drop as an item now and then.
 - Large explosions take less time.

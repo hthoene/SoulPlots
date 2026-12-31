@@ -730,7 +730,7 @@ The numbers are the order in which they should be reported to Soulshale: first w
 | | Package | Until then |
 |---|---|---|
 | A biome that can be read from any thread | PL17 | the placeholder looks it up in the background |
-| Vanilla's ground apart from the world, *there since beta.41* with `soulshale.worldgen` 1.3 | PL24 | used for works in landscapes (section 6). Since the version after beta.41 without our own populators, with biomes in populators and updates without drops; this branch names the SDK `c620097fb` |
+| Vanilla's ground apart from the world, *there since beta.41* with `soulshale.worldgen` 1.3 | PL24 | used for works in landscapes (section 6). Since beta.42 without our own populators, with biomes in populators and updates without drops |
 | The dispenser whose bone meal grows something | PL9 | the block in front of it counts as its place |
 | Which other names a command has | PL10 | `blocked-cmds` knows all names of `/plot` and the names with a plugin in front |
 | A renderer for chat that can remember something, such as the plot | PL10 | plot chat is sent as lines of its own, so it is not signed |
