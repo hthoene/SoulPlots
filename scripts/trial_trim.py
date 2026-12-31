@@ -25,8 +25,9 @@ LOADED = (800, 63, 800)
 MANY = [(x * 512, z * 512) for x in (-4, -3, 3, 4) for z in (-3, 3)]
 MARK = "diamond_block"
 # In each of the squares one plot with an owner, one somebody claims while it is trimmed, and a free one.
+# That one is not next to them: a chunk with the road beside a claimed plot stays.
 FIRST = [(x // 49 + 2, z // 49 + 2) for x, z in MANY]
-OWNED, CLAIMED, SPARE = ([(x + by, z) for x, z in FIRST] for by in (0, 2, 3))
+OWNED, CLAIMED, SPARE = ([(x + by, z) for x, z in FIRST] for by in (0, 2, 4))
 TOWNS = {**FILES, "plots.log": json.dumps({"plots": {f"{WORLD};{x};{z}": {"owner": OWNER} for x, z in OWNED}}) + "\n"}
 
 
