@@ -1,5 +1,5 @@
 """Schematics of plots and roads in a plot world, also when the server is killed while it makes roads
-anew. Part of `server.py test`, only for the native build: the other one has no plot worlds."""
+anew. Part of `server.py test`."""
 
 import re
 import shutil
@@ -92,16 +92,23 @@ class Schematics(Works):
             f"setblock 0 {TOP} 0 sea_lantern",
         ):
             self.ask(command, "Changed the block|Summoned")
-        took = self.types(olga, "createroadschematic", "are being saved", "New chunks of plotworld have these roads")
-        folder = self.server.folder / "plugins/soulplots/schematics/GEN_ROAD_SCHEMATIC" / WORLD
+        took = self.types(olga, "createroadschematic", "are being saved", self.saved())
+        folder = self.server.own / "schematics/GEN_ROAD_SCHEMATIC" / WORLD
         names = sorted(file.name for file in folder.iterdir())
         self.check(names == ["intersection.schem", "sideroad.schem"], f"the roads are saved after {took:.2f} s: {names}")
 
         self.load(FAR, FAR + CELL)
+        if self.server.is_wasm:
+            self.check(self.block(FAR, TOP, FAR, "air"), "a new chunk has the road its world was made with")
+            return
         self.check(self.has_west(FAR, FAR), "a new chunk has the road with chest and armor stand")
         self.check(self.has_north(FAR, FAR), "and the same one turned to the north")
         self.check(self.has_crossing(FAR, FAR), "and the crossing")
         self.check(self.block(FAR + 10, GROUND, FAR + 10, "grass_block"), "plots are as before")
+
+    def saved(self):
+        """What players read once the roads are saved."""
+        return "New chunks keep the roads the world was made with" if self.server.is_wasm else "New chunks of plotworld have these roads"
 
     def old_roads(self, olga):
         self.check(self.block(CELL, TOP, 20, "air"), "old chunks have the old roads")
@@ -134,7 +141,7 @@ class Schematics(Works):
         ):
             self.ask(command, "filled|Changed|Summoned")
         took = self.types(olga, "schematic save", "being written into a schematic", "saved as plotworld-1;1-Olga.schem")
-        folder = self.server.folder / "plugins/soulplots/schematics"
+        folder = self.server.own / "schematics"
         saved = folder / "plotworld-1;1-Olga.schem"
         self.check(saved.exists(), f"the plot is a file after {took:.2f} s")
         shutil.copy(saved, folder / "house.schem")
@@ -155,7 +162,7 @@ class Schematics(Works):
         self.types(olga, "schematic paste broken", "damaged or no schematic")
 
         self.types(olga, "download", "being written into a file", r"lies on the server as plotworld-1_2-[0-9a-f]{32}\.schem")
-        downloads = [file.stat().st_size for file in (self.server.folder / "plugins/soulplots/downloads").iterdir()]
+        downloads = [file.stat().st_size for file in (self.server.own / "downloads").iterdir()]
         self.check(len(downloads) == 1 and downloads[0] > 100, f"a download is a file of {downloads} bytes")
         self.server.ask(f"plot schematic saveall {WORLD}", "Plots saved as schematics: 2")
 
@@ -200,7 +207,7 @@ class Schematics(Works):
     def joined_by_claiming(self):
         """A plot is claimed with a schematic beside another one of the same owner. The server is killed
         when both the schematic and joining them are still to come."""
-        settings, log = (self.server.folder / "plugins/soulplots" / name for name in ("worlds.toml", "plots.log"))
+        settings, log = (self.server.own / name for name in ("worlds.toml", "plots.log"))
         table = f"[worlds.{WORLD}.plot]\n"
         settings.write_text(settings.read_text().replace(table, f"{table}auto_merge = true\n"))
         self.server.ask("plot reload", "Settings and texts are up to date")
@@ -242,11 +249,11 @@ class Schematics(Works):
         self.load(FAR, FAR + CELL)
         for command in (f"setblock 0 {TOP} 0 glowstone", "save-all flush"):
             self.ask(command, "Changed the block|Saved")
-        folder = self.server.folder / "plugins/soulplots/schematics"
+        folder = self.server.own / "schematics"
         roads = folder / "GEN_ROAD_SCHEMATIC" / WORLD
         olga = Player(self.program, self.server, "Olga")
         self.go(olga, 20, TOP, 20)
-        self.types(olga, "crs", "New chunks of plotworld have these roads")
+        self.types(olga, "crs", self.saved())
         olga.leave()
         # From the next start on it is in every plot.
         shutil.copy(folder / "house.schem", roads / "plot.schem")
@@ -274,6 +281,9 @@ class Schematics(Works):
         self.check(self.has_west(CELL, 0) and self.has_north(FAR, FAR), "each with one chest and one armor stand")
         new = 21 * CELL
         self.load(new, new + CELL)
+        if self.server.is_wasm:
+            self.check(self.block(new + 12, TOP + 9, new + 12, "air"), "new plots are as the world was made")
+            return
         self.check(self.block(new + 12, TOP + 9, new + 12, "chest") and self.block(new + 45, GROUND, new + 45, "gold_block"), "new plots have the schematic for plots")
         self.check(self.passes(f"if data block {new + 12} {TOP + 9} {new + 12} Items[0]"), "with the contents of its chest")
         self.check(self.count(f"@e[type=armor_stand,x={new + 14.5},y={TOP + 9},z={new + 14.5},distance=..0.4]") == 1, "and its armor stand")

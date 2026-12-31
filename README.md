@@ -63,13 +63,18 @@ SoulPlots » Plot 3;-1 is yours now.
 ## Install
 
 1. Check that the server is [Soulshale](https://github.com/hthoene/soulshale/releases) 0.1.0-beta.42 or newer; SoulPlots does not start on 0.1.0-beta.41.
-2. Download `soulplots.soul` from the [releases](https://github.com/hthoene/SoulPlots/releases), copy it into `plugins/` and restart the server.
+2. Download one package from the [releases](https://github.com/hthoene/SoulPlots/releases), copy it into its folder and restart the server.
 
-It runs on Linux and macOS (x86_64 and ARM64) and on Windows (x86_64). There is no WASM package: such plugins cannot make worlds yet.
+| Package | Folder | What it is |
+|---|---|---|
+| `soulplots.soul` | `plugins/` | **The one to take.** Everything, at full speed |
+| `soulplots.wasm` | `plugins/wasm/` | WebAssembly, in a sandbox. Slower, no roads in a landscape, and it needs [grants](docs/for-operators.md#the-wasm-build) before it makes worlds |
+
+Both run on Linux and macOS (x86_64 and ARM64) and on Windows (x86_64). The WASM build needs Soulshale 0.1.0-beta.44 or newer, which installs the WebAssembly layer by itself. [Changing from one to the other](docs/for-operators.md#the-wasm-build)
 
 ## First steps
 
-After the first start `plugins/soulplots` holds `config.toml` and `worlds.toml`.
+After the first start `plugins/soulplots` (`plugins/wasm/soulplots` with the WASM build) holds `config.toml` and `worlds.toml`.
 
 1. **Make a plot world:** write this at the end of `worlds.toml`. A plot has 42 × 42 blocks then, a road 7.
 
@@ -80,7 +85,7 @@ After the first start `plugins/soulplots` holds `config.toml` and `worlds.toml`.
    ```
 
 2. **Give yourself the permissions.** Operators have none by themselves, as with PlotSquared. Without a plugin for permissions set `op-permissions = true` in `config.toml`.
-3. **Restart the server.** The world is made.
+3. **Restart the server.** The world is made. The WASM build needs `/wasm grant soulplots worlds.manage` before.
 4. **Claim a plot:** `/plot auto` finds a free one and takes you there. You arrive on the road in front of it; go south over the wall, or type `/plot middle` once you are on the plot.
 5. **Let others in:** on your plot, `/plot trust Ben` lets Ben build at any time, `/plot add Ben` only while you are online. Everybody else can only look. `/plot deny Ben` keeps Ben out.
 6. **Allow something:** `/plot flag set use #buttons` opens buttons to everybody, `/plot flag set greeting Welcome!` greets. `/plot flag list` shows all flags.

@@ -137,7 +137,7 @@ flags = { pvp = true, use = "#buttons,#wooden_doors" }
 - **What shapes the ground cannot change any more once the world exists,** or new chunks would not fit the old ones: `plot`, `wall`, `road` and the heights of generation. SoulPlots therefore writes these values into the section at the start. Decide on size and roads before anybody builds.
 - **Everything else can change at any time:** game mode, flags for all plots (`flags`) or for the road (`road.flags`), mobs, prices, plot chat, border.
 - **Creative is the default** in plot worlds. Players get back their own game mode when they leave, also after a crash.
-- **As the first world of the server** a world can name the generator itself: `plugin:soulplots:<name>`, or `plugin:soulplots` for one called like the world.
+- **As the first world of the server** a world can name the generator itself, with the native package: `plugin:soulplots:<name>`, or `plugin:soulplots` for one called like the world.
 - **Taking a section away** leaves the world on the disk and its plots in `plots.log`. Both are back when the section is.
 
 ## Tick time and memory
@@ -168,6 +168,7 @@ Everything is in `plugins/soulplots/`:
 | `modes/` | the game mode players had before a plot changed it | when they have it back |
 | `payments.log`, `payments-open.log` | [payments](#money) | the first as soon as they are over, the second never |
 | `schematics/`, `downloads/` | schematics, files of `/plot download` | downloads after `downloads.keep-days` (30) |
+| `patterns/` | the ground of worlds [the WASM build](#the-wasm-build) has made | never; keep it with the world |
 | `templates/` | areas written down with `/plot template export`, to set up the same ones elsewhere | never by itself |
 | `exports/` | files of `/plot database export` | never by itself |
 | `import/`, `import-report.txt` | what [`/plot import`](from-plotsquared.md#step-by-step) has taken over, until the next start; what was lost | with that start; with the next import |
@@ -272,12 +273,43 @@ Plugins can read plots, claim them for players, change what they have and work o
 
 The [reference for authors](api.md) lists all functions.
 
-## Grants for the WASM build
+## The WASM build
 
-The WASM build of SoulPlots runs without any grant, but some of it does nothing until an operator types `/wasm grant soulplots <grant>`. `/wasm info soulplots` lists them, and the console names each one that something needs:
+`soulplots.wasm` belongs into `plugins/wasm/` and keeps its files in `plugins/wasm/soulplots/`. Take the native package, `soulplots.soul`, unless you want the sandbox. Never use both at once. It needs Soulshale 0.1.0-beta.44 or newer.
+
+**What is different:**
+
+- **Worlds of plots are made by the server itself,** from a pattern SoulPlots describes once: one plot with its road, repeated for ever. It needs the grant `worlds.manage`.
+- **A plot and its road can be at most 1,024 blocks wide together,** and very large schematics of plots can have too many different columns of blocks. `/plot setup` says so before anything is made.
+- **New chunks stay as the world was made.** The server keeps the pattern for good. After `/plot createroadschematic`, or if you change what shapes the ground, roads and plots that are made anew follow it, new chunks do not, and the console says so at the start.
+- **No roads or plots in a landscape** as a whole world (`type=augmented`). Parts of a world with a landscape work.
+- **Worlds from PlotSquared** need the native package: `/plot import generator` cannot take them over here.
+- **After making a world** you click to go there instead of being taken there.
+- **Large works take longer,** since a sandbox has no threads.
+
+**Its worlds without SoulPlots:** nothing in them is lost, but the server opens them only if `soulshale.toml` names each of them. With SoulPlots you do not need this:
+
+```toml
+[extra-worlds.plotworld]
+```
+
+**Changing the package:** stop the server, move the folder `soulplots` between `plugins/` and `plugins/wasm/` together with the package, and start again.
+
+| World made by | With the native package | With the WASM package |
+|---|---|---|
+| WASM | works, and new chunks still come from the server | works |
+| native | works | is not opened; the console says so, and nothing in it changes. Put the native package back |
+
+The folder `patterns/` holds the pattern of each such world. Take it along, or SoulPlots no longer knows which blocks of a mixture lie where.
+
+### Grants for the WASM build
+
+It runs without any grant, but some of it does nothing until an operator types `/wasm grant soulplots <grant>`. `/wasm info soulplots` lists them, and the console names each one that something needs:
 
 | Grant | Without it |
 |---|---|
+| `worlds.manage` | no worlds of plots, neither new ones nor those there are |
+| `trim.manage`, `trim.delete` | `/plot trim` removes nothing, and says so |
 | `services.provide` | other plugins, such as SoulEdit, do not hear what is protected |
 | `commands.watch` | the flag `blocked-cmds` blocks nothing |
 | `worldgen.areas` | `generator.restore_terrain` brings no landscape back |
@@ -369,13 +401,13 @@ Clearing, joining, moving and the like can fail, for example because the disk is
 - **Many plots at once:** `/plot purge owner:Kim`, with `clear:true` also their ground. It names them and asks before.
 - **A world that has become too large:** `/plot condense plotworld info 20` says how many plots lie outside of a radius of 20 plots around 0;0, `start` instead of `info` moves them to free places inside. Tell your players: a plot has another id afterwards.
 - **Making its files smaller:** `/plot trim plotworld` removes all chunks no claimed plot needs, after a question. They are made again when somebody comes. **What was built on free plots and roads there is gone for good,** also what beings and chests held, and SoulPlots makes no backup of it: make one of the world before.
-  - It needs a Soulshale that lets plugins remove chunks from worlds of their own (`soulshale.trim` 1.2). On any other it says so and changes nothing. At least 1 GiB of the disk has to be free.
+  - It needs a Soulshale that lets plugins remove chunks from worlds of their own (`soulshale.trim` 1.2), and the WASM build two [grants](#grants-for-the-wasm-build). On any other it says so and changes nothing. At least 1 GiB of the disk has to be free.
   - Chunks a claimed plot touches stay whole, also with the free ground in them, and so do loaded ones; the last message counts those. `/plot trim plotworld regenerate` makes that ground anew as well.
   - It goes on beside the game and slows down while ticks are slow; the command typed again shows how far it is. To end it, restart the server: what is removed stays removed, and the command goes on with the rest. The same after a crash.
   - After `condense` it is worth the most: the places the plots have left are then free.
   - In worlds with a landscape a chunk that is made again can have half a tree where it meets one that stayed.
 - **Keeping its files small from the start:** `enabled-components.chunk-processor = true` and `auto-trim = true` in `[chunk-processor]`. Chunks that `/plot trim` would remove are then not written to the disk as long as they are as they were made: somebody can fly over a whole world, and none of its finished chunks is written. It works from new chunks on; `/plot trim` removes what is there already.
-  - It needs the native build and a Soulshale with `soulshale.chunks` 1.16. On any other the console says once that the setting does nothing.
+  - It needs a Soulshale with `soulshale.chunks` 1.16. On any other the console says once that the setting does nothing.
   - **What somebody changes there is saved** from the first change on, whoever makes it: players, commands, other plugins, SoulEdit, animals that walk in. The chunk is then written together with everything in it, like any other.
   - Worlds with a landscape (`augmented`) are saved as always.
 - **Plot chat** is in the console, unless `chat.log-plotchat-to-console = false`.

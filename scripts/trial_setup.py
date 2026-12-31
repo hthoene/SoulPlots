@@ -1,6 +1,6 @@
 """Setting up areas on a server that has none: a world of its own and areas inside of another world,
 how they come back after a stop and a crash, and the menus for blocks and music. Part of
-`server.py test`. The WASM build has everything but worlds of its own."""
+`server.py test`. The WASM build has everything but roads in a landscape."""
 
 from trial_players import Player
 from trial_works import Works
@@ -16,7 +16,7 @@ WORLD, OWN = "overworld", "fields"
 LOW, HIGH, DEEP = 493, 548, 13
 PLOT = 495
 GROUND, FLAT = 62, -61
-NATIVE = "Plot worlds need the native package of SoulPlots."
+NATIVE = "Roads and plots in a landscape need the native package of SoulPlots."
 
 
 class Setup(Works):
@@ -28,21 +28,20 @@ class Setup(Works):
         olga = self.joins()
         if wasm:
             self.types(olga, "setup", "question 1 of 19")
-            self.types(olga, "setup normal", NATIVE)
-            self.types(olga, "area create fields", NATIVE)
-        else:
-            self.own_world(olga)
+            self.types(olga, "setup augmented", NATIVE)
+            self.types(olga, f"area create {OWN} type=augmented", NATIVE)
+        self.own_world(olga, wasm)
         self.inside(olga)
         self.menus(olga)
         self.untouched_ground(olga)
-        self.refused(olga, wasm)
+        self.refused(olga)
         self.again(olga)
         olga.leave()
         self.ask("save-all flush", "Saved", WORLD)
         self.server.stop()
-        self.back(wasm)
-        self.after(wasm)
-        self.crash(wasm)
+        self.back()
+        self.after()
+        self.crash()
 
     def surrounded(self):
         """Loads the area and what is around it."""
@@ -56,22 +55,28 @@ class Setup(Works):
         self.server.say("gamemode creative Olga")
         return olga
 
-    def back(self, wasm):
+    def back(self):
         self.server.start()
-        if not wasm:
-            self.server.wait_for(f"Loaded world {OWN}", 20)
-            self.load(0, 40, OWN)
+        self.server.wait_for(f"Loaded world {OWN}", 20)
+        self.load(0, 40, OWN)
         self.surrounded()
 
     # A world of its own
 
-    def own_world(self, olga):
+    def own_world(self, olga, wasm):
         self.types(olga, "setup", "question 1 of 19")
         self.types(olga, "setup normal", "question 2 of 19")
         self.types(olga, "setup 30", "question 3 of 19")
         self.types(olga, "setup back", "As it is now: 30")
         self.types(olga, "setup defaults", "question 19 of 19")
-        took = self.types(olga, f"setup {OWN}", f"The area {OWN} is there", "your new world of plots")
+        if wasm:
+            # Nobody can wait for the world in the sandbox, so there is something to click instead.
+            start = len(self.server.lines)
+            took = self.types(olga, f"setup {OWN}", f"The area {OWN} is there")
+            self.server.wait_for(f"Loaded world {OWN}", 20, start)
+            self.types(olga, f"area tp {OWN}", f"You are in the area {OWN}")
+        else:
+            took = self.types(olga, f"setup {OWN}", f"The area {OWN} is there", "your new world of plots")
         self.check(self.passes("if entity @a[name=Olga,distance=0..]", OWN), f"Olga is in the new world after {took:.2f} s")
         self.load(0, 40, OWN)
         column = {-64: "bedrock", 0: "stone", GROUND: "grass_block", GROUND + 1: "air"}
@@ -165,17 +170,16 @@ class Setup(Works):
         same = "if blocks 0 -64 0 23 -61 23 24 -64 24 all"
         self.check(self.passes(same, WORLD), "no wall and no road")
 
-    def refused(self, olga, wasm):
+    def refused(self, olga):
         corners = (LOW - 5, FLAT + 1, 3), (LOW + 5, GROUND + 1, 3)
         self.corners(olga, "other size=5 gap=0", *corners, "plots of the area world:town in this place")
         self.types(olga, "area create world:town", "There is an area world:town already")
         self.types(olga, "area create nowhere:a", "No world nowhere is loaded")
-        if not wasm:
-            self.types(olga, f"area create {OWN}", f"There is a world {OWN} already|There is an area {OWN} already")
-            (self.server.folder / "old").mkdir()
-            self.types(olga, "area create old", "folder of a world old is there already")
+        self.types(olga, f"area create {OWN}", f"There is a world {OWN} already|There is an area {OWN} already")
+        (self.server.folder / "old").mkdir()
+        self.types(olga, "area create old", "folder of a world old is there already")
         text = (next(self.server.folder.glob("plugins/**/worlds.toml"))).read_text()
-        self.check(NOTE in text and "world:other" not in text and "nowhere" not in text, "worlds.toml keeps its comment and has no more")
+        self.check(NOTE in text and "world:other" not in text and "nowhere" not in text and "old]" not in text, "worlds.toml keeps its comment and has no more")
 
     def again(self, olga):
         self.go(olga, PLOT + 3, GROUND + 1, 5, WORLD)
@@ -190,24 +194,22 @@ class Setup(Works):
 
     # After a start
 
-    def after(self, wasm):
-        areas = 2 if wasm else 3
-        self.server.ask("plot area list", f"Areas: {areas}")
+    def after(self):
+        self.server.ask("plot area list", "Areas: 3")
         self.server.ask("plot world:town;1;1 info owner", "Owner: Olga")
         self.server.ask("plot world:wild;2;2 info owner", "Owner: Olga")
         self.check(self.block(PLOT + 1, GROUND + 4, 3, "diamond_block", WORLD), "what was built on a plot is back")
         self.check(self.block(LOW, GROUND, 5, "quartz_block", WORLD), "so is the ground")
         olga = self.joins()
-        if not wasm:
-            self.server.ask(f"plot {OWN};1;1 info owner", "Owner: Olga")
-            self.check(self.block(12, GROUND + 1, 12, "gold_block", OWN), "and the world of its own")
-            self.types(olga, f"area tp {OWN}", f"You are in the area {OWN}")
+        self.server.ask(f"plot {OWN};1;1 info owner", "Owner: Olga")
+        self.check(self.block(12, GROUND + 1, 12, "gold_block", OWN), "and the world of its own")
+        self.types(olga, f"area tp {OWN}", f"You are in the area {OWN}")
         self.types(olga, "area tp world:town", "You are in the area world:town")
         self.go(olga, PLOT + 17, GROUND + 1, 5, WORLD)
         self.types(olga, "claim", "2;1 is yours now")
         olga.leave()
 
-    def crash(self, wasm):
+    def crash(self):
         olga = self.joins()
         self.go(olga, PLOT + 3, GROUND + 1, 5, WORLD)
         self.ask("save-all flush", "Saved", WORLD)
@@ -215,7 +217,7 @@ class Setup(Works):
         self.types(olga, "confirm", "is being made")
         olga.leave()
         self.server.kill()
-        self.back(wasm)
+        self.back()
         self.until("after a crash the ground is made to its end", f"if block {PLOT + 1} {GROUND + 4} 3 air", WORLD)
         self.until("up to its last plot", f"if block {HIGH - 5} {GROUND} 5 grass_block", WORLD)
         self.surroundings()

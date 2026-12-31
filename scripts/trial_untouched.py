@@ -305,7 +305,7 @@ class Trial:
         chunks = self.quiet()
         self.save()
         self.check(not set(chunks) & self.stored(), "with the setting chunks nobody has changed are not saved")
-        config = self.server.folder / "plugins/soulplots/config.toml"
+        config = self.server.own / "config.toml"
         config.write_text(SETTINGS.format("false"))
         self.server.ask("plot reload", "up to date|read again")
         time.sleep(1)

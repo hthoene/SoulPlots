@@ -206,7 +206,7 @@ The [specification](specification.md#25-differences-from-the-original) has all o
 |---|---|
 | `chunk-processor` for edits with SoulEdit | later; until then `max-block-entities` of SoulEdit limits each edit |
 | The settings `worldedit-restrictions`, `per-user-locale` and `default-locale` in `enabled-components`, `always-show-explosions` and `scientific` in `general`, `creature-spawn`, `spawner-spawn` and `cancel-chunk-spawn` in `paper-components` | later. Until then everybody reads the language of their client where there is a file for it |
-| Worlds of plots in the WASM build | wait for Soulshale: such plugins cannot generate worlds |
+| Roads and plots in a landscape as a whole world in the [WASM build](for-operators.md#the-wasm-build) | wait for Soulshale: such plugins cannot change new chunks. The native package has them |
 
 What works only in part on the present Soulshale: [known limits](for-operators.md#known-limits).
 

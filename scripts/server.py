@@ -7,12 +7,12 @@ usage: server.py run [--wasm]                     starts it with its console; `s
        server.py tricks [--native|--wasm] [<case>...]
                                                   the known tricks one by one, without a road between
                                                   the plots and with roads of 1 and 6 blocks
-       server.py trim                             /plot trim, also when the server is killed in between.
+       server.py trim [--native|--wasm]           /plot trim, also when the server is killed in between.
                                                   Needs a Soulshale that removes chunks of plot worlds,
                                                   with any other one it has to say so and do nothing
        server.py landscape [works] [crash]        areas with the landscape of their world: new chunks, works, and a
                                                   crash. Needs a Soulshale that generates apart from the world
-       server.py untouched                        chunk-processor.auto-trim: what is saved and what is not when
+       server.py untouched [--native|--wasm]      chunk-processor.auto-trim: what is saved and what is not when
                                                   chunks unload and when the server stops or is killed. Needs
                                                   a Soulshale with soulshale.chunks 1.16; SOULEDIT=<folder>
                                                   tries it with SoulEdit too
@@ -50,6 +50,7 @@ import trial_neighbour
 from project import ID, ROOT, TARGET, VERSION, WASM_WAITS
 from trial_admin import test_admin, test_purge
 from trial_analysis import test_analysis
+from trial_builds import test_both_builds
 from trial_chunks import test_chunks
 from trial_clusters import test_clusters
 from trial_condense import test_condense
@@ -163,6 +164,8 @@ class Server:
         self.is_wasm = wasm or any(package.suffix == ".wasm" for package in both)
         self.under = under
         self.folder = TARGET / "server" / kind
+        # What the plugin keeps: its settings, plots and works.
+        self.own = self.folder / ("plugins/wasm" if wasm else "plugins") / ID
         claimed(self.folder).close()
         # Everything is new but Minecraft's data, which is unpacked once for all servers.
         shutil.rmtree(self.folder, ignore_errors=True)
@@ -184,8 +187,8 @@ class Server:
             if layer := os.environ.get("LAYER"):
                 shutil.copytree(layer, sandbox, dirs_exist_ok=True)
             # Without them other plugins get no answers, plots block no commands, and nobody knows who is
-            # banned; the last one is for the import.
-            names = '["commands.watch", "services.provide", "server.lists", "worldgen.areas", "files.read.PlotSquared"]'
+            # banned; the others are for the import, worlds of plots and /plot trim.
+            names = '["commands.watch", "services.provide", "server.lists", "worldgen.areas", "files.read.PlotSquared", "worlds.manage", "trim.manage", "trim.delete"]'
             grants = "".join(f"{package.stem} = {names}\n" for package in both if package.suffix == ".wasm")
             (sandbox / "permissions.toml").write_text(f"[grants]\n{grants}")
         for example in (*self.everywhere, *examples):
@@ -322,8 +325,9 @@ def test(builds):
         test_packs(server, player, lambda ok, what: report(ok, build, what))
 
     def works(wasm):
+        build = "WASM" if wasm else "native"
         start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
-        test_works(start, player, lambda ok, what: report(ok, "native", what))
+        test_works(start, player, lambda ok, what: report(ok, build, what))
 
     def areas(wasm):
         build = "WASM" if wasm else "native"
@@ -380,29 +384,36 @@ def test(builds):
     def templates(wasm):
         build = "WASM" if wasm else "native"
         start = lambda files: Server(wasm, trial="-templates", files=files)
-        test_templates(start, wasm, lambda ok, what: report(ok, build, what))
+        test_templates(start, lambda ok, what: report(ok, build, what))
 
     def purge(wasm):
+        build = "WASM" if wasm else "native"
         start = lambda name, files: Server(wasm, trial=f"-{name}", files=files)
-        test_purge(start, player, lambda ok, what: report(ok, "native", what))
+        test_purge(start, player, lambda ok, what: report(ok, build, what))
 
     def schematics(wasm):
+        build = "WASM" if wasm else "native"
         start = lambda files: Server(wasm, trial="-schematics", files=files)
-        test_schematics(start, player, lambda ok, what: report(ok, "native", what))
+        test_schematics(start, player, lambda ok, what: report(ok, build, what))
 
     def imports(wasm):
         build = "WASM" if wasm else "native"
         start = lambda files: Server(wasm, trial="-import", files=files)
         test_import(start, wasm, lambda what: report("ok ", build, what))
 
+    def both_builds(_):
+        """One world with either build after the other."""
+        test_both_builds(lambda wasm, name, files: Server(wasm, trial=f"-{name}", files=files), lambda ok, what: report(ok, "both", what))
+
     def one(kind, _, tasks):
         for _, trial in tasks:
             trial(kind.startswith("WASM"))
 
-    # Only the native build has plot worlds.
-    trials = [(works, False), (schematics, False), (purge, False), (areas, False), (areas, True)]
+    trials = [(trial, wasm) for trial in (works, schematics, purge, areas) for wasm in (False, True)]
     if os.environ.get("SOULGUARD"):
         trials += [(together, False), (together, True)]
+    if len(builds) == 2:
+        trials += [(both_builds, True)]
     trials += [(trial, wasm) for trial in (visits, rights, admins, condense, deleted, analysis, chunks, clusters, worlds, identity, templates, neighbour, packs, single, imports, test_build, test_files) for wasm in (False, True)]
     # Each on servers of its own.
     kinds = {f"{'WASM' if wasm else 'native'} {trial.__name__}": {trial.__name__: trial} for trial, wasm in trials if wasm in builds}
@@ -493,12 +504,8 @@ def test_build(wasm):
     settings = next((server.folder / "plugins").rglob("config.toml")).read_text()
     if "\nop-permissions = false\n" not in settings or '\nname = "#e6b04a"\n' not in settings:
         sys.exit(f"config.toml lacks its defaults:\n{settings}")
-    if wasm:
-        # Its worlds.toml is read, but only the native build can make worlds.
-        report("ok ", build, server.wait_for("need the native package", 5))
-    else:
-        report("ok ", build, server.wait_for(r"worlds\.wrong\.plot\.floor", 5))
-        try_plot_worlds(server, ask)
+    report("ok ", build, server.wait_for(r"worlds\.wrong\.plot\.floor", 5))
+    try_plot_worlds(server, ask)
     server.stop()
     report("ok ", build, "stopped")
 
@@ -568,8 +575,8 @@ def main():
     # Once for all servers that start side by side, and before the build takes its time.
     server_program()
     if not os.environ.get("SKIP_BUILD"):
-        both = mode in ("test", "tricks") and "--native" not in rest and not wasm
-        # Only the native build has plot worlds.
+        both = mode in ("test", "tricks", "trim", "untouched") and "--native" not in rest and not wasm
+        # `landscape` and `costs` need the generator of the native build.
         only = [] if both else ["--wasm" if wasm else "--native"]
         subprocess.run([ROOT / "scripts/package.sh", *only], check=True)
         subprocess.run(["cargo", "build", "--locked", "-p", ID, "--examples"], check=True, cwd=ROOT)
@@ -583,14 +590,19 @@ def main():
         start = lambda wasm, name, files, neighbour: Server(wasm, trial=name, files=files, examples=[neighbour])
         try_tricks(start, CACHE, ROOT, builds, commands)
     elif mode == "trim":
-        test_trim(lambda name, files: Server(False, trial=f"-{name}", files=files), report)
+        for wasm in builds:
+            build = "WASM" if wasm else "native"
+            test_trim(lambda name, files: Server(wasm, trial=f"-{name}", files=files), lambda ok, what: report(ok, build, what))
     elif mode == "landscape":
         test_landscape(lambda name, files, more: Server(False, trial=f"-{name}", files=files, properties=more), tester.build(ROOT, CACHE) / "player", report, commands)
     elif mode == "untouched":
         editor = os.environ.get("SOULEDIT")
-        beside = {pathlib.Path(editor) / "souledit.soul": {}} if editor else {}
-        start = lambda name, files: Server(False, trial=f"-{name}", files=files, beside=beside)
-        test_untouched(start, tester.build(ROOT, CACHE) / "player", report, bool(editor))
+        program = tester.build(ROOT, CACHE) / "player"
+        for wasm in builds:
+            build = "WASM" if wasm else "native"
+            beside = {pathlib.Path(editor) / f"souledit.{'wasm' if wasm else 'soul'}": {}} if editor else {}
+            start = lambda name, files: Server(wasm, trial=f"-{name}", files=files, beside=beside)
+            test_untouched(start, program, lambda ok, what: report(ok, build, what), bool(editor))
     elif mode == "costs":
         start = lambda name, files, **more: Server(False, trial=name, files=files, **more)
         measurements.measure(start, CACHE, ROOT, commands)

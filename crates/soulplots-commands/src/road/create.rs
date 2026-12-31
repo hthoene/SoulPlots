@@ -35,11 +35,16 @@ pub const COMMAND: Command = Command::new(
         });
         let line = line.arg(begin::name(caller, spot));
         let name = area.name.to_string();
+        let done = if caller.own().server.is_repeated(&name) {
+            "roads.create.done-repeated"
+        } else {
+            "roads.create.done"
+        };
         Ok(Outcome::Own(Exports::one(
             line,
             Export::Roads(spot),
             move |_| {
-                let line = Message::new("roads.create.done").arg(&*name);
+                let line = Message::new(done).arg(&*name);
                 vec![line]
             },
         )))

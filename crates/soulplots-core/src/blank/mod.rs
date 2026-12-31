@@ -7,6 +7,7 @@
 //! | `ground` | [`Blank`]: the ground of an area, for sections of the engine and for new chunks |
 //! | `chunk` | what a chunk consists of when it is made |
 //! | `design` | [`Designs`]: schematics of roads and plots over it |
+//! | `repeated` | [`Blank::describe`]: the same for a world the server makes without the plugin |
 //!
 //! Everything depends only on the settings, the area's name and the place, never on the order in
 //! which it is asked. Schematics are laid over the settings' blocks inside of it, so nobody else
@@ -26,6 +27,9 @@ mod design;
 #[cfg(test)]
 mod design_tests;
 mod ground;
+mod repeated;
+#[cfg(test)]
+mod repeated_tests;
 
 use soulkit::files::Problem;
 use soulkit::message::Message;
@@ -39,6 +43,7 @@ pub(crate) use design_tests::clip;
 pub(crate) use ground::tests::{tables, tables_of};
 pub use ground::{Blank, Cover, Levels, ores};
 pub(crate) use ground::{columns, layers};
+pub use repeated::{Mixing, Unrepeatable};
 
 use crate::grid::{GridError, MAX_SIZE};
 use crate::settings::Areas;

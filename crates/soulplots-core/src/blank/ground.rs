@@ -13,6 +13,7 @@ use souledit_core::world::{Entity, OldWorld};
 use soulkit::pos::{BlockBox, BlockIndex, BlockPos, ChunkPos, SectionPos};
 
 use super::design::{Base, Designs, Laid, Misfit};
+use super::repeated::{Mix, Mixing};
 use super::{BlankError, bucket};
 use crate::grid::{Grid, Plan, PlotId};
 use crate::settings::AreaSettings;
@@ -77,7 +78,15 @@ pub struct Levels {
 #[derive(Clone, Debug)]
 struct Layer {
     top: i32,
-    blocks: Arc<dyn Pattern>,
+    blocks: Blocks,
+}
+
+/// What a setting names.
+#[derive(Clone, Debug)]
+struct Blocks {
+    pattern: Arc<dyn Pattern>,
+    /// The same if it is a mixture the server picks from.
+    mix: Option<Arc<Mix>>,
 }
 
 #[derive(Debug)]
@@ -115,6 +124,16 @@ impl Blank {
     /// The ground of the area with this name. The name decides which block of a mixture comes
     /// where.
     pub fn new(name: &str, settings: &AreaSettings, tables: &Tables) -> Result<Self, BlankError> {
+        Self::mixed(name, settings, tables, Mixing::Engine)
+    }
+
+    /// The same with the rule that picks the blocks of mixtures.
+    pub fn mixed(
+        name: &str,
+        settings: &AreaSettings,
+        tables: &Tables,
+        mixing: Mixing,
+    ) -> Result<Self, BlankError> {
         let AreaSettings {
             plot,
             wall,
@@ -148,12 +167,20 @@ impl Blank {
             let (states, biomes) = (Arc::clone(&tables.states), Arc::clone(&tables.biomes));
             let mut context = Context::new(states, biomes, area, seed);
             context.allows_data = false;
-            let blocks = bucket::parse(text, &context);
-            let blocks = blocks.map_err(|from| BlankError::Blocks { key, from })?;
-            Ok(Arc::from(blocks))
+            let wrong = |from| BlankError::Blocks { key, from };
+            let pattern: Arc<dyn Pattern> = bucket::parse(text, &context).map_err(wrong)?.into();
+            if mixing == Mixing::Engine || pattern.only_state().is_some() {
+                return Ok(Blocks { pattern, mix: None });
+            }
+            let shares = bucket::shares(text, &context).map_err(wrong)?;
+            let mix = Arc::new(Mix::new(seed, &shares));
+            Ok(Blocks {
+                pattern: Arc::<Mix>::clone(&mix),
+                mix: Some(mix),
+            })
         };
-        let air: Arc<dyn Pattern> = blocks(0, "", "air")?;
-        let empty = air.only_state().unwrap_or(StateId::KEEP);
+        let air = blocks(0, "", "air")?;
+        let empty = air.pattern.only_state().unwrap_or(StateId::KEEP);
         let bedrock = blocks(0, "plot.bedrock", "bedrock")?;
         let filling = blocks(1, "plot.filling", &plot.filling)?;
         let floor = blocks(2, "plot.floor", &plot.floor)?;
@@ -163,11 +190,11 @@ impl Blank {
         let claimed = if wall.place_top_block {
             blocks(6, "wall.block-claimed", &wall.block_claimed)?
         } else {
-            Arc::clone(&air)
+            air.clone()
         };
         let sign = plot.create_signs.then(|| sign(&plot.sign_material, tables));
 
-        let stack = |layers: &[(i32, &Arc<dyn Pattern>)]| {
+        let stack = |layers: &[(i32, &Blocks)]| {
             // Without bedrock its layer ends where the air below does, so there is none.
             let bottom = [(low - 1, &air), (low - i32::from(!plot.bedrock), &bedrock)];
             let above = [(i32::MAX, &air)];
@@ -175,7 +202,7 @@ impl Blank {
             let mut stack: Vec<Layer> = Vec::new();
             for &(top, blocks) in layers {
                 if stack.last().is_none_or(|below| below.top < top) {
-                    let blocks = Arc::clone(blocks);
+                    let blocks = blocks.clone();
                     stack.push(Layer { top, blocks });
                 }
             }
@@ -197,7 +224,8 @@ impl Blank {
                 wall: wall.height,
                 highest: high,
             },
-            tops: [if wall.place_top_block { top } else { air }, claimed],
+            tops: [if wall.place_top_block { top } else { air }, claimed]
+                .map(|blocks| blocks.pattern),
             has_tops: wall.place_top_block,
             sign: sign.transpose()?.filter(|_| grid.road() >= SIGN_ROAD),
             stacks,
@@ -301,6 +329,41 @@ impl Blank {
         Cover::of(if x > z { x } else { z })
     }
 
+    pub(super) const fn air(&self) -> StateId {
+        self.air
+    }
+
+    /// All mixtures the server picks from.
+    pub(super) fn mixes(&self) -> Vec<&Mix> {
+        let layers = self.stacks.iter().flatten();
+        layers
+            .filter_map(|layer| layer.blocks.mix.as_deref())
+            .collect()
+    }
+
+    /// What a kind of columns consists of without schematics, each up to a height: always the same
+    /// state, or a mixture.
+    pub(super) fn layers(
+        &self,
+        cover: Cover,
+    ) -> impl Iterator<Item = (i32, Option<StateId>, Option<&Mix>)> {
+        self.stacks[cover as usize].iter().map(|layer| {
+            let Blocks { pattern, mix } = &layer.blocks;
+            (layer.top, pattern.only_state(), mix.as_deref())
+        })
+    }
+
+    /// The columns of a chunk that have a schematic.
+    pub(super) fn designed(&self, chunk: ChunkPos) -> BlockSet {
+        let laid = self.laid.as_ref();
+        laid.map_or(BlockSet::EMPTY, |laid| laid.columns(chunk))
+    }
+
+    /// The height from which on a schematic takes a column, up to the sky.
+    pub(super) fn design_from(&self, at: BlockPos) -> Option<i32> {
+        self.laid.as_ref()?.lowest_at(at)
+    }
+
     /// The height of the highest block of a column that is not air.
     pub fn surface(&self, x: i32, z: i32) -> i32 {
         if let Some(laid) = &self.laid {
@@ -362,7 +425,7 @@ impl Blank {
             let mut part = rows(low, top);
             part.intersect(set);
             if !part.is_empty() {
-                layer.blocks.fill(at, &Nowhere, &part, new);
+                layer.blocks.pattern.fill(at, &Nowhere, &part, new);
             }
             if top == high {
                 break;
@@ -766,7 +829,7 @@ fn bands(stacks: &[Vec<Layer>; 3], low: i32) -> Vec<Band> {
         }
         let states = stacks.each_ref().map(|stack| {
             let layer = stack.iter().find(|layer| layer.top >= high);
-            layer.and_then(|layer| layer.blocks.only_state())
+            layer.and_then(|layer| layer.blocks.pattern.only_state())
         });
         let states = match states {
             [Some(plot), Some(wall), Some(road)] => {
