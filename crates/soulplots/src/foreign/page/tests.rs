@@ -1,6 +1,7 @@
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
@@ -13,6 +14,7 @@ use soulkit_api::panel::{
     Apply, Asked, Asks, Block, Change, Changed, Counts, End, Limits, List, Options, Order, Origin,
     Outcome, Owner as _, PageText, Person as Who, Press, Reader, verify_page,
 };
+use soulkit_api::tools::json;
 use soulkit_api::{Fault, Reason, Refused};
 use soulkit_protect::State;
 use soulkit_server::Wait;
@@ -200,13 +202,14 @@ fn list(names: &[String]) -> Data {
     Data::List(names.iter().map(|name| name.as_str().into()).collect())
 }
 
+/// `RECORD_PAGES=<folder>` writes down there what is said, as SoulKit keeps it of every version.
 #[test]
 fn the_page_keeps_to_the_interface() {
     let square = square();
     let folder = folder("page-trial");
     fs::write(folder.join("worlds.toml"), "[worlds.a]\n[worlds.b]\n").unwrap();
     let pages = panel(&square, &quiet(folder));
-    let tried = Trial::new(&pages)
+    let mut trial = Trial::new(&pages)
         .settled(|| square.saving.finish())
         .example(EXPIRY, "creative", BTreeMap::new())
         .value("flags.plot-title", "\"One\" \"two\"")
@@ -214,9 +217,47 @@ fn the_page_keeps_to_the_interface() {
         .value("flags.heal", "5 2")
         .value("flags.keep", "true")
         .value("flags.music", "music_disc_cat")
-        .value("alias", "castle")
-        .run();
+        .value("alias", "castle");
+    let record = std::env::var_os("RECORD_PAGES").map(PathBuf::from);
+    if let Some(folder) = &record {
+        trial = trial.write_down(folder, "soulplots");
+    }
+    let tried = trial.run();
     assert_eq!((tried.pages, tried.objects), (4, 1), "{tried:?}");
+    if let Some(folder) = record {
+        record_work(&square, &pages, &folder);
+    }
+}
+
+/// Writes down a work from the question to its end, which a trial does not begin, behind what is there.
+fn record_work(square: &Square, pages: &Pages, folder: &Path) {
+    let count = Cell::new(fs::read_dir(folder).unwrap().count());
+    let write = |kind: &str, data: Data| {
+        count.set(count.get() + 1);
+        let file = folder.join(format!("{:02}-soulplots.{kind}.json", count.get()));
+        let text = serde_json::to_string_pretty(&json::from_data(data)).unwrap();
+        fs::write(file, text + "\n").unwrap();
+    };
+    let ask = |function: &str, request: Data| {
+        let answer = pages.answer(function, &request);
+        write(&format!("{function}.request"), request);
+        write(&format!("{function}.answer"), answer.clone());
+        Ok(answer)
+    };
+    let console = Reader::new(ask, Asked::by(Who::new(Asks::Console)));
+    let mut press = Press::new("clear-1", PAGE, "clear");
+    press.object = Some(name(square, "2;1"));
+    let asked = console.press(press.clone());
+    assert!(matches!(asked, Ok(Outcome::Ask(_))), "{asked:?}");
+    (press.id, press.asked) = ("clear-2".to_owned(), true);
+    let begun = console.press(press);
+    assert!(matches!(begun, Ok(Outcome::Order(_))), "{begun:?}");
+    let far = || console.order(Order::new("clear-2")).unwrap().end;
+    assert_eq!(far(), None);
+    let work = square.town.view().works().iter().next().unwrap().0;
+    square.town.end(work);
+    *square.written.lock().unwrap() = square.view();
+    assert_eq!(far(), Some(End::Done));
 }
 
 /// `UPDATE_PAGES=1` writes what the pages say of themselves into `lang/pages`.
