@@ -320,7 +320,7 @@ The pages of SoulPanel need none of them.
 
 ## In a browser
 
-**This is a draft** and can still change. With [SoulPanel](https://github.com/hthoene/SoulPanel) SoulPlots has four pages there. Without it nothing runs.
+With [SoulPanel](https://github.com/hthoene/SoulPanel) SoulPlots has four pages there. Without it nothing runs.
 
 | Page | What it does |
 |---|---|
