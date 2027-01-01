@@ -294,12 +294,14 @@ fn commands(
         },
         move |effect, ask| match effect {
             Effect::Travel { lines, trips } => {
+                // Beside the tick a trip may end before this returns, and its line comes last.
+                ask.later().send(lines);
                 if let Some(travel) = travel.get() {
                     for trip in trips {
                         travel.go(trip);
                     }
                 }
-                Ok(lines)
+                Ok(Vec::new())
             }
             Effect::Tell { lines, others } => {
                 if let Some(travel) = travel.get() {
