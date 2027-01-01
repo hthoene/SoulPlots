@@ -6,6 +6,7 @@ Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises
 
 - **SoulPlots comes as a WASM package too,** `soulplots.wasm`, for servers that want their plugins in a sandbox. It makes worlds of plots, and commands, protection, works and `/plot trim` are the same. It needs Soulshale 0.1.0-beta.44 and the grant `worlds.manage`, has no roads in the landscape of a whole world, and its new chunks stay as the world was made. The native package remains the faster one and can open worlds of the WASM one. [What is different](docs/for-operators.md#the-wasm-build)
 - **The pages in SoulPanel are no longer a draft:** SoulPlots and SoulPanel now talk over version 1.0 of their interface, to which later versions only add. Each can be updated on its own, and SoulPanel 0.1 still shows the pages.
+- **Fixed:** no more warning "was called again while in a call" in the log when SoulPlots puts beings into the world itself, such as those of a copied plot.
 
 ## 0.4.0 (2026-12-31)
 
