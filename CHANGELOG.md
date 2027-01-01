@@ -2,6 +2,10 @@
 
 Versions follow [SemVer](https://semver.org); below 1.0 a breaking change raises the middle number.
 
+## 0.5.1
+
+- **Fixed:** after a command that costs money, "You are at plot 2;1." no longer comes before "Plot 2;1 is yours now." now and then.
+
 ## 0.5.0 (2027-01-01)
 
 - **SoulPlots comes as a WASM package too,** `soulplots.wasm`, for servers that want their plugins in a sandbox. It makes worlds of plots, and commands, protection, works and `/plot trim` are the same. It needs Soulshale 0.1.0-beta.44 and the grant `worlds.manage`, has no roads in the landscape of a whole world, and its new chunks stay as the world was made. The native package remains the faster one and can open worlds of the WASM one. [What is different](docs/for-operators.md#the-wasm-build)
