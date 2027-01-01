@@ -202,7 +202,7 @@ fn list(names: &[String]) -> Data {
     Data::List(names.iter().map(|name| name.as_str().into()).collect())
 }
 
-/// `RECORD_PAGES=<folder>` writes down there what is said, as SoulKit keeps it of every version.
+/// `RECORD_PANEL=<folder>` writes down there what is said, as SoulKit keeps it of every version.
 #[test]
 fn the_page_keeps_to_the_interface() {
     let square = square();
@@ -218,7 +218,7 @@ fn the_page_keeps_to_the_interface() {
         .value("flags.keep", "true")
         .value("flags.music", "music_disc_cat")
         .value("alias", "castle");
-    let record = std::env::var_os("RECORD_PAGES").map(PathBuf::from);
+    let record = std::env::var_os("RECORD_PANEL").map(PathBuf::from);
     if let Some(folder) = &record {
         trial = trial.write_down(folder, "soulplots");
     }
